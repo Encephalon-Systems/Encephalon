@@ -60,8 +60,9 @@ pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
     MultiDefWord::new("study",   vec![WordType::VerbPl, WordType::NounSg]),
     MultiDefWord::new("visit",   vec![WordType::VerbPl, WordType::NounSg]),
     MultiDefWord::new("review",  vec![WordType::VerbPl, WordType::NounSg]),
-    MultiDefWord::new("record",  vec![WordType::NounSg, WordType::VerbPl]),    // RE-cord vs re-CORD
-    MultiDefWord::new("present", vec![WordType::NounSg, WordType::VerbPl, WordType::Adjective]),
+    // Fixed: "record" defaults to VerbPl (record as in "to record") rather than NounSg (a record)
+    MultiDefWord::new("record",  vec![WordType::VerbPl, WordType::NounSg]),
+    MultiDefWord::new("present", vec![WordType::VerbPl, WordType::NounSg, WordType::Adjective]),
     MultiDefWord::new("object",  vec![WordType::NounSg, WordType::VerbPl]),    // OB-ject vs ob-JECT
     MultiDefWord::new("subject", vec![WordType::NounSg, WordType::VerbPl, WordType::Adjective]),
     MultiDefWord::new("permit",  vec![WordType::NounSg, WordType::VerbPl]),    // PER-mit vs per-MIT
@@ -374,9 +375,9 @@ mod tests {
 
     #[test]
     fn test_default_is_first() {
-        // "record" defaults to NounSg (RE-cord)
+        // Fixed: "record" defaults to VerbPl now (to record)
         let entry = MULTI_DEF_WORDS.iter().find(|e| e.word == "record").unwrap();
-        assert_eq!(entry.default, WordType::NounSg);
+        assert_eq!(entry.default, WordType::VerbPl);
 
         // "run" defaults to VerbPl
         let entry = MULTI_DEF_WORDS.iter().find(|e| e.word == "run").unwrap();

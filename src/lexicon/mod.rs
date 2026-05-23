@@ -40,6 +40,7 @@ pub enum WordType {
     Preposition,
     Adverb,
     Conjunction,
+    Apostrophe,  // ' (possessive marker)
     Unknown,
 }
 
@@ -363,6 +364,7 @@ impl Lexicon {
             WordType::Preposition,
             WordType::Adverb,
             WordType::Conjunction,
+            WordType::Apostrophe,
         ] {
             let words = self.list_words_by_type(&wt);
             if !words.is_empty() {
@@ -400,6 +402,7 @@ impl Lexicon {
             "prep" | "preposition" => Some(WordType::Preposition),
             "adv" | "adverb"      => Some(WordType::Adverb),
             "conj" | "conjunction" => Some(WordType::Conjunction),
+            "'" | "apostrophe"    => Some(WordType::Apostrophe),
             _                     => None,
         }
     }
