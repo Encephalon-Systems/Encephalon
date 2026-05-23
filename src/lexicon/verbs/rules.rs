@@ -1,0 +1,205 @@
+// lexicon/verbs/rules.rs - Robust verb detection
+
+use super::super::{Lexicon, WordType};
+use std::collections::HashSet;
+use once_cell::sync::Lazy;
+use std::sync::Mutex;
+
+static VERB_CACHE: Lazy<Mutex<HashSet<String>>> = Lazy::new(|| Mutex::new(HashSet::new()));
+
+pub fn get_base_verbs_for_debug(lexicon: &Lexicon) -> Vec<String> {
+    lexicon.list_words_by_type(&WordType::VerbPl)
+}
+
+fn is_base(lexicon: &Lexicon, word: &str) -> bool {
+    matches!(
+        lexicon.words.get(word),
+        Some(WordType::VerbBase) | Some(WordType::VerbPl)
+    )
+}
+
+pub fn apply_regular_rules(lexicon: &mut Lexicon) {
+    let base_verbs: Vec<String> = lexicon.list_words_by_type(&WordType::VerbPl);
+    let mut generated = 0;
+
+    for base in &base_verbs {
+        // Skip 'be' and its forms
+        if base == "be" || base == "am" || base == "is" || base == "are" 
+           || base == "was" || base == "were" {
+            continue;
+        }
+        
+        // -ing form gets its own type now
+        let ing = make_ing_form(base);
+        if !lexicon.words.contains_key(&ing) {
+            lexicon.add_word(&ing, WordType::VerbIng);
+            generated += 1;
+        }
+        let s_form = make_s_form(base);
+        if !lexicon.words.contains_key(&s_form) {
+            lexicon.add_word(&s_form, WordType::VerbSg);
+            generated += 1;
+        }
+        let ed_form = make_ed_form(base);
+        if !lexicon.words.contains_key(&ed_form) {
+            lexicon.add_word(&ed_form, WordType::VerbPast);
+            generated += 1;
+        }
+    }
+
+    println!("   ✓ Generated {} regular verb forms", generated);
+}
+
+fn make_ing_form(base: &str) -> String {
+    // e-drop: dance -> dancing
+    if base.ends_with('e') && !base.ends_with("ee") && !base.ends_with("oe") {
+        return format!("{}ing", &base[..base.len() - 1]);
+    }
+    // Double consonant for single-syllable words ending consonant-vowel-consonant
+    if base.len() >= 3 && is_cvc(base) {
+        let last_char = base.chars().last().unwrap();
+        return format!("{}{}ing", base, last_char);
+    }
+    format!("{}ing", base)
+}
+
+fn make_s_form(base: &str) -> String {
+    // -s, -sh, -ch, -x, -z, -o → +es
+    if base.ends_with('s') || base.ends_with("sh") || base.ends_with("ch")
+        || base.ends_with('x') || base.ends_with('z') || base.ends_with('o')
+    {
+        return format!("{}es", base);
+    }
+    // consonant + y → -ies
+    if base.ends_with('y') && base.len() > 1 {
+        let prev = base.chars().rev().nth(1).unwrap_or('a');
+        if !"aeiou".contains(prev) {
+            return format!("{}ies", &base[..base.len() - 1]);
+        }
+    }
+    format!("{}s", base)
+}
+
+fn make_ed_form(base: &str) -> String {
+    // e-drop: dance -> danced
+    if base.ends_with('e') {
+        return format!("{}d", base);
+    }
+    // Double consonant for CVC words
+    if base.len() >= 3 && is_cvc(base) {
+        let last_char = base.chars().last().unwrap();
+        return format!("{}{}ed", base, last_char);
+    }
+    // y -> ied
+    if base.ends_with('y') && base.len() > 1 {
+        let prev = base.chars().rev().nth(1).unwrap_or('a');
+        if !"aeiou".contains(prev) {
+            return format!("{}ied", &base[..base.len() - 1]);
+        }
+    }
+    format!("{}ed", base)
+}
+
+fn is_cvc(word: &str) -> bool {
+    if word.len() < 3 {
+        return false;
+    }
+    let chars: Vec<char> = word.chars().collect();
+    let last = chars.len() - 1;
+    let is_vowel = |c: char| "aeiou".contains(c);
+    
+    !is_vowel(chars[last-2]) && is_vowel(chars[last-1]) && !is_vowel(chars[last])
+}
+
+pub fn detect_verb_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
+    let word_lower = word.to_lowercase();
+    
+    // Check cache
+    if let Ok(cache) = VERB_CACHE.lock() {
+        if cache.contains(&word_lower) {
+            return Some(WordType::VerbPl);
+        }
+    }
+    
+    // -ing: returns VerbIng (distinct from base/plural)
+    if word_lower.ends_with("ing") && word_lower.len() > 3 {
+        let stem = &word_lower[..word_lower.len() - 3];
+        if is_base(lexicon, stem) {
+            cache_verb(&word_lower);
+            return Some(WordType::VerbIng);
+        }
+        // e-drop: dancing → danc → dance
+        let with_e = format!("{}e", stem);
+        if is_base(lexicon, &with_e) {
+            cache_verb(&word_lower);
+            return Some(WordType::VerbIng);
+        }
+        // doubled consonant: running → runn → run
+        if stem.len() > 1 {
+            let undoubled = &stem[..stem.len() - 1];
+            if is_base(lexicon, undoubled) {
+                cache_verb(&word_lower);
+                return Some(WordType::VerbIng);
+            }
+        }
+    }
+
+    // -s / -es / -ies (study→studies, fly→flies)
+    if word_lower.ends_with('s') && word_lower.len() > 1 {
+        let without_s = &word_lower[..word_lower.len() - 1];
+        if is_base(lexicon, without_s) {
+            cache_verb(&word_lower);
+            return Some(WordType::VerbSg);
+        }
+        if word_lower.ends_with("es") && word_lower.len() > 2 {
+            let without_es = &word_lower[..word_lower.len() - 2];
+            if is_base(lexicon, without_es) {
+                cache_verb(&word_lower);
+                return Some(WordType::VerbSg);
+            }
+        }
+        if word_lower.ends_with("ies") && word_lower.len() > 3 {
+            let with_y = format!("{}y", &word_lower[..word_lower.len() - 3]);
+            if is_base(lexicon, &with_y) {
+                cache_verb(&word_lower);
+                return Some(WordType::VerbSg);
+            }
+        }
+    }
+
+    // -ed: strip suffix, then try e-drop (dance→danced)
+    if word_lower.ends_with("ed") && word_lower.len() > 2 {
+        let without_ed = &word_lower[..word_lower.len() - 2];
+        if is_base(lexicon, without_ed) {
+            cache_verb(&word_lower);
+            return Some(WordType::VerbPast);
+        }
+        let with_e = format!("{}e", without_ed);
+        if is_base(lexicon, &with_e) {
+            cache_verb(&word_lower);
+            return Some(WordType::VerbPast);
+        }
+        // Handle doubled consonant
+        if without_ed.len() > 1 {
+            let undoubled = &without_ed[..without_ed.len() - 1];
+            if is_base(lexicon, undoubled) {
+                cache_verb(&word_lower);
+                return Some(WordType::VerbPast);
+            }
+        }
+    }
+
+    None
+}
+
+fn cache_verb(word: &str) {
+    if let Ok(mut cache) = VERB_CACHE.lock() {
+        cache.insert(word.to_string());
+    }
+}
+
+pub fn clear_verb_cache() {
+    if let Ok(mut cache) = VERB_CACHE.lock() {
+        cache.clear();
+    }
+}
