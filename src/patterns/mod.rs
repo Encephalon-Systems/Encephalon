@@ -1,7 +1,6 @@
 // patterns/mod.rs - Patterns using optional slots with strict agreement
 
 use crate::lexicon::{Lexicon, WordType, Slot, Pattern};
-use colored::Colorize;
 use std::collections::HashMap;
 
 pub fn init_patterns(lexicon: &mut Lexicon) {
@@ -136,7 +135,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // NEGATION COPULAR WITH POSSESSIVES (Your name is not, etc.)
+    // NEGATION COPULAR WITH POSSESSIVES
     // =====================================================
     
     // Your/My/His/Her + noun + is + not
@@ -168,67 +167,57 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // NEGATION COPULAR WITH PROPER NAMES (John is not, etc.)
+    // NEGATION COPULAR WITH PROPER NAMES
     // =====================================================
     
-    // Proper name + is + not
     lexicon.add_pattern_slots("neg_copula_name_sg_is_not", vec![
         r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adverb),
     ]);
     
-    // Proper name + is + not + adjective
     lexicon.add_pattern_slots("neg_copula_name_sg_is_not_adj", vec![
         r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::Adjective),
     ]);
     
-    // Proper name + is + not + noun
     lexicon.add_pattern_slots("neg_copula_name_sg_is_not_noun", vec![
         r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adverb),
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
     ]);
     
-    // Proper names (plural) + are + not
     lexicon.add_pattern_slots("neg_copula_name_pl_are_not", vec![
         r(WordType::NounPl), r(WordType::VerbPl), r(WordType::Adverb),
     ]);
 
     // =====================================================
-    // NEGATION COPULAR WITH DETERMINER + NOUN (The name is not, etc.)
+    // NEGATION COPULAR WITH DETERMINER + NOUN
     // =====================================================
     
-    // The/This/That + noun + is + not
     lexicon.add_pattern_slots("neg_copula_det_noun_sg_is_not", vec![
         r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adverb),
     ]);
     
-    // The/This/That + noun + is + not + adjective
     lexicon.add_pattern_slots("neg_copula_det_noun_sg_is_not_adj", vec![
         r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), 
         r(WordType::Adverb), r(WordType::Adjective),
     ]);
     
-    // These/Those + plural noun + are + not
     lexicon.add_pattern_slots("neg_copula_det_noun_pl_are_not", vec![
         r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl), r(WordType::Adverb),
     ]);
 
     // =====================================================
-    // NEGATION COPULAR WITH ADJECTIVE + NOUN (My favorite color is not)
+    // NEGATION COPULAR WITH ADJECTIVE + NOUN
     // =====================================================
     
-    // Possessive + adjective + noun + is + not
     lexicon.add_pattern_slots("neg_copula_poss_adj_noun_sg_is_not", vec![
         r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg), 
         r(WordType::VerbBe), r(WordType::Adverb),
     ]);
     
-    // Possessive + adjective + noun + is + not + adjective
     lexicon.add_pattern_slots("neg_copula_poss_adj_noun_sg_is_not_adj", vec![
         r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg), 
         r(WordType::VerbBe), r(WordType::Adverb), r(WordType::Adjective),
     ]);
     
-    // Possessive + adjective + noun + is + not + noun
     lexicon.add_pattern_slots("neg_copula_poss_adj_noun_sg_is_not_noun", vec![
         r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg), 
         r(WordType::VerbBe), r(WordType::Adverb),
@@ -236,81 +225,69 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // NEGATION COPULAR CONTRACTIONS (isn't, aren't, wasn't, weren't)
+    // NEGATION COPULAR CONTRACTIONS
     // =====================================================
     
-    // Your name isn't
     lexicon.add_pattern_slots("neg_copula_cont_poss_noun_isnt", vec![
         r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adverb),
     ]);
     
-    // Your name isn't + adjective
     lexicon.add_pattern_slots("neg_copula_cont_poss_noun_isnt_adj", vec![
         r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), 
         r(WordType::Adverb), r(WordType::Adjective),
     ]);
     
-    // They aren't
     lexicon.add_pattern_slots("neg_copula_cont_pronoun_arent", vec![
         r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb),
     ]);
     
-    // He wasn't
     lexicon.add_pattern_slots("neg_copula_cont_past_sg3_wasnt", vec![
         r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adverb),
     ]);
     
-    // They weren't
     lexicon.add_pattern_slots("neg_copula_cont_past_pronoun_werent", vec![
         r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb),
     ]);
 
     // =====================================================
-    // NEGATION QUESTIONS WITH POSSESSIVES (Isn't your name?)
+    // NEGATION QUESTIONS WITH POSSESSIVES
     // =====================================================
     
-    // Isn't your name?
     lexicon.add_pattern_slots("neg_q_isnt_poss_noun", vec![
         r(WordType::VerbBe), r(WordType::Adverb), r(WordType::Determiner), r(WordType::NounSg),
     ]);
     
-    // Isn't your name + adjective?
     lexicon.add_pattern_slots("neg_q_isnt_poss_noun_adj", vec![
         r(WordType::VerbBe), r(WordType::Adverb), r(WordType::Determiner), 
         r(WordType::NounSg), r(WordType::Adjective),
     ]);
     
-    // Aren't your names?
     lexicon.add_pattern_slots("neg_q_arent_poss_noun_pl", vec![
         r(WordType::VerbPl), r(WordType::Adverb), r(WordType::Determiner), r(WordType::NounPl),
     ]);
     
-    // Isn't John?
     lexicon.add_pattern_slots("neg_q_isnt_name", vec![
         r(WordType::VerbBe), r(WordType::Adverb), r(WordType::NounSg),
     ]);
 
     // =====================================================
-    // FULL NEGATION QUESTIONS (Is your name not?)
+    // FULL NEGATION QUESTIONS
     // =====================================================
     
-    // Is your name not?
     lexicon.add_pattern_slots("neg_q_is_poss_noun_not", vec![
         r(WordType::VerbBe), r(WordType::Determiner), r(WordType::NounSg), r(WordType::Adverb),
     ]);
     
-    // Are your names not?
     lexicon.add_pattern_slots("neg_q_are_poss_noun_pl_not", vec![
         r(WordType::VerbPl), r(WordType::Determiner), r(WordType::NounPl), r(WordType::Adverb),
     ]);
     
-    // Is John not?
     lexicon.add_pattern_slots("neg_q_is_name_not", vec![
         r(WordType::VerbBe), r(WordType::NounSg), r(WordType::Adverb),
     ]);
 
     // =====================================================
-    // NEGATION MODAL (Subject + modal + not + Verb)
+    // NEGATION MODAL
     // =====================================================
 
     lexicon.add_pattern_slots("neg_modal_sg3_aux_not_verb", vec![
@@ -329,10 +306,9 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // NEGATION PAST (Subject + did + not + Verb)
+    // NEGATION PAST
     // =====================================================
 
-    // Subject + did + not + verb + object
     lexicon.add_pattern_slots("neg_past_pronoun_did_not_verb_noun", vec![
         r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Adverb), r(WordType::VerbPl),
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
@@ -344,26 +320,22 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // NEGATION SIMPLE PRESENT (Subject + do/does + not + Verb)
+    // NEGATION SIMPLE PRESENT
     // =====================================================
     
-    // I/you/we/they + do + not + verb
     lexicon.add_pattern_slots("neg_present_pronoun_do_not_verb", vec![
         r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::VerbPl),
     ]);
     
-    // He/she/it + does + not + verb
     lexicon.add_pattern_slots("neg_present_sg3_does_not_verb", vec![
         r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::Adverb), r(WordType::VerbPl),
     ]);
     
-    // Noun + does + not + verb (singular)
     lexicon.add_pattern_slots("neg_present_noun_sg_does_not_verb", vec![
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
         r(WordType::VerbSg), r(WordType::Adverb), r(WordType::VerbPl),
     ]);
     
-    // Noun + do + not + verb (plural)
     lexicon.add_pattern_slots("neg_present_noun_pl_do_not_verb", vec![
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
         r(WordType::VerbPl), r(WordType::Adverb), r(WordType::VerbPl),
@@ -373,52 +345,44 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // NEGATION QUESTIONS
     // =====================================================
     
-    // Aren't you?
     lexicon.add_pattern_slots("neg_q_are_pronoun", vec![
         r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj),
     ]);
     
-    // Isn't he/she/it?
     lexicon.add_pattern_slots("neg_q_is_sg3", vec![
         r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSg3),
     ]);
     
-    // Don't you/we/they?
     lexicon.add_pattern_slots("neg_q_do_pronoun", vec![
         r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj),
     ]);
     
-    // Doesn't he/she/it?
     lexicon.add_pattern_slots("neg_q_does_sg3", vec![
         r(WordType::VerbSg), r(WordType::Adverb), r(WordType::PronounSg3),
     ]);
 
     // =====================================================
-    // NEGATION DO/DOES QUESTIONS (Do/Does + Subject + not + Verb)
+    // NEGATION DO/DOES QUESTIONS
     // =====================================================
     
-    // Don't you like?
     lexicon.add_pattern_slots("neg_q_do_pronoun_not_verb", vec![
         r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPl),
     ]);
     
-    // Doesn't he like?
     lexicon.add_pattern_slots("neg_q_does_sg3_not_verb", vec![
         r(WordType::VerbSg), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPl),
     ]);
     
-    // Do you not like?
     lexicon.add_pattern_slots("neg_q_do_pronoun_not_verb_full", vec![
         r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::Adverb), r(WordType::VerbPl),
     ]);
     
-    // Does he not like?
     lexicon.add_pattern_slots("neg_q_does_sg3_not_verb_full", vec![
         r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::Adverb), r(WordType::VerbPl),
     ]);
 
     // =====================================================
-    // COPULAR WITH DEMONSTRATIVES (this/that/these/those)
+    // COPULAR WITH DEMONSTRATIVES
     // =====================================================
     
     lexicon.add_pattern_slots("copula_demo_is_adv", vec![
@@ -491,7 +455,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // YES/NO QUESTIONS WITH COMPLEMENTS (Be + Subject + Complement)
+    // YES/NO QUESTIONS WITH COMPLEMENTS
     // =====================================================
     
     lexicon.add_pattern_slots("q_am_i_adj", vec![
@@ -522,7 +486,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // PROGRESSIVE QUESTIONS (Be + Subject + VerbIng)
+    // PROGRESSIVE QUESTIONS
     // =====================================================
     
     lexicon.add_pattern_slots("q_am_i_ing", vec![
@@ -548,7 +512,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // PAST PROGRESSIVE QUESTIONS (Was/Were + Subject + VerbIng)
+    // PAST PROGRESSIVE QUESTIONS
     // =====================================================
     
     lexicon.add_pattern_slots("q_was_i_ing", vec![
@@ -564,7 +528,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     ]);
 
     // =====================================================
-    // QUESTIONS WITH DEMONSTRATIVES (Is/Are + this/that/these/those)
+    // QUESTIONS WITH DEMONSTRATIVES
     // =====================================================
     
     lexicon.add_pattern_slots("q_is_demo_adv", vec![
@@ -670,202 +634,6 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     lexicon.add_pattern_slots("q_did_sg3_adv", vec![
         r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::Adverb),
     ]);
-
-    // =====================================================
-    // WH- QUESTIONS (What/Where/When/Why/How + ...)
-    // =====================================================
-    
-    // What/Where/When/Why/How + is/are + subject
-    lexicon.add_pattern_slots("wh_q_subj_be", vec![
-        r(WordType::Adverb), r(WordType::VerbBe), r(WordType::PronounSubj),
-    ]);
-    
-    // What/Where/When/Why/How + do/does + subject + verb
-    lexicon.add_pattern_slots("wh_q_aux_subj_verb", vec![
-        r(WordType::Adverb), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),
-    ]);
-    
-    // What/Where/When/Why/How + did + subject + verb
-    lexicon.add_pattern_slots("wh_q_past_subj_verb", vec![
-        r(WordType::Adverb), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl),
-    ]);
-    
-    // What/Where/When/Why/How + is/are + noun phrase
-    lexicon.add_pattern_slots("wh_q_noun_be", vec![
-        r(WordType::Adverb), r(WordType::VerbBe),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-    ]);
-
-    // =====================================================
-    // TAG QUESTIONS (..., isn't it? / ..., aren't you?)
-    // =====================================================
-    
-    // Positive statement + negative tag
-    lexicon.add_pattern_slots("tag_q_pos_neg", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbSg), r(WordType::Adverb), r(WordType::PronounSg3),
-    ]);
-    
-    // Negative statement + positive tag
-    lexicon.add_pattern_slots("tag_q_neg_pos", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbSg), r(WordType::Adverb), r(WordType::Adverb), r(WordType::PronounSg3),
-    ]);
-
-    // =====================================================
-    // CHOICE QUESTIONS (Is it A or B?)
-    // =====================================================
-    
-    lexicon.add_pattern_slots("choice_q_is_a_or_b", vec![
-        r(WordType::VerbBe), r(WordType::PronounSg3),
-        o(WordType::Determiner), r(WordType::NounSg), r(WordType::Conjunction),
-        o(WordType::Determiner), r(WordType::NounSg),
-    ]);
-    
-    lexicon.add_pattern_slots("choice_q_are_a_or_b", vec![
-        r(WordType::VerbPl), r(WordType::PronounSubj),
-        o(WordType::Determiner), r(WordType::NounPl), r(WordType::Conjunction),
-        o(WordType::Determiner), r(WordType::NounPl),
-    ]);
-
-    // =====================================================
-    // FAMILIAL RELATIONSHIP PATTERNS
-    // =====================================================
-
-    // My mother is
-    lexicon.add_pattern_slots("fam_my_mother_is", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe),
-    ]);
-
-    // My mother is + adjective
-    lexicon.add_pattern_slots("fam_my_mother_is_adj", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adjective),
-    ]);
-
-    // My mother is + noun
-    lexicon.add_pattern_slots("fam_my_mother_is_noun", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-    ]);
-
-    // My mother is not
-    lexicon.add_pattern_slots("fam_my_mother_is_not", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adverb),
-    ]);
-
-    // My mother is not + adjective
-    lexicon.add_pattern_slots("fam_my_mother_is_not_adj", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), 
-        r(WordType::Adverb), r(WordType::Adjective),
-    ]);
-
-    // My mother works
-    lexicon.add_pattern_slots("fam_my_mother_verb", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbSg),
-    ]);
-
-    // My parents are
-    lexicon.add_pattern_slots("fam_my_parents_are", vec![
-        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl),
-    ]);
-
-    // My parents are + adjective
-    lexicon.add_pattern_slots("fam_my_parents_are_adj", vec![
-        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl), r(WordType::Adjective),
-    ]);
-
-    // My brother has
-    lexicon.add_pattern_slots("fam_my_brother_has", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbSg),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-    ]);
-
-    // My sisters have
-    lexicon.add_pattern_slots("fam_my_sisters_have", vec![
-        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-    ]);
-
-    // I have a brother
-    lexicon.add_pattern_slots("fam_i_have_brother", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPl), 
-        o(WordType::Determiner), r(WordType::NounSg),
-    ]);
-
-    // She has a sister
-    lexicon.add_pattern_slots("fam_she_has_sister", vec![
-        r(WordType::PronounSg3), r(WordType::VerbSg),
-        o(WordType::Determiner), r(WordType::NounSg),
-    ]);
-
-    // My mother's name is (possessive with apostrophe)
-    lexicon.add_pattern_slots("fam_poss_mothers_name_is", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::NounSg), 
-        r(WordType::VerbBe),
-    ]);
-
-    // My brother's car is red (possessive with apostrophe + adjective)
-    lexicon.add_pattern_slots("fam_poss_brothers_noun_is_adj", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::NounSg), 
-        r(WordType::VerbBe), r(WordType::Adjective),
-    ]);
-
-    // Questions about family
-    // Is your mother a doctor?
-    lexicon.add_pattern_slots("fam_q_is_your_mother_noun", vec![
-        r(WordType::VerbBe), r(WordType::Determiner), r(WordType::NounSg), 
-        o(WordType::Determiner), r(WordType::NounSg),
-    ]);
-
-    // Do you have a brother?
-    lexicon.add_pattern_slots("fam_q_do_you_have_noun", vec![
-        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), 
-        o(WordType::Determiner), r(WordType::NounSg),
-    ]);
-
-    // Does she have a sister?
-    lexicon.add_pattern_slots("fam_q_does_she_have_noun", vec![
-        r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl), 
-        o(WordType::Determiner), r(WordType::NounSg),
-    ]);
-
-    // How many siblings do you have?
-    lexicon.add_pattern_slots("fam_q_how_many_noun_do_you_have", vec![
-        r(WordType::Adverb), r(WordType::Adjective), r(WordType::NounPl), 
-        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),
-    ]);
-
-    // =====================================================
-    // SHORT PAST QUESTIONS (Did + Subject)
-    // =====================================================
-    
-    lexicon.add_pattern_slots("q_did_pronoun", vec![
-        r(WordType::VerbPast), r(WordType::PronounSubj),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_sg3", vec![
-        r(WordType::VerbPast), r(WordType::PronounSg3),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_noun_sg", vec![
-        r(WordType::VerbPast), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_noun_pl", vec![
-        r(WordType::VerbPast), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
-    ]);
-
-    // =====================================================
-    // PAST QUESTIONS WITH ADVERB (Did + Subject + Adverb)
-    // =====================================================
-    
-    lexicon.add_pattern_slots("q_did_pronoun_adv", vec![
-        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::Adverb),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_sg3_adv", vec![
-        r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::Adverb),
-    ]);
     
     lexicon.add_pattern_slots("q_did_noun_sg_adv", vec![
         r(WordType::VerbPast), o(WordType::Determiner), o(WordType::Adjective),
@@ -875,56 +643,6 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     lexicon.add_pattern_slots("q_did_noun_pl_adv", vec![
         r(WordType::VerbPast), o(WordType::Determiner), o(WordType::Adjective),
         r(WordType::NounPl), r(WordType::Adverb),
-    ]);
-
-    // =====================================================
-    // PAST TENSE QUESTIONS (Did + Subject + Verb)
-    // =====================================================
-    
-    lexicon.add_pattern_slots("q_did_pronoun_verb", vec![
-        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_sg3_verb", vec![
-        r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_noun_sg_verb", vec![
-        r(WordType::VerbPast), o(WordType::Determiner), o(WordType::Adjective),
-        r(WordType::NounSg), r(WordType::VerbPl),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_noun_pl_verb", vec![
-        r(WordType::VerbPast), o(WordType::Determiner), o(WordType::Adjective),
-        r(WordType::NounPl), r(WordType::VerbPl),
-    ]);
-
-    lexicon.add_pattern_slots("q_did_pronoun_verb_adv", vec![
-        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_sg3_verb_adv", vec![
-        r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::Adverb),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_pronoun_verb_noun", vec![
-        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_sg3_verb_noun", vec![
-        r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_pronoun_verb_pronoun", vec![
-        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl),
-        r(WordType::PronounObj),
-    ]);
-    
-    lexicon.add_pattern_slots("q_did_sg3_verb_pronoun", vec![
-        r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl),
-        r(WordType::PronounObj),
     ]);
 
     // =====================================================
@@ -1076,6 +794,682 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     lexicon.add_pattern_slots("prog_noun_pl_are_ing", vec![
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
         r(WordType::VerbPl), r(WordType::VerbIng), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE WITH OBJECT (Subject + Be + VerbIng + Object)
+    // Examples: "the dog is chasing the cat", "I am eating an apple"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("prog_i_am_ing_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_sg3_is_ing_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_pronoun_are_ing_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_ing_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_pl_are_ing_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE WITH POSSESSIVE OBJECT (Subject + Be + VerbIng + Possessive + Noun)
+    // Examples: "the dog is chasing my cat", "she is eating my apple"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("prog_sg3_is_ing_poss_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_pronoun_are_ing_poss_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_ing_poss_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_pl_are_ing_poss_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    // Progressive with possessive + adjective + noun
+    lexicon.add_pattern_slots("prog_sg3_is_ing_poss_adj_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_ing_poss_adj_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE WITH PRONOUN OBJECT (Subject + Be + VerbIng + Pronoun)
+    // Examples: "the dog is chasing me", "she is helping him"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("prog_sg3_is_ing_pronoun_obj", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_pronoun_are_ing_pronoun_obj", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_ing_pronoun_obj", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_pl_are_ing_pronoun_obj", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE WITH POSSESSIVE PRONOUN OBJECT (Subject + Be + VerbIng + Possessive Pronoun)
+    // Examples: "the dog is chasing mine", "she is eating yours"
+    // Note: Possessive pronouns (mine, yours, his, hers, ours, theirs)
+    // =====================================================
+    
+    lexicon.add_pattern_slots("prog_sg3_is_ing_poss_pronoun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::PronounSubj), o(WordType::Adverb),  // Using PronounSubj for possessive pronouns
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_ing_poss_pronoun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::PronounSubj), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE WITH MULTIPLE OBJECTS (Subject + Be + VerbIng + Object + Prepositional Phrase)
+    // Examples: "the dog is chasing the cat in the garden", "she is eating an apple at home"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("prog_sg3_is_ing_noun_prep_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_ing_noun_prep_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_sg3_is_ing_pronoun_obj_prep_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::PronounObj), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_ing_poss_noun_prep_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PAST PROGRESSIVE WITH PRONOUN OBJECT (Subject + was/were + VerbIng + Pronoun)
+    // Examples: "the dog was chasing me", "they were helping her"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("past_prog_sg3_was_ing_pronoun_obj", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("past_prog_pronoun_were_ing_pronoun_obj", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("past_prog_noun_sg_was_ing_pronoun_obj", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PAST PROGRESSIVE WITH POSSESSIVE OBJECT (Subject + was/were + VerbIng + Possessive + Noun)
+    // Examples: "the dog was chasing my cat", "she was eating his lunch"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("past_prog_sg3_was_ing_poss_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("past_prog_noun_sg_was_ing_poss_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // NEGATION PROGRESSIVE WITH PRONOUN OBJECT (Subject + Be + not + VerbIng + Pronoun)
+    // Examples: "the dog is not chasing me", "she is not helping him"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("neg_prog_sg3_is_not_ing_pronoun_obj", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("neg_prog_noun_sg_is_not_ing_pronoun_obj", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // NEGATION PROGRESSIVE WITH POSSESSIVE OBJECT (Subject + Be + not + VerbIng + Possessive + Noun)
+    // Examples: "the dog is not chasing my cat", "she is not eating his food"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("neg_prog_sg3_is_not_ing_poss_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("neg_prog_noun_sg_is_not_ing_poss_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE QUESTIONS WITH PRONOUN OBJECT (Be + Subject + VerbIng + Pronoun?)
+    // Examples: "Is the dog chasing me?", "Are they helping her?"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("q_prog_is_sg3_ing_pronoun_obj", vec![
+        r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::VerbIng),
+        r(WordType::PronounObj),
+    ]);
+    
+    lexicon.add_pattern_slots("q_prog_are_pronoun_ing_pronoun_obj", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng),
+        r(WordType::PronounObj),
+    ]);
+    
+    lexicon.add_pattern_slots("q_prog_is_noun_sg_ing_pronoun_obj", vec![
+        r(WordType::VerbBe), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbIng), r(WordType::PronounObj),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE QUESTIONS WITH POSSESSIVE OBJECT (Be + Subject + VerbIng + Possessive + Noun?)
+    // Examples: "Is the dog chasing my cat?", "Are you eating his food?"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("q_prog_is_sg3_ing_poss_noun", vec![
+        r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("q_prog_are_pronoun_ing_poss_noun", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("q_prog_is_noun_sg_ing_poss_noun", vec![
+        r(WordType::VerbBe), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbIng), r(WordType::Determiner), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // VERB + OBJECT + INFINITIVE (Subject + Verb + Object + to + Verb)
+    // Examples: "I want you to go", "she told me to leave"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("verb_obj_inf_pronoun_verbpl_pronoun_to_verb", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj),
+        r(WordType::Preposition), r(WordType::VerbPl), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("verb_obj_inf_sg3_verbsg_pronoun_to_verb", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::PronounObj),
+        r(WordType::Preposition), r(WordType::VerbPl), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("verb_obj_inf_noun_sg_verbsg_noun_to_verb", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::Preposition), r(WordType::VerbPl),
+    ]);
+
+    // =====================================================
+    // DOUBLE OBJECT CONSTRUCTIONS (Subject + Verb + Object + Object)
+    // Examples: "I gave her the book", "she sent me a letter"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("double_obj_pronoun_verbpl_pronoun_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("double_obj_sg3_verbsg_pronoun_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::PronounObj),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("double_obj_noun_sg_verbsg_noun_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    // Progressive with pronoun object
+    lexicon.add_pattern_slots("prog_sg3_is_ing_pronoun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_pronoun_are_ing_pronoun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::PronounObj), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE WITH PREPOSITIONAL PHRASE
+    // Examples: "the dog is running in the park", "she is sitting on the chair"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("prog_sg3_is_ing_prep_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_pronoun_are_ing_prep_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_ing_prep_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_pl_are_ing_prep_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::VerbIng), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE WITH ADVERB
+    // Examples: "the dog is happily chasing the cat", "she is running quickly"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("prog_sg3_is_adv_ing_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("prog_noun_sg_is_adv_ing_prep_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // NEGATION PROGRESSIVE (Subject + Be + not + VerbIng + Object)
+    // Examples: "the dog is not chasing the cat", "I am not eating"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("neg_prog_i_am_not_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("neg_prog_i_am_not_ing_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("neg_prog_sg3_is_not_ing_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("neg_prog_noun_sg_is_not_ing_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // PROGRESSIVE QUESTIONS (Be + Subject + VerbIng + Object)
+    // Examples: "Is the dog chasing the cat?", "Are you eating?"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("q_prog_is_sg3_ing_noun", vec![
+        r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("q_prog_are_pronoun_ing_noun", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("q_prog_is_noun_sg_ing_noun", vec![
+        r(WordType::VerbBe), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("q_prog_are_noun_pl_ing_noun", vec![
+        r(WordType::VerbPl), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // PAST PROGRESSIVE WITH OBJECT (Was/Were + Subject + VerbIng + Object)
+    // Examples: "the dog was chasing the cat", "they were eating dinner"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("past_prog_sg3_was_ing_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("past_prog_pronoun_were_ing_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("past_prog_noun_sg_was_ing_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("past_prog_noun_pl_were_ing_prep_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::VerbIng), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // NEGATION PAST PROGRESSIVE (Subject + was/were + not + VerbIng + Object)
+    // Examples: "the dog was not chasing the cat"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("neg_past_prog_sg3_was_not_ing_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("neg_past_prog_noun_sg_was_not_ing_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // PASSIVE VOICE (Subject + be + past participle)
+    // Examples: "the cat is chased by the dog", "the cake was eaten"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("passive_sg3_is_pastpart", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbPast),
+        o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("passive_noun_sg_is_pastpart", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbPast), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("passive_noun_pl_are_pastpart", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::VerbPast), o(WordType::Adverb),
+    ]);
+    
+    // Passive with "by" phrase
+    lexicon.add_pattern_slots("passive_noun_sg_is_pastpart_by_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbPast), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("passive_noun_pl_are_pastpart_by_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::VerbPast), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // COMPLEX SENTENCES WITH THAT-CLAUSES
+    // Examples: "I think that the dog is chasing the cat"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("complex_pronoun_verb_that_clause", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Conjunction),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("complex_sg3_verbsg_that_clause", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::Conjunction),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // ADJECTIVE PHRASES (be + adjective + preposition)
+    // Examples: "the dog is afraid of the cat", "she is good at singing"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("adjphrase_sg3_is_adj_prep_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adjective),
+        r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("adjphrase_noun_sg_is_adj_prep_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Adjective), r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("adjphrase_pronoun_are_adj_prep_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adjective),
+        r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // VERB + INFINITIVE (Subject + verb + to + verb)
+    // Examples: "I want to eat", "she needs to go home"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("inf_pronoun_verbpl_to_verb", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Preposition),
+        r(WordType::VerbPl), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("inf_sg3_verbsg_to_verb", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::Preposition),
+        r(WordType::VerbPl), o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("inf_noun_sg_verbsg_to_verb_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg), r(WordType::Preposition), r(WordType::VerbPl),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // VERB + GERUND (Subject + verb + VerbIng)
+    // Examples: "I enjoy reading", "she likes swimming"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("gerund_pronoun_verbpl_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        o(WordType::Adverb),
+    ]);
+    
+    lexicon.add_pattern_slots("gerund_sg3_verbsg_ing_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // COMPARATIVE STRUCTURES (Subject + be + adjective + than + noun)
+    // Examples: "the dog is bigger than the cat", "she is faster than him"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("comparative_noun_sg_is_adj_than_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Adjective), r(WordType::Conjunction),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("comparative_pronoun_are_adj_than_pronoun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adjective),
+        r(WordType::Conjunction), r(WordType::PronounObj),
+    ]);
+
+    // =====================================================
+    // SUPERLATIVE STRUCTURES (Subject + be + the + adjective + of/in)
+    // Examples: "the dog is the biggest in the park"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("superlative_noun_sg_is_det_adj_prep_noun", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Determiner), r(WordType::Adjective),
+        r(WordType::Preposition),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // POSSESSIVE WITH GERUND (Possessive + VerbIng + Object)
+    // Examples: "the dog's chasing the cat", "my singing annoys him"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("poss_gerund_noun_sg_poss_ing_noun", vec![
+        o(WordType::Determiner), r(WordType::NounSg), r(WordType::NounSg),
+        r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("poss_gerund_det_ing_noun", vec![
+        r(WordType::Determiner), r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // CONDITIONAL SENTENCES (If + subject + verb, subject + will + verb)
+    // Examples: "if the dog chases the cat, the cat will run"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("conditional_if_present_future", vec![
+        r(WordType::Conjunction), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::Conjunction), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::Auxiliary), r(WordType::VerbPl),
+    ]);
+    
+    lexicon.add_pattern_slots("conditional_if_pronoun_present_pronoun_will_verb", vec![
+        r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::VerbPl),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::Auxiliary),
+        r(WordType::VerbPl),
+    ]);
+
+    // =====================================================
+    // ADVERBIAL CLAUSES (When/While/Because + clause, main clause)
+    // Examples: "when the dog barks, the cat runs away"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("advclause_when_subj_verb_main", vec![
+        r(WordType::Conjunction), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg), r(WordType::Conjunction),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg), r(WordType::Adverb),
+    ]);
+
+    // =====================================================
+    // REPORTED SPEECH (Subject + said/told + that + clause)
+    // Examples: "she said that the dog is chasing the cat"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("reported_speech_pronoun_said_that_clause", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Conjunction),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("reported_speech_sg3_told_obj_that_clause", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::PronounObj),
+        r(WordType::Conjunction),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbPast),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+
+    // =====================================================
+    // THERE + BE + NOUN + VERBING (existential with progressive)
+    // Examples: "there is a dog chasing the cat"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("existential_there_is_noun_ing_noun", vec![
+        r(WordType::Adverb), r(WordType::VerbBe),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+    ]);
+    
+    lexicon.add_pattern_slots("existential_there_are_noun_ing_noun", vec![
+        r(WordType::Adverb), r(WordType::VerbPl),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbIng),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
     ]);
 
     // =====================================================
@@ -1378,6 +1772,167 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
     ]);
 
+    // =====================================================
+    // POSSESSIVE PATTERNS WITH APOSTROPHE TOKEN
+    // Examples: "John's car", "the cat's toy", "dogs' toys"
+    // Note: Apostrophe is tokenized separately by utils/mod.rs
+    // =====================================================
+    
+    // Proper noun + apostrophe + s + noun
+    // "John's car", "Mary's house"
+    lexicon.add_pattern_slots("poss_name_apos_s_noun", vec![
+        r(WordType::NounSg),               // "John"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::NounSg),               // "car"
+    ]);
+    
+    // Proper noun + apostrophe + s + adjective + noun
+    // "John's red car"
+    lexicon.add_pattern_slots("poss_name_apos_s_adj_noun", vec![
+        r(WordType::NounSg),               // "John"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::Adjective),            // "red"
+        r(WordType::NounSg),               // "car"
+    ]);
+    
+    // Determiner + noun + apostrophe + s + noun
+    // "the cat's toy", "a dog's bone"
+    lexicon.add_pattern_slots("poss_det_noun_apos_s_noun", vec![
+        r(WordType::Determiner),           // "the"
+        r(WordType::NounSg),               // "cat"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::NounSg),               // "toy"
+    ]);
+    
+    // Determiner + adjective + noun + apostrophe + s + noun
+    // "the big cat's toy"
+    lexicon.add_pattern_slots("poss_det_adj_noun_apos_s_noun", vec![
+        r(WordType::Determiner),           // "the"
+        r(WordType::Adjective),            // "big"
+        r(WordType::NounSg),               // "cat"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::NounSg),               // "toy"
+    ]);
+    
+    // Plural noun + apostrophe (no s) + noun
+    // "dogs' toys", "teachers' lounge"
+    lexicon.add_pattern_slots("poss_pl_noun_apos_noun", vec![
+        r(WordType::NounPl),               // "dogs"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounPl),               // "toys"
+    ]);
+    
+    // Determiner + plural noun + apostrophe + noun
+    // "the dogs' toys"
+    lexicon.add_pattern_slots("poss_det_pl_noun_apos_noun", vec![
+        r(WordType::Determiner),           // "the"
+        r(WordType::NounPl),               // "dogs"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounPl),               // "toys"
+    ]);
+    
+    // Name ending with s + apostrophe only (no additional s)
+    // "James' car", "Jesus' teachings"
+    lexicon.add_pattern_slots("poss_name_s_apos_noun", vec![
+        r(WordType::NounSg),               // "James"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "car"
+    ]);
+    
+    // =====================================================
+    // PROGRESSIVE WITH POSSESSIVE OBJECT (apostrophe form)
+    // Examples: "the dog is chasing John's cat"
+    // =====================================================
+    
+    // Singular subject + possessive object (name + apostrophe + s)
+    lexicon.add_pattern_slots("prog_sg_subj_poss_apos_obj", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::NounSg),               // "John"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::NounSg),               // "cat"
+    ]);
+    
+    // Singular subject + possessive object (determiner + noun + apostrophe + s)
+    // "the dog is chasing the cat's toy"
+    lexicon.add_pattern_slots("prog_sg_subj_det_poss_apos_obj", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbIng),
+        r(WordType::Determiner),           // "the"
+        r(WordType::NounSg),               // "cat"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::NounSg),               // "toy"
+    ]);
+    
+    // Plural subject + possessive object
+    // "the dogs are chasing John's cat"
+    lexicon.add_pattern_slots("prog_pl_subj_poss_apos_obj", vec![
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::NounSg),               // "John"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::NounSg),               // "cat"
+    ]);
+    
+    // =====================================================
+    // POSSESSIVE AS SUBJECT
+    // Examples: "John's car is red", "The cat's toy is missing"
+    // =====================================================
+    
+    // Possessive as subject of copular sentence
+    lexicon.add_pattern_slots("poss_subj_apos_s_noun_copula_adj", vec![
+        r(WordType::NounSg),               // "John"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::NounSg),               // "car"
+        r(WordType::VerbBe),               // "is"
+        r(WordType::Adjective),            // "red"
+    ]);
+    
+    // Possessive as subject in progressive sentence
+    // "John's dog is chasing the cat"
+    lexicon.add_pattern_slots("poss_subj_apos_s_noun_prog_obj", vec![
+        r(WordType::NounSg),               // "John"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+        r(WordType::NounSg),               // "dog"
+        r(WordType::VerbBe),               // "is"
+        r(WordType::VerbIng),              // "chasing"
+        r(WordType::Determiner),           // "the"
+        r(WordType::NounSg),               // "cat"
+    ]);
+    
+    // =====================================================
+    // DOUBLE POSSESSIVE (of + possessive)
+    // Examples: "a friend of John's", "a car of my mother's"
+    // =====================================================
+    
+    lexicon.add_pattern_slots("double_poss_of_name_apos_s", vec![
+        r(WordType::Determiner),           // "a"
+        r(WordType::NounSg),               // "friend"
+        r(WordType::Preposition),          // "of"
+        r(WordType::NounSg),               // "John"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+    ]);
+    
+    lexicon.add_pattern_slots("double_poss_of_det_noun_apos_s", vec![
+        r(WordType::Determiner),           // "a"
+        r(WordType::NounSg),               // "car"
+        r(WordType::Preposition),          // "of"
+        r(WordType::Determiner),           // "my"
+        r(WordType::NounSg),               // "mother"
+        r(WordType::Apostrophe),           // "'"
+        r(WordType::NounSg),               // "s"
+    ]);
+
     let _ = (r, o);
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }
@@ -1431,5 +1986,10 @@ pub fn show_patterns(lexicon: &Lexicon) {
     println!("   • Imperatives: verb first (no subject)");
     println!("   • Existential: there + is/are + noun phrase");
     println!("   • Fragments: bare nouns, noun phrases, bare pronouns accepted");
+    println!("   • Progressive: be + VerbIng for ongoing actions");
+    println!("   • Passive: be + past participle");
+    println!("   • Infinitives: to + base verb");
+    println!("   • Gerunds: VerbIng as noun");
+    println!("   • Conditionals: if... then...");
     println!();
 }
