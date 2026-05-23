@@ -10,7 +10,12 @@ use patterns::init_patterns;
 use utils::{split_words, downcase_atom};
 
 use colored::*;
-use messagio::*;
+use messagio::{
+    load_config, apply_config, enable_sound, disable_sound, 
+    get_pulse_speed_ms, set_pulse_speed_ms, get_spinner_speed_ms,
+    set_spinner_speed_ms, get_beep_interval_ms,
+    pulse_custom, message, spinner, SOUND_ENABLED, SoundType, Color
+};
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -31,7 +36,7 @@ fn main() {
     if *SOUND_ENABLED.lock().unwrap() {
         pulse_custom("🎧 Audio feedback enabled - single beep mode!", Color::Green, SoundType::Beep, 1);
     } else {
-        println!("{}", info("🔇 Audio disabled - type :help to see commands"));
+        message("🔇 Audio disabled - type :help to see commands").color(Color::Yellow).send();
     }
     println!();
 
@@ -171,7 +176,7 @@ fn validate(lexicon: &Lexicon, sentence: &str) {
                 
                 pulse_error_enhanced(&error_msg, 2);
                 
-                // Highlight the problematic word (without .bold() method)
+                // Highlight the problematic word
                 message(&format!("  💡 Problem word: '{}'", fail.word))
                     .color(Color::Red)
                     .send();
@@ -281,6 +286,7 @@ fn abbrev(t: &WordType) -> &'static str {
         WordType::Preposition => "Prep",
         WordType::Adverb      => "Adv",
         WordType::Conjunction => "Conj",
+        WordType::Apostrophe  => "'",
         WordType::Unknown     => "?",
     }
 }
@@ -295,10 +301,6 @@ fn status_warn() -> String {
 
 fn status_error() -> String {
     format!("✗ ERROR")
-}
-
-fn info(msg: &str) -> String {
-    format!("ℹ {}", msg)
 }
 
 fn print_help() {
@@ -383,7 +385,6 @@ fn toggle_audio_menu() {
                 let new_vol = (config.volume_percent + 5).min(100);
                 config.volume_percent = new_vol;
                 apply_config(&config);
-                save_config(&config);
                 pulse_custom(&format!("Volume: {}%", new_vol), Color::Cyan, SoundType::Beep, 1);
             }
             "-" => {
@@ -391,7 +392,6 @@ fn toggle_audio_menu() {
                 let new_vol = (config.volume_percent as i32 - 5).max(0) as u32;
                 config.volume_percent = new_vol;
                 apply_config(&config);
-                save_config(&config);
                 pulse_custom(&format!("Volume: {}%", new_vol), Color::Cyan, SoundType::Beep, 1);
             }
             "s" => {
