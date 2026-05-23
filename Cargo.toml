@@ -8,4 +8,4 @@ colored = "2.0"
 rodio = "0.17"
 rustyline = "14.0"
 once_cell = "1.19"
-messagio = { git = "https://github.com/d4140n-4h3-1/messagio.git" }
+messagio = { git = "https://codeberg.org/PhantomFox/messagio.git" }
