@@ -1,0 +1,31 @@
+// lexicon/nouns/sublexicon/body.rs
+
+use super::super::super::{Lexicon, WordType};
+
+fn add(lexicon: &mut Lexicon, words: &[&str]) {
+    for w in words {
+        lexicon.add_word(w, WordType::NounSg);
+    }
+}
+
+pub fn load(lexicon: &mut Lexicon) {
+    add(lexicon, &[
+        // Head & face
+        "head", "face", "forehead", "eyebrow", "eyelid", "eye",
+        "ear", "nose", "nostril", "mouth", "lip", "chin", "cheek",
+        "jaw", "tongue", "throat",
+
+        // Neck & torso
+        "neck", "shoulder", "chest", "back", "stomach", "rib", "spine", "hip",
+
+        // Upper limb
+        "arm", "elbow", "wrist", "hand", "finger", "thumb", "palm",
+
+        // Lower limb
+        "leg", "knee", "ankle", "foot", "toe", "heel",
+
+        // Internal organs & tissue
+        "heart", "lung", "brain", "bone", "muscle", "nerve",
+        "vein", "skin", "hair", "tooth",
+    ]);
+}
