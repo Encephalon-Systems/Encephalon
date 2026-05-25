@@ -49,7 +49,66 @@ fn main() {
     spinner_handle.finish_success("Ready!");
     println!();
 
+    // Show lexicon statistics
+    show_lexicon_stats(&lexicon);
+    println!();
+
     run(&lexicon);
+}
+
+fn show_lexicon_stats(lexicon: &Lexicon) {
+    println!("{}", "════════════════════════════════════════════════════════".cyan().dimmed());
+    println!("{}", "                    LEXICON STATS".cyan().bold());
+    println!("{}", "════════════════════════════════════════════════════════".cyan().dimmed());
+    
+    let verb_count = lexicon.list_words_by_type(&WordType::VerbPl).len() +
+                     lexicon.list_words_by_type(&WordType::VerbSg).len() +
+                     lexicon.list_words_by_type(&WordType::VerbPast).len() +
+                     lexicon.list_words_by_type(&WordType::VerbIng).len() +
+                     lexicon.list_words_by_type(&WordType::VerbBe).len();
+    
+    let noun_count = lexicon.list_words_by_type(&WordType::NounSg).len() +
+                     lexicon.list_words_by_type(&WordType::NounPl).len();
+    
+    let adj_count = lexicon.list_words_by_type(&WordType::Adjective).len();
+    let adv_count = lexicon.list_words_by_type(&WordType::Adverb).len();
+    let prep_count = lexicon.list_words_by_type(&WordType::Preposition).len();
+    let conj_count = lexicon.list_words_by_type(&WordType::Conjunction).len();
+    let det_count = lexicon.list_words_by_type(&WordType::Determiner).len();
+    let pronoun_count = lexicon.list_words_by_type(&WordType::PronounSubj).len() +
+                        lexicon.list_words_by_type(&WordType::PronounObj).len() +
+                        lexicon.list_words_by_type(&WordType::PronounSg3).len();
+    let aux_count = lexicon.list_words_by_type(&WordType::Auxiliary).len();
+    let qword_count = lexicon.list_words_by_type(&WordType::QuestionWord).len();
+    
+    println!("  📚 Total unique words: {}", lexicon.word_count());
+    println!("  ─────────────────────────────────────────────");
+    println!("  🔤 Verbs:     {:>4} (Pl: {}, Sg: {}, Past: {}, Ing: {}, Be: {})", 
+             verb_count,
+             lexicon.list_words_by_type(&WordType::VerbPl).len(),
+             lexicon.list_words_by_type(&WordType::VerbSg).len(),
+             lexicon.list_words_by_type(&WordType::VerbPast).len(),
+             lexicon.list_words_by_type(&WordType::VerbIng).len(),
+             lexicon.list_words_by_type(&WordType::VerbBe).len());
+    println!("  📚 Nouns:     {:>4} (Sg: {}, Pl: {})", 
+             noun_count,
+             lexicon.list_words_by_type(&WordType::NounSg).len(),
+             lexicon.list_words_by_type(&WordType::NounPl).len());
+    println!("  🎨 Adjectives: {:>4}", adj_count);
+    println!("  ⚡ Adverbs:   {:>4}", adv_count);
+    println!("  📍 Prepositions: {:>3}", prep_count);
+    println!("  🔗 Conjunctions: {:>3}", conj_count);
+    println!("  🔍 Determiners: {:>3}", det_count);
+    println!("  👤 Pronouns:  {:>4} (Subj: {}, Obj: {}, Sg3: {})",
+             pronoun_count,
+             lexicon.list_words_by_type(&WordType::PronounSubj).len(),
+             lexicon.list_words_by_type(&WordType::PronounObj).len(),
+             lexicon.list_words_by_type(&WordType::PronounSg3).len());
+    println!("  ⚙️ Auxiliaries: {:>3}", aux_count);
+    println!("  ❓ Question words: {:>2}", qword_count);
+    println!("  ─────────────────────────────────────────────");
+    println!("  📋 Total patterns: {}", lexicon.patterns.len());
+    println!("{}", "════════════════════════════════════════════════════════".cyan().dimmed());
 }
 
 fn run(lexicon: &Lexicon) {
@@ -69,6 +128,10 @@ fn run(lexicon: &Lexicon) {
                 break;
             }
             ":help"     => print_help(),
+            ":stats"    => {
+                pulse_custom("📊 Showing lexicon statistics...", Color::Cyan, SoundType::Beep, 1);
+                show_lexicon_stats(lexicon);
+            }
             ":list"     => {
                 pulse_custom("📚 Showing lexicon...", Color::Cyan, SoundType::Beep, 1);
                 lexicon.show_lexicon();
@@ -83,13 +146,23 @@ fn run(lexicon: &Lexicon) {
                 lexicon.clear_cache();
                 pulse_custom("🧹 Cache cleared!", Color::Green, SoundType::Beep, 1);
             }
-            ":suggest" if input.len() > 8 => {
-                let word = &input[8..].trim();
-                let suggestions = lexicon.suggest_corrections(word);
-                if suggestions.is_empty() {
-                    pulse_error_enhanced(&format!("No suggestions for '{}'", word), 2);
+            cmd if cmd.starts_with(":suggest") => {
+                let parts: Vec<&str> = input.split_whitespace().collect();
+                if parts.len() < 2 {
+                    message("Usage: :suggest <word> - Get spelling suggestions for a word")
+                        .color(Color::Yellow)
+                        .send();
+                    message("Example: :suggest recieve")
+                        .color(Color::Cyan)
+                        .send();
                 } else {
-                    pulse_custom(&format!("Suggestions for '{}': {:?}", word, suggestions), Color::Cyan, SoundType::Beep, 1);
+                    let word = parts[1];
+                    let suggestions = lexicon.suggest_corrections(word);
+                    if suggestions.is_empty() {
+                        pulse_custom(&format!("No suggestions for '{}'", word), Color::Yellow, SoundType::Warning, 2);
+                    } else {
+                        pulse_custom(&format!("Suggestions for '{}': {:?}", word, suggestions), Color::Cyan, SoundType::Beep, 1);
+                    }
                 }
             }
             _           => validate(lexicon, input),
@@ -270,6 +343,7 @@ fn play_warning_sound() -> Result<(), String> {
 fn abbrev(t: &WordType) -> &'static str {
     match t {
         WordType::Determiner  => "Det",
+        WordType::QuestionWord => "Q",
         WordType::NounSg      => "N.sg",
         WordType::NounPl      => "N.pl",
         WordType::VerbSg      => "V.sg",
@@ -318,11 +392,12 @@ fn print_help() {
     println!();
     message("Commands:").send();
     println!("  {} :list      — show all words in lexicon", "▶".green());
+    println!("  {} :stats     — show lexicon statistics", "▶".green());
     println!("  {} :patterns  — show all grammar patterns", "▶".green());
     println!("  {} :audio     — toggle audio feedback", "▶".green());
     println!("  {} :speed     — show/adjust animation speeds", "▶".green());
     println!("  {} :clear     — clear word type cache", "▶".green());
-    println!("  {} :suggest <word> — show spelling suggestions", "▶".green());
+    println!("  {} :suggest <word> — show spelling suggestions (e.g., :suggest recieve)", "▶".green());
     println!("  {} :quit      — exit", "▶".green());
     println!();
     message("Audio & Visual Feedback:").send();
