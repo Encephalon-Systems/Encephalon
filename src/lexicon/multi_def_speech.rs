@@ -60,16 +60,15 @@ pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
     MultiDefWord::new("study",   vec![WordType::VerbPl, WordType::NounSg]),
     MultiDefWord::new("visit",   vec![WordType::VerbPl, WordType::NounSg]),
     MultiDefWord::new("review",  vec![WordType::VerbPl, WordType::NounSg]),
-    // Fixed: "record" defaults to VerbPl (record as in "to record") rather than NounSg (a record)
     MultiDefWord::new("record",  vec![WordType::VerbPl, WordType::NounSg]),
     MultiDefWord::new("present", vec![WordType::VerbPl, WordType::NounSg, WordType::Adjective]),
-    MultiDefWord::new("object",  vec![WordType::NounSg, WordType::VerbPl]),    // OB-ject vs ob-JECT
+    MultiDefWord::new("object",  vec![WordType::NounSg, WordType::VerbPl]),
     MultiDefWord::new("subject", vec![WordType::NounSg, WordType::VerbPl, WordType::Adjective]),
-    MultiDefWord::new("permit",  vec![WordType::NounSg, WordType::VerbPl]),    // PER-mit vs per-MIT
-    MultiDefWord::new("conduct", vec![WordType::NounSg, WordType::VerbPl]),    // CON-duct vs con-DUCT
-    MultiDefWord::new("produce", vec![WordType::NounSg, WordType::VerbPl]),    // PRO-duce vs pro-DUCE
-    MultiDefWord::new("refuse",  vec![WordType::VerbPl, WordType::NounSg]),    // re-FUSE vs REF-use
-    MultiDefWord::new("desert",  vec![WordType::NounSg, WordType::VerbPl]),    // DES-ert vs de-SERT
+    MultiDefWord::new("permit",  vec![WordType::NounSg, WordType::VerbPl]),
+    MultiDefWord::new("conduct", vec![WordType::NounSg, WordType::VerbPl]),
+    MultiDefWord::new("produce", vec![WordType::NounSg, WordType::VerbPl]),
+    MultiDefWord::new("refuse",  vec![WordType::VerbPl, WordType::NounSg]),
+    MultiDefWord::new("desert",  vec![WordType::NounSg, WordType::VerbPl]),
 
     // =====================================================
     // NOUN / ADJECTIVE pairs
@@ -226,7 +225,7 @@ pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
 /// Call this LAST in load_all() so it doesn't get overwritten by other loaders.
 pub fn load_multi_def_words(lexicon: &mut Lexicon) {
     for entry in MULTI_DEF_WORDS.iter() {
-        lexicon.add_word(entry.word, entry.default.clone());
+        lexicon.add_word_types(entry.word, entry.types.clone());
     }
     println!("✓ Loaded {} multi-definition words", MULTI_DEF_WORDS.len());
 }
@@ -243,7 +242,7 @@ pub fn disambiguate(
 
     // Rule 1: After a determiner → noun
     if let Some(prev) = prev_word {
-        if lexicon.get_type(prev) == Some(&WordType::Determiner)
+        if lexicon.has_type(prev, &WordType::Determiner)
             && entry.types.contains(&WordType::NounSg)
         {
             return Some(WordType::NounSg);
@@ -260,7 +259,7 @@ pub fn disambiguate(
 
     // Rule 3: After an adjective → noun
     if let Some(prev) = prev_word {
-        if lexicon.get_type(prev) == Some(&WordType::Adjective)
+        if lexicon.has_type(prev, &WordType::Adjective)
             && entry.types.contains(&WordType::NounSg)
         {
             return Some(WordType::NounSg);
@@ -269,22 +268,19 @@ pub fn disambiguate(
 
     // Rule 4: After a subject or Sg3 pronoun → verb
     if let Some(prev) = prev_word {
-        match lexicon.get_type(prev) {
-            Some(WordType::PronounSubj) | Some(WordType::PronounSg3) => {
-                if entry.types.contains(&WordType::VerbPl) {
-                    return Some(WordType::VerbPl);
-                }
-                if entry.types.contains(&WordType::VerbSg) {
-                    return Some(WordType::VerbSg);
-                }
+        if lexicon.has_type(prev, &WordType::PronounSubj) || lexicon.has_type(prev, &WordType::PronounSg3) {
+            if entry.types.contains(&WordType::VerbPl) {
+                return Some(WordType::VerbPl);
             }
-            _ => {}
+            if entry.types.contains(&WordType::VerbSg) {
+                return Some(WordType::VerbSg);
+            }
         }
     }
 
     // Rule 5: Before a singular noun → adjective
     if let Some(next) = next_word {
-        if lexicon.get_type(next) == Some(&WordType::NounSg)
+        if lexicon.has_type(next, &WordType::NounSg)
             && entry.types.contains(&WordType::Adjective)
         {
             return Some(WordType::Adjective);
@@ -293,11 +289,10 @@ pub fn disambiguate(
 
     // Rule 6: Before a verb → pronoun subject, then noun subject
     if let Some(next) = next_word {
-        if matches!(
-            lexicon.get_type(next),
-            Some(WordType::VerbSg) | Some(WordType::VerbPl)
-            | Some(WordType::VerbBe) | Some(WordType::VerbIng)
-        ) {
+        if lexicon.has_type(next, &WordType::VerbSg) ||
+           lexicon.has_type(next, &WordType::VerbPl) ||
+           lexicon.has_type(next, &WordType::VerbBe) ||
+           lexicon.has_type(next, &WordType::VerbIng) {
             if entry.types.contains(&WordType::PronounSubj) {
                 return Some(WordType::PronounSubj);
             }
@@ -309,7 +304,7 @@ pub fn disambiguate(
 
     // Rule 7: After a preposition → noun, then object pronoun
     if let Some(prev) = prev_word {
-        if lexicon.get_type(prev) == Some(&WordType::Preposition) {
+        if lexicon.has_type(prev, &WordType::Preposition) {
             if entry.types.contains(&WordType::NounSg) {
                 return Some(WordType::NounSg);
             }
@@ -345,6 +340,7 @@ pub fn is_multi_def(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lexicon::Lexicon;
 
     #[test]
     fn test_multi_def_lookup() {
@@ -375,20 +371,34 @@ mod tests {
 
     #[test]
     fn test_default_is_first() {
-        // Fixed: "record" defaults to VerbPl now (to record)
         let entry = MULTI_DEF_WORDS.iter().find(|e| e.word == "record").unwrap();
         assert_eq!(entry.default, WordType::VerbPl);
 
-        // "run" defaults to VerbPl
         let entry = MULTI_DEF_WORDS.iter().find(|e| e.word == "run").unwrap();
         assert_eq!(entry.default, WordType::VerbPl);
         
-        // "my" defaults to Determiner
         let entry = MULTI_DEF_WORDS.iter().find(|e| e.word == "my").unwrap();
         assert_eq!(entry.default, WordType::Determiner);
         
-        // "mother" defaults to NounSg
         let entry = MULTI_DEF_WORDS.iter().find(|e| e.word == "mother").unwrap();
         assert_eq!(entry.default, WordType::NounSg);
+    }
+    
+    #[test]
+    fn test_disambiguation() {
+        let mut lexicon = Lexicon::new();
+        load_multi_def_words(&mut lexicon);
+        
+        // Add required types for testing
+        lexicon.add_word("the", WordType::Determiner);
+        lexicon.add_word("i", WordType::PronounSubj);
+        
+        // Test determiner + noun context
+        let result = disambiguate(&lexicon, "run", Some("the"), None);
+        assert_eq!(result, Some(WordType::NounSg));
+        
+        // Test pronoun + verb context  
+        let result = disambiguate(&lexicon, "run", Some("i"), None);
+        assert_eq!(result, Some(WordType::VerbPl));
     }
 }

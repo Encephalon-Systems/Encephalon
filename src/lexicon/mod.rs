@@ -1,10 +1,11 @@
-// lexicon/mod.rs - Lexicon module with dynamic verb handling
+// lexicon/mod.rs - Lexicon module with dynamic verb handling and multiple types per word
 
 mod common;
 mod core;
 mod multi_def_speech;
 mod nouns;
 mod verbs;
+mod adverbs;
 
 pub use common::load_common;
 pub use core::load_core;
@@ -24,6 +25,7 @@ static WORD_TYPE_CACHE: Lazy<Mutex<HashMap<String, WordType>>> = Lazy::new(|| Mu
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WordType {
     Determiner,
+    QuestionWord,
     NounSg,
     NounPl,
     VerbSg,
@@ -89,7 +91,7 @@ impl Pattern {
 }
 
 pub struct Lexicon {
-    pub words: HashMap<String, WordType>,
+    pub words: HashMap<String, Vec<WordType>>,  // Multiple types per word
     pub patterns: Vec<Pattern>,
 }
 
@@ -110,15 +112,45 @@ impl Lexicon {
     }
 
     pub fn add_word(&mut self, text: &str, word_type: WordType) {
-        self.words.insert(text.to_string(), word_type);
+        self.words
+            .entry(text.to_string())
+            .or_insert_with(Vec::new)
+            .push(word_type);
+        
+        // Clear cache for this word
+        if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
+            cache.remove(text);
+        }
+    }
+    
+    /// Add multiple types for a word at once
+    pub fn add_word_types(&mut self, text: &str, types: Vec<WordType>) {
+        self.words
+            .entry(text.to_string())
+            .or_insert_with(Vec::new)
+            .extend(types);
+        
         // Clear cache for this word
         if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
             cache.remove(text);
         }
     }
 
-    pub fn get_type(&self, word: &str) -> Option<&WordType> {
+    pub fn get_types(&self, word: &str) -> Option<&Vec<WordType>> {
         self.words.get(word)
+    }
+    
+    /// Get the primary (first) type for a word
+    pub fn get_primary_type(&self, word: &str) -> Option<WordType> {
+        self.words.get(word).and_then(|types| types.first().cloned())
+    }
+    
+    /// Check if a word has a specific type
+    pub fn has_type(&self, word: &str, word_type: &WordType) -> bool {
+        self.words
+            .get(word)
+            .map(|types| types.contains(word_type))
+            .unwrap_or(false)
     }
 
     /// Context-free dynamic lookup with caching
@@ -130,8 +162,9 @@ impl Lexicon {
             }
         }
         
-        let result = if let Some(word_type) = self.get_type(word) {
-            word_type.clone()
+        let result = if let Some(types) = self.get_types(word) {
+            // Return the first type if available
+            types.first().cloned().unwrap_or(WordType::Unknown)
         } else if let Some(noun_type) = detect_noun_form(self, word) {
             noun_type
         } else if let Some(verb_type) = tag_verb_dynamically(self, word) {
@@ -148,7 +181,7 @@ impl Lexicon {
         result
     }
 
-    /// Context-aware lookup with caching
+    /// Context-aware lookup with caching - returns the best type based on context
     pub fn get_type_with_context(
         &self,
         word: &str,
@@ -329,7 +362,13 @@ impl Lexicon {
 
     pub fn list_words_by_type(&self, word_type: &WordType) -> Vec<String> {
         self.words.iter()
-            .filter_map(|(w, t)| if t == word_type { Some(w.clone()) } else { None })
+            .filter_map(|(w, types)| {
+                if types.contains(word_type) {
+                    Some(w.clone())
+                } else {
+                    None
+                }
+            })
             .collect()
     }
 
@@ -345,10 +384,11 @@ impl Lexicon {
 
     pub fn show_lexicon(&self) {
         println!("========================================");
-        println!("LEXICON ({} words)", self.words.len());
+        println!("LEXICON ({} unique words)", self.words.len());
         println!("========================================");
         for wt in [
             WordType::Determiner,
+            WordType::QuestionWord,
             WordType::NounSg,
             WordType::NounPl,
             WordType::PronounSubj,
@@ -386,6 +426,7 @@ impl Lexicon {
     pub fn type_from_str(&self, s: &str) -> Option<WordType> {
         match s.to_lowercase().as_str() {
             "det" | "determiner"  => Some(WordType::Determiner),
+            "qword" | "question" | "questionword" => Some(WordType::QuestionWord),
             "noun_sg" | "noun"    => Some(WordType::NounSg),
             "noun_pl"             => Some(WordType::NounPl),
             "verb_sg"             => Some(WordType::VerbSg),
@@ -409,8 +450,8 @@ impl Lexicon {
 
     pub fn debug_verb_detection(&self, word: &str) {
         println!("\n🔍 Debugging verb: '{}'", word);
-        if let Some(t) = self.get_type(word) {
-            println!("   ✓ Static dictionary: {:?}", t);
+        if let Some(types) = self.get_types(word) {
+            println!("   ✓ Static dictionary: {:?}", types);
             return;
         }
         let base_verbs = get_base_verbs_for_debug(self);
