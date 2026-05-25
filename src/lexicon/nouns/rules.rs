@@ -1,4 +1,4 @@
-// lexicon/nouns/rules.rs - Noun plural detection and suffix rules
+// lexicon/nouns/rules.rs - Noun plural detection and suffix rules with multi-type support
 
 use super::super::{Lexicon, WordType};
 use std::collections::HashSet;
@@ -65,7 +65,7 @@ pub fn load_irregular_plurals(lexicon: &mut Lexicon) {
         // Singular should already be loaded; just add the plural form
         lexicon.add_word(plural, WordType::NounPl);
         // Ensure singular is present too
-        if !lexicon.words.contains_key(*singular) {
+        if !lexicon.has_type(singular, &WordType::NounSg) {
             lexicon.add_word(singular, WordType::NounSg);
         }
     }
@@ -77,7 +77,7 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
 
     for sg in &singulars {
         let plural = make_plural(sg);
-        if !lexicon.words.contains_key(&plural) {
+        if !lexicon.has_type(&plural, &WordType::NounPl) {
             lexicon.add_word(&plural, WordType::NounPl);
             generated += 1;
         }
@@ -130,7 +130,8 @@ pub fn detect_noun_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
     }
     
     // Already in lexicon — handled upstream
-    if lexicon.words.contains_key(&word_lower) {
+    if lexicon.has_type(&word_lower, &WordType::NounSg) || 
+       lexicon.has_type(&word_lower, &WordType::NounPl) {
         return None;
     }
 
@@ -138,7 +139,7 @@ pub fn detect_noun_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
     for (plural, singular) in IRREGULAR_PLURALS {
         if word_lower == *plural {
             // Only valid if singular is known
-            if lexicon.words.get(*singular) == Some(&WordType::NounSg) {
+            if lexicon.has_type(singular, &WordType::NounSg) {
                 if let Ok(mut cache) = PLURAL_CACHE.lock() {
                     cache.insert(word_lower.clone());
                 }
@@ -149,7 +150,7 @@ pub fn detect_noun_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
 
     // Regular plural suffixes
     if let Some(sg) = strip_plural_suffix(&word_lower) {
-        if lexicon.words.get(&sg) == Some(&WordType::NounSg) {
+        if lexicon.has_type(&sg, &WordType::NounSg) {
             if let Ok(mut cache) = PLURAL_CACHE.lock() {
                 cache.insert(word_lower.clone());
             }
