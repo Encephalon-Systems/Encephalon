@@ -1,4 +1,4 @@
-// lexicon/verbs/rules.rs - Robust verb detection
+// lexicon/verbs/rules.rs - Robust verb detection with multi-type support
 
 use super::super::{Lexicon, WordType};
 use std::collections::HashSet;
@@ -12,10 +12,7 @@ pub fn get_base_verbs_for_debug(lexicon: &Lexicon) -> Vec<String> {
 }
 
 fn is_base(lexicon: &Lexicon, word: &str) -> bool {
-    matches!(
-        lexicon.words.get(word),
-        Some(WordType::VerbBase) | Some(WordType::VerbPl)
-    )
+    lexicon.has_type(word, &WordType::VerbBase) || lexicon.has_type(word, &WordType::VerbPl)
 }
 
 pub fn apply_regular_rules(lexicon: &mut Lexicon) {
@@ -31,17 +28,17 @@ pub fn apply_regular_rules(lexicon: &mut Lexicon) {
         
         // -ing form gets its own type now
         let ing = make_ing_form(base);
-        if !lexicon.words.contains_key(&ing) {
+        if !lexicon.has_type(&ing, &WordType::VerbIng) {
             lexicon.add_word(&ing, WordType::VerbIng);
             generated += 1;
         }
         let s_form = make_s_form(base);
-        if !lexicon.words.contains_key(&s_form) {
+        if !lexicon.has_type(&s_form, &WordType::VerbSg) {
             lexicon.add_word(&s_form, WordType::VerbSg);
             generated += 1;
         }
         let ed_form = make_ed_form(base);
-        if !lexicon.words.contains_key(&ed_form) {
+        if !lexicon.has_type(&ed_form, &WordType::VerbPast) {
             lexicon.add_word(&ed_form, WordType::VerbPast);
             generated += 1;
         }
