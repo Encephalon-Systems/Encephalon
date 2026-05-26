@@ -7,12 +7,17 @@ use lexicon_grammaticae::patterns::show_patterns;
 use lexicon_grammaticae::utils::split_words;
 use std::io::{self, Write};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::process::Command;
 use once_cell::sync::Lazy;
 use rand::Rng;
 use std::thread::sleep;
 use std::time::Duration;
+
+/// Populated once during `Chatbot::new()` so that `print_banner()` and the
+/// welcome message can reference the exact pattern count without receiving it
+/// as a parameter.
+static PATTERN_COUNT: OnceLock<usize> = OnceLock::new();
 
 // Conversation state tracking
 #[derive(Debug, Clone)]
@@ -23,6 +28,7 @@ struct ConversationState {
     questions_asked: Vec<String>,
     topics_discussed: Vec<String>,
     last_grammar_result: Option<bool>,
+    last_input: Option<String>,
 }
 
 impl ConversationState {
@@ -34,6 +40,7 @@ impl ConversationState {
             questions_asked: Vec::new(),
             topics_discussed: Vec::new(),
             last_grammar_result: None,
+            last_input: None,
         }
     }
 }
@@ -241,7 +248,10 @@ impl Chatbot {
         let mut lexicon = Lexicon::new();
         lexicon.load_all();
         init_patterns(&mut lexicon);
-        
+
+        // Publish the exact count once so every part of the program can use it.
+        let _ = PATTERN_COUNT.set(lexicon.patterns.len());
+
         let mut responses = HashMap::new();
         
         // Enhanced greeting responses
@@ -359,8 +369,8 @@ impl Chatbot {
         ]);
         
         responses.insert("grammar_question".to_string(), vec![
-            "I can validate grammar! Your sentence should follow subject-verb agreement and proper structure. Want me to check something?".to_string(),
-            "Grammar is fascinating! I understand patterns like possessives, questions, negations, and more. Try me!".to_string(),
+            "I can validate grammar! Your sentence should follow subject-verb agreement and proper structure. I know {} patterns — want me to check something?".to_string(),
+            "Grammar is fascinating! I understand {} patterns: possessives, questions, negations, and more. Try me!".to_string(),
         ]);
         
         responses.insert("possessive_question".to_string(), vec![
@@ -370,13 +380,13 @@ impl Chatbot {
         
         // Bot-related questions
         responses.insert("question_about_bot".to_string(), vec![
-            "I'm Lexi, a grammar-aware chatbot! I understand over 600 grammar patterns.".to_string(),
-            "I'm built with Rust and a sophisticated grammar engine! I validate questions, possessives, negations, and more.".to_string(),
+            "I'm Lexi, a grammar-aware chatbot! I understand {} grammar patterns.".to_string(),
+            "Built with Rust and a sophisticated grammar engine! I validate questions, possessives, negations, and more — {} patterns in total.".to_string(),
         ]);
         
         responses.insert("what_can_you_do".to_string(), vec![
-            "I can validate grammar (including possessives and questions), remember our conversation, tell jokes, and chat naturally! Try saying something with a possessive like 'John's car' or ask me a question!".to_string(),
-            "Quite a lot! I understand over 600 grammar patterns including possessives, questions, negations, and complex sentences. I can also remember your name and our topics!".to_string(),
+            "I can validate grammar (including possessives and questions), remember our conversation, tell jokes, and chat naturally! I understand {} grammar patterns — try saying something with a possessive like 'John's car' or ask me a question!".to_string(),
+            "Quite a lot! I understand {} grammar patterns including possessives, questions, negations, and complex sentences. I can also remember your name and our topics!".to_string(),
         ]);
         
         responses.insert("how_are_you".to_string(), vec![
@@ -510,9 +520,14 @@ impl Chatbot {
             return Intent::Greeting;
         }
         
-        // How are you
+        // How are you (wellness check — routes to how_are_you pool)
         if lower.contains("how are you") || lower.contains("how do you feel") {
             return Intent::QuestionAboutBot;
+        }
+
+        // What/who are you (capability/identity — routes to question_about_bot pool)
+        if lower.contains("what are you") || lower.contains("who are you") || lower.contains("tell me about yourself") {
+            return Intent::WhatCanYouDo;
         }
         
         // Name questions
@@ -803,15 +818,17 @@ impl Chatbot {
             }
             
             Intent::WhatCanYouDo => {
+                let count = Self::pattern_count_str();
                 let responses = self.responses.get("what_can_you_do").unwrap();
                 let idx = rng.gen_range(0..responses.len());
-                responses[idx].clone()
+                responses[idx].replace("{}", &count)
             }
             
             Intent::GrammarQuestion => {
+                let count = Self::pattern_count_str();
                 let responses = self.responses.get("grammar_question").unwrap();
                 let idx = rng.gen_range(0..responses.len());
-                responses[idx].clone()
+                responses[idx].replace("{}", &count)
             }
             
             Intent::QuestionAboutUser => {
@@ -896,6 +913,15 @@ impl Chatbot {
         }
     }
     
+    /// Returns the loaded pattern count as a string, falling back to "many"
+    /// if somehow called before `new()` has finished (should never happen).
+    fn pattern_count_str() -> String {
+        PATTERN_COUNT
+            .get()
+            .map(|n| n.to_string())
+            .unwrap_or_else(|| "many".to_string())
+    }
+
     fn validate_grammar(&self, sentence: &str) -> bool {
         let lower = sentence.to_lowercase();
         let words = split_words(&lower);
@@ -923,21 +949,28 @@ impl Chatbot {
 }
 
 fn print_banner() {
+    let count = PATTERN_COUNT
+        .get()
+        .map(|n| n.to_string())
+        .unwrap_or_else(|| "?".to_string());
+
     println!("{}", "╔══════════════════════════════════════════════════════════════╗".cyan());
     println!("{}", "║                    🤖 LEΧΙ CHATBOT 🤖                        ║".cyan().bold());
-    println!("{}", "║         Grammar-Aware Conversational Assistant              ║".cyan());
+    println!("{}", "║         Grammar-Aware Conversational Assistant               ║".cyan());
     println!("{}", "╠══════════════════════════════════════════════════════════════╣".cyan());
-    println!("{}", "║  • Chat naturally - I understand grammar!                   ║".cyan());
-    println!("{}", "║  • Validate possessives: 'John's car', 'dogs' park'         ║".cyan());
-    println!("{}", "║  • Ask me questions - I understand all question types!      ║".cyan());
-    println!("{}", "║  • Tell me how you feel, ask questions, share thoughts      ║".cyan());
-    println!("{}", "║  • I remember our conversations and your name!              ║".cyan());
+    println!("{}", format!("║  • {} grammar patterns loaded and ready              ║",
+        format!("{:<4}", count)).cyan());
+    println!("{}", "║  • Chat naturally — I understand real English grammar!       ║".cyan());
+    println!("{}", "║  • Validate possessives: 'John's car', 'dogs' park'          ║".cyan());
+    println!("{}", "║  • Ask me questions — I understand all question types!       ║".cyan());
+    println!("{}", "║  • Tell me how you feel, ask questions, share thoughts       ║".cyan());
+    println!("{}", "║  • I remember our conversations and your name!               ║".cyan());
     if VOICE.is_available() {
-        println!("{}", "║  • 🎀 Feminine voice enabled - Type :voice to toggle       ║".cyan());
+        println!("{}", "║  • 🎀 Feminine voice enabled — type :voice to toggle        ║".cyan());
     } else {
-        println!("{}", "║  • 🔇 Voice not available - Install espeak for speech      ║".cyan());
+        println!("{}", "║  • 🔇 Voice not available — install espeak for speech       ║".cyan());
     }
-    println!("{}", "║  • Type :quit to exit, :help for commands                   ║".cyan());
+    println!("{}", "║  • Type :quit to exit, :help for commands                    ║".cyan());
     println!("{}", "╚══════════════════════════════════════════════════════════════╝".cyan());
     println!();
 }
@@ -990,30 +1023,38 @@ fn print_help() {
 }
 
 fn main() {
-    print_banner();
-    
     let bot = Chatbot::new();
     let pattern_count = bot.get_pattern_count();
-    
-    println!("{}", format!("🤖 Lexi: Loaded {} grammar patterns!", pattern_count).dimmed().cyan());
-    
+
+    // Banner is printed after Chatbot::new() so PATTERN_COUNT is already set.
+    print_banner();
+
     let welcome = if VOICE.is_available() {
-        "Hello! I'm Lexi, your talking grammar-aware chatbot assistant! I understand possessives, questions, and over 600 grammar patterns."
+        format!(
+            "Hello! I'm Lexi, your talking grammar-aware chatbot! I have loaded {} grammar patterns \
+             covering possessives, questions, negations, and much more.",
+            pattern_count
+        )
     } else {
-        "Hello! I'm Lexi, your grammar-aware chatbot assistant! I understand possessives, questions, and over 600 grammar patterns. (Voice not available - text chat only)"
+        format!(
+            "Hello! I'm Lexi, your grammar-aware chatbot! I have loaded {} grammar patterns \
+             covering possessives, questions, negations, and much more. (Voice not available — text chat only)",
+            pattern_count
+        )
     };
-    
+
     println!("{}", format!("🤖 Lexi: {}", welcome).cyan().bold());
-    
+
     if VOICE.is_available() {
         sleep(Duration::from_millis(500));
-        VOICE.speak(welcome);
-        println!("{}", "   🎀 Feminine voice enabled - you should hear me speak!".dimmed());
+        // Strip the count for a more natural spoken sentence.
+        VOICE.speak(&welcome);
+        println!("{}", "   🎀 Feminine voice enabled — you should hear me speak!".dimmed());
     } else {
         println!("{}", "   💡 To enable voice: sudo apt-get install espeak".dimmed());
         println!("{}", "   For better voices: sudo apt-get install espeak-mbrola mbrola-us1".dimmed());
     }
-    
+
     println!("{}", "   Type :help to see what I can do, or just start chatting!\n".dimmed());
     
     loop {
@@ -1126,7 +1167,7 @@ fn main() {
             }
             ":count" => {
                 let count = bot.get_pattern_count();
-                let msg = format!("I have {} grammar patterns loaded!", count);
+                let msg = format!("I have exactly {} grammar patterns loaded.", count);
                 println!("{}", format!("🤖 Lexi: {}", msg).cyan().bold());
                 if VOICE.is_available() {
                     if let Ok(memory) = MEMORY.lock() {
@@ -1147,6 +1188,7 @@ fn main() {
                         println!("   • Name: {} (tell me your name!)", "(not provided)".dimmed());
                     }
                     println!("   • Interactions: {}", memory.interaction_count);
+                    println!("   • Grammar patterns loaded: {}", bot.get_pattern_count());
                     if VOICE.is_available() {
                         println!("   • Voice: {}", if memory.voice_enabled { "🔊 On" } else { "🔇 Off" });
                         println!("   • Voice rate: {:.1}", memory.voice_rate);
@@ -1251,6 +1293,7 @@ fn main() {
         // Update memory
         if let Ok(mut memory) = MEMORY.lock() {
             memory.interaction_count += 1;
+            memory.state.last_input = Some(input.to_string());
         }
         
         println!();
