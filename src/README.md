@@ -47,7 +47,7 @@ Lexicon Grammaticae is a Rust-based natural language processing (NLP) tool that 
 
 2. **Build and run the grammar shell:**
    ```bash
-   cargo run --bin lexi
+   cargo run
    ```
 
 3. **Build and run the chatbot:**
@@ -61,7 +61,7 @@ Lexicon Grammaticae is a Rust-based natural language processing (NLP) tool that 
 
 ## 🖥️ Grammar Shell
 
-Run with `cargo run --bin lexi`. The shell loads the lexicon and pattern library, prints a statistics summary, then enters an interactive validation loop.
+Run with `cargo run`. The shell loads the lexicon and pattern library, prints a statistics summary, then enters an interactive validation loop.
 
 ### Startup
 
