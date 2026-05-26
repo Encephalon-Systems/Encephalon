@@ -4,7 +4,7 @@
 
 Lexicon Grammaticae is a Rust-based natural language processing (NLP) tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a rich pattern-matching engine, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback.
 
-https://github.com/your-username/lexicon_grammaticae/assets/lexicon_grammaticae_example.mp4
+<video src="https://codeberg.org/your-username/lexicon_grammaticae/raw/branch/main/lexicon_grammaticae_example.mp4" controls width="100%"></video>
 
 ---
 
@@ -189,7 +189,7 @@ Run with `cargo run --example chatbot`. The chatbot (`examples/chatbot.rs`) is a
 
 The pattern count shown in the banner and welcome message is read directly from the loaded lexicon at runtime — it is never hardcoded. Adding new patterns to the `patterns/` module and wiring them into `init_patterns()` is all that is needed for Lexi to report the updated total.
 
-https://github.com/your-username/lexicon_grammaticae/assets/lexi_example.mp4
+<video src="https://codeberg.org/your-username/lexicon_grammaticae/raw/branch/main/lexi_example.mp4" controls width="100%"></video>
 
 ### Chatbot Commands
 
