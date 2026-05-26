@@ -17,9 +17,9 @@ Lexicon Grammaticae is a Rust-based natural language processing (NLP) tool that 
   - Medical domain-specific patterns.
 - **Context-Aware Disambiguation**: Intelligently resolves words with multiple parts of speech (e.g., "run" as noun vs. verb) based on surrounding words (determiners, pronouns, etc.).
 - **Live Pattern Count**: The pattern count is read at runtime — add new patterns to the library and every part of the program reflects the new total automatically, with no hardcoded numbers anywhere.
-- **Interactive Shell** (`lexi`): A user-friendly CLI for testing sentences in real time with audio-visual pulse feedback.
+- **Interactive Shell** (`lexi`): A user-friendly CLI for testing sentences in real time with audio-visual pulse feedback and a detailed lexicon statistics display.
 - **Grammar-Aware Chatbot** (`chatbot`): A conversational assistant that validates your grammar as you chat, remembers your name and topics, tells jokes, and optionally speaks responses aloud via `espeak`.
-- **Audio-Visual Feedback**: Synchronized visual pulses (green for valid, yellow for warnings, red for errors) and optional audio beeps.
+- **Audio-Visual Feedback**: Synchronized visual pulses (green for valid, yellow for warnings, red for errors) and optional audio beeps via `messagio`.
 - **Rich Command Set**: Commands for viewing the lexicon, grammar patterns, adjusting audio/speed, and getting spelling suggestions.
 
 ---
@@ -31,7 +31,6 @@ Lexicon Grammaticae is a Rust-based natural language processing (NLP) tool that 
 - **Rust**: Install via [rustup.rs](https://rustup.rs/) (MSRV: 2021 edition).
 - **Audio (shell)**: The project uses `rodio` for audio. On Linux, you may need `alsa` or `pulseaudio` development libraries.
 - **Voice (chatbot)**: Requires `espeak` for text-to-speech. Install with:
-
   ```bash
   sudo apt-get install espeak
   # Optional — better voice quality:
@@ -60,9 +59,38 @@ Lexicon Grammaticae is a Rust-based natural language processing (NLP) tool that 
 
 ---
 
-## 🖥️ Grammar Shell Usage
+## 🖥️ Grammar Shell
 
-Once the shell is running, type any English sentence and press `Enter` to see the validation result.
+Run with `cargo run --bin lexi`. The shell loads the lexicon and pattern library, prints a statistics summary, then enters an interactive validation loop.
+
+### Startup
+
+On launch, the shell displays a live lexicon statistics block showing word counts broken down by grammatical category, followed by the total number of patterns loaded:
+
+```text
+════════════════════════════════════════════════════════
+                    LEXICON STATS
+════════════════════════════════════════════════════════
+  📚 Total unique words: 1,204
+  ─────────────────────────────────────────────
+  🔤 Verbs:      312 (Pl: 98, Sg: 97, Past: 61, Ing: 54, Be: 2)
+  📚 Nouns:      430 (Sg: 287, Pl: 143)
+  🎨 Adjectives:  88
+  ⚡ Adverbs:     74
+  📍 Prepositions: 21
+  🔗 Conjunctions: 14
+  🔍 Determiners:  11
+  👤 Pronouns:    18 (Subj: 6, Obj: 6, Sg3: 6)
+  ⚙️  Auxiliaries:  12
+  ❓ Question words: 8
+  ─────────────────────────────────────────────
+  📋 Total patterns: 634
+════════════════════════════════════════════════════════
+```
+
+### Validation
+
+Type any English sentence and press `Enter` to see the result. Each word is tagged with its grammatical category, and the sentence is matched against the pattern library.
 
 ```text
 ╔══════════════════════════════════════════════════════════╗
@@ -78,32 +106,67 @@ you > the cat is sleeping on the mat
 
 you > She run quickly
   ⚠ WARN Unknown words detected
-     She[Pro.subj]  run[?]  quickly[Adv]
+     She[Pro.subj]  run[⚠?]  quickly[Adv]
 ⚠ Unknown words detected: run
+  Did you mean: runs, ran
 ⚠ Closest pattern: sv_sg3_verbsg — 'She' is Pro.subj but expected V.sg
   💡 Problem word: 'She'
      'She' is a subject pronoun (I/he/she), use object pronoun (me/him/her)
 ```
 
+### Audio-Visual Feedback
+
+Each result is accompanied by a colour-coded pulse animation and a synchronized audio beep (one beep per pulse):
+
+| Result | Visual | Sound |
+| :--- | :--- | :--- |
+| Valid | Bright green pulse | Single success beep |
+| Unknown words | Yellow pulse | Single warning beep |
+| No pattern match | Dramatic bright-red flashing pulse | Single error beep |
+
 ### Shell Commands
 
 | Command | Description |
 | :--- | :--- |
-| `:help` | Show detailed help and command list. |
+| `:help` | Show the command reference and status indicator demo. |
 | `:list` | Display all words currently loaded in the lexicon. |
-| `:stats` | Show comprehensive lexicon statistics (word counts by type). |
+| `:stats` | Show the full lexicon statistics block. |
 | `:patterns` | List all loaded grammatical patterns. |
-| `:audio` | Open the audio settings menu (toggle on/off, adjust volume, test sounds). |
-| `:speed` | Adjust the animation speed (pulse and spinner). |
+| `:audio` | Open the audio settings submenu. |
+| `:speed` | Open the animation speed submenu. |
 | `:suggest <word>` | Get spelling suggestions for a word using Levenshtein distance. |
 | `:clear` | Clear the in-memory word type cache. |
-| `:quit` / `:exit` | Exit the grammar validation shell. |
+| `:quit` / `:exit` | Exit the shell. |
+
+### Audio Submenu (`:audio`)
+
+| Key | Action |
+| :--- | :--- |
+| `A` | Toggle audio on/off. |
+| `+` | Increase volume by 5%. |
+| `-` | Decrease volume by 5%. |
+| `S` | Set a custom pulse speed (50–1000 ms). |
+| `T` | Play a test sequence (success, warning, error). |
+| `B` | Return to the main shell. |
+
+### Speed Submenu (`:speed`)
+
+| Key | Preset | Pulse speed | Spinner speed |
+| :--- | :--- | :--- | :--- |
+| `1` | Slow | 500 ms | 150 ms |
+| `2` | Normal | 300 ms | 100 ms |
+| `3` | Fast | 150 ms | 60 ms |
+| `4` | Very Fast | 75 ms | 30 ms |
+| `5` | Custom | User-defined | — |
+| `B` | Back | — | — |
 
 ---
 
-## 🤖 Chatbot Usage
+## 🤖 Chatbot
 
-The chatbot (`examples/chatbot.rs`) is a grammar-aware conversational assistant named **Lexi**. It validates your grammar as you chat and reports the exact number of patterns it has loaded at startup — automatically updated whenever new patterns are added to the library.
+Run with `cargo run --example chatbot`. The chatbot (`examples/chatbot.rs`) is a grammar-aware conversational assistant named **Lexi**. It validates your grammar as you chat and reports the exact number of patterns it has loaded at startup — automatically updated whenever new patterns are added to the library.
+
+### Startup
 
 ```text
 ╔══════════════════════════════════════════════════════════════╗
@@ -256,7 +319,7 @@ src/
 | [`colored`](https://crates.io/crates/colored) | Terminal text coloring for syntax highlighting and status indicators. |
 | [`rodio`](https://crates.io/crates/rodio) | Audio playback for beep sounds on validation results. |
 | [`once_cell`](https://crates.io/crates/once_cell) | Lazy static initialization for caches and constant data. |
-| [`messagio`](https://codeberg.org/VulpesPhantasma/messagio) | Enhanced messaging and audio-visual effects (pulsing, spinners). |
+| [`messagio`](https://codeberg.org/VulpesPhantasma/messagio) | Enhanced messaging and audio-visual effects (pulsing, spinners, sound). |
 | [`rand`](https://crates.io/crates/rand) | Random number generation used by the chatbot for varied responses. |
 | `cfg-if` | Conditional compilation macros for cross-platform compatibility. |
 
