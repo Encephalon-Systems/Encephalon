@@ -1,0 +1,103 @@
+// lexicon/adverbs/manner.rs - Manner adverbs (how something is done)
+
+use super::super::{Lexicon, WordType};
+
+fn add(lexicon: &mut Lexicon, words: &[&str]) -> usize {
+    for w in words {
+        lexicon.add_word(w, WordType::Adverb);
+    }
+    words.len()
+}
+
+pub fn load(lexicon: &mut Lexicon) -> usize {
+    let mut count = 0;
+    
+    // Speed manner adverbs
+    count += add(lexicon, &[
+        "quickly", "slowly", "rapidly", "speedily", "swiftly", "hastily",
+        "leisurely", "gradually", "steadily", "briskly", "promptly",
+        "instantly", "immediately", "abruptly", "suddenly", "gradually",
+        "sluggishly", "deliberately", "unhurriedly", "expeditiously",
+        "hurriedly", "briskly", "cursorily", "perfunctorily",
+        "posthaste", "apace", "expeditiously", "fleetly", "like lightning",
+    ]);
+    
+    // Emotional manner adverbs
+    count += add(lexicon, &[
+        "happily", "sadly", "angrily", "calmly", "cheerfully", "gloomily",
+        "joyfully", "miserably", "optimistically", "pessimistically", "serenely",
+        "eagerly", "anxiously", "nervously", "excitedly", "fearfully",
+        "proudly", "ashamedly", "jealously", "enviously", "lovingly",
+        "hatefully", "kindly", "cruelly", "gently", "roughly", "tenderly",
+        "warmly", "coldly", "enthusiastically", "reluctantly", "willingly",
+        "joyously", "ecstatically", "sorrowfully", "woefully", "gleefully",
+        "morosely", "cheerlessly", "despairingly", "hopelessly", "lightheartedly",
+        "gleefully", "jovially", "merrily", "mirthfully", "blithely",
+    ]);
+    
+    // Quality manner adverbs
+    count += add(lexicon, &[
+        "easily", "carefully", "carelessly", "quietly", "loudly", "softly",
+        "smoothly", "clearly", "deeply", "directly", "firmly", "freely",
+        "fully", "greatly", "highly", "mostly", "nearly", "nicely", "openly",
+        "partly", "poorly", "purely", "sharply", "shortly", "simply",
+        "slightly", "strongly", "surely", "tightly", "truly", "widely",
+        "wisely", "foolishly", "bravely", "cowardly", "modestly", "arrogantly",
+        "thoroughly", "meticulously", "scrupulously", "conscientiously",
+        "haphazardly", "sloppily", "neatly", "orderly", "chaotically",
+        "systematically", "methodically", "precisely", "accurately",
+    ]);
+    
+    // Action manner adverbs
+    count += add(lexicon, &[
+        "elegantly", "gracefully", "majestically", "triumphantly", "victoriously",
+        "aggressively", "amicably", "cautiously", "dramatically", "frantically",
+        "grudgingly", "hesitantly", "impulsively", "lazily", "methodically",
+        "obediently", "patiently", "spontaneously", "tentatively",
+        "unexpectedly", "vigorously", "zealously", "diligently", "faithfully",
+        "honestly", "sincerely", "thoughtfully", "respectfully", "rudely",
+        "tactfully", "diplomatically", "cunningly", "slyly", "stealthily",
+        "furtively", "covertly", "overtly", "blatantly", "flagrantly",
+    ]);
+    
+    // Communication manner adverbs
+    count += add(lexicon, &[
+        "articulately", "eloquently", "mumblingly", "whisperingly", "shoutingly",
+        "politely", "impolitely", "formally", "informally", "casually",
+        "seriously", "jokingly", "sarcastically", "ironically", "literally",
+        "figuratively", "metaphorically", "symbolically", "verbosely", "concisely",
+        "succinctly", "bluntly", "frankly", "candidly", "explicitly",
+        "implicitly", "ambiguously", "unequivocally", "emphatically",
+    ]);
+    
+    // Physical action manner adverbs
+    count += add(lexicon, &[
+        "clumsily", "gracefully", "awkwardly", "skillfully", "expertly",
+        "masterfully", "amateurishly", "professionally", "sloppily", "tidily",
+        "messily", "cleanly", "precisely", "inaccurately", "correctly",
+        "incorrectly", "perfectly", "imperfectly", "flawlessly", "faultily",
+        "deftly", "adroitly", "nimbly", "agilely", "ponderously",
+        "laboriously", "arduously", "effortlessly", "painstakingly",
+    ]);
+    
+    // Sensory manner adverbs
+    count += add(lexicon, &[
+        "brightly", "dimly", "loudly", "silently", "sweetly", "sourly",
+        "bitterly", "salty", "savorily", "fragrantly", "odorously", "stinkily",
+        "smoothly", "roughly", "softly", "hardly", "warmly", "coolly",
+        "hotly", "coldly", "wetly", "dryly", "sharply", "dully",
+        "piercingly", "melodiously", "harmoniously", "discordantly",
+        "tunefully", "cacophonously", "sonorously", "resonantly",
+    ]);
+    
+    // Work/effort manner adverbs
+    count += add(lexicon, &[
+        "industriously", "assiduously", "sedulously", "painstakingly",
+        "laboriously", "arduously", "strenuously", "energetically", "tirelessly",
+        "indefatigably", "unflaggingly", "unremittingly", "doggedly", "persistently",
+        "diligently", "conscientiously", "meticulously", "thoroughly",
+        "earnestly", "zealously", "fervently", "passionately",
+    ]);
+    
+    count
+}
