@@ -1,7 +1,16 @@
 // utils/mod.rs - Utility functions with apostrophe and contraction handling
 
+mod log;
+mod console;
+
 use once_cell::sync::Lazy;
 use std::collections::HashSet;
+
+// Re-export log functionality
+pub use log::ValidationLogger;
+
+// Re-export console functionality
+pub use console::Console;
 
 static CONTRACTIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     HashSet::from([
