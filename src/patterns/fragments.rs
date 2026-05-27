@@ -9,7 +9,15 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_slots("frag_pronoun_subj", vec![r(WordType::PronounSubj)]);
     lexicon.add_pattern_slots("frag_pronoun_sg3", vec![r(WordType::PronounSg3)]);
     lexicon.add_pattern_slots("frag_pronoun_obj", vec![r(WordType::PronounObj)]);
-    lexicon.add_pattern_slots("frag_qword", vec![r(WordType::Determiner)]);  // Where? Who? Why?
+    
+    // Standalone question words
+    lexicon.add_pattern_slots("frag_qword_who", vec![r(WordType::PronounSubj)]);
+    lexicon.add_pattern_slots("frag_qword_what", vec![r(WordType::PronounSubj)]);
+    lexicon.add_pattern_slots("frag_qword_where", vec![r(WordType::Adverb)]);
+    lexicon.add_pattern_slots("frag_qword_when", vec![r(WordType::Adverb)]);
+    lexicon.add_pattern_slots("frag_qword_why", vec![r(WordType::Adverb)]);
+    lexicon.add_pattern_slots("frag_qword_how", vec![r(WordType::Adverb)]);
+    lexicon.add_pattern_slots("frag_question_word", vec![r(WordType::QuestionWord)]);
     
     // Bare nouns
     lexicon.add_pattern_slots("frag_noun_sg", vec![r(WordType::NounSg)]);
@@ -49,7 +57,8 @@ pub fn load(lexicon: &mut Lexicon) {
     ]);
     
     // Number + Noun
-    lexicon.add_pattern_slots("frag_num_noun_pl", vec![r(WordType::Adjective), r(WordType::NounPl)]);
+    lexicon.add_pattern_slots("frag_num_noun_pl", vec![r(WordType::Number), r(WordType::NounPl)]);
+    lexicon.add_pattern_slots("frag_num_noun_sg", vec![r(WordType::Number), r(WordType::NounSg)]);
     
     // Demonstrative + Noun (this/that/these/those)
     lexicon.add_pattern_slots("frag_demo_noun_sg", vec![r(WordType::Determiner), r(WordType::NounSg)]);
@@ -83,4 +92,7 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_slots("frag_how_adj", vec![
         r(WordType::Determiner), r(WordType::Adjective)
     ]);
+    
+    // Single character/symbol fragments
+    lexicon.add_pattern_slots("frag_qmark", vec![r(WordType::Unknown)]);
 }
