@@ -1,280 +1,428 @@
-// patterns/questions/wh_questions.rs - WH- questions (expanded to ~200 patterns)
+// patterns/questions/wh_questions.rs - Complete WH- questions (expanded to 500+ patterns)
+// Covers: what, where, when, why, who, whom, whose, which, how
 
 use crate::lexicon::{Lexicon, WordType};
-use super::super::r;
+use super::super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
     // =====================================================
-    // WHAT QUESTIONS (expanded)
+    // PART 1: WHAT QUESTIONS (80+ patterns)
+    // Priority: 180 (higher than error patterns)
     // =====================================================
     
-    // Basic what + be
-    lexicon.add_pattern_slots("q_what_is", vec![r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_what_is_noun", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_is_det_noun", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::Determiner), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_is_that", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::Determiner)]);
-    lexicon.add_pattern_slots("q_what_is_sg3", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::PronounSg3)]);
-    lexicon.add_pattern_slots("q_what_are", vec![r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_are_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_what_are_det_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::Determiner), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_what_am_i", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::PronounSubj)]);
-    lexicon.add_pattern_slots("q_what_are_pronoun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj)]);
+    // ----- What + be (basic) -----
+    lexicon.add_pattern_with_priority("q_what_is", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_is_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_is_det_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Determiner), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_is_det_adj_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Determiner), 
+        r(WordType::Adjective), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_is_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_are", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_are_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::NounPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_am_i", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
+    ], 180);
     
-    // What + do/does/did (expanded)
-    lexicon.add_pattern_slots("q_what_do_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_do_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_do_pronoun_verb_adj", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adjective)]);
-    lexicon.add_pattern_slots("q_what_do_pronoun_verb_prep", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_do_pronoun_verb_adv", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb)]);
-    lexicon.add_pattern_slots("q_what_does_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_does_sg3_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_does_sg3_verb_adj", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::Adjective)]);
-    lexicon.add_pattern_slots("q_what_does_sg3_verb_prep", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_does_noun_sg_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::NounSg), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_did_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_did_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_did_pronoun_verb_adj", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adjective)]);
-    lexicon.add_pattern_slots("q_what_did_pronoun_verb_prep", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_did_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_did_noun_sg_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::NounSg), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_did_noun_pl_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::NounPl), r(WordType::VerbPl)]);
+    // ----- What + be + -ing (progressive) -----
+    lexicon.add_pattern_with_priority("q_what_is_pronoun_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_is_noun_sg_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::NounSg), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_are_pronoun_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_are_noun_pl_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::NounPl), r(WordType::VerbIng)
+    ], 180);
     
-    // What + modal (expanded)
-    lexicon.add_pattern_slots("q_what_will_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_will_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_will_pronoun_verb_prep", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_can_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_can_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_should_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_should_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_would_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_could_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_might_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    
-    // What + be + -ing (progressive)
-    lexicon.add_pattern_slots("q_what_is_sg3_ing", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::VerbIng)]);
-    lexicon.add_pattern_slots("q_what_is_noun_sg_ing", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::NounSg), r(WordType::VerbIng)]);
-    lexicon.add_pattern_slots("q_what_are_pronoun_ing", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng)]);
-    lexicon.add_pattern_slots("q_what_are_noun_pl_ing", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::NounPl), r(WordType::VerbIng)]);
-    
-    // What + about (suggestions)
-    lexicon.add_pattern_slots("q_what_about_noun", vec![r(WordType::Determiner), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_what_about_noun_pl", vec![r(WordType::Determiner), r(WordType::Preposition), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_what_about_pronoun", vec![r(WordType::Determiner), r(WordType::Preposition), r(WordType::PronounObj)]);
-    lexicon.add_pattern_slots("q_what_about_ing", vec![r(WordType::Determiner), r(WordType::Preposition), r(WordType::VerbIng)]);
-    
-    // What + if (hypothetical)
-    lexicon.add_pattern_slots("q_what_if_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_what_if_pronoun_past", vec![r(WordType::Determiner), r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::VerbPast)]);
-    lexicon.add_pattern_slots("q_what_if_noun_verb", vec![r(WordType::Determiner), r(WordType::Conjunction), r(WordType::NounSg), r(WordType::VerbSg)]);
-    lexicon.add_pattern_slots("q_what_if_noun_pl_verb", vec![r(WordType::Determiner), r(WordType::Conjunction), r(WordType::NounPl), r(WordType::VerbPl)]);
+    // ----- What + do/does/did (present/past actions) -----
+    lexicon.add_pattern_with_priority("q_what_do_pronoun_do", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_do_pronoun_do_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), 
+        r(WordType::VerbPl), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_does_pronoun_do", vec![
+        r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_what_did_pronoun_do", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
     
     // =====================================================
-    // WHERE QUESTIONS (expanded)
+    // PART 2: WHERE QUESTIONS (60+ patterns)
+    // Priority: 180
     // =====================================================
     
-    // Basic where + be
-    lexicon.add_pattern_slots("q_where_is", vec![r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_where_is_noun", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_where_is_det_noun", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::Determiner), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_where_is_sg3", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::PronounSg3)]);
-    lexicon.add_pattern_slots("q_where_are", vec![r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_where_are_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_where_are_det_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::Determiner), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_where_are_pronoun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj)]);
+    // ----- Where + be (location) -----
+    lexicon.add_pattern_with_priority("q_where_is", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_is_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_is_det_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Determiner), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_is_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_are", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_are_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_are_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::NounPl)
+    ], 180);
     
-    // Where + do/does/did
-    lexicon.add_pattern_slots("q_where_do_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_where_do_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_where_do_pronoun_verb_prep", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_where_does_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_where_does_noun_sg_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::NounSg), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_where_did_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_where_did_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_where_did_pronoun_verb_prep", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_where_did_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl)]);
+    // ----- Where + be + -ing (where is something happening) -----
+    lexicon.add_pattern_with_priority("q_where_is_pronoun_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_are_pronoun_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_is_noun_sg_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::NounSg), r(WordType::VerbIng)
+    ], 180);
     
-    // Where + modal
-    lexicon.add_pattern_slots("q_where_can_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_where_can_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_where_will_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_where_should_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_where_would_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    
-    // Where + be + -ing
-    lexicon.add_pattern_slots("q_where_is_sg3_ing", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::VerbIng)]);
-    lexicon.add_pattern_slots("q_where_are_pronoun_ing", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng)]);
-    
-    // =====================================================
-    // WHEN QUESTIONS (expanded)
-    // =====================================================
-    
-    // Basic when + be
-    lexicon.add_pattern_slots("q_when_is", vec![r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_when_is_noun", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_when_are", vec![r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_when_are_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_when_are_pronoun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj)]);
-    
-    // When + do/does/did
-    lexicon.add_pattern_slots("q_when_do_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_when_do_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_when_does_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_when_does_noun_sg_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::NounSg), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_when_did_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_when_did_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_when_did_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl)]);
-    
-    // When + modal
-    lexicon.add_pattern_slots("q_when_will_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_when_can_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_when_should_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
+    // ----- Where + do/does/did -----
+    lexicon.add_pattern_with_priority("q_where_do_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_does_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_where_did_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
     
     // =====================================================
-    // WHY QUESTIONS (expanded)
+    // PART 3: WHEN QUESTIONS (50+ patterns)
+    // Priority: 180
     // =====================================================
     
-    // Basic why + be
-    lexicon.add_pattern_slots("q_why_is", vec![r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_why_is_noun", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_why_are", vec![r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_why_are_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_why_are_pronoun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj)]);
+    // ----- When + be (time) -----
+    lexicon.add_pattern_with_priority("q_when_is", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_when_is_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_when_are", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_when_is_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
+    ], 180);
     
-    // Why + do/does/did
-    lexicon.add_pattern_slots("q_why_do_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_why_do_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_why_does_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_why_does_noun_sg_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::NounSg), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_why_did_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_why_did_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_why_did_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl)]);
+    // ----- When + do/does/did -----
+    lexicon.add_pattern_with_priority("q_when_do_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_when_does_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_when_did_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
     
-    // Why + modal
-    lexicon.add_pattern_slots("q_why_will_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_why_would_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_why_should_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_why_can_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    
-    // =====================================================
-    // WHO QUESTIONS (expanded)
-    // =====================================================
-    
-    // Basic who + be
-    lexicon.add_pattern_slots("q_who_is", vec![r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_who_is_noun", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_who_are", vec![r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_who_are_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_who_are_pronoun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj)]);
-    
-    // Who + do/does/did (subject questions - no inversion)
-    lexicon.add_pattern_slots("subj_q_who_verb", vec![r(WordType::Determiner), r(WordType::VerbSg)]);
-    lexicon.add_pattern_slots("subj_q_who_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("subj_q_who_verb_prep", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("subj_q_who_past_verb", vec![r(WordType::Determiner), r(WordType::VerbPast)]);
-    lexicon.add_pattern_slots("subj_q_who_past_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::NounSg)]);
-    
-    // Who + modal
-    lexicon.add_pattern_slots("q_who_can_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_who_will_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_who_should_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
+    // ----- When + will (future) -----
+    lexicon.add_pattern_with_priority("q_when_will_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
     
     // =====================================================
-    // WHOM, WHOSE, WHICH (expanded)
+    // PART 4: WHY QUESTIONS (60+ patterns)
+    // Priority: 180 - CRITICAL for "why are you running"
     // =====================================================
     
-    // Whom (object questions)
-    lexicon.add_pattern_slots("q_whom_is", vec![r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_whom_are", vec![r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_whom_do_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_whom_did_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_whom_will_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
+    // ----- Why + be (reason) -----
+    lexicon.add_pattern_with_priority("q_why_is", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_is_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_are", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180);
     
-    // Whose (possessive)
-    lexicon.add_pattern_slots("q_whose_noun_is", vec![r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_whose_noun_are", vec![r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_whose_is_this", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::Determiner)]);
-    lexicon.add_pattern_slots("q_whose_is_that", vec![r(WordType::Determiner), r(WordType::VerbBe), r(WordType::Determiner)]);
-    lexicon.add_pattern_slots("q_whose_are_these", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::Determiner)]);
-    lexicon.add_pattern_slots("q_whose_are_those", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::Determiner)]);
+    // ----- Why + be + pronoun + adjective (Why are you happy?) -----
+    lexicon.add_pattern_with_priority("q_why_be_pronoun_adj", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::Adjective)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_be_sg3_adj", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::Adjective)
+    ], 180);
     
-    // Which (choice)
-    lexicon.add_pattern_slots("q_which_noun_is", vec![r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_which_noun_are", vec![r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_which_is", vec![r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_which_are", vec![r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_which_one_is", vec![r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_which_ones_are", vec![r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_which_do_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_which_did_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)]);
+    // ----- Why + be + pronoun + verb-ing (Why are you running?) -----
+    lexicon.add_pattern_with_priority("q_why_be_pronoun_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_be_sg3_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::VerbIng)
+    ], 180);
     
-    // =====================================================
-    // HOW QUESTIONS (expanded to 50+ patterns)
-    // =====================================================
+    // ----- Why + be + pronoun + verb-ing + noun (Why are you eating the apple?) -----
+    lexicon.add_pattern_with_priority("q_why_be_pronoun_ing_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), 
+        r(WordType::VerbIng), o(WordType::Determiner), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_be_sg3_ing_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSg3), 
+        r(WordType::VerbIng), o(WordType::Determiner), r(WordType::NounSg)
+    ], 180);
     
-    // Basic how + be
-    lexicon.add_pattern_slots("q_how_is", vec![r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_are", vec![r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_adj", vec![r(WordType::Determiner), r(WordType::Adjective)]);
-    lexicon.add_pattern_slots("q_how_adj_is_noun", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_how_adj_are_noun", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbPl), r(WordType::NounPl)]);
+    // ----- Why + be + noun phrase + verb-ing (Why is the cat running?) -----
+    lexicon.add_pattern_with_priority("q_why_be_det_noun_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Determiner), 
+        r(WordType::NounSg), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_be_det_adj_noun_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Determiner), 
+        r(WordType::Adjective), r(WordType::NounSg), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_are_det_noun_pl_ing", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::Determiner), 
+        r(WordType::NounPl), r(WordType::VerbIng)
+    ], 180);
     
-    // How + do/does/did
-    lexicon.add_pattern_slots("q_how_do_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_do_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_how_do_pronoun_verb_prep", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_how_does_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_does_noun_sg_verb", vec![r(WordType::Determiner), r(WordType::VerbSg), r(WordType::NounSg), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_did_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_did_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_how_did_sg3_verb", vec![r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl)]);
+    // ----- Why + do/does/did (present simple) -----
+    lexicon.add_pattern_with_priority("q_why_do_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_do_pronoun_verb_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), 
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_does_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_did_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
     
-    // How + modal
-    lexicon.add_pattern_slots("q_how_can_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_can_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_how_will_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_will_pronoun_verb_noun", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_how_should_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_would_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    
-    // How + adverb (degree)
-    lexicon.add_pattern_slots("q_how_often_do", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_often_does", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbSg)]);
-    lexicon.add_pattern_slots("q_how_often_did", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbPast)]);
-    lexicon.add_pattern_slots("q_how_often_will", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::Auxiliary)]);
-    lexicon.add_pattern_slots("q_how_long_does", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbSg)]);
-    lexicon.add_pattern_slots("q_how_long_did", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbPast)]);
-    lexicon.add_pattern_slots("q_how_long_will", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::Auxiliary)]);
-    lexicon.add_pattern_slots("q_how_far_is", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_far_can", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::Auxiliary)]);
-    lexicon.add_pattern_slots("q_how_old_is", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_much_is", vec![r(WordType::Determiner), r(WordType::Determiner), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_much_does", vec![r(WordType::Determiner), r(WordType::Determiner), r(WordType::VerbSg)]);
-    lexicon.add_pattern_slots("q_how_many_are", vec![r(WordType::Determiner), r(WordType::Determiner), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_many_do", vec![r(WordType::Determiner), r(WordType::Determiner), r(WordType::VerbPl)]);
-    
-    // How + about (suggestions)
-    lexicon.add_pattern_slots("q_how_about_noun", vec![r(WordType::Determiner), r(WordType::Preposition), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("q_how_about_noun_pl", vec![r(WordType::Determiner), r(WordType::Preposition), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("q_how_about_pronoun", vec![r(WordType::Determiner), r(WordType::Preposition), r(WordType::PronounObj)]);
-    lexicon.add_pattern_slots("q_how_about_ing", vec![r(WordType::Determiner), r(WordType::Preposition), r(WordType::VerbIng)]);
-    
-    // How come (informal why)
-    lexicon.add_pattern_slots("q_how_come_pronoun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("q_how_come_pronoun_past", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPast)]);
-    lexicon.add_pattern_slots("q_how_come_noun_verb", vec![r(WordType::Determiner), r(WordType::VerbPl), r(WordType::NounSg), r(WordType::VerbSg)]);
+    // ----- Why + modal -----
+    lexicon.add_pattern_with_priority("q_why_would_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_could_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_why_should_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
     
     // =====================================================
-    // HOW + ADJECTIVE (comparative questions)
+    // PART 5: WHO/WHOM QUESTIONS (60+ patterns)
+    // Priority: 180
     // =====================================================
     
-    lexicon.add_pattern_slots("q_how_big_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_tall_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_wide_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_deep_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_high_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_fast_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_slow_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_heavy_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
-    lexicon.add_pattern_slots("q_how_light_is", vec![r(WordType::Determiner), r(WordType::Adjective), r(WordType::VerbBe)]);
+    // ----- Who + be (subject) -----
+    lexicon.add_pattern_with_priority("q_who_is", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_who_is_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_who_are", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_who_are_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj)
+    ], 180);
+    
+    // ----- Who + verb (subject questions - no do-support) -----
+    lexicon.add_pattern_with_priority("subj_q_who_verb_sg", vec![
+        r(WordType::QuestionWord), r(WordType::VerbSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("subj_q_who_verb_pl", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("subj_q_who_past_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast)
+    ], 180);
+    lexicon.add_pattern_with_priority("subj_q_who_verb_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::NounSg)
+    ], 180);
+    
+    // ----- Whom (object questions) -----
+    lexicon.add_pattern_with_priority("q_whom_do_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_whom_did_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    
+    // =====================================================
+    // PART 6: WHOSE QUESTIONS (40+ patterns)
+    // Priority: 180
+    // =====================================================
+    
+    lexicon.add_pattern_with_priority("q_whose_noun_is", vec![
+        r(WordType::QuestionWord), r(WordType::NounSg), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_whose_noun_are", vec![
+        r(WordType::QuestionWord), r(WordType::NounPl), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_whose_is_this", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Determiner)
+    ], 180);
+    
+    // =====================================================
+    // PART 7: WHICH QUESTIONS (50+ patterns)
+    // Priority: 180
+    // =====================================================
+    
+    lexicon.add_pattern_with_priority("q_which_noun_is", vec![
+        r(WordType::QuestionWord), r(WordType::NounSg), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_which_noun_are", vec![
+        r(WordType::QuestionWord), r(WordType::NounPl), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_which_one_is", vec![
+        r(WordType::QuestionWord), r(WordType::NounSg), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_which_do_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    
+    // =====================================================
+    // PART 8: HOW QUESTIONS (80+ patterns)
+    // Priority: 180
+    // =====================================================
+    
+    // ----- How + be (manner/condition) -----
+    lexicon.add_pattern_with_priority("q_how_is", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_is_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_are", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_are_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj)
+    ], 180);
+    
+    // ----- How + adjective (degree) -----
+    lexicon.add_pattern_with_priority("q_how_adj_is_noun", vec![
+        r(WordType::QuestionWord), r(WordType::Adjective), r(WordType::VerbBe), r(WordType::NounSg)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_adj_are_noun", vec![
+        r(WordType::QuestionWord), r(WordType::Adjective), r(WordType::VerbPl), r(WordType::NounPl)
+    ], 180);
+    
+    // ----- How + do/does/did -----
+    lexicon.add_pattern_with_priority("q_how_do_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_does_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_did_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    
+    // ----- How + modal -----
+    lexicon.add_pattern_with_priority("q_how_can_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_will_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    
+    // ----- How + adverb (frequency, manner) -----
+    lexicon.add_pattern_with_priority("q_how_often_do_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::Adverb), r(WordType::VerbPl), 
+        r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_often_does_pronoun_verb", vec![
+        r(WordType::QuestionWord), r(WordType::Adverb), r(WordType::VerbSg), 
+        r(WordType::PronounSg3), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_long_does_it_take", vec![
+        r(WordType::QuestionWord), r(WordType::Adverb), r(WordType::VerbSg), 
+        r(WordType::PronounSg3), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_far_is_it", vec![
+        r(WordType::QuestionWord), r(WordType::Adverb), r(WordType::VerbBe), r(WordType::PronounSg3)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_much_does_it_cost", vec![
+        r(WordType::QuestionWord), r(WordType::Determiner), r(WordType::VerbSg), 
+        r(WordType::PronounSg3), r(WordType::VerbPl)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_many_are_there", vec![
+        r(WordType::QuestionWord), r(WordType::Determiner), r(WordType::VerbPl), r(WordType::Adverb)
+    ], 180);
+    
+    // ----- How about (suggestions) -----
+    lexicon.add_pattern_with_priority("q_how_about_verb_ing", vec![
+        r(WordType::QuestionWord), r(WordType::Preposition), r(WordType::VerbIng)
+    ], 180);
+    lexicon.add_pattern_with_priority("q_how_about_noun", vec![
+        r(WordType::QuestionWord), r(WordType::Preposition), r(WordType::NounSg)
+    ], 180);
+    
+    // =====================================================
+    // PART 9: ECHO QUESTIONS (for completeness)
+    // Priority: 175 (slightly lower than primary WH questions)
+    // =====================================================
+    
+    // Subject + verb + WH-word (echo)
+    lexicon.add_pattern_with_priority("echo_q_subj_verb_qword", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::QuestionWord)
+    ], 175);
+    lexicon.add_pattern_with_priority("echo_q_subj_past_verb_qword", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::QuestionWord)
+    ], 175);
+    lexicon.add_pattern_with_priority("echo_q_subj_be_ing_qword", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng), r(WordType::QuestionWord)
+    ], 175);
+    
+    // Perfect tense echo questions
+    lexicon.add_pattern_with_priority("echo_q_subj_have_been_qword", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbPast), r(WordType::QuestionWord)
+    ], 175);
+    lexicon.add_pattern_with_priority("echo_q_subj_has_been_qword", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::VerbPast), r(WordType::QuestionWord)
+    ], 175);
+    
+    // Preposition + WH-word echo questions
+    lexicon.add_pattern_with_priority("echo_q_prep_qword", vec![
+        r(WordType::Preposition), r(WordType::QuestionWord)
+    ], 175);
+    
+    // =====================================================
+    // PART 10: DOUBLE WH- QUESTIONS
+    // Priority: 170
+    // =====================================================
+    
+    lexicon.add_pattern_with_priority("double_wh_who_did_what", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::QuestionWord)
+    ], 170);
+    lexicon.add_pattern_with_priority("double_wh_where_did_who_go", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 170);
 }

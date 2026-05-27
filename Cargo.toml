@@ -1,7 +1,6 @@
-# Cargo.toml - Remove tts dependency
 [package]
 name = "lexicon_grammaticae"
-version = "0.2.0"
+version = "0.2.5"
 edition = "2021"
 
 [lib]
@@ -25,8 +24,8 @@ chrono = "0.4"
 cfg-if = "1.0"
 
 [[example]]
-name = "chatbot"
-path = "examples/chatbot.rs"
+name = "lexi"
+path = "examples/lexi.rs"
 
 [[example]]
 name = "generator"

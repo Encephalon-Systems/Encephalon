@@ -91,47 +91,58 @@ pub fn load_core(lexicon: &mut Lexicon) {
     }
 
     // =====================================================
-    // QUESTION WORDS
+    // QUESTION WORDS (WH- WORDS)
+    // PRIMARY TYPE: QuestionWord for all WH- words
+    // Secondary types: Pronoun, Determiner, Adverb, Conjunction as appropriate
     // =====================================================
-    // "who" can be a pronoun subject
-    lexicon.add_word("who", WordType::PronounSubj);
+    
+    // "who" - primary QuestionWord, also pronoun subject
     lexicon.add_word("who", WordType::QuestionWord);
+    lexicon.add_word("who", WordType::PronounSubj);
     lexicon.add_word("who", WordType::Determiner);
 
-    // "whom" is object pronoun
-    lexicon.add_word("whom", WordType::PronounObj);
+    // "whom" - primary QuestionWord, also pronoun object
     lexicon.add_word("whom", WordType::QuestionWord);
+    lexicon.add_word("whom", WordType::PronounObj);
     lexicon.add_word("whom", WordType::Determiner);
 
-    // "whose" is possessive determiner
-    lexicon.add_word("whose", WordType::Determiner);
+    // "whose" - primary QuestionWord, also possessive determiner
     lexicon.add_word("whose", WordType::QuestionWord);
+    lexicon.add_word("whose", WordType::Determiner);
 
-    // "what" can be determiner or pronoun
+    // "what" - primary QuestionWord, also determiner or pronoun
+    lexicon.add_word("what", WordType::QuestionWord);
     lexicon.add_word("what", WordType::Determiner);
     lexicon.add_word("what", WordType::PronounSubj);
-    lexicon.add_word("what", WordType::QuestionWord);
 
-    // "which" can be determiner or pronoun
+    // "which" - primary QuestionWord, also determiner or pronoun
+    lexicon.add_word("which", WordType::QuestionWord);
     lexicon.add_word("which", WordType::Determiner);
     lexicon.add_word("which", WordType::PronounSubj);
-    lexicon.add_word("which", WordType::QuestionWord);
 
-    // "where" is a question word (location)
+    // "where" - primary QuestionWord (location), also adverb
     lexicon.add_word("where", WordType::QuestionWord);
-    lexicon.add_word("where", WordType::Adverb);  // For standalone "Where?"
+    lexicon.add_word("where", WordType::Adverb);
+    // "where" as conjunction (e.g., "I know where you live")
+    lexicon.add_word("where", WordType::Conjunction);
 
-    // "when" is a question word (time)
+    // "when" - primary QuestionWord (time), also adverb
     lexicon.add_word("when", WordType::QuestionWord);
-    lexicon.add_word("when", WordType::Adverb);   // For standalone "When?"
+    lexicon.add_word("when", WordType::Adverb);
+    // "when" as conjunction
+    lexicon.add_word("when", WordType::Conjunction);
 
-    // "why" is a question word (reason)
+    // "why" - primary QuestionWord (reason), also adverb
     lexicon.add_word("why", WordType::QuestionWord);
-    lexicon.add_word("why", WordType::Adverb);    // For standalone "Why?"
+    lexicon.add_word("why", WordType::Adverb);
+    // "why" as conjunction (rare, e.g., "I know why you did it")
+    lexicon.add_word("why", WordType::Conjunction);
 
-    // "how" is a question word (manner)
+    // "how" - primary QuestionWord (manner/degree), also adverb
     lexicon.add_word("how", WordType::QuestionWord);
-    lexicon.add_word("how", WordType::Adverb);    // For standalone "How?"
+    lexicon.add_word("how", WordType::Adverb);
+    // "how" as conjunction (e.g., "I know how to do it")
+    lexicon.add_word("how", WordType::Conjunction);
 
     // =====================================================
     // MODAL AUXILIARIES
@@ -174,4 +185,30 @@ pub fn load_core(lexicon: &mut Lexicon) {
     lexicon.add_word("s'", WordType::Apostrophe);
 
     println!("✓ Core loaded");
+}
+
+// =====================================================
+// HELPER FUNCTION: Check if a word is a WH-question word
+// =====================================================
+
+/// Returns true if the word is a WH-question word (what, where, when, why, who, whom, whose, which, how)
+pub fn is_wh_word(word: &str) -> bool {
+    match word.to_lowercase().as_str() {
+        "what" | "where" | "when" | "why" | "who" | "whom" | "whose" | "which" | "how" => true,
+        _ => false,
+    }
+}
+
+/// Get the WH-word category (for diagnostic purposes)
+pub fn wh_word_category(word: &str) -> &'static str {
+    match word.to_lowercase().as_str() {
+        "what" => "thing/action",
+        "where" => "location",
+        "when" => "time",
+        "why" => "reason",
+        "who" | "whom" | "whose" => "person",
+        "which" => "choice",
+        "how" => "manner/degree",
+        _ => "unknown",
+    }
 }

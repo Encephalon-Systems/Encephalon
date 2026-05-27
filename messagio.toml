@@ -1,0 +1,31 @@
+audio_enabled = false
+volume_percent = 80
+sync_color_sound = false
+pulse_with_beeps = true
+pulse_speed_ms = 300
+beep_interval_ms = 50
+spinner_speed_ms = 100
+
+[success]
+freq1 = 440
+freq2 = 880
+duration1 = 200
+duration2 = 200
+beep_count = 1
+
+[error]
+freq1 = 220
+freq2 = 110
+duration1 = 300
+duration2 = 300
+beep_count = 2
+
+[warning]
+freq = 660
+duration = 150
+beep_count = 3
+
+[beep]
+freq = 440
+duration = 150
+beep_count = 1

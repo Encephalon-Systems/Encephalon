@@ -27,6 +27,73 @@ impl MultiDefWord {
 
 pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
     // =====================================================
+    // QUESTION WORDS (WH- WORDS) - PRIMARY TYPE: QuestionWord
+    // These are critical for WH-question pattern matching
+    // =====================================================
+    
+    // "where" - location
+    MultiDefWord::new("where", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "Where are you?"
+        WordType::Adverb,        // for "where?" as standalone
+        WordType::Conjunction,   // for "I know where you live"
+    ]),
+
+    // "when" - time
+    MultiDefWord::new("when", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "When will you arrive?"
+        WordType::Adverb,        // for "when?" as standalone
+        WordType::Conjunction,   // for "I know when you arrived"
+    ]),
+
+    // "why" - reason
+    MultiDefWord::new("why", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "Why are you running?"
+        WordType::Adverb,        // for "why?" as standalone
+        WordType::Conjunction,   // for "I know why you did it"
+    ]),
+
+    // "how" - manner/degree
+    MultiDefWord::new("how", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "How are you?"
+        WordType::Adverb,        // for "how?" as standalone
+        WordType::Conjunction,   // for "I know how to do it"
+    ]),
+
+    // "what" - thing/action
+    MultiDefWord::new("what", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "What is that?"
+        WordType::Determiner,    // for "what time?"
+        WordType::PronounSubj,   // for "what happened?"
+    ]),
+
+    // "which" - choice
+    MultiDefWord::new("which", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "Which one?"
+        WordType::Determiner,    // for "which book?"
+        WordType::PronounSubj,   // for "which is better?"
+    ]),
+
+    // "who" - person (subject)
+    MultiDefWord::new("who", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "Who called?"
+        WordType::PronounSubj,   // for "who is there?"
+        WordType::Determiner,    // for rare determiner use
+    ]),
+
+    // "whom" - person (object)
+    MultiDefWord::new("whom", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "Whom did you see?"
+        WordType::PronounObj,    // for "to whom?"
+        WordType::Determiner,
+    ]),
+
+    // "whose" - possession
+    MultiDefWord::new("whose", vec![
+        WordType::QuestionWord,  // PRIMARY - for questions like "Whose car is this?"
+        WordType::Determiner,    // for "whose book?"
+    ]),
+
+    // =====================================================
     // POSSESSIVE DETERMINERS / PRONOUNS
     // =====================================================
     MultiDefWord::new("my",      vec![WordType::Determiner, WordType::PronounSubj]),
@@ -44,10 +111,6 @@ pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
     MultiDefWord::new("this",    vec![WordType::Determiner, WordType::PronounSubj]),
     MultiDefWord::new("these",   vec![WordType::Determiner, WordType::PronounSubj]),
     MultiDefWord::new("those",   vec![WordType::Determiner, WordType::PronounSubj]),
-    MultiDefWord::new("which",   vec![WordType::Determiner, WordType::PronounSubj, WordType::PronounObj]),
-    MultiDefWord::new("who",     vec![WordType::PronounSubj, WordType::Determiner]),
-    MultiDefWord::new("whom",    vec![WordType::PronounObj, WordType::Determiner]),
-    MultiDefWord::new("whose",   vec![WordType::Determiner, WordType::PronounSubj]),
 
     // =====================================================
     // Negations
@@ -360,7 +423,6 @@ pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
     MultiDefWord::new("training", vec![WordType::VerbIng, WordType::NounSg]),
     MultiDefWord::new("traveling",vec![WordType::VerbIng, WordType::NounSg]),
     MultiDefWord::new("understanding", vec![WordType::NounSg, WordType::VerbIng]),
-    MultiDefWord::new("writing",  vec![WordType::VerbIng, WordType::NounSg]),
 
     // =====================================================
     // DETERMINER / PRONOUN (ambiguous without context)
@@ -562,6 +624,24 @@ pub fn disambiguate(
         }
     }
 
+    // =====================================================
+    // SPECIAL HANDLING FOR WH- WORDS IN QUESTIONS
+    // If the word is a QuestionWord and appears at the start of input,
+    // or after nothing, prefer QuestionWord
+    // =====================================================
+    if entry.types.contains(&WordType::QuestionWord) {
+        // At the beginning of a sentence (no previous word)
+        if prev_word.is_none() {
+            return Some(WordType::QuestionWord);
+        }
+        // After a preposition (for echo questions like "with who?")
+        if let Some(prev) = prev_word {
+            if lexicon.has_type(prev, &WordType::Preposition) {
+                return Some(WordType::QuestionWord);
+            }
+        }
+    }
+
     // Rule 1: After a determiner → noun
     if let Some(prev) = prev_word {
         if lexicon.has_type(prev, &WordType::Determiner)
@@ -665,12 +745,25 @@ mod tests {
     use crate::lexicon::Lexicon;
 
     #[test]
+    fn test_wh_words_have_questionword() {
+        let wh_words = vec!["where", "when", "why", "how", "what", "which", "who", "whom", "whose"];
+        
+        for word in wh_words {
+            let types = get_possible_types(word);
+            assert!(types.contains(&WordType::QuestionWord), 
+                "Word '{}' should have QuestionWord type but has {:?}", word, types);
+        }
+    }
+
+    #[test]
     fn test_multi_def_lookup() {
         assert!(is_multi_def("run"));
         assert!(is_multi_def("fast"));
         assert!(is_multi_def("my"));
         assert!(is_multi_def("that"));
         assert!(is_multi_def("mother"));
+        assert!(is_multi_def("where"));
+        assert!(is_multi_def("why"));
         assert!(!is_multi_def("definitely_not_ambiguous"));
     }
 
