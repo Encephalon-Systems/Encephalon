@@ -13,6 +13,17 @@ mod existential;
 mod imperative;
 mod comparative;
 mod medical;
+mod numbers;
+mod relative_clauses;
+mod cleft;
+mod ellipsis;
+mod exclamations; 
+mod correlative; 
+mod appositive; 
+mod parenthetical; 
+mod interjections; 
+// mod intransistive;
+mod errors;
 
 use crate::lexicon::{Lexicon, WordType, Slot};
 use std::collections::HashMap;
@@ -20,7 +31,6 @@ use std::collections::HashMap;
 pub fn init_patterns(lexicon: &mut Lexicon) {
     lexicon.patterns.clear();
     
-    // Load patterns from each module
     fragments::load(lexicon);
     copular::load(lexicon);
     negation::load(lexicon);
@@ -34,6 +44,16 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     imperative::load(lexicon);
     comparative::load(lexicon);
     medical::load(lexicon);
+    numbers::load(lexicon);
+    relative_clauses::load(lexicon);
+    cleft::load(lexicon);
+    ellipsis::load(lexicon);
+    exclamations::load(lexicon);
+    correlative::load(lexicon);
+    appositive::load(lexicon);
+    parenthetical::load(lexicon);
+    interjections::load(lexicon); 
+    errors::load(lexicon);
     
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }
@@ -95,5 +115,5 @@ pub fn show_patterns(lexicon: &crate::lexicon::Lexicon) {
 }
 
 // Helper functions for pattern modules
-fn r(t: WordType) -> Slot { Slot::req(t) }
-fn o(t: WordType) -> Slot { Slot::opt(t) }
+pub fn r(t: WordType) -> Slot { Slot::req(t) }
+pub fn o(t: WordType) -> Slot { Slot::opt(t) }
