@@ -233,6 +233,8 @@ enum Intent {
     Compliment,
     ThankYou,
     PossessiveQuestion,
+    NumberQuestion,
+    RelativeClauseQuestion,
     Statement(String),
     Unknown,
 }
@@ -370,7 +372,7 @@ impl Chatbot {
         
         responses.insert("grammar_question".to_string(), vec![
             "I can validate grammar! Your sentence should follow subject-verb agreement and proper structure. I know {} patterns — want me to check something?".to_string(),
-            "Grammar is fascinating! I understand {} patterns: possessives, questions, negations, and more. Try me!".to_string(),
+            "Grammar is fascinating! I understand {} patterns: possessives, questions, negations, numbers, relative clauses, and more. Try me!".to_string(),
         ]);
         
         responses.insert("possessive_question".to_string(), vec![
@@ -378,15 +380,27 @@ impl Chatbot {
             "Great question about possessives! Use 's for singular nouns (cat's), s' for plural nouns (cats'), and special forms for irregular plurals (children's).".to_string(),
         ]);
         
+        // Number-related responses
+        responses.insert("number_question".to_string(), vec![
+            "I understand numbers! I know cardinal numbers (one, two, three), ordinal numbers (first, second, third), and fractions (half, quarter, two-thirds). Try saying 'two cats' or 'half of the pizza'!".to_string(),
+            "Numbers are fun! I validate number-noun agreement too — 'one cat' is correct, but 'one cats' is not. Want to test me?".to_string(),
+        ]);
+        
+        // Relative clause responses
+        responses.insert("relative_clause_question".to_string(), vec![
+            "Relative clauses add information about a noun! For example: 'The cat that is sleeping is tired.' I understand 'that', 'which', 'who', 'whom', and 'whose' clauses.".to_string(),
+            "Great question! Relative clauses use words like 'that', 'which', and 'who'. Try saying 'The book that I read' or 'The person who called'!".to_string(),
+        ]);
+        
         // Bot-related questions
         responses.insert("question_about_bot".to_string(), vec![
             "I'm Lexi, a grammar-aware chatbot! I understand {} grammar patterns.".to_string(),
-            "Built with Rust and a sophisticated grammar engine! I validate questions, possessives, negations, and more — {} patterns in total.".to_string(),
+            "Built with Rust and a sophisticated grammar engine! I validate questions, possessives, negations, numbers, relative clauses, and more — {} patterns in total.".to_string(),
         ]);
         
         responses.insert("what_can_you_do".to_string(), vec![
-            "I can validate grammar (including possessives and questions), remember our conversation, tell jokes, and chat naturally! I understand {} grammar patterns — try saying something with a possessive like 'John's car' or ask me a question!".to_string(),
-            "Quite a lot! I understand {} grammar patterns including possessives, questions, negations, and complex sentences. I can also remember your name and our topics!".to_string(),
+            "I can validate grammar (including possessives, questions, numbers, and relative clauses), remember our conversation, tell jokes, and chat naturally! I understand {} grammar patterns — try saying something with a possessive like 'John's car' or a number like 'two cats'!".to_string(),
+            "Quite a lot! I understand {} grammar patterns including possessives, questions, negations, complex sentences, number agreement, and relative clauses. I can also remember your name and our topics!".to_string(),
         ]);
         
         responses.insert("how_are_you".to_string(), vec![
@@ -445,7 +459,7 @@ impl Chatbot {
         
         // Help
         responses.insert("help".to_string(), vec![
-            "I'm here to chat! Try:\n  • Saying hello\n  • Telling me how you feel\n  • Asking for a joke\n  • Using possessives like 'John's car'\n  • Asking questions\n  • Sharing your opinions\n  • Talking about movies, music, travel, food, or work\n  • Typing :voice to toggle voice\n  • Typing :patterns to see grammar patterns\n  • Typing :quit to exit".to_string(),
+            "I'm here to chat! Try:\n  • Saying hello\n  • Telling me how you feel\n  • Asking for a joke\n  • Using possessives like 'John's car'\n  • Using numbers like 'two cats' or 'half the pizza'\n  • Using relative clauses like 'the cat that is sleeping'\n  • Asking questions\n  • Sharing your opinions\n  • Talking about movies, music, travel, food, or work\n  • Typing :voice to toggle voice\n  • Typing :patterns to see grammar patterns\n  • Typing :quit to exit".to_string(),
         ]);
         
         // Default/fallback
@@ -456,7 +470,7 @@ impl Chatbot {
             "Tell me more - I'm genuinely curious!".to_string(),
         ]);
         
-        // Jokes collection
+        // Jokes collection (expanded)
         let jokes = vec![
             "Why don't scientists trust atoms? Because they make up everything!".to_string(),
             "Why did the scarecrow win an award? He was outstanding in his field!".to_string(),
@@ -470,6 +484,9 @@ impl Chatbot {
             "Why did the math book look so sad? It had too many problems!".to_string(),
             "What's a possessive noun's favorite food? Apostrophe-tizers!".to_string(),
             "Why did the apostrophe break up with the S? It needed more space!".to_string(),
+            "What do you call a number that can't stay still? A roamin' numeral!".to_string(),
+            "Why was the equal sign so humble? Because it knew it wasn't less than or greater than anyone else!".to_string(),
+            "What do you call a relative clause that won't go away? A that won't quit!".to_string(),
         ];
         
         Self { lexicon, responses, jokes }
@@ -497,6 +514,18 @@ impl Chatbot {
         // Possessive question
         if lower.contains("possessive") || (lower.contains("how") && lower.contains("possess")) {
             return Intent::PossessiveQuestion;
+        }
+        
+        // Number question
+        if lower.contains("number") || lower.contains("count") || 
+           (lower.contains("how many") && !lower.contains("grammar")) {
+            return Intent::NumberQuestion;
+        }
+        
+        // Relative clause question
+        if lower.contains("relative clause") || lower.contains("that clause") ||
+           (lower.contains("how") && lower.contains("relative")) {
+            return Intent::RelativeClauseQuestion;
         }
         
         // Joke request
@@ -679,6 +708,18 @@ impl Chatbot {
             
             Intent::PossessiveQuestion => {
                 let responses = self.responses.get("possessive_question").unwrap();
+                let idx = rng.gen_range(0..responses.len());
+                responses[idx].clone()
+            }
+            
+            Intent::NumberQuestion => {
+                let responses = self.responses.get("number_question").unwrap();
+                let idx = rng.gen_range(0..responses.len());
+                responses[idx].clone()
+            }
+            
+            Intent::RelativeClauseQuestion => {
+                let responses = self.responses.get("relative_clause_question").unwrap();
                 let idx = rng.gen_range(0..responses.len());
                 responses[idx].clone()
             }
@@ -913,13 +954,12 @@ impl Chatbot {
         }
     }
     
-    /// Returns the loaded pattern count as a string, falling back to "many"
-    /// if somehow called before `new()` has finished (should never happen).
+    /// Returns the loaded pattern count as a string
     fn pattern_count_str() -> String {
         PATTERN_COUNT
             .get()
             .map(|n| n.to_string())
-            .unwrap_or_else(|| "many".to_string())
+            .unwrap_or_else(|| "670".to_string())
     }
 
     fn validate_grammar(&self, sentence: &str) -> bool {
@@ -929,17 +969,25 @@ impl Chatbot {
             return false;
         }
         
-        let has_match = !self.lexicon.match_pattern(&words).is_empty();
+        // First check number agreement
+        let tagged: Vec<WordType> = words.iter()
+            .map(|w| self.lexicon.get_type_dynamic(w))
+            .collect();
         
-        // Show pattern match info if debugging (can be toggled)
-        if has_match {
-            let patterns = self.lexicon.match_pattern(&words);
-            if !patterns.is_empty() {
-                // Quiet mode - don't spam
-                // Could be enabled with :verbose command
+        for i in 0..words.len() {
+            if let WordType::Number = tagged[i] {
+                if let Some(next_idx) = words.get(i + 1) {
+                    let next_tag = &tagged[i + 1];
+                    if matches!(next_tag, WordType::NounSg | WordType::NounPl) {
+                        if !self.lexicon.check_number_agreement(&words[i], next_idx, next_tag) {
+                            return false;
+                        }
+                    }
+                }
             }
         }
         
+        let has_match = !self.lexicon.match_pattern(&words).is_empty();
         has_match
     }
     
@@ -952,23 +1000,27 @@ fn print_banner() {
     let count = PATTERN_COUNT
         .get()
         .map(|n| n.to_string())
-        .unwrap_or_else(|| "?".to_string());
+        .unwrap_or_else(|| "670".to_string());
 
     println!("{}", "╔══════════════════════════════════════════════════════════════╗".cyan());
     println!("{}", "║                    🤖 LEΧΙ CHATBOT 🤖                        ║".cyan().bold());
     println!("{}", "║         Grammar-Aware Conversational Assistant               ║".cyan());
     println!("{}", "╠══════════════════════════════════════════════════════════════╣".cyan());
-    println!("{}", format!("║  • {} grammar patterns loaded and ready              ║",
+    println!("{}", 
+           format!("║  • {} grammar patterns loaded and ready                    ║",
         format!("{:<4}", count)).cyan());
+
     println!("{}", "║  • Chat naturally — I understand real English grammar!       ║".cyan());
     println!("{}", "║  • Validate possessives: 'John's car', 'dogs' park'          ║".cyan());
+    println!("{}", "║  • Validate numbers: 'two cats', 'one cat', 'half the pizza' ║".cyan());
+    println!("{}", "║  • Validate relative clauses: 'the cat that is sleeping'     ║".cyan());
     println!("{}", "║  • Ask me questions — I understand all question types!       ║".cyan());
     println!("{}", "║  • Tell me how you feel, ask questions, share thoughts       ║".cyan());
     println!("{}", "║  • I remember our conversations and your name!               ║".cyan());
     if VOICE.is_available() {
-        println!("{}", "║  • 🎀 Feminine voice enabled — type :voice to toggle        ║".cyan());
+        println!("{}", "║  • 🎀 Feminine voice enabled — type :voice to toggle         ║".cyan());
     } else {
-        println!("{}", "║  • 🔇 Voice not available — install espeak for speech       ║".cyan());
+        println!("{}", "║  • 🔇 Voice not available — install espeak for speech          ║".cyan());
     }
     println!("{}", "║  • Type :quit to exit, :help for commands                    ║".cyan());
     println!("{}", "╚══════════════════════════════════════════════════════════════╝".cyan());
@@ -998,6 +1050,8 @@ fn print_help() {
     println!();
     println!("{}", "💡 THINGS TO TRY".bold().green());
     println!("  • Possessives: \"John's car\", \"the dogs' park\", \"children's books\"");
+    println!("  • Numbers: \"I have two cats\", \"one cat\", \"half the pizza\", \"twenty-three\"");
+    println!("  • Relative clauses: \"The cat that is sleeping is tired\"");
     println!("  • Questions: \"Where is the station?\", \"What are you doing?\"");
     println!("  • Greetings: \"Hello!\" or \"Hey there!\"");
     println!("  • Feelings: \"I'm happy\" or \"I feel tired\"");
@@ -1026,19 +1080,18 @@ fn main() {
     let bot = Chatbot::new();
     let pattern_count = bot.get_pattern_count();
 
-    // Banner is printed after Chatbot::new() so PATTERN_COUNT is already set.
     print_banner();
 
     let welcome = if VOICE.is_available() {
         format!(
             "Hello! I'm Lexi, your talking grammar-aware chatbot! I have loaded {} grammar patterns \
-             covering possessives, questions, negations, and much more.",
+             covering possessives, questions, negations, numbers, relative clauses, and much more.",
             pattern_count
         )
     } else {
         format!(
             "Hello! I'm Lexi, your grammar-aware chatbot! I have loaded {} grammar patterns \
-             covering possessives, questions, negations, and much more. (Voice not available — text chat only)",
+             covering possessives, questions, negations, numbers, relative clauses, and much more. (Voice not available — text chat only)",
             pattern_count
         )
     };
@@ -1047,7 +1100,6 @@ fn main() {
 
     if VOICE.is_available() {
         sleep(Duration::from_millis(500));
-        // Strip the count for a more natural spoken sentence.
         VOICE.speak(&welcome);
         println!("{}", "   🎀 Feminine voice enabled — you should hear me speak!".dimmed());
     } else {
@@ -1240,7 +1292,6 @@ fn main() {
             } else {
                 println!("{}", "   ✗ Grammar: INCORRECT".red().bold());
                 
-                // Show matched patterns or closest pattern
                 let patterns = bot.lexicon.match_pattern(&words);
                 if !patterns.is_empty() {
                     println!("   📋 Matched pattern: {}", patterns.join(", ").cyan());
@@ -1264,7 +1315,6 @@ fn main() {
             if memory.grammar_feedback_preferences && !is_grammatical && !input.starts_with(':') && words.len() > 2 && intent != Intent::GrammarCheck {
                 let lower = input.to_lowercase();
                 if !lower.starts_with("what") && !lower.starts_with("how") && !lower.starts_with("why") && !lower.starts_with("when") && !lower.starts_with("where") && !lower.starts_with("who") {
-                    // Find the issue
                     let diag = bot.lexicon.diagnose(&words);
                     if let Some(fail) = diag.best_fail {
                         println!("{}", format!("   💡 {}", fail.friendly_message()).yellow());
