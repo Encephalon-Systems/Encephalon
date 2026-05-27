@@ -1,87 +1,134 @@
-// lexicon/common.rs - Common words
+// lexicon/common.rs - Common words (determiners, conjunctions, basic adjectives/verbs)
+// NOTE: Prepositions are now in the prepositions module
 
 use super::{Lexicon, WordType};
 
 pub fn load_common(lexicon: &mut Lexicon) {
-    // Determiners
+    // =====================================================
+    // DETERMINERS
+    // =====================================================
     for det in ["the", "a", "an", "this", "that", "these", "those"] {
         lexicon.add_word(det, WordType::Determiner);
     }
 
-    // Modal auxiliaries (additional ones beyond core)
+    // =====================================================
+    // MODAL AUXILIARIES (additional ones beyond core)
+    // =====================================================
     for aux in [
         "shall", "should", "may", "might", "must",
     ] {
         lexicon.add_word(aux, WordType::Auxiliary);
     }
 
-    // Adjectives
-    for adj in [
-        "good", "bad", "big", "small", "happy", "sad", "red", "blue", "green",
+    // =====================================================
+    // ADJECTIVES (core set)
+    // =====================================================
+    let adjectives = vec![
+        "good", "bad", "great", "terrible", "excellent", "poor", "perfect",
+        "wonderful", "awful", "nice", "mean", "kind", "cruel", "fair",
+        "big", "small", "large", "tiny", "huge", "little", "massive",
+        "red", "blue", "green", "yellow", "orange", "purple", "pink",
+        "brown", "black", "white", "gray", "grey",
+        "new", "old", "young", "ancient", "modern", "fresh", "aged",
+        "happy", "sad", "angry", "calm", "excited", "bored", "tired",
+        "scared", "afraid", "worried", "anxious", "nervous", "confident",
         "sick", "healthy", "chronic", "acute", "severe", "mild", "serious",
-        "painful", "nauseous", "tired", "weak", "strong", "young", "old",
-    ] {
+        "painful", "nauseous", "weak", "strong",
+        "hot", "cold", "warm", "cool", "freezing", "boiling",
+        "soft", "hard", "rough", "smooth", "bumpy", "slippery", "sticky",
+        "wet", "dry", "damp", "moist",
+        "important", "necessary", "useful", "helpful", "valuable",
+        "different", "same", "similar", "unique", "special", "ordinary",
+        "normal", "usual", "strange", "odd", "weird", "familiar",
+        "foreign", "local", "global", "free", "open", "closed", "empty",
+        "full", "complete", "total", "partial", "whole", "entire",
+    ];
+    
+    for adj in adjectives {
         lexicon.add_word(adj, WordType::Adjective);
     }
 
-    // Prepositions
-    for prep in [
-        "in", "on", "at", "for", "with", "without", "by", "to", "from", "of",
-        "about", "during", "through", "between", "among", "under", "over",
-        "before", "after", "since", "until", "within",
-    ] {
-        lexicon.add_word(prep, WordType::Preposition);
-    }
-
-    // Adverbs
-    for adv in [
-        "quickly", "slowly", "happily", "sadly", "well", "badly", "very",
-        "quite", "really", "extremely", "often", "never", "always", "sometimes",
-        "yesterday", "today", "tomorrow", "now", "then",
-        "not",  // Negation adverb
-        "loudly", "quietly", "softly", "carefully", "carelessly", "easily",
-        "hard", "fast", "early", "late", "together", "alone", "suddenly",
-        "gently", "roughly", "smoothly", "clearly", "deeply", "directly",
-        "firmly", "freely", "fully", "greatly", "highly", "mostly", "nearly",
-        "nicely", "openly", "partly", "poorly", "purely", "sharply", "shortly",
-        "simply", "slightly", "strongly", "surely", "tightly", "truly", "widely",
-        "daily", "weekly", "monthly", "yearly", "regularly", "rarely", "barely",
-        "almost", "already", "also", "enough", "even", "just", "only", "still",
-        "too", "yet", "much", "more", "less", "least", "most",
-    ] {
-        lexicon.add_word(adv, WordType::Adverb);
-    }
-
-    // Conjunctions
-    for conj in [
-        "and", "or", "but", "so", "for", "nor", "yet", "because", "if", "then",
-        "when", "while", "although", "however",
-    ] {
+    // =====================================================
+    // CONJUNCTIONS
+    // =====================================================
+    let conjunctions = vec![
+        "and", "or", "but", "so", "for", "nor", "yet",
+        "because", "since", "as", "if", "unless", "although", "though",
+        "even", "whereas", "while", "wherever", "whenever",
+        "where", "when", "whereby", "wherein", "whereupon",
+        "both", "either", "neither", "whether",
+        "that", "provided", "providing", "supposing",
+    ];
+    
+    for conj in conjunctions {
         lexicon.add_word(conj, WordType::Conjunction);
     }
 
-    // Base verbs - stored as VerbPl (base = plural form)
-    for verb in [
+    // =====================================================
+    // BASIC ADVERBS (core set - extensive list in adverbs module)
+    // =====================================================
+    let adverbs = vec![
+        "very", "quite", "really", "not", "well", "badly",
+        "today", "tomorrow", "yesterday", "now", "then",
+        "always", "never", "sometimes", "often",
+        "here", "there", "everywhere", "anywhere", "nowhere",
+        "yes", "no", "maybe", "perhaps",
+    ];
+    
+    for adv in adverbs {
+        lexicon.add_word(adv, WordType::Adverb);
+    }
+
+    // =====================================================
+    // BASE VERBS (core set)
+    // =====================================================
+    let verbs = vec![
         "run", "walk", "talk", "eat", "sing", "fly", "go", "see", "come",
         "dance", "stop", "study", "play", "work", "sleep",
         "present", "deny", "report", "diagnose", "treat", "prescribe", "sign",
         "complain", "suffer", "feel", "experience",
-    ] {
+    ];
+    
+    for verb in verbs {
         lexicon.add_word(verb, WordType::VerbPl);
     }
 
-    // -ing forms that are primarily verbs
-    for ing_verb in ["running", "barking", "singing", "walking", "eating", "dancing"] {
-        lexicon.add_word(ing_verb, WordType::VerbIng);
+    // =====================================================
+    // -ING FORMS
+    // =====================================================
+    let ing_verbs = vec![
+        "running", "barking", "singing", "walking", "eating", "dancing",
+        "sleeping", "working", "playing", "studying", "writing", "reading",
+    ];
+    
+    for ing in ing_verbs {
+        lexicon.add_word(ing, WordType::VerbIng);
     }
 
-    // Irregular past forms
-    for (verb, typ) in [
+    // =====================================================
+    // IRREGULAR PAST FORMS
+    // =====================================================
+    let irregular_past = vec![
         ("went", WordType::VerbPast), ("came", WordType::VerbPast),
         ("saw",  WordType::VerbPast), ("ran",  WordType::VerbPast),
-        ("ate",  WordType::VerbPast), ("drank",WordType::VerbPast),
+        ("ate",  WordType::VerbPast), ("drank", WordType::VerbPast),
         ("sang", WordType::VerbPast), ("flew", WordType::VerbPast),
-    ] {
+        ("spoke", WordType::VerbPast), ("broke", WordType::VerbPast),
+        ("chose", WordType::VerbPast), ("drove", WordType::VerbPast),
+        ("fell", WordType::VerbPast), ("forgot", WordType::VerbPast),
+        ("froze", WordType::VerbPast), ("gave", WordType::VerbPast),
+        ("grew", WordType::VerbPast), ("knew", WordType::VerbPast),
+        ("lay", WordType::VerbPast), ("rang", WordType::VerbPast),
+        ("rose", WordType::VerbPast), ("shook", WordType::VerbPast),
+        ("shrank", WordType::VerbPast), ("sank", WordType::VerbPast),
+        ("sat", WordType::VerbPast), ("stood", WordType::VerbPast),
+        ("stole", WordType::VerbPast), ("swam", WordType::VerbPast),
+        ("swung", WordType::VerbPast), ("took", WordType::VerbPast),
+        ("threw", WordType::VerbPast), ("woke", WordType::VerbPast),
+        ("wore", WordType::VerbPast), ("wrote", WordType::VerbPast),
+    ];
+    
+    for (verb, typ) in irregular_past {
         lexicon.add_word(verb, typ);
     }
 

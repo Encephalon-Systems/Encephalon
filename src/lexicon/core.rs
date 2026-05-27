@@ -1,5 +1,6 @@
 // lexicon/core.rs - Core word database with multiple types per word
-// Note: Adverbs are now loaded from the adverbs module
+// NOTE: Prepositions are now in the prepositions module
+// NOTE: Adverbs are in the adverbs module
 
 use super::{Lexicon, WordType};
 
@@ -41,6 +42,18 @@ pub fn load_core(lexicon: &mut Lexicon) {
         ("comes", WordType::VerbSg), ("came", WordType::VerbPast),
         ("eats", WordType::VerbSg), ("ate", WordType::VerbPast),
         ("drinks", WordType::VerbSg), ("drank", WordType::VerbPast),
+        ("gives", WordType::VerbSg), ("gave", WordType::VerbPast),
+        ("takes", WordType::VerbSg), ("took", WordType::VerbPast),
+        ("makes", WordType::VerbSg), ("made", WordType::VerbPast),
+        ("says", WordType::VerbSg), ("said", WordType::VerbPast),
+        ("thinks", WordType::VerbSg), ("thought", WordType::VerbPast),
+        ("knows", WordType::VerbSg), ("knew", WordType::VerbPast),
+        ("buys", WordType::VerbSg), ("bought", WordType::VerbPast),
+        ("brings", WordType::VerbSg), ("brought", WordType::VerbPast),
+        ("begins", WordType::VerbSg), ("began", WordType::VerbPast),
+        ("sings", WordType::VerbSg), ("sang", WordType::VerbPast),
+        ("flies", WordType::VerbSg), ("flew", WordType::VerbPast),
+        ("swims", WordType::VerbSg), ("swam", WordType::VerbPast),
     ] {
         lexicon.add_word(verb, typ);
     }
@@ -78,20 +91,50 @@ pub fn load_core(lexicon: &mut Lexicon) {
     }
 
     // =====================================================
-    // DETERMINERS
+    // QUESTION WORDS
     // =====================================================
-    for det in ["the", "a", "an", "this", "that", "these", "those"] {
-        lexicon.add_word(det, WordType::Determiner);
-    }
-    
-    // Question words as determiners
-    for qword in ["what", "where", "when", "why", "who", "whom", "whose", "which", "how"] {
-        lexicon.add_word(qword, WordType::Determiner);
-        lexicon.add_word(qword, WordType::QuestionWord);
-    }
+    // "who" can be a pronoun subject
+    lexicon.add_word("who", WordType::PronounSubj);
+    lexicon.add_word("who", WordType::QuestionWord);
+    lexicon.add_word("who", WordType::Determiner);
+
+    // "whom" is object pronoun
+    lexicon.add_word("whom", WordType::PronounObj);
+    lexicon.add_word("whom", WordType::QuestionWord);
+    lexicon.add_word("whom", WordType::Determiner);
+
+    // "whose" is possessive determiner
+    lexicon.add_word("whose", WordType::Determiner);
+    lexicon.add_word("whose", WordType::QuestionWord);
+
+    // "what" can be determiner or pronoun
+    lexicon.add_word("what", WordType::Determiner);
+    lexicon.add_word("what", WordType::PronounSubj);
+    lexicon.add_word("what", WordType::QuestionWord);
+
+    // "which" can be determiner or pronoun
+    lexicon.add_word("which", WordType::Determiner);
+    lexicon.add_word("which", WordType::PronounSubj);
+    lexicon.add_word("which", WordType::QuestionWord);
+
+    // "where" is a question word (location)
+    lexicon.add_word("where", WordType::QuestionWord);
+    lexicon.add_word("where", WordType::Adverb);  // For standalone "Where?"
+
+    // "when" is a question word (time)
+    lexicon.add_word("when", WordType::QuestionWord);
+    lexicon.add_word("when", WordType::Adverb);   // For standalone "When?"
+
+    // "why" is a question word (reason)
+    lexicon.add_word("why", WordType::QuestionWord);
+    lexicon.add_word("why", WordType::Adverb);    // For standalone "Why?"
+
+    // "how" is a question word (manner)
+    lexicon.add_word("how", WordType::QuestionWord);
+    lexicon.add_word("how", WordType::Adverb);    // For standalone "How?"
 
     // =====================================================
-    // MODAL AUXILIARIES (including have/has/had as auxiliaries)
+    // MODAL AUXILIARIES
     // =====================================================
     for aux in ["can", "could", "will", "would", "shall", "should", "may", "might", "must"] {
         lexicon.add_word(aux, WordType::Auxiliary);
@@ -104,76 +147,23 @@ pub fn load_core(lexicon: &mut Lexicon) {
     }
 
     // =====================================================
-    // COMMON ADJECTIVES
+    // COMMON ADJECTIVES (additional - core set only)
     // =====================================================
     let adjectives = vec![
-        // Quality
-        "good", "bad", "great", "terrible", "excellent", "poor", "perfect",
-        "wonderful", "awful", "nice", "mean", "kind", "cruel", "fair", "red",
-        "blue", "green", "yellow", "black", "white", "gray", "brown", "big",
-        "small", "large", "tiny", "huge", "little", "short", "tall",
-        "happy", "sad", "angry", "excited", "bored", "tired", "scared",
-        "sick", "healthy", "chronic", "acute", "severe", "mild", "serious",
-        "painful", "nauseous", "weak", "strong", "young", "old", "new",
-        "hot", "cold", "warm", "cool", "wet", "dry", "clean", "dirty",
-        "hard", "soft", "rough", "smooth", "sharp", "dull", "heavy", "light",
-        "fast", "slow", "early", "late", "high", "low", "deep", "wide",
-        "important", "necessary", "useful", "helpful", "valuable", "different",
-        "same", "similar", "unique", "special", "ordinary", "normal", "usual",
-        "strange", "odd", "weird", "familiar", "foreign", "local", "global",
-        "free", "open", "closed", "empty", "full", "complete", "total",
-        "partial", "whole", "entire", "single", "double", "multiple",
+        "able", "absent", "absolute", "abstract", "absurd", "abundant", "acceptable",
+        "accessible", "accurate", "active", "actual", "adequate", "admirable",
+        "advanced", "adverse", "advisable", "affectionate", "affirmative",
+        "affordable", "afraid", "aged", "aggressive", "agreeable", "alert",
+        "alike", "alive", "alleged", "alone", "amazed", "amazing",
+        "ambiguous", "ambitious", "ample", "amused", "ancient", "anonymous",
+        "anxious", "apparent", "appealing", "appropriate", "apt", "ardent",
+        "aromatic", "artificial", "artistic", "assured", "astonished",
+        "athletic", "attentive", "attractive", "authentic", "automatic",
+        "available", "average", "aware", "awful", "awkward",
     ];
     
-    for adj in &adjectives {
+    for adj in adjectives {
         lexicon.add_word(adj, WordType::Adjective);
-    }
-
-    // =====================================================
-    // COMMON PREPOSITIONS
-    // =====================================================
-    let prepositions = vec![
-        "in", "on", "at", "for", "with", "without", "by", "to", "from", "of",
-        "about", "against", "between", "among", "through", "throughout",
-        "during", "before", "after", "since", "until", "within", "without",
-        "under", "over", "above", "below", "beneath", "underneath",
-        "beside", "besides", "along", "across", "through", "via",
-        "near", "far", "off", "down", "up", "around", "about", "round",
-        "despite", "except", "including", "excluding", "regarding",
-        "concerning", "following", "given", "past", "per", "plus", "minus",
-        "versus", "via", "with", "within", "without",
-    ];
-    
-    for prep in &prepositions {
-        lexicon.add_word(prep, WordType::Preposition);
-    }
-
-    // =====================================================
-    // COMMON CONJUNCTIONS
-    // =====================================================
-    let conjunctions = vec![
-        "and", "or", "but", "so", "for", "nor", "yet",
-        "because", "since", "as", "if", "unless", "although", "though",
-        "even", "whereas", "while", "wherever", "whenever", "wherever",
-        "where", "when", "whereby", "wherein", "both", "either", "neither",
-        "not", "whether",
-    ];
-    
-    for conj in &conjunctions {
-        lexicon.add_word(conj, WordType::Conjunction);
-    }
-
-    // =====================================================
-    // NEGATION & CONTRACTIONS
-    // =====================================================
-    let negatives = vec![
-        "not", "n't", "don't", "doesn't", "didn't", "won't", "wouldn't",
-        "can't", "couldn't", "shouldn't", "mightn't", "mustn't", "isn't",
-        "aren't", "wasn't", "weren't", "haven't", "hasn't", "hadn't",
-    ];
-    
-    for neg in &negatives {
-        lexicon.add_word(neg, WordType::Adverb);
     }
 
     // =====================================================

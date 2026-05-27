@@ -6,6 +6,9 @@ mod multi_def_speech;
 mod nouns;
 mod verbs;
 mod adverbs;
+mod adjectives;
+mod numbers;
+mod prepositions;
 
 pub use common::load_common;
 pub use core::load_core;
@@ -33,20 +36,22 @@ pub enum WordType {
     VerbBase,
     VerbPast,
     VerbIng,
-    VerbBe,      // is, am, was — singular be forms (NOT are/were)
-    PronounSubj, // I, you, we, they — can be subjects
-    PronounObj,  // me, us, them, him, her — objects only
-    PronounSg3,  // he, she, it — third person singular
+    VerbBe,
+    PronounSubj,
+    PronounObj,
+    PronounSg3,
     Auxiliary,
     Adjective,
     Preposition,
     Adverb,
     Conjunction,
-    Apostrophe,  // ' (possessive marker)
+    Apostrophe,
+    Number,
+    Ordinal,
+    Interjection,
     Unknown,
 }
 
-/// A slot in a pattern — required or optional.
 #[derive(Debug, Clone)]
 pub struct Slot {
     pub word_type: WordType,
@@ -67,7 +72,7 @@ pub struct Pattern {
     pub name: String,
     pub slots: Vec<Slot>,
     pub types: Vec<WordType>,
-    pub priority: u8,  // Higher priority patterns match first
+    pub priority: u8,
 }
 
 impl Pattern {
@@ -80,7 +85,7 @@ impl Pattern {
             name: name.to_string(),
             slots,
             types,
-            priority: 1,  // Default priority
+            priority: 1,
         }
     }
     
@@ -91,7 +96,7 @@ impl Pattern {
 }
 
 pub struct Lexicon {
-    pub words: HashMap<String, Vec<WordType>>,  // Multiple types per word
+    pub words: HashMap<String, Vec<WordType>>,
     pub patterns: Vec<Pattern>,
 }
 
@@ -105,8 +110,10 @@ impl Lexicon {
         load_core(self);
         load_verbs(self);
         load_nouns(self);
-        // Must be last: multi_def entries set default types that should
-        // take precedence over any earlier ambiguous assignments.
+        adverbs::load_adverbs(self);
+        adjectives::load_adjectives(self);
+        numbers::load_numbers(self);
+        prepositions::load_prepositions(self);
         load_multi_def_words(self);
         println!("✓ Lexicon loaded");
     }
@@ -117,20 +124,17 @@ impl Lexicon {
             .or_insert_with(Vec::new)
             .push(word_type);
         
-        // Clear cache for this word
         if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
             cache.remove(text);
         }
     }
     
-    /// Add multiple types for a word at once
     pub fn add_word_types(&mut self, text: &str, types: Vec<WordType>) {
         self.words
             .entry(text.to_string())
             .or_insert_with(Vec::new)
             .extend(types);
         
-        // Clear cache for this word
         if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
             cache.remove(text);
         }
@@ -140,12 +144,10 @@ impl Lexicon {
         self.words.get(word)
     }
     
-    /// Get the primary (first) type for a word
     pub fn get_primary_type(&self, word: &str) -> Option<WordType> {
         self.words.get(word).and_then(|types| types.first().cloned())
     }
     
-    /// Check if a word has a specific type
     pub fn has_type(&self, word: &str, word_type: &WordType) -> bool {
         self.words
             .get(word)
@@ -153,9 +155,7 @@ impl Lexicon {
             .unwrap_or(false)
     }
 
-    /// Context-free dynamic lookup with caching
     pub fn get_type_dynamic(&self, word: &str) -> WordType {
-        // Check cache first
         if let Ok(cache) = WORD_TYPE_CACHE.lock() {
             if let Some(word_type) = cache.get(word) {
                 return word_type.clone();
@@ -163,17 +163,17 @@ impl Lexicon {
         }
         
         let result = if let Some(types) = self.get_types(word) {
-            // Return the first type if available
             types.first().cloned().unwrap_or(WordType::Unknown)
         } else if let Some(noun_type) = detect_noun_form(self, word) {
             noun_type
         } else if let Some(verb_type) = tag_verb_dynamically(self, word) {
             verb_type
+        } else if numbers::is_number(word) {
+            WordType::Number
         } else {
             WordType::Unknown
         };
         
-        // Cache the result
         if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
             cache.insert(word.to_string(), result.clone());
         }
@@ -181,14 +181,12 @@ impl Lexicon {
         result
     }
 
-    /// Context-aware lookup with caching - returns the best type based on context
     pub fn get_type_with_context(
         &self,
         word: &str,
         prev_word: Option<&str>,
         next_word: Option<&str>,
     ) -> WordType {
-        // Check context-sensitive cache key
         let cache_key = if prev_word.is_some() || next_word.is_some() {
             format!("{}|{:?}|{:?}", word, prev_word, next_word)
         } else {
@@ -211,7 +209,6 @@ impl Lexicon {
             self.get_type_dynamic(word)
         };
         
-        // Cache the result
         if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
             cache.insert(cache_key, result.clone());
         }
@@ -238,7 +235,6 @@ impl Lexicon {
             .map(|p| (p.name.clone(), p.priority))
             .collect();
         
-        // Sort by priority (higher first)
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
@@ -252,14 +248,12 @@ impl Lexicon {
             let next = words.get(wi + 1).map(|s| s.as_str());
             let actual = self.get_type_with_context(&words[wi], prev, next);
 
-            // Subject position: reject objective pronouns
             if si == 0 && slots[si].word_type == WordType::PronounSubj {
                 if actual == WordType::PronounObj {
                     return false;
                 }
             }
 
-            // Object position: reject subjective pronouns
             if slots[si].word_type == WordType::PronounObj && actual == WordType::PronounSubj {
                 return false;
             }
@@ -274,7 +268,6 @@ impl Lexicon {
             }
         }
 
-        // Drain any remaining optional slots
         while si < slots.len() && slots[si].optional {
             si += 1;
         }
@@ -298,7 +291,6 @@ impl Lexicon {
 
         for pattern in &self.patterns {
             let (score, fail) = self.score_match(words, &tagged, &pattern.slots);
-            // Adjust score by priority
             let adjusted_score = score + (pattern.priority as usize * 10);
             if adjusted_score > best_score {
                 best_score = adjusted_score;
@@ -346,7 +338,6 @@ impl Lexicon {
         let mut suggestions = Vec::new();
         let target = word.to_lowercase();
         
-        // Levenshtein distance search
         for (dict_word, _) in self.words.iter() {
             let distance = levenshtein_distance(&target, dict_word);
             if distance <= 2 && distance > 0 {
@@ -405,6 +396,9 @@ impl Lexicon {
             WordType::Adverb,
             WordType::Conjunction,
             WordType::Apostrophe,
+            WordType::Number,
+            WordType::Ordinal,
+            WordType::Interjection,
         ] {
             let words = self.list_words_by_type(&wt);
             if !words.is_empty() {
@@ -425,26 +419,28 @@ impl Lexicon {
 
     pub fn type_from_str(&self, s: &str) -> Option<WordType> {
         match s.to_lowercase().as_str() {
-            "det" | "determiner"  => Some(WordType::Determiner),
-            "qword" | "question" | "questionword" => Some(WordType::QuestionWord),
-            "noun_sg" | "noun"    => Some(WordType::NounSg),
-            "noun_pl"             => Some(WordType::NounPl),
-            "verb_sg"             => Some(WordType::VerbSg),
-            "verb_pl"             => Some(WordType::VerbPl),
-            "verb_base"           => Some(WordType::VerbBase),
-            "verb_past"           => Some(WordType::VerbPast),
-            "verb_ing"            => Some(WordType::VerbIng),
-            "verb_be"             => Some(WordType::VerbBe),
-            "pronoun_subj"        => Some(WordType::PronounSubj),
-            "pronoun_obj"         => Some(WordType::PronounObj),
-            "pronoun_sg3"         => Some(WordType::PronounSg3),
-            "aux" | "auxiliary"   => Some(WordType::Auxiliary),
-            "adj" | "adjective"   => Some(WordType::Adjective),
+            "det" | "determiner" => Some(WordType::Determiner),
+            "qword" | "question" => Some(WordType::QuestionWord),
+            "noun_sg" | "noun" => Some(WordType::NounSg),
+            "noun_pl" => Some(WordType::NounPl),
+            "verb_sg" => Some(WordType::VerbSg),
+            "verb_pl" => Some(WordType::VerbPl),
+            "verb_base" => Some(WordType::VerbBase),
+            "verb_past" => Some(WordType::VerbPast),
+            "verb_ing" => Some(WordType::VerbIng),
+            "verb_be" => Some(WordType::VerbBe),
+            "pronoun_subj" => Some(WordType::PronounSubj),
+            "pronoun_obj" => Some(WordType::PronounObj),
+            "pronoun_sg3" => Some(WordType::PronounSg3),
+            "aux" | "auxiliary" => Some(WordType::Auxiliary),
+            "adj" | "adjective" => Some(WordType::Adjective),
             "prep" | "preposition" => Some(WordType::Preposition),
-            "adv" | "adverb"      => Some(WordType::Adverb),
+            "adv" | "adverb" => Some(WordType::Adverb),
             "conj" | "conjunction" => Some(WordType::Conjunction),
-            "'" | "apostrophe"    => Some(WordType::Apostrophe),
-            _                     => None,
+            "'" | "apostrophe" => Some(WordType::Apostrophe),
+            "num" | "number" => Some(WordType::Number),
+            "ord" | "ordinal" => Some(WordType::Ordinal),
+            _ => None,
         }
     }
 
@@ -460,6 +456,40 @@ impl Lexicon {
             println!("   ✓ Dynamic detection: {:?}", t);
         } else {
             println!("   ✗ Not detected as any verb form");
+        }
+    }
+
+    pub fn check_number_agreement(&self, number_word: &str, _noun_word: &str, noun_type: &WordType) -> bool {
+        use crate::lexicon::numbers::{is_singular_number, is_plural_number, parse_number_value};
+        
+        let value = parse_number_value(number_word);
+        
+        match noun_type {
+            WordType::NounSg => {
+                value.map(|v| v == 1).unwrap_or(false)
+            }
+            WordType::NounPl => {
+                value.map(|v| v != 1).unwrap_or(false)
+            }
+            _ => true,
+        }
+    }
+    
+    pub fn get_number_agreement_error(&self, number_word: &str, noun_word: &str, noun_type: &WordType) -> String {
+        use crate::lexicon::numbers::parse_number_value;
+        
+        let value = parse_number_value(number_word).unwrap_or(0);
+        
+        match noun_type {
+            WordType::NounSg => {
+                format!("Number agreement error: '{}' (value {}) requires a plural noun, but '{}' is singular. Use '{} {}' instead.",
+                    number_word, value, noun_word, number_word, plural_form(noun_word))
+            }
+            WordType::NounPl => {
+                format!("Number agreement error: '{}' (value 1) requires a singular noun, but '{}' is plural. Use '{} {}' instead.",
+                    number_word, noun_word, number_word, singular_form(noun_word))
+            }
+            _ => format!("Number agreement error: '{}' and '{}' do not agree in number.", number_word, noun_word)
         }
     }
 }
@@ -491,6 +521,34 @@ fn levenshtein_distance(a: &str, b: &str) -> usize {
     matrix[len_a][len_b]
 }
 
+fn singular_form(plural: &str) -> String {
+    if plural.ends_with("ies") {
+        format!("{}y", &plural[..plural.len() - 3])
+    } else if plural.ends_with("ves") {
+        format!("{}f", &plural[..plural.len() - 3])
+    } else if plural.ends_with("es") && plural.len() > 2 {
+        plural[..plural.len() - 2].to_string()
+    } else if plural.ends_with('s') && plural.len() > 1 {
+        plural[..plural.len() - 1].to_string()
+    } else {
+        plural.to_string()
+    }
+}
+
+fn plural_form(singular: &str) -> String {
+    if singular.ends_with('y') && !singular.ends_with("ay") && !singular.ends_with("ey") && !singular.ends_with("oy") && !singular.ends_with("uy") {
+        format!("{}ies", &singular[..singular.len() - 1])
+    } else if singular.ends_with('s') || singular.ends_with("sh") || singular.ends_with("ch") || singular.ends_with('x') || singular.ends_with('z') {
+        format!("{}es", singular)
+    } else if singular.ends_with('f') && !singular.ends_with("ff") {
+        format!("{}ves", &singular[..singular.len() - 1])
+    } else if singular.ends_with("fe") {
+        format!("{}ves", &singular[..singular.len() - 2])
+    } else {
+        format!("{}s", singular)
+    }
+}
+
 #[derive(Debug)]
 pub struct FailDetail {
     pub word: String,
@@ -513,7 +571,7 @@ impl FailDetail {
             (WordType::NounSg, WordType::NounPl) =>
                 format!("'{}' is plural, but singular noun required", self.word),
             (WordType::NounPl, WordType::NounSg) =>
-                format!("'{}' is singular, but plural noun required", self.word),
+                format!("'{}' is singular, but plural noun required (numbers greater than one need plural nouns)", self.word),
             _ => format!("Expected {:?} but got {:?}", self.expected, self.actual),
         }
     }
