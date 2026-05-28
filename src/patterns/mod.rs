@@ -22,7 +22,7 @@ mod correlative;
 mod appositive; 
 mod parenthetical; 
 mod interjections; 
-// mod intransistive;
+mod conditional;
 mod errors;
 
 use crate::lexicon::{Lexicon, WordType, Slot};
@@ -53,6 +53,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     appositive::load(lexicon);
     parenthetical::load(lexicon);
     interjections::load(lexicon); 
+    conditional::load(lexicon);
     errors::load(lexicon);
     
     println!("✓ Loaded {} patterns", lexicon.patterns.len());

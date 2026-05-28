@@ -300,6 +300,17 @@ impl Lexicon {
         matches.into_iter().map(|(name, _)| name).collect()
     }
     
+    /// Match patterns by specific purpose (for fragments, valid fragments, etc.)
+    pub fn match_pattern_by_purpose(&self, words: &[String], purpose: PatternPurpose) -> Vec<String> {
+        let mut matches: Vec<(String, u8)> = self.patterns.iter()
+            .filter(|p| p.purpose == purpose && self.match_slots(words, &p.slots))
+            .map(|p| (p.name.clone(), p.priority))
+            .collect();
+        
+        matches.sort_by(|a, b| b.1.cmp(&a.1));
+        matches.into_iter().map(|(name, _)| name).collect()
+    }
+    
     /// Match question patterns
     pub fn match_question_pattern(&self, words: &[String]) -> Vec<String> {
         let mut matches: Vec<(String, u8)> = self.patterns.iter()
@@ -436,51 +447,45 @@ impl Lexicon {
                             if subj_plural {
                                 return false;
                             }
-                            // Special case: "I" with verb-sg is wrong (I runs -> should be I run)
                             let subj_lower = subj_word.to_lowercase();
                             if subj_lower == "i" {
                                 return false;
                             }
                         }
                         WordType::VerbPl => {
-                            // Plural verb requires plural subject or "I"/"you"
                             let subj_lower = subj_word.to_lowercase();
                             let is_i_or_you = subj_lower == "i" || subj_lower == "you";
                             if !subj_plural && !is_i_or_you {
                                 return false;
                             }
-                            // "he run" is wrong (he runs)
                             if !subj_plural && subj_lower != "i" && subj_lower != "you" {
                                 return false;
                             }
                         }
                         WordType::VerbBe => {
-                            // Special handling for be-verbs (am, is, are, was, were)
                             let verb_lower = words[wi].to_lowercase();
                             let subj_lower = subj_word.to_lowercase();
                             
-                            // Check specific pronoun-verb combinations
                             match (subj_lower.as_str(), verb_lower.as_str()) {
-                                ("i", "am") => {} // Correct
+                                ("i", "am") => {}
                                 ("i", "is") => return false,
                                 ("i", "are") => return false,
-                                ("i", "was") => {} // Correct
+                                ("i", "was") => {}
                                 ("i", "were") => return false,
-                                ("you", "are") => {} // Correct
+                                ("you", "are") => {}
                                 ("you", "is") => return false,
                                 ("you", "am") => return false,
-                                ("you", "were") => {} // Correct
+                                ("you", "were") => {}
                                 ("you", "was") => return false,
-                                ("he" | "she" | "it", "is") => {} // Correct
+                                ("he" | "she" | "it", "is") => {}
                                 ("he" | "she" | "it", "are") => return false,
-                                ("he" | "she" | "it", "was") => {} // Correct
+                                ("he" | "she" | "it", "was") => {}
                                 ("he" | "she" | "it", "were") => return false,
-                                ("we" | "they", "are") => {} // Correct
+                                ("we" | "they", "are") => {}
                                 ("we" | "they", "is") => return false,
-                                ("we" | "they", "were") => {} // Correct
+                                ("we" | "they", "were") => {}
                                 ("we" | "they", "was") => return false,
                                 _ => {
-                                    // For nouns
                                     if subj_plural && (verb_lower == "is" || verb_lower == "was") {
                                         return false;
                                     }
@@ -505,12 +510,10 @@ impl Lexicon {
             }
         }
 
-        // Consume any remaining optional slots
         while si < slots.len() && slots[si].optional {
             si += 1;
         }
 
-        // All words must be consumed and all required slots must be matched
         wi == words.len() && si == slots.len()
     }
 
@@ -528,7 +531,6 @@ impl Lexicon {
         let mut best_score = 0usize;
         let mut best_fail: Option<FailDetail> = None;
 
-        // Only consider sentence patterns for diagnosis
         for pattern in self.patterns.iter().filter(|p| p.purpose == PatternPurpose::Sentence) {
             let (score, fail) = self.score_match(words, &tagged, &pattern.slots);
             let adjusted_score = score + (pattern.priority as usize * 10);
@@ -552,14 +554,12 @@ impl Lexicon {
         let mut si = 0;
         let mut score = 0;
         
-        // Track subject for better scoring
         let mut subject_index = 0;
         let mut subject_found = false;
 
         while si < slots.len() && wi < words.len() {
             let actual = tagged[wi].clone();
 
-            // Track subject position
             if !subject_found && si < slots.len() {
                 let is_subject = matches!(slots[si].word_type, 
                     WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
@@ -576,7 +576,6 @@ impl Lexicon {
             } else if slots[si].optional {
                 si += 1;
             } else {
-                // Check if we're close - same position but wrong type
                 let is_close = wi == subject_index && matches!(slots[si].word_type, WordType::NounSg | WordType::NounPl);
                 
                 let fail = FailDetail {
@@ -759,7 +758,7 @@ impl Lexicon {
     }
 
     pub fn check_number_agreement(&self, number_word: &str, _noun_word: &str, noun_type: &WordType) -> bool {
-        use crate::lexicon::numbers::{parse_number_value};
+        use crate::lexicon::numbers::parse_number_value;
         
         let value = parse_number_value(number_word);
         

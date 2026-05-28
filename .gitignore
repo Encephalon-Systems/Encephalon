@@ -1,0 +1,42 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+*.exe
+*.dll
+*.so
+*.dylib
+Cargo.lock
+
+# Logs
+/logs/
+*.log
+
+# Media files (large, not for git)
+*.mp4
+*.mov
+*.avi
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# Linux
+*~
+.directory
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Environment
+.env
+.env.local
+EOF

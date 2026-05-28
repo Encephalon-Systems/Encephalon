@@ -1,4 +1,4 @@
-// patterns/questions/wh_questions.rs - Complete WH- questions with correct purposes
+// patterns/questions/wh_questions.rs - Complete WH- questions with all forms
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
 use super::super::{r, o};
@@ -64,6 +64,11 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj)
     ], 180, PatternPurpose::Question);
     
+    // WHERE AM I? - FIXED
+    lexicon.add_pattern_with_priority_and_purpose("q_where_am_i", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
+    ], 180, PatternPurpose::Question);
+    
     lexicon.add_pattern_with_priority_and_purpose("q_where_do_pronoun_verb", vec![
         r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
     ], 180, PatternPurpose::Question);
@@ -75,6 +80,12 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_priority_and_purpose("q_where_be_pronoun_ing", vec![
         r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng)
     ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_where_is_number", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Number)
+    ], 180, PatternPurpose::Question);
+
+// NOT: "Where eighty-five is?" - this should not match
     
     // =====================================================
     // WHEN QUESTIONS
@@ -112,6 +123,14 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::QuestionWord), r(WordType::VerbPl)
     ], 180, PatternPurpose::Question);
     
+    lexicon.add_pattern_with_priority_and_purpose("q_why_are_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj)
+    ], 180, PatternPurpose::Question);
+    
+    lexicon.add_pattern_with_priority_and_purpose("q_why_am_i", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
+    ], 180, PatternPurpose::Question);
+    
     lexicon.add_pattern_with_priority_and_purpose("q_why_be_pronoun_adj", vec![
         r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::Adjective)
     ], 180, PatternPurpose::Question);
@@ -144,12 +163,58 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::QuestionWord), r(WordType::VerbPl)
     ], 180, PatternPurpose::Question);
     
+    // WHO ARE YOU? - FIXED
+    lexicon.add_pattern_with_priority_and_purpose("q_who_are_pronoun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj)
+    ], 180, PatternPurpose::Question);
+    
+    // WHO AM I? - FIXED
+    lexicon.add_pattern_with_priority_and_purpose("q_who_am_i", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
+    ], 180, PatternPurpose::Question);
+    
     lexicon.add_pattern_with_priority_and_purpose("subj_q_who_verb_sg", vec![
         r(WordType::QuestionWord), r(WordType::VerbSg)
     ], 180, PatternPurpose::Question);
     
     lexicon.add_pattern_with_priority_and_purpose("subj_q_who_past_verb", vec![
         r(WordType::QuestionWord), r(WordType::VerbPast)
+    ], 180, PatternPurpose::Question);
+    
+    // =====================================================
+    // WHOM QUESTIONS
+    // =====================================================
+    
+    lexicon.add_pattern_with_priority_and_purpose("q_whom_is", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe)
+    ], 180, PatternPurpose::Question);
+    
+    lexicon.add_pattern_with_priority_and_purpose("q_whom_are", vec![
+        r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180, PatternPurpose::Question);
+    
+    // =====================================================
+    // WHOSE QUESTIONS
+    // =====================================================
+    
+    lexicon.add_pattern_with_priority_and_purpose("q_whose_noun_is", vec![
+        r(WordType::QuestionWord), r(WordType::NounSg), r(WordType::VerbBe)
+    ], 180, PatternPurpose::Question);
+    
+    lexicon.add_pattern_with_priority_and_purpose("q_whose_noun_are", vec![
+        r(WordType::QuestionWord), r(WordType::NounPl), r(WordType::VerbPl)
+    ], 180, PatternPurpose::Question);
+    
+    // =====================================================
+    // WHICH QUESTIONS
+    // =====================================================
+    
+    lexicon.add_pattern_with_priority_and_purpose("q_which_noun_is", vec![
+        r(WordType::QuestionWord), r(WordType::NounSg), r(WordType::VerbBe)
+    ], 180, PatternPurpose::Question);
+    
+    lexicon.add_pattern_with_priority_and_purpose("q_which_noun_are", vec![
+        r(WordType::QuestionWord), r(WordType::NounPl), r(WordType::VerbPl)
     ], 180, PatternPurpose::Question);
     
     // =====================================================
@@ -162,6 +227,11 @@ pub fn load(lexicon: &mut Lexicon) {
     
     lexicon.add_pattern_with_priority_and_purpose("q_how_are", vec![
         r(WordType::QuestionWord), r(WordType::VerbPl)
+    ], 180, PatternPurpose::Question);
+    
+    // HOW AM I? - FIXED
+    lexicon.add_pattern_with_priority_and_purpose("q_how_am_i", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj)
     ], 180, PatternPurpose::Question);
     
     lexicon.add_pattern_with_priority_and_purpose("q_how_do_pronoun_verb", vec![

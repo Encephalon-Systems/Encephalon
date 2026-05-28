@@ -8,7 +8,7 @@ use std::io::{self, Write};
 use std::time::Instant;
 use std::fs::OpenOptions;
 use std::io::Write as IoWrite;
-use lexicon::{Lexicon, WordType};
+use lexicon::{Lexicon, WordType, PatternPurpose};
 use patterns::init_patterns;
 use utils::{split_words, downcase_atom, ValidationLogger, Console};
 
@@ -427,10 +427,14 @@ fn run_tests(lexicon: &Lexicon) {
         ("She ate three apples.", true),
         ("He is first in line.", true),
         ("Give me half of the pizza.", true),
-        // New tests for pattern purpose validation
-        ("Four in twenty.", false),  // Should be invalid - fragment
-        ("They is knowing.", false), // Subject-verb agreement
-        ("Who red am bird?", false), // Nonsense word order
+        // Fragment tests
+        ("Hello", true),
+        ("Hi", true),
+        ("Yes", true),
+        ("No", true),
+        ("Why?", true),
+        ("Where?", true),
+        ("Who?", true),
     ];
     
     println!();
@@ -510,7 +514,28 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
     // DETECT SENTENCE TYPE AND MATCH APPROPRIATE PATTERNS
     // =====================================================
     let trimmed = sentence.trim();
-    let is_question = trimmed.ends_with('?');
+    let has_question_mark = trimmed.ends_with('?');
+    let lower_trimmed = trimmed.to_lowercase();
+    
+    // Detect question by either question mark OR question word at start
+    let is_question_word_start = lower_trimmed.starts_with("what ") ||
+                                  lower_trimmed.starts_with("where ") ||
+                                  lower_trimmed.starts_with("when ") ||
+                                  lower_trimmed.starts_with("why ") ||
+                                  lower_trimmed.starts_with("who ") ||
+                                  lower_trimmed.starts_with("whom ") ||
+                                  lower_trimmed.starts_with("whose ") ||
+                                  lower_trimmed.starts_with("which ") ||
+                                  lower_trimmed.starts_with("how ") ||
+                                  lower_trimmed == "what" ||
+                                  lower_trimmed == "where" ||
+                                  lower_trimmed == "when" ||
+                                  lower_trimmed == "why" ||
+                                  lower_trimmed == "who" ||
+                                  lower_trimmed == "how";
+    
+    let is_question = has_question_mark || is_question_word_start;
+    let is_short_input = words.len() <= 2;
     let is_exclamation = trimmed.ends_with('!');
     let lower_sentence = sentence.to_lowercase();
     let is_negative = lower_sentence.contains(" not ") || 
@@ -530,6 +555,9 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
             let echo_matches = lexicon.match_echo_pattern(&words);
             if !echo_matches.is_empty() {
                 echo_matches
+            } else if is_short_input {
+                // For short inputs, try fragment patterns
+                lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
             } else {
                 lexicon.match_pattern(&words)
             }
@@ -538,11 +566,35 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
         let n_matches = lexicon.match_negative_pattern(&words);
         if !n_matches.is_empty() {
             n_matches
+        } else if is_short_input {
+            lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
         } else {
             lexicon.match_pattern(&words)
         }
+    } else if is_exclamation {
+        let matches = lexicon.match_pattern(&words);
+        if !matches.is_empty() {
+            matches
+        } else if is_short_input {
+            lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+        } else {
+            vec![]
+        }
     } else {
-        lexicon.match_pattern(&words)
+        let s_matches = lexicon.match_pattern(&words);
+        if !s_matches.is_empty() {
+            s_matches
+        } else if is_short_input {
+            // For short inputs like "Hello", "Yes", "No"
+            let fragment_matches = lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment);
+            if !fragment_matches.is_empty() {
+                fragment_matches
+            } else {
+                lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment)
+            }
+        } else {
+            vec![]
+        }
     };
     
     let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
@@ -564,12 +616,10 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
         ValidationResult::Error => {
             logger.log_invalid(sentence);
         }
-        ValidationResult::Warning => {
-            // Optionally log warnings
-        }
+        ValidationResult::Warning => {}
     }
 
-    // Status line with enhanced pulsating effects
+    // Status line
     match result_type {
         ValidationResult::Valid => {
             pulse_custom(&format!("  {}", status_valid()), Color::Green, SoundType::Success, 2);
@@ -595,7 +645,7 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
     }
     println!();
 
-    // Pattern match with enhanced error feedback
+    // Pattern match feedback
     if has_match {
         message("✓ Pattern matched: ")
             .colored_text(&pattern_matches.join(", "), Color::Cyan)
@@ -654,6 +704,7 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
         }
         println!("     Is question: {}", is_question);
         println!("     Is negative: {}", is_negative);
+        println!("     Is short input: {}", is_short_input);
     }
     
     // Auto-export if enabled

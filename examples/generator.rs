@@ -1,9 +1,9 @@
-// examples/generator.rs - Uses lexicon and pattern system for generation
-// FIXED: No borrow checker issues
+// examples/generator.rs - Simplified generator using DecisionEngine
 
 use colored::*;
 use lexicon_grammaticae::lexicon::{Lexicon, WordType, PatternPurpose};
 use lexicon_grammaticae::patterns::init_patterns;
+use lexicon_grammaticae::decisions::DecisionEngine;
 use rand::Rng;
 
 struct SentenceGenerator {
@@ -25,7 +25,6 @@ impl SentenceGenerator {
     
     /// Generate a random valid sentence using ONLY sentence patterns
     fn generate_random_sentence(&mut self) -> String {
-        // Collect pattern names first to avoid borrowing issues
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
             .filter(|p| p.purpose == PatternPurpose::Sentence)
             .map(|p| p.name.clone())
@@ -36,7 +35,6 @@ impl SentenceGenerator {
         let idx = self.rng.gen_range(0..pattern_names.len());
         let pattern_name = &pattern_names[idx];
         
-        // Find and clone the pattern
         let pattern = self.lexicon.patterns.iter()
             .find(|p| &p.name == pattern_name)
             .expect("Pattern not found")
@@ -116,12 +114,16 @@ impl SentenceGenerator {
                 continue;
             }
             
-            // Track the subject (first noun or pronoun)
+            // Track the subject (first noun or pronoun in subject position)
             if subject.is_none() {
                 let is_subject = matches!(slot.word_type,
-                    WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
+                    WordType::NounSg | WordType::NounPl | WordType::PronounSubj | 
+                    WordType::PronounSg3 | WordType::Determiner);
+                
                 if is_subject {
-                    let word = self.get_word_from_lexicon(&slot.word_type, subject.as_deref());
+                    // Create fresh DecisionEngine for each call to avoid borrow conflicts
+                    let decisions = DecisionEngine::new(&self.lexicon);
+                    let word = decisions.subject.select_subject(&slot.word_type, &mut self.rng);
                     subject = Some(word.clone());
                     words.push(word);
                     continue;
@@ -129,7 +131,7 @@ impl SentenceGenerator {
             }
             
             // Get word with subject context for verb agreement
-            let word = self.get_word_from_lexicon(&slot.word_type, subject.as_deref());
+            let word = self.select_word(&slot.word_type, subject.as_deref());
             words.push(word);
         }
         
@@ -150,101 +152,67 @@ impl SentenceGenerator {
         }
         
         // Capitalize first letter
-        let mut chars = sentence.chars();
-        match chars.next() {
-            None => sentence,
-            Some(first) => first.to_uppercase().chain(chars).collect(),
+        capitalize(&sentence)
+    }
+    
+    /// Select a word based on its type, with agreement rules
+    fn select_word(&mut self, word_type: &WordType, subject: Option<&str>) -> String {
+        // Create fresh DecisionEngine for each call to avoid borrow conflicts
+        let decisions = DecisionEngine::new(&self.lexicon);
+        
+        match word_type {
+            WordType::VerbBe | WordType::VerbSg | WordType::VerbPl | WordType::VerbPast => {
+                decisions.verb.select_verb(word_type, subject, &mut self.rng)
+            }
+            WordType::Determiner => {
+                decisions.determiner.select_any_determiner(&mut self.rng)
+            }
+            _ => {
+                let words = self.lexicon.list_words_by_type(word_type);
+                if !words.is_empty() {
+                    let idx = self.rng.gen_range(0..words.len());
+                    words[idx].clone()
+                } else {
+                    self.fallback_word(word_type)
+                }
+            }
         }
     }
     
-    /// Get a random word from the lexicon with proper subject-verb agreement
-    fn get_word_from_lexicon(&mut self, word_type: &WordType, subject: Option<&str>) -> String {
-        // Special handling for be-verbs based on subject
-        if word_type == &WordType::VerbBe {
-            if let Some(subj) = subject {
-                let subj_lower = subj.to_lowercase();
-                let be_form = match subj_lower.as_str() {
-                    "i" => "am",
-                    "you" => "are",
-                    "he" | "she" | "it" => "is",
-                    "we" | "they" => "are",
-                    _ => {
-                        if subj_lower.ends_with('s') && !subj_lower.ends_with("fish") {
-                            "are"
-                        } else {
-                            "is"
-                        }
-                    }
-                };
-                return be_form.to_string();
-            }
-            // Default be-verb if no subject
-            let be_verbs = vec!["is", "are", "was", "were"];
-            let idx = self.rng.gen_range(0..be_verbs.len());
-            return be_verbs[idx].to_string();
+    /// Fallback words for when lexicon lookup fails
+    fn fallback_word(&self, word_type: &WordType) -> String {
+        match word_type {
+            WordType::NounSg => "cat".to_string(),
+            WordType::NounPl => "cats".to_string(),
+            WordType::VerbSg => "runs".to_string(),
+            WordType::VerbPl => "run".to_string(),
+            WordType::VerbBe => "is".to_string(),
+            WordType::VerbPast => "eaten".to_string(),
+            WordType::PronounSubj => "he".to_string(),
+            WordType::PronounObj => "him".to_string(),
+            WordType::Adjective => "happy".to_string(),
+            WordType::Adverb => "quickly".to_string(),
+            WordType::Preposition => "to".to_string(),
+            WordType::Conjunction => "and".to_string(),
+            WordType::QuestionWord => "what".to_string(),
+            WordType::Determiner => "the".to_string(),
+            WordType::Number => "one".to_string(),
+            WordType::Auxiliary => "can".to_string(),
+            _ => "something".to_string(),
         }
-        
-        // For singular verbs, ensure they match singular subjects
-        if word_type == &WordType::VerbSg {
-            if let Some(subj) = subject {
-                let subj_lower = subj.to_lowercase();
-                let is_singular = matches!(subj_lower.as_str(), "he" | "she" | "it") ||
-                    (!subj_lower.ends_with('s') && subj_lower != "i" && subj_lower != "you" && subj_lower != "we" && subj_lower != "they");
-                
-                if !is_singular {
-                    let plural_words = self.lexicon.list_words_by_type(&WordType::VerbPl);
-                    if !plural_words.is_empty() {
-                        let idx = self.rng.gen_range(0..plural_words.len());
-                        return plural_words[idx].clone();
-                    }
-                }
-            }
+    }
+}
+
+/// Capitalize the first letter of a string
+fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        None => s.to_string(),
+        Some(first) => {
+            let mut result = first.to_uppercase().to_string();
+            result.extend(chars);
+            result
         }
-        
-        // For plural verbs, ensure they match plural subjects
-        if word_type == &WordType::VerbPl {
-            if let Some(subj) = subject {
-                let subj_lower = subj.to_lowercase();
-                let is_plural = matches!(subj_lower.as_str(), "i" | "you" | "we" | "they") ||
-                    subj_lower.ends_with('s');
-                
-                if !is_plural {
-                    let singular_words = self.lexicon.list_words_by_type(&WordType::VerbSg);
-                    if !singular_words.is_empty() {
-                        let idx = self.rng.gen_range(0..singular_words.len());
-                        return singular_words[idx].clone();
-                    }
-                }
-            }
-        }
-        
-        let words = self.lexicon.list_words_by_type(word_type);
-        
-        // Fallback for empty word lists
-        if words.is_empty() {
-            return match word_type {
-                WordType::Determiner => "the".to_string(),
-                WordType::NounSg => "cat".to_string(),
-                WordType::NounPl => "cats".to_string(),
-                WordType::VerbSg => "runs".to_string(),
-                WordType::VerbPl => "run".to_string(),
-                WordType::VerbBe => "is".to_string(),
-                WordType::PronounSubj => "he".to_string(),
-                WordType::PronounObj => "him".to_string(),
-                WordType::PronounSg3 => "it".to_string(),
-                WordType::Adjective => "happy".to_string(),
-                WordType::Adverb => "quickly".to_string(),
-                WordType::Preposition => "to".to_string(),
-                WordType::Conjunction => "and".to_string(),
-                WordType::QuestionWord => "what".to_string(),
-                WordType::Number => "one".to_string(),
-                WordType::Auxiliary => "can".to_string(),
-                _ => "something".to_string(),
-            };
-        }
-        
-        let idx = self.rng.gen_range(0..words.len());
-        words[idx].clone()
     }
 }
 
@@ -324,5 +292,8 @@ fn main() {
     println!("{}", "✓ Subject-verb agreement enforced".cyan());
     println!("{}", "✓ Correct be-verb forms (am/is/are)".cyan());
     println!("{}", "✓ Singular/plural verb matching".cyan());
+    println!("{}", "✓ Only subject pronouns used as subjects".cyan());
+    println!("{}", "✓ Only articles (a/an/the) as determiners in subject position".cyan());
+    println!("{}", "✓ Past participles for perfect tenses".cyan());
     println!();
 }

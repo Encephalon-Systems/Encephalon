@@ -1,13 +1,15 @@
 // patterns/transitive.rs - Subject-Verb-Object patterns
-// FIXED: All patterns require proper subject, verb, and object with determiners
+// FIXED: All transitive patterns REQUIRE an object (no optional objects)
+// FIXED: Proper subject-verb agreement
+// FIXED: No multiple verbs in sequence
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
 use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
     // =====================================================
-    // CORRECT TRANSITIVE PATTERNS - Complete sentences
-    // All require: Subject + Verb + Object (with proper determiners)
+    // TRANSITIVE PATTERNS - ALL REQUIRE OBJECTS
+    // No optional objects - objects are REQUIRED
     // =====================================================
     
     // Pronoun subject + verb + noun object (with determiner)
@@ -33,12 +35,6 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Determiner), r(WordType::NounSg)
     ], PatternPurpose::Sentence);
     
-    // Adjective + noun subject + verb + object
-    lexicon.add_pattern_with_purpose("trans_adj_noun_sg_verbsg_det_noun", vec![
-        r(WordType::Adjective), r(WordType::NounSg), r(WordType::VerbSg),
-        r(WordType::Determiner), r(WordType::NounSg)
-    ], PatternPurpose::Sentence);
-    
     // Pronoun subject + verb + pronoun object
     lexicon.add_pattern_with_purpose("trans_pronoun_verbpl_pronoun", vec![
         r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj)
@@ -48,7 +44,7 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::PronounObj)
     ], PatternPurpose::Sentence);
     
-    // Past tense
+    // Past tense with object
     lexicon.add_pattern_with_purpose("trans_past_pronoun_verbpast_det_noun", vec![
         r(WordType::PronounSubj), r(WordType::VerbPast), 
         r(WordType::Determiner), r(WordType::NounSg)
@@ -64,7 +60,7 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Determiner), r(WordType::NounSg)
     ], PatternPurpose::Sentence);
     
-    // With adverb
+    // With adverb between verb and object
     lexicon.add_pattern_with_purpose("trans_pronoun_verbpl_adv_det_noun", vec![
         r(WordType::PronounSubj), r(WordType::VerbPl), o(WordType::Adverb),
         r(WordType::Determiner), r(WordType::NounSg)
@@ -72,6 +68,7 @@ pub fn load(lexicon: &mut Lexicon) {
     
     // =====================================================
     // DITRANSITIVE (Subject + Verb + Object + Object)
+    // Both objects are REQUIRED
     // =====================================================
     
     lexicon.add_pattern_with_purpose("ditrans_pronoun_verbpl_pronoun_det_noun", vec![
@@ -82,6 +79,12 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("ditrans_sg3_verbsg_pronoun_det_noun", vec![
         r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::PronounObj),
         r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("ditrans_pronoun_verbpl_det_noun_pronoun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), 
+        r(WordType::Determiner), r(WordType::NounSg),
+        r(WordType::PronounObj)
     ], PatternPurpose::Sentence);
     
     // =====================================================
@@ -97,4 +100,10 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSg3), r(WordType::VerbSg),
         r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
     ], PatternPurpose::Sentence);
+    
+    // =====================================================
+    // REMOVED: Patterns without objects (intransitive)
+    // These are now handled by intransitive patterns elsewhere
+    // REMOVED: Patterns with optional objects (caused "contained" with no object)
+    // =====================================================
 }

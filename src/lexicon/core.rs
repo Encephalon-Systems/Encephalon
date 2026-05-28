@@ -64,44 +64,58 @@ pub fn load_core(lexicon: &mut Lexicon) {
     
     // =====================================================
     // SUBJECT PRONOUNS (PronounSubj) - can be subjects of sentences
+    // These are the ONLY pronouns that can appear as sentence subjects
     // =====================================================
-    for pronoun in ["i", "you", "he", "she", "it", "we", "they"] {
-        lexicon.add_word(pronoun, WordType::PronounSubj);
-    }
+    lexicon.add_word("i", WordType::PronounSubj);
+    lexicon.add_word("you", WordType::PronounSubj);
+    lexicon.add_word("he", WordType::PronounSubj);
+    lexicon.add_word("she", WordType::PronounSubj);
+    lexicon.add_word("it", WordType::PronounSubj);
+    lexicon.add_word("we", WordType::PronounSubj);
+    lexicon.add_word("they", WordType::PronounSubj);
     
-    // Note: "you" is both subjective and objective, but primary is PronounSubj
+    // Note: "you" can also be objective, but primary is PronounSubj
     lexicon.add_word("you", WordType::PronounObj);
     
     // =====================================================
-    // OBJECT PRONOUNS (PronounObj) - cannot be subjects
-    // These should NEVER be used as sentence subjects
+    // OBJECT PRONOUNS (PronounObj) - CANNOT be subjects
+    // These should NEVER appear as sentence subjects
     // =====================================================
-    for pronoun in ["me", "us", "them", "him", "her"] {
-        lexicon.add_word(pronoun, WordType::PronounObj);
-    }
+    lexicon.add_word("me", WordType::PronounObj);
+    lexicon.add_word("us", WordType::PronounObj);
+    lexicon.add_word("them", WordType::PronounObj);
+    lexicon.add_word("him", WordType::PronounObj);
+    lexicon.add_word("her", WordType::PronounObj);
     
     // =====================================================
     // 3RD PERSON SINGULAR PRONOUNS (PronounSg3)
+    // Used for subject-verb agreement
     // =====================================================
-    for pronoun in ["he", "she", "it"] {
-        lexicon.add_word(pronoun, WordType::PronounSg3);
-    }
+    lexicon.add_word("he", WordType::PronounSg3);
+    lexicon.add_word("she", WordType::PronounSg3);
+    lexicon.add_word("it", WordType::PronounSg3);
     
     // =====================================================
-    // POSSESSIVE DETERMINERS (Determiner) - not subjects
-    // These modify nouns, they are not subjects themselves
+    // POSSESSIVE DETERMINERS (Determiner) - NOT subjects
+    // These modify nouns, they cannot be subjects themselves
     // =====================================================
-    for possessive in ["my", "your", "his", "her", "its", "our", "their"] {
-        lexicon.add_word(possessive, WordType::Determiner);
-    }
+    lexicon.add_word("my", WordType::Determiner);
+    lexicon.add_word("your", WordType::Determiner);
+    lexicon.add_word("his", WordType::Determiner);
+    lexicon.add_word("her", WordType::Determiner);  // Possessive, not subject
+    lexicon.add_word("its", WordType::Determiner);
+    lexicon.add_word("our", WordType::Determiner);
+    lexicon.add_word("their", WordType::Determiner);
     
     // =====================================================
     // INDEPENDENT POSSESSIVE PRONOUNS - cannot be subjects
     // These are noun phrases on their own but should be Fragments
     // =====================================================
-    for poss in ["mine", "yours", "hers", "ours", "theirs"] {
-        lexicon.add_word(poss, WordType::PronounObj);
-    }
+    lexicon.add_word("mine", WordType::PronounObj);
+    lexicon.add_word("yours", WordType::PronounObj);
+    lexicon.add_word("hers", WordType::PronounObj);
+    lexicon.add_word("ours", WordType::PronounObj);
+    lexicon.add_word("theirs", WordType::PronounObj);
 
     // =====================================================
     // QUESTION WORDS (WH- WORDS)
@@ -200,7 +214,7 @@ pub fn load_core(lexicon: &mut Lexicon) {
 // HELPER FUNCTIONS
 // =====================================================
 
-/// Returns true if the word is a WH-question word (what, where, when, why, who, whom, whose, which, how)
+/// Returns true if the word is a WH-question word
 pub fn is_wh_word(word: &str) -> bool {
     match word.to_lowercase().as_str() {
         "what" | "where" | "when" | "why" | "who" | "whom" | "whose" | "which" | "how" => true,
@@ -208,7 +222,7 @@ pub fn is_wh_word(word: &str) -> bool {
     }
 }
 
-/// Get the WH-word category (for diagnostic purposes)
+/// Get the WH-word category
 pub fn wh_word_category(word: &str) -> &'static str {
     match word.to_lowercase().as_str() {
         "what" => "thing/action",

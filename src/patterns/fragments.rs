@@ -6,9 +6,10 @@ use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
     let purpose = PatternPurpose::Fragment;
+    let valid_fragment = PatternPurpose::ValidFragment;
     
     // =====================================================
-    // STANDALONE QUESTION WORDS - ALL FRAGMENTS
+    // STANDALONE QUESTION WORDS
     // =====================================================
     
     lexicon.add_pattern_with_purpose("frag_qword_what", vec![
@@ -46,6 +47,82 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("frag_qword_how", vec![
         r(WordType::QuestionWord)
     ], purpose.clone());
+    
+    // =====================================================
+    // SINGLE-WORD INTERJECTIONS AND GREETINGS
+    // =====================================================
+    
+    // Greetings
+    lexicon.add_pattern_with_purpose("frag_hello", vec![
+        r(WordType::Interjection)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_hi", vec![
+        r(WordType::Interjection)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_hey", vec![
+        r(WordType::Interjection)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_greetings", vec![
+        r(WordType::NounPl)
+    ], valid_fragment.clone());
+    
+    // Affirmations/Negations
+    lexicon.add_pattern_with_purpose("frag_yes", vec![
+        r(WordType::Adverb)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_no", vec![
+        r(WordType::Adverb)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_okay", vec![
+        r(WordType::Adjective)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_sure", vec![
+        r(WordType::Adjective)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_nope", vec![
+        r(WordType::Adverb)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_yep", vec![
+        r(WordType::Adverb)
+    ], valid_fragment.clone());
+    
+    // Common responses
+    lexicon.add_pattern_with_purpose("frag_help", vec![
+        r(WordType::NounSg)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_thanks", vec![
+        r(WordType::NounPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_thank_you", vec![
+        r(WordType::VerbPl), r(WordType::PronounObj)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_please", vec![
+        r(WordType::Adverb)
+    ], valid_fragment.clone());
+    
+    // Farewells
+    lexicon.add_pattern_with_purpose("frag_goodbye", vec![
+        r(WordType::Interjection)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_bye", vec![
+        r(WordType::Interjection)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_see_ya", vec![
+        r(WordType::VerbPl), r(WordType::PronounObj)
+    ], valid_fragment.clone());
     
     // =====================================================
     // BARE PRONOUNS
