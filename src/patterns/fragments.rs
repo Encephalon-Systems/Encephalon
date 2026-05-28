@@ -1,189 +1,241 @@
 // patterns/fragments.rs - Noun phrase and fragment patterns
-// (Bare nouns, noun phrases, pronouns - for chatbot input where full sentences aren't required)
+// ALL patterns here are FRAGMENTS - not complete sentences
 
-use crate::lexicon::{Lexicon, WordType};
-use super::r;
+use crate::lexicon::{Lexicon, WordType, PatternPurpose};
+use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
+    let purpose = PatternPurpose::Fragment;
+    
     // =====================================================
-    // STANDALONE QUESTION WORDS - HIGH PRIORITY (200)
-    // Must match BEFORE error patterns (priority 90-100)
+    // STANDALONE QUESTION WORDS - ALL FRAGMENTS
     // =====================================================
     
-    lexicon.add_pattern_with_priority("frag_qword_what", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_what", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
-    lexicon.add_pattern_with_priority("frag_qword_where", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_where", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
-    lexicon.add_pattern_with_priority("frag_qword_when", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_when", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
-    lexicon.add_pattern_with_priority("frag_qword_why", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_why", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
-    lexicon.add_pattern_with_priority("frag_qword_who", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_who", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
-    lexicon.add_pattern_with_priority("frag_qword_whom", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_whom", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
-    lexicon.add_pattern_with_priority("frag_qword_whose", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_whose", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
-    lexicon.add_pattern_with_priority("frag_qword_which", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_which", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
-    lexicon.add_pattern_with_priority("frag_qword_how", vec![
+    lexicon.add_pattern_with_purpose("frag_qword_how", vec![
         r(WordType::QuestionWord)
-    ], 200);
+    ], purpose.clone());
     
     // =====================================================
     // BARE PRONOUNS
     // =====================================================
-    lexicon.add_pattern_slots("frag_pronoun_subj", vec![r(WordType::PronounSubj)]);
-    lexicon.add_pattern_slots("frag_pronoun_sg3", vec![r(WordType::PronounSg3)]);
-    lexicon.add_pattern_slots("frag_pronoun_obj", vec![r(WordType::PronounObj)]);
     
-    // =====================================================
-    // STANDALONE QUESTION WORDS (fallback - lower priority)
-    // Kept for backwards compatibility
-    // =====================================================
-    lexicon.add_pattern_slots("frag_question_word", vec![r(WordType::QuestionWord)]);
+    lexicon.add_pattern_with_purpose("frag_pronoun_subj", vec![
+        r(WordType::PronounSubj)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_pronoun_sg3", vec![
+        r(WordType::PronounSg3)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_pronoun_obj", vec![
+        r(WordType::PronounObj)
+    ], purpose.clone());
     
     // =====================================================
     // BARE NOUNS
     // =====================================================
-    lexicon.add_pattern_slots("frag_noun_sg", vec![r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("frag_noun_pl", vec![r(WordType::NounPl)]);
+    
+    lexicon.add_pattern_with_purpose("frag_noun_sg", vec![
+        r(WordType::NounSg)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_noun_pl", vec![
+        r(WordType::NounPl)
+    ], purpose.clone());
     
     // =====================================================
     // DETERMINER + NOUN
     // =====================================================
-    lexicon.add_pattern_slots("frag_det_noun_sg", vec![r(WordType::Determiner), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("frag_det_noun_pl", vec![r(WordType::Determiner), r(WordType::NounPl)]);
+    
+    lexicon.add_pattern_with_purpose("frag_det_noun_sg", vec![
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_det_noun_pl", vec![
+        r(WordType::Determiner), r(WordType::NounPl)
+    ], purpose.clone());
     
     // =====================================================
     // DETERMINER + ADJECTIVE + NOUN
     // =====================================================
-    lexicon.add_pattern_slots("frag_det_adj_noun_sg", vec![
+    
+    lexicon.add_pattern_with_purpose("frag_det_adj_noun_sg", vec![
         r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg)
-    ]);
-    lexicon.add_pattern_slots("frag_det_adj_noun_pl", vec![
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_det_adj_noun_pl", vec![
         r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounPl)
-    ]);
+    ], purpose.clone());
     
     // =====================================================
     // ADJECTIVE + NOUN (no determiner)
     // =====================================================
-    lexicon.add_pattern_slots("frag_adj_noun_sg", vec![r(WordType::Adjective), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("frag_adj_noun_pl", vec![r(WordType::Adjective), r(WordType::NounPl)]);
+    
+    lexicon.add_pattern_with_purpose("frag_adj_noun_sg", vec![
+        r(WordType::Adjective), r(WordType::NounSg)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_adj_noun_pl", vec![
+        r(WordType::Adjective), r(WordType::NounPl)
+    ], purpose.clone());
     
     // =====================================================
     // MULTIPLE ADJECTIVES
     // =====================================================
-    lexicon.add_pattern_slots("frag_det_adj_adj_noun_sg", vec![
+    
+    lexicon.add_pattern_with_purpose("frag_det_adj_adj_noun_sg", vec![
         r(WordType::Determiner), r(WordType::Adjective), r(WordType::Adjective), r(WordType::NounSg)
-    ]);
-    lexicon.add_pattern_slots("frag_adj_adj_noun_sg", vec![
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_adj_adj_noun_sg", vec![
         r(WordType::Adjective), r(WordType::Adjective), r(WordType::NounSg)
-    ]);
+    ], purpose.clone());
     
     // =====================================================
     // POSSESSIVE DETERMINER + NOUN
     // =====================================================
-    lexicon.add_pattern_slots("frag_poss_noun_sg", vec![r(WordType::Determiner), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("frag_poss_noun_pl", vec![r(WordType::Determiner), r(WordType::NounPl)]);
+    
+    lexicon.add_pattern_with_purpose("frag_poss_noun_sg", vec![
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_poss_noun_pl", vec![
+        r(WordType::Determiner), r(WordType::NounPl)
+    ], purpose.clone());
     
     // =====================================================
     // POSSESSIVE DETERMINER + ADJECTIVE + NOUN
     // =====================================================
-    lexicon.add_pattern_slots("frag_poss_adj_noun_sg", vec![
+    
+    lexicon.add_pattern_with_purpose("frag_poss_adj_noun_sg", vec![
         r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg)
-    ]);
+    ], purpose.clone());
     
     // =====================================================
     // NUMBER + NOUN
     // =====================================================
-    lexicon.add_pattern_slots("frag_num_noun_pl", vec![r(WordType::Number), r(WordType::NounPl)]);
-    lexicon.add_pattern_slots("frag_num_noun_sg", vec![r(WordType::Number), r(WordType::NounSg)]);
+    
+    lexicon.add_pattern_with_purpose("frag_num_noun_pl", vec![
+        r(WordType::Number), r(WordType::NounPl)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_num_noun_sg", vec![
+        r(WordType::Number), r(WordType::NounSg)
+    ], purpose.clone());
     
     // =====================================================
     // DEMONSTRATIVE + NOUN (this/that/these/those)
     // =====================================================
-    lexicon.add_pattern_slots("frag_demo_noun_sg", vec![r(WordType::Determiner), r(WordType::NounSg)]);
-    lexicon.add_pattern_slots("frag_demo_noun_pl", vec![r(WordType::Determiner), r(WordType::NounPl)]);
+    
+    lexicon.add_pattern_with_purpose("frag_demo_noun_sg", vec![
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_demo_noun_pl", vec![
+        r(WordType::Determiner), r(WordType::NounPl)
+    ], purpose.clone());
     
     // =====================================================
     // WHAT ABOUT / HOW ABOUT fragments
     // =====================================================
-    lexicon.add_pattern_slots("frag_what_about", vec![r(WordType::Determiner), r(WordType::Preposition)]);
-    lexicon.add_pattern_slots("frag_how_about", vec![r(WordType::Determiner), r(WordType::Preposition)]);
+    
+    lexicon.add_pattern_with_purpose("frag_what_about", vec![
+        r(WordType::Determiner), r(WordType::Preposition)
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_how_about", vec![
+        r(WordType::Determiner), r(WordType::Preposition)
+    ], purpose.clone());
     
     // =====================================================
     // COULD IT BE THAT fragment
     // =====================================================
-    lexicon.add_pattern_slots("frag_could_it_be_that", vec![
+    
+    lexicon.add_pattern_with_purpose("frag_could_it_be_that", vec![
         r(WordType::Auxiliary), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::Determiner)
-    ]);
+    ], purpose.clone());
     
     // =====================================================
     // COULD IT BE fragment (without "that")
     // =====================================================
-    lexicon.add_pattern_slots("frag_could_it_be", vec![
+    
+    lexicon.add_pattern_with_purpose("frag_could_it_be", vec![
         r(WordType::Auxiliary), r(WordType::PronounSg3), r(WordType::VerbPl)
-    ]);
-
+    ], purpose.clone());
+    
     // =====================================================
     // HOW LONG? / HOW FAR? / HOW OFTEN? (question word + adverb)
     // =====================================================
-    lexicon.add_pattern_slots("frag_how_adv", vec![
+    
+    lexicon.add_pattern_with_purpose("frag_how_adv", vec![
         r(WordType::Determiner), r(WordType::Adverb)
-    ]);
-
-    // =====================================================
-    // HOW LONG? with "long" as VerbBase (fallback)
-    // =====================================================
-    lexicon.add_pattern_slots("frag_how_verb", vec![
-        r(WordType::Determiner), r(WordType::VerbBase)
-    ]);
-
+    ], purpose.clone());
+    
     // =====================================================
     // HOW + ADJECTIVE fragments (How nice? How strange?)
     // =====================================================
-    lexicon.add_pattern_slots("frag_how_adj", vec![
+    
+    lexicon.add_pattern_with_purpose("frag_how_adj", vec![
         r(WordType::Determiner), r(WordType::Adjective)
-    ]);
+    ], purpose.clone());
     
     // =====================================================
     // REDUCED WH- QUESTIONS (Where to? When to? Why not? What for?)
     // =====================================================
-    lexicon.add_pattern_slots("reduced_q_where_to", vec![
+    
+    lexicon.add_pattern_with_purpose("reduced_q_where_to", vec![
         r(WordType::QuestionWord), r(WordType::Preposition)
-    ]);
-    lexicon.add_pattern_slots("reduced_q_when_to", vec![
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("reduced_q_when_to", vec![
         r(WordType::QuestionWord), r(WordType::Preposition)
-    ]);
-    lexicon.add_pattern_slots("reduced_q_why_not", vec![
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("reduced_q_why_not", vec![
         r(WordType::QuestionWord), r(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("reduced_q_what_for", vec![
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("reduced_q_what_for", vec![
         r(WordType::QuestionWord), r(WordType::Preposition)
-    ]);
-    lexicon.add_pattern_slots("reduced_q_how_so", vec![
-        r(WordType::QuestionWord), r(WordType::Adverb)
-    ]);
+    ], purpose.clone());
     
     // =====================================================
     // SINGLE CHARACTER/SYMBOL fragments
     // =====================================================
-    lexicon.add_pattern_slots("frag_qmark", vec![r(WordType::Unknown)]);
+    
+    lexicon.add_pattern_with_purpose("frag_qmark", vec![
+        r(WordType::Unknown)
+    ], purpose);
 }

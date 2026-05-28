@@ -1,93 +1,100 @@
 // patterns/transitive.rs - Subject-Verb-Object patterns
+// FIXED: All patterns require proper subject, verb, and object with determiners
 
-use crate::lexicon::{Lexicon, WordType};
+use crate::lexicon::{Lexicon, WordType, PatternPurpose};
 use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
-    // Basic SV (intransitive)
-    lexicon.add_pattern_slots("sv_noun_sg_verbsg", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), r(WordType::VerbSg),
-        o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("sv_noun_pl_verbpl", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl), r(WordType::VerbPl),
-        o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("sv_sg3_verbsg", vec![
-        r(WordType::PronounSg3), o(WordType::Adverb), r(WordType::VerbSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("sv_pronoun_verbpl", vec![
-        r(WordType::PronounSubj), o(WordType::Adverb), r(WordType::VerbPl), o(WordType::Adverb)
-    ]);
+    // =====================================================
+    // CORRECT TRANSITIVE PATTERNS - Complete sentences
+    // All require: Subject + Verb + Object (with proper determiners)
+    // =====================================================
     
-    // Transitive (SVO) present tense
-    lexicon.add_pattern_slots("trans_sg3_verbsg_noun", vec![
-        r(WordType::PronounSg3), o(WordType::Adverb), r(WordType::VerbSg),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("trans_pronoun_verbpl_noun", vec![
-        r(WordType::PronounSubj), o(WordType::Adverb), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("trans_noun_sg_verbsg_noun", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), r(WordType::VerbSg),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("trans_noun_pl_verbpl_noun", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
+    // Pronoun subject + verb + noun object (with determiner)
+    lexicon.add_pattern_with_purpose("trans_pronoun_verbpl_det_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), 
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
-    // Transitive with pronoun object
-    lexicon.add_pattern_slots("trans_sg3_verbsg_pronoun", vec![
-        r(WordType::PronounSg3), o(WordType::Adverb), r(WordType::VerbSg), r(WordType::PronounObj)
-    ]);
-    lexicon.add_pattern_slots("trans_pronoun_verbpl_pronoun", vec![
-        r(WordType::PronounSubj), o(WordType::Adverb), r(WordType::VerbPl), r(WordType::PronounObj)
-    ]);
-    lexicon.add_pattern_slots("trans_noun_sg_verbsg_pronoun", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbSg), r(WordType::PronounObj)
-    ]);
+    // 3rd person pronoun + singular verb + noun object (with determiner)
+    lexicon.add_pattern_with_purpose("trans_sg3_verbsg_det_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), 
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
-    // Past tense transitive
-    lexicon.add_pattern_slots("past_trans_pronoun_verbpast_noun", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPast),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
-    lexicon.add_pattern_slots("past_trans_sg3_verbpast_noun", vec![
-        r(WordType::PronounSg3), r(WordType::VerbPast),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
-    lexicon.add_pattern_slots("past_trans_pronoun_verbpast_pronoun", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::PronounObj)
-    ]);
+    // Determiner + noun subject + verb + object (with determiner)
+    lexicon.add_pattern_with_purpose("trans_det_noun_sg_verbsg_det_noun", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbSg),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
-    // Past with did auxiliary
-    lexicon.add_pattern_slots("past_aux_pronoun_did_verb", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::VerbPl)
-    ]);
-    lexicon.add_pattern_slots("past_aux_pronoun_did_verb_noun", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
-    lexicon.add_pattern_slots("past_aux_pronoun_did_verb_pronoun", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::VerbPl), r(WordType::PronounObj)
-    ]);
+    lexicon.add_pattern_with_purpose("trans_det_noun_pl_verbpl_det_noun", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
-    // Ditransitive (Subject + Verb + Object + Object)
-    lexicon.add_pattern_slots("ditrans_pronoun_verbpl_pronoun_noun", vec![
+    // Adjective + noun subject + verb + object
+    lexicon.add_pattern_with_purpose("trans_adj_noun_sg_verbsg_det_noun", vec![
+        r(WordType::Adjective), r(WordType::NounSg), r(WordType::VerbSg),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    // Pronoun subject + verb + pronoun object
+    lexicon.add_pattern_with_purpose("trans_pronoun_verbpl_pronoun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("trans_sg3_verbsg_pronoun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::PronounObj)
+    ], PatternPurpose::Sentence);
+    
+    // Past tense
+    lexicon.add_pattern_with_purpose("trans_past_pronoun_verbpast_det_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), 
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("trans_past_sg3_verbpast_det_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), 
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("trans_past_det_noun_sg_verbpast_det_noun", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPast),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    // With adverb
+    lexicon.add_pattern_with_purpose("trans_pronoun_verbpl_adv_det_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), o(WordType::Adverb),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    // =====================================================
+    // DITRANSITIVE (Subject + Verb + Object + Object)
+    // =====================================================
+    
+    lexicon.add_pattern_with_purpose("ditrans_pronoun_verbpl_pronoun_det_noun", vec![
         r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
-    lexicon.add_pattern_slots("ditrans_sg3_verbsg_pronoun_noun", vec![
-        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::PronounObj),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
-    // Prepositional verbs
-    lexicon.add_pattern_slots("prep_pronoun_verbpl_prep_noun", vec![
-        r(WordType::PronounSubj), o(WordType::Adverb), r(WordType::VerbPl),
-        r(WordType::Preposition), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
+    lexicon.add_pattern_with_purpose("ditrans_sg3_verbsg_pronoun_det_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::PronounObj),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    // =====================================================
+    // PREPOSITIONAL VERBS (Subject + Verb + Preposition + Object)
+    // =====================================================
+    
+    lexicon.add_pattern_with_purpose("prep_verb_pronoun_verbpl_prep_det_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("prep_verb_sg3_verbsg_prep_det_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg),
+        r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
 }

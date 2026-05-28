@@ -1,382 +1,194 @@
-// patterns/possessive.rs - Possessive apostrophe patterns (complete)
+// patterns/possessive.rs - Possessive apostrophe patterns
+// FIXED: Noun phrases marked as Fragment, complete sentences have verbs
 
-use crate::lexicon::{Lexicon, WordType};
-use super::r;
+use crate::lexicon::{Lexicon, WordType, PatternPurpose};
+use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
     // =====================================================
-    // BASIC POSSESSIVES - SINGULAR NOUNS
+    // NOUN PHRASE POSSESSIVES - FRAGMENTS (not complete sentences)
+    // These are noun phrases like "John's car", NOT complete sentences
     // =====================================================
     
-    // Proper noun + apostrophe + s + noun
-    // "John's car", "Mary's house"
-    lexicon.add_pattern_slots("poss_name_apos_s_noun", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "car"
-    ]);
+    // "John's car" - NOUN PHRASE
+    lexicon.add_pattern_with_purpose("poss_name_apos_s_noun", vec![
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    // Proper noun + apostrophe + s + adjective + noun
-    lexicon.add_pattern_slots("poss_name_apos_s_adj_noun", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::Adjective),            // "red"
-        r(WordType::NounSg),               // "car"
-    ]);
+    // "John's red car" - NOUN PHRASE with adjective
+    lexicon.add_pattern_with_purpose("poss_name_apos_s_adj_noun", vec![
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg), 
+        r(WordType::Adjective), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    // Determiner + noun + apostrophe + s + noun
-    // "the cat's toy", "a dog's bone"
-    lexicon.add_pattern_slots("poss_det_noun_apos_s_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "cat"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "toy"
-    ]);
+    // "the cat's toy" - NOUN PHRASE with determiner
+    lexicon.add_pattern_with_purpose("poss_det_noun_apos_s_noun", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Apostrophe), 
+        r(WordType::NounSg), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    // Determiner + adjective + noun + apostrophe + s + noun
-    // "the big cat's toy"
-    lexicon.add_pattern_slots("poss_det_adj_noun_apos_s_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::Adjective),            // "big"
-        r(WordType::NounSg),               // "cat"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "toy"
-    ]);
+    // "the big cat's toy" - NOUN PHRASE with determiner and adjective
+    lexicon.add_pattern_with_purpose("poss_det_adj_noun_apos_s_noun", vec![
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg), 
+        r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    // =====================================================
-    // PLURAL POSSESSIVES
-    // =====================================================
+    // "dogs' toys" - PLURAL POSSESSIVE NOUN PHRASE
+    lexicon.add_pattern_with_purpose("poss_pl_noun_apos_noun", vec![
+        r(WordType::NounPl), r(WordType::Apostrophe), r(WordType::NounPl)
+    ], PatternPurpose::Fragment);
     
-    // Plural noun + apostrophe (no s) + noun
-    // "dogs' toys", "teachers' lounge"
-    lexicon.add_pattern_slots("poss_pl_noun_apos_noun", vec![
-        r(WordType::NounPl),               // "dogs"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounPl),               // "toys"
-    ]);
+    // "the dogs' toys" - PLURAL POSSESSIVE with determiner
+    lexicon.add_pattern_with_purpose("poss_det_pl_noun_apos_noun", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::Apostrophe), r(WordType::NounPl)
+    ], PatternPurpose::Fragment);
     
-    // Determiner + plural noun + apostrophe + noun
-    // "the dogs' toys"
-    lexicon.add_pattern_slots("poss_det_pl_noun_apos_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounPl),               // "dogs"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounPl),               // "toys"
-    ]);
+    // "children's books" - IRREGULAR PLURAL POSSESSIVE
+    lexicon.add_pattern_with_purpose("poss_irregular_pl_apos_s_noun", vec![
+        r(WordType::NounPl), r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::NounPl)
+    ], PatternPurpose::Fragment);
     
-    // Irregular plural possessives (children's, men's, women's, people's)
-    lexicon.add_pattern_slots("poss_irregular_pl_apos_s_noun", vec![
-        r(WordType::NounPl),               // "children"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "books"
-    ]);
+    // "the children's books" - IRREGULAR PLURAL with determiner
+    lexicon.add_pattern_with_purpose("poss_det_irregular_pl_apos_s_noun", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::Apostrophe), 
+        r(WordType::NounSg), r(WordType::NounPl)
+    ], PatternPurpose::Fragment);
     
-    // Determiner + irregular plural + apostrophe + s + noun
-    lexicon.add_pattern_slots("poss_det_irregular_pl_apos_s_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounPl),               // "children"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "books"
-    ]);
+    // "James' car" - NAME ENDING WITH S (apostrophe only)
+    lexicon.add_pattern_with_purpose("poss_name_s_apos_noun", vec![
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    // =====================================================
-    // NAMES ENDING WITH S
-    // =====================================================
+    // "James's car" - NAME ENDING WITH S (apostrophe + s)
+    lexicon.add_pattern_with_purpose("poss_name_s_apos_s_noun", vec![
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    // Name ending with s + apostrophe only (no additional s)
-    // "James' car", "Jesus' teachings"
-    lexicon.add_pattern_slots("poss_name_s_apos_noun", vec![
-        r(WordType::NounSg),               // "James"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "car"
-    ]);
+    // "John and Mary's house" - COMPOUND POSSESSIVE (joint ownership)
+    lexicon.add_pattern_with_purpose("poss_compound_and_apos_s_noun", vec![
+        r(WordType::NounSg), r(WordType::Conjunction), r(WordType::NounSg), 
+        r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    // Name ending with s + apostrophe + s (alternative style)
-    // "James's car" (some style guides prefer this)
-    lexicon.add_pattern_slots("poss_name_s_apos_s_noun", vec![
-        r(WordType::NounSg),               // "James"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "car"
-    ]);
+    // "the king and queen's palace" - COMPOUND with determiner
+    lexicon.add_pattern_with_purpose("poss_compound_det_and_noun_apos_s_noun", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Conjunction), 
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    // =====================================================
-    // COMPOUND POSSESSIVES
-    // =====================================================
+    // "John's and Mary's cars" - INDIVIDUAL OWNERSHIP (each has own)
+    lexicon.add_pattern_with_purpose("poss_individual_apos_s_and_apos_s_noun", vec![
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg), 
+        r(WordType::Conjunction), r(WordType::NounSg), r(WordType::Apostrophe), 
+        r(WordType::NounSg), r(WordType::NounPl)
+    ], PatternPurpose::Fragment);
     
-    // Compound possessives (joint ownership: John and Mary's house)
-    lexicon.add_pattern_slots("poss_compound_and_apos_s_noun", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Conjunction),          // "and"
-        r(WordType::NounSg),               // "Mary"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "house"
-    ]);
+    // "John's singing" - POSSESSIVE WITH GERUND (noun phrase)
+    lexicon.add_pattern_with_purpose("poss_noun_apos_s_gerund", vec![
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::VerbIng)
+    ], PatternPurpose::Fragment);
     
-    // Compound possessives with determiner (the king and queen's palace)
-    lexicon.add_pattern_slots("poss_compound_det_and_noun_apos_s_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "king"
-        r(WordType::Conjunction),          // "and"
-        r(WordType::NounSg),               // "queen"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "palace"
-    ]);
+    // "the dog's barking" - POSSESSIVE WITH GERUND and determiner
+    lexicon.add_pattern_with_purpose("poss_det_noun_apos_s_gerund", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Apostrophe), 
+        r(WordType::NounSg), r(WordType::VerbIng)
+    ], PatternPurpose::Fragment);
     
-    // Compound possessives (individual ownership: John's and Mary's cars)
-    lexicon.add_pattern_slots("poss_individual_apos_s_and_apos_s_noun", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::Conjunction),          // "and"
-        r(WordType::NounSg),               // "Mary"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounPl),               // "cars"
-    ]);
+    // "of" possessives (alternative to 's) - NOUN PHRASES
+    lexicon.add_pattern_with_purpose("poss_of_det_noun", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Preposition), 
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
+    
+    lexicon.add_pattern_with_purpose("poss_of_noun", vec![
+        r(WordType::NounSg), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
+    
+    // Double possessive "a friend of John's" - NOUN PHRASE
+    lexicon.add_pattern_with_purpose("double_poss_of_name_apos_s", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Preposition), 
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
+    
+    // "somebody else's car" - POSSESSIVE WITH "ELSE"
+    lexicon.add_pattern_with_purpose("poss_else_apos_s_noun", vec![
+        r(WordType::NounSg), r(WordType::Adverb), r(WordType::Apostrophe), 
+        r(WordType::NounSg), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
     // =====================================================
-    // POSSESSIVE WITH GERUNDS
+    // COMPLETE SENTENCES WITH POSSESSIVES (require verbs)
+    // These ARE complete sentences because they have a verb
     // =====================================================
     
-    // Possessive with gerund (John's singing, the dog's barking)
-    lexicon.add_pattern_slots("poss_noun_apos_s_gerund", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::VerbIng),              // "singing"
-    ]);
+    // "John's car is red" - COMPLETE SENTENCE
+    lexicon.add_pattern_with_purpose("poss_sentence_noun_apos_s_noun_be_adj", vec![
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::Adjective)
+    ], PatternPurpose::Sentence);
     
-    lexicon.add_pattern_slots("poss_det_noun_apos_s_gerund", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "dog"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::VerbIng),              // "barking"
-    ]);
+    // "The cat's toy is broken" - COMPLETE SENTENCE
+    lexicon.add_pattern_with_purpose("poss_sentence_det_noun_apos_s_noun_be_adj", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Apostrophe), 
+        r(WordType::NounSg), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adjective)
+    ], PatternPurpose::Sentence);
     
-    // Possessive with gerund and object (John's singing the song)
-    lexicon.add_pattern_slots("poss_noun_apos_s_gerund_noun", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::VerbIng),              // "singing"
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "song"
-    ]);
+    // "John's dog chased the cat" - COMPLETE SENTENCE with transitive verb
+    lexicon.add_pattern_with_purpose("poss_sentence_noun_apos_s_noun_verb_det_noun", vec![
+        r(WordType::NounSg), r(WordType::Apostrophe), r(WordType::NounSg), r(WordType::NounSg),
+        r(WordType::VerbPast), r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
-    // =====================================================
-    // POSSESSIVE PRONOUNS AS DETERMINERS
-    // =====================================================
-    
-    // Possessive pronoun as determiner + noun (my book, your car)
-    lexicon.add_pattern_slots("poss_det_pronoun_noun_sg", vec![
-        r(WordType::Determiner),           // "my", "your", "his", "her", "its", "our", "their"
-        r(WordType::NounSg),               // "book"
-    ]);
-    
-    lexicon.add_pattern_slots("poss_det_pronoun_noun_pl", vec![
-        r(WordType::Determiner),           // "my"
-        r(WordType::NounPl),               // "books"
-    ]);
-    
-    lexicon.add_pattern_slots("poss_det_pronoun_adj_noun", vec![
-        r(WordType::Determiner),           // "my"
-        r(WordType::Adjective),            // "red"
-        r(WordType::NounSg),               // "book"
-    ]);
-    
-    lexicon.add_pattern_slots("poss_det_pronoun_adj_adj_noun", vec![
-        r(WordType::Determiner),           // "my"
-        r(WordType::Adjective),            // "big"
-        r(WordType::Adjective),            // "red"
-        r(WordType::NounSg),               // "book"
-    ]);
+    // "The cat's toy belongs to the dog" - COMPLETE SENTENCE with preposition
+    lexicon.add_pattern_with_purpose("poss_sentence_det_noun_apos_s_noun_verb_prep_det_noun", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Apostrophe), 
+        r(WordType::NounSg), r(WordType::NounSg), r(WordType::VerbPl), 
+        r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
     // =====================================================
-    // INDEPENDENT POSSESSIVES
+    // POSSESSIVE PRONOUNS as DETERMINERS - FRAGMENTS (noun phrases)
+    // These are noun phrases like "my book", NOT complete sentences
     // =====================================================
     
-    // Independent possessives (mine, yours, hers, ours, theirs)
-    lexicon.add_pattern_slots("poss_independent_mine", vec![
-        r(WordType::PronounSubj)            // "mine"
-    ]);
+    lexicon.add_pattern_with_purpose("poss_det_pronoun_noun_sg", vec![
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    lexicon.add_pattern_slots("poss_independent_yours", vec![
-        r(WordType::PronounSubj)            // "yours"
-    ]);
+    lexicon.add_pattern_with_purpose("poss_det_pronoun_noun_pl", vec![
+        r(WordType::Determiner), r(WordType::NounPl)
+    ], PatternPurpose::Fragment);
     
-    lexicon.add_pattern_slots("poss_independent_hers", vec![
-        r(WordType::PronounSubj)            // "hers"
-    ]);
+    lexicon.add_pattern_with_purpose("poss_det_pronoun_adj_noun", vec![
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg)
+    ], PatternPurpose::Fragment);
     
-    lexicon.add_pattern_slots("poss_independent_ours", vec![
-        r(WordType::PronounSubj)            // "ours"
-    ]);
+    // =====================================================
+    // INDEPENDENT POSSESSIVES (mine, yours, hers, ours, theirs) - NOUN PHRASES
+    // =====================================================
     
-    lexicon.add_pattern_slots("poss_independent_theirs", vec![
-        r(WordType::PronounSubj)            // "theirs"
-    ]);
+    lexicon.add_pattern_with_purpose("poss_independent_mine", vec![
+        r(WordType::PronounSubj)
+    ], PatternPurpose::Fragment);
     
-    // Independent possessive as subject complement (It is mine)
-    lexicon.add_pattern_slots("poss_independent_copula", vec![
+    lexicon.add_pattern_with_purpose("poss_independent_yours", vec![
+        r(WordType::PronounSubj)
+    ], PatternPurpose::Fragment);
+    
+    lexicon.add_pattern_with_purpose("poss_independent_hers", vec![
+        r(WordType::PronounSubj)
+    ], PatternPurpose::Fragment);
+    
+    lexicon.add_pattern_with_purpose("poss_independent_ours", vec![
+        r(WordType::PronounSubj)
+    ], PatternPurpose::Fragment);
+    
+    lexicon.add_pattern_with_purpose("poss_independent_theirs", vec![
+        r(WordType::PronounSubj)
+    ], PatternPurpose::Fragment);
+    
+    // Independent possessive as subject complement (It is mine) - COMPLETE SENTENCE
+    lexicon.add_pattern_with_purpose("poss_independent_copula", vec![
         r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::PronounSubj)
-    ]);
-    
-    // =====================================================
-    // "OF" POSSESSIVES (alternative to 's)
-    // =====================================================
-    
-    // Possessive with "of" (the car of my friend)
-    lexicon.add_pattern_slots("poss_of_det_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "car"
-        r(WordType::Preposition),          // "of"
-        r(WordType::Determiner),           // "my"
-        r(WordType::NounSg),               // "friend"
-    ]);
-    
-    lexicon.add_pattern_slots("poss_of_noun", vec![
-        r(WordType::NounSg),               // "color"
-        r(WordType::Preposition),          // "of"
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "sky"
-    ]);
-    
-    lexicon.add_pattern_slots("poss_of_det_adj_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "house"
-        r(WordType::Preposition),          // "of"
-        r(WordType::Determiner),           // "the"
-        r(WordType::Adjective),            // "old"
-        r(WordType::NounSg),               // "man"
-    ]);
-    
-    // =====================================================
-    // DOUBLE POSSESSIVE (of + possessive)
-    // =====================================================
-    
-    // Double possessive (of + possessive)
-    // "a friend of John's", "a car of my mother's"
-    lexicon.add_pattern_slots("double_poss_of_name_apos_s", vec![
-        r(WordType::Determiner),           // "a"
-        r(WordType::NounSg),               // "friend"
-        r(WordType::Preposition),          // "of"
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-    ]);
-    
-    lexicon.add_pattern_slots("double_poss_of_det_noun_apos_s", vec![
-        r(WordType::Determiner),           // "a"
-        r(WordType::NounSg),               // "car"
-        r(WordType::Preposition),          // "of"
-        r(WordType::Determiner),           // "my"
-        r(WordType::NounSg),               // "mother"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-    ]);
-    
-    lexicon.add_pattern_slots("double_poss_of_pronoun", vec![
-        r(WordType::Determiner),           // "a"
-        r(WordType::NounSg),               // "friend"
-        r(WordType::Preposition),          // "of"
-        r(WordType::PronounSubj),          // "mine"
-    ]);
-    
-    // =====================================================
-    // POSSESSIVE WITH NOUN PHRASE AS POSSESSOR
-    // =====================================================
-    
-    // Possessive with noun phrase as possessor (the man next door's car)
-    lexicon.add_pattern_slots("poss_np_apos_s_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "man"
-        r(WordType::Adverb),               // "next"
-        r(WordType::NounSg),               // "door"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "car"
-    ]);
-    
-    // Possessive with adjective + noun phrase
-    lexicon.add_pattern_slots("poss_adj_np_apos_s_noun", vec![
-        r(WordType::Determiner),           // "the"
-        r(WordType::Adjective),            // "tall"
-        r(WordType::NounSg),               // "man"
-        r(WordType::Adverb),               // "next"
-        r(WordType::NounSg),               // "door"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "car"
-    ]);
-    
-    // =====================================================
-    // POSSESSIVE WITH "ELSE"
-    // =====================================================
-    
-    // Possessive with "else" (somebody else's car)
-    lexicon.add_pattern_slots("poss_else_apos_s_noun", vec![
-        r(WordType::NounSg),               // "somebody"
-        r(WordType::Adverb),               // "else"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "car"
-    ]);
-    
-    lexicon.add_pattern_slots("poss_else_apos_s_noun_pl", vec![
-        r(WordType::NounPl),               // "somebody"
-        r(WordType::Adverb),               // "else"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounPl),               // "cars"
-    ]);
-    
-    // =====================================================
-    // POSSESSIVE AS SUBJECT IN SENTENCES
-    // =====================================================
-    
-    // Possessive as subject in progressive sentence
-    // "John's dog is chasing the cat"
-    lexicon.add_pattern_slots("poss_subj_apos_s_noun_prog_obj", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "dog"
-        r(WordType::VerbBe),               // "is"
-        r(WordType::VerbIng),              // "chasing"
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "cat"
-    ]);
-    
-    // Possessive as subject in simple sentence
-    // "John's car is red"
-    lexicon.add_pattern_slots("poss_subj_apos_s_noun_copula_adj", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "car"
-        r(WordType::VerbBe),               // "is"
-        r(WordType::Adjective),            // "red"
-    ]);
-    
-    // Possessive as subject with transitive verb
-    // "John's dog chased the cat"
-    lexicon.add_pattern_slots("poss_subj_apos_s_noun_verb_obj", vec![
-        r(WordType::NounSg),               // "John"
-        r(WordType::Apostrophe),           // "'"
-        r(WordType::NounSg),               // "s"
-        r(WordType::NounSg),               // "dog"
-        r(WordType::VerbPast),             // "chased"
-        r(WordType::Determiner),           // "the"
-        r(WordType::NounSg),               // "cat"
-    ]);
+    ], PatternPurpose::Sentence);
 }

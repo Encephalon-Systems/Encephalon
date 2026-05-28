@@ -1,115 +1,82 @@
 // patterns/progressive.rs - Progressive/continuous patterns (be + verb-ing)
+// FIXED: Only complete progressive sentences
 
-use crate::lexicon::{Lexicon, WordType};
+use crate::lexicon::{Lexicon, WordType, PatternPurpose};
 use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
-    // Basic progressive (Subject + Be + VerbIng)
-    lexicon.add_pattern_slots("prog_i_am_ing", vec![
-        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbIng), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_sg3_is_ing", vec![
-        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_pronoun_are_ing", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_noun_sg_is_ing", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbBe), r(WordType::VerbIng), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_noun_pl_are_ing", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
-        r(WordType::VerbPl), r(WordType::VerbIng), o(WordType::Adverb)
-    ]);
+    // =====================================================
+    // PROGRESSIVE SENTENCES (Subject + Be + VerbIng)
+    // =====================================================
+    
+    // Pronoun subjects
+    lexicon.add_pattern_with_purpose("prog_i_am_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("prog_you_are_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("prog_he_is_ing", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("prog_she_is_ing", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("prog_it_is_ing", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("prog_we_are_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("prog_they_are_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    // Determiner + noun subjects
+    lexicon.add_pattern_with_purpose("prog_det_noun_sg_is_ing", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("prog_det_noun_pl_are_ing", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
     
     // Progressive with object
-    lexicon.add_pattern_slots("prog_i_am_ing_noun", vec![
-        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_sg3_is_ing_noun", vec![
-        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_noun_sg_is_ing_noun", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbBe), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
+    lexicon.add_pattern_with_purpose("prog_pronoun_are_ing_det_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
-    // Progressive with pronoun object
-    lexicon.add_pattern_slots("prog_sg3_is_ing_pronoun_obj", vec![
+    lexicon.add_pattern_with_purpose("prog_sg3_is_ing_det_noun", vec![
         r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
-        r(WordType::PronounObj), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_noun_sg_is_ing_pronoun_obj", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbBe), r(WordType::VerbIng), r(WordType::PronounObj), o(WordType::Adverb)
-    ]);
-    
-    // Progressive with possessive object
-    lexicon.add_pattern_slots("prog_sg3_is_ing_poss_noun", vec![
-        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
-        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_noun_sg_is_ing_poss_noun", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbBe), r(WordType::VerbIng),
-        r(WordType::Determiner), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    
-    // Progressive with prepositional phrase
-    lexicon.add_pattern_slots("prog_sg3_is_ing_prep_noun", vec![
-        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
-        r(WordType::Preposition), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("prog_noun_sg_is_ing_prep_noun", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbBe), r(WordType::VerbIng), r(WordType::Preposition),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    
-    // Progressive with adverb
-    lexicon.add_pattern_slots("prog_sg3_is_adv_ing_noun", vec![
-        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
     
     // Past progressive
-    lexicon.add_pattern_slots("past_prog_sg3_was_ing_noun", vec![
-        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("past_prog_pronoun_were_ing_noun", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
-    lexicon.add_pattern_slots("past_prog_noun_sg_was_ing_noun", vec![
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbBe), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg), o(WordType::Adverb)
-    ]);
+    lexicon.add_pattern_with_purpose("past_prog_i_was_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
     
-    // Progressive questions
-    lexicon.add_pattern_slots("q_prog_is_sg3_ing_noun", vec![
-        r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
-    lexicon.add_pattern_slots("q_prog_are_pronoun_ing_noun", vec![
-        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
-    lexicon.add_pattern_slots("q_prog_is_noun_sg_ing_noun", vec![
-        r(WordType::VerbBe), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg),
-        r(WordType::VerbIng), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
+    lexicon.add_pattern_with_purpose("past_prog_he_was_ing", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
     
-    // Past progressive questions
-    lexicon.add_pattern_slots("q_past_prog_was_sg3_ing", vec![
-        r(WordType::VerbBe), r(WordType::PronounSg3), r(WordType::VerbIng)
-    ]);
-    lexicon.add_pattern_slots("q_past_prog_were_pronoun_ing", vec![
-        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbIng)
-    ]);
+    lexicon.add_pattern_with_purpose("past_prog_they_were_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    lexicon.add_pattern_with_purpose("past_prog_det_noun_sg_was_ing", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    // =====================================================
+    // REMOVED: Question patterns (handled in questions module)
+    // REMOVED: Patterns without subjects
+    // =====================================================
 }

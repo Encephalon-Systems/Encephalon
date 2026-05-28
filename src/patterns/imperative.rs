@@ -1,51 +1,80 @@
 // patterns/imperative.rs - Command patterns
+// ALL imperative patterns are FRAGMENTS (no subject)
 
-use crate::lexicon::{Lexicon, WordType};
+use crate::lexicon::{Lexicon, WordType, PatternPurpose};
 use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
-    // Basic imperative (verb only)
-    lexicon.add_pattern_slots("imperative_verb", vec![r(WordType::VerbPl)]);
+    let purpose = PatternPurpose::Fragment;
     
-    // Imperative with object
-    lexicon.add_pattern_slots("imperative_verb_noun", vec![
-        r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
+    // =====================================================
+    // BASIC IMPERATIVE (verb only)
+    // =====================================================
     
-    // Imperative with pronoun object
-    lexicon.add_pattern_slots("imperative_verb_pronoun", vec![r(WordType::VerbPl), r(WordType::PronounObj)]);
+    lexicon.add_pattern_with_purpose("imperative_verb", vec![
+        r(WordType::VerbPl)
+    ], purpose.clone());
     
-    // Imperative with prepositional phrase
-    lexicon.add_pattern_slots("imperative_verb_prep_noun", vec![
-        r(WordType::VerbPl), r(WordType::Preposition),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
+    // =====================================================
+    // IMPERATIVE WITH OBJECT
+    // =====================================================
     
-    // Negative imperative (Don't...)
-    lexicon.add_pattern_slots("imperative_neg_dont_verb", vec![
+    lexicon.add_pattern_with_purpose("imperative_verb_noun", vec![
+        r(WordType::VerbPl), o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
+    ], purpose.clone());
+    
+    // =====================================================
+    // IMPERATIVE WITH PRONOUN OBJECT
+    // =====================================================
+    
+    lexicon.add_pattern_with_purpose("imperative_verb_pronoun", vec![
+        r(WordType::VerbPl), r(WordType::PronounObj)
+    ], purpose.clone());
+    
+    // =====================================================
+    // IMPERATIVE WITH PREPOSITIONAL PHRASE
+    // =====================================================
+    
+    lexicon.add_pattern_with_purpose("imperative_verb_prep_noun", vec![
+        r(WordType::VerbPl), r(WordType::Preposition), o(WordType::Determiner), r(WordType::NounSg)
+    ], purpose.clone());
+    
+    // =====================================================
+    // NEGATIVE IMPERATIVE (Don't...)
+    // =====================================================
+    
+    lexicon.add_pattern_with_purpose("imperative_neg_dont_verb", vec![
         r(WordType::VerbPl), r(WordType::Adverb), r(WordType::VerbPl)
-    ]);
-    lexicon.add_pattern_slots("imperative_neg_dont_verb_noun", vec![
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("imperative_neg_dont_verb_noun", vec![
         r(WordType::VerbPl), r(WordType::Adverb), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
+        o(WordType::Determiner), r(WordType::NounSg)
+    ], purpose.clone());
     
-    // Let's imperative
-    lexicon.add_pattern_slots("imperative_lets_verb", vec![
+    // =====================================================
+    // LET'S IMPERATIVE
+    // =====================================================
+    
+    lexicon.add_pattern_with_purpose("imperative_lets_verb", vec![
         r(WordType::VerbPl), r(WordType::PronounObj), r(WordType::VerbPl)
-    ]);
-    lexicon.add_pattern_slots("imperative_lets_verb_noun", vec![
-        r(WordType::VerbPl), r(WordType::PronounObj), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
+    ], purpose.clone());
     
-    // Please + imperative
-    lexicon.add_pattern_slots("imperative_please_verb", vec![
+    lexicon.add_pattern_with_purpose("imperative_lets_verb_noun", vec![
+        r(WordType::VerbPl), r(WordType::PronounObj), r(WordType::VerbPl),
+        o(WordType::Determiner), r(WordType::NounSg)
+    ], purpose.clone());
+    
+    // =====================================================
+    // PLEASE + IMPERATIVE
+    // =====================================================
+    
+    lexicon.add_pattern_with_purpose("imperative_please_verb", vec![
         r(WordType::Adverb), r(WordType::VerbPl)
-    ]);
-    lexicon.add_pattern_slots("imperative_please_verb_noun", vec![
+    ], purpose.clone());
+    
+    lexicon.add_pattern_with_purpose("imperative_please_verb_noun", vec![
         r(WordType::Adverb), r(WordType::VerbPl),
-        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
-    ]);
+        o(WordType::Determiner), r(WordType::NounSg)
+    ], purpose.clone());
 }

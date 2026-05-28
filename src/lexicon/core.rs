@@ -59,35 +59,48 @@ pub fn load_core(lexicon: &mut Lexicon) {
     }
 
     // =====================================================
-    // PRONOUNS
+    // PRONOUNS - CORRECTLY CLASSIFIED
     // =====================================================
-    // 3rd-person singular pronouns
-    for pronoun in ["he", "she", "it"] {
-        lexicon.add_word(pronoun, WordType::PronounSg3);
-    }
     
-    // Subjective pronouns
-    for pronoun in ["i", "we", "they"] {
+    // =====================================================
+    // SUBJECT PRONOUNS (PronounSubj) - can be subjects of sentences
+    // =====================================================
+    for pronoun in ["i", "you", "he", "she", "it", "we", "they"] {
         lexicon.add_word(pronoun, WordType::PronounSubj);
     }
     
-    // "you" is both subjective and objective
-    lexicon.add_word("you", WordType::PronounSubj);
+    // Note: "you" is both subjective and objective, but primary is PronounSubj
     lexicon.add_word("you", WordType::PronounObj);
     
-    // Objective pronouns
+    // =====================================================
+    // OBJECT PRONOUNS (PronounObj) - cannot be subjects
+    // These should NEVER be used as sentence subjects
+    // =====================================================
     for pronoun in ["me", "us", "them", "him", "her"] {
         lexicon.add_word(pronoun, WordType::PronounObj);
     }
     
-    // Independent possessive pronouns
-    for poss in ["mine", "yours", "hers", "ours", "theirs"] {
-        lexicon.add_word(poss, WordType::PronounSubj);
+    // =====================================================
+    // 3RD PERSON SINGULAR PRONOUNS (PronounSg3)
+    // =====================================================
+    for pronoun in ["he", "she", "it"] {
+        lexicon.add_word(pronoun, WordType::PronounSg3);
     }
     
-    // Possessive determiners
+    // =====================================================
+    // POSSESSIVE DETERMINERS (Determiner) - not subjects
+    // These modify nouns, they are not subjects themselves
+    // =====================================================
     for possessive in ["my", "your", "his", "her", "its", "our", "their"] {
         lexicon.add_word(possessive, WordType::Determiner);
+    }
+    
+    // =====================================================
+    // INDEPENDENT POSSESSIVE PRONOUNS - cannot be subjects
+    // These are noun phrases on their own but should be Fragments
+    // =====================================================
+    for poss in ["mine", "yours", "hers", "ours", "theirs"] {
+        lexicon.add_word(poss, WordType::PronounObj);
     }
 
     // =====================================================
@@ -123,25 +136,21 @@ pub fn load_core(lexicon: &mut Lexicon) {
     // "where" - primary QuestionWord (location), also adverb
     lexicon.add_word("where", WordType::QuestionWord);
     lexicon.add_word("where", WordType::Adverb);
-    // "where" as conjunction (e.g., "I know where you live")
     lexicon.add_word("where", WordType::Conjunction);
 
     // "when" - primary QuestionWord (time), also adverb
     lexicon.add_word("when", WordType::QuestionWord);
     lexicon.add_word("when", WordType::Adverb);
-    // "when" as conjunction
     lexicon.add_word("when", WordType::Conjunction);
 
     // "why" - primary QuestionWord (reason), also adverb
     lexicon.add_word("why", WordType::QuestionWord);
     lexicon.add_word("why", WordType::Adverb);
-    // "why" as conjunction (rare, e.g., "I know why you did it")
     lexicon.add_word("why", WordType::Conjunction);
 
     // "how" - primary QuestionWord (manner/degree), also adverb
     lexicon.add_word("how", WordType::QuestionWord);
     lexicon.add_word("how", WordType::Adverb);
-    // "how" as conjunction (e.g., "I know how to do it")
     lexicon.add_word("how", WordType::Conjunction);
 
     // =====================================================
@@ -188,7 +197,7 @@ pub fn load_core(lexicon: &mut Lexicon) {
 }
 
 // =====================================================
-// HELPER FUNCTION: Check if a word is a WH-question word
+// HELPER FUNCTIONS
 // =====================================================
 
 /// Returns true if the word is a WH-question word (what, where, when, why, who, whom, whose, which, how)
@@ -210,5 +219,29 @@ pub fn wh_word_category(word: &str) -> &'static str {
         "which" => "choice",
         "how" => "manner/degree",
         _ => "unknown",
+    }
+}
+
+/// Returns true if the word is a subject pronoun (I, you, he, she, it, we, they)
+pub fn is_subject_pronoun(word: &str) -> bool {
+    match word.to_lowercase().as_str() {
+        "i" | "you" | "he" | "she" | "it" | "we" | "they" => true,
+        _ => false,
+    }
+}
+
+/// Returns true if the word is an object pronoun (me, us, him, her, them)
+pub fn is_object_pronoun(word: &str) -> bool {
+    match word.to_lowercase().as_str() {
+        "me" | "us" | "him" | "her" | "them" => true,
+        _ => false,
+    }
+}
+
+/// Returns true if the word is a possessive determiner (my, your, his, her, its, our, their)
+pub fn is_possessive_determiner(word: &str) -> bool {
+    match word.to_lowercase().as_str() {
+        "my" | "your" | "his" | "her" | "its" | "our" | "their" => true,
+        _ => false,
     }
 }

@@ -217,6 +217,10 @@ fn show_lexicon_stats(lexicon: &Lexicon) {
              num_count, ord_count);
     println!("  {}", "─────────────────────────────────────────────".dimmed());
     println!("  {} Total patterns: {}", "📋".cyan(), lexicon.patterns.len());
+    println!("  {} Sentence patterns: {}", "📝".cyan(), lexicon.get_sentence_patterns().len());
+    println!("  {} Question patterns: {}", "❓".cyan(), lexicon.get_question_patterns().len());
+    println!("  {} Negative patterns: {}", "🚫".cyan(), lexicon.get_negative_patterns().len());
+    println!("  {} Echo patterns: {}", "🔊".cyan(), lexicon.get_echo_patterns().len());
     println!("{}", "════════════════════════════════════════════════════════".cyan().dimmed());
 }
 
@@ -256,7 +260,7 @@ fn run(lexicon: &Lexicon) {
                     }
                     ":patterns" => {
                         pulse_custom("📋 Showing grammar patterns...", Color::Cyan, SoundType::Beep, 1);
-                        patterns::show_patterns(lexicon);
+                        lexicon.show_patterns_by_purpose();
                     }
                     ":audio"    => toggle_audio_menu(),
                     ":speed"    => show_speed_menu(),
@@ -423,6 +427,10 @@ fn run_tests(lexicon: &Lexicon) {
         ("She ate three apples.", true),
         ("He is first in line.", true),
         ("Give me half of the pizza.", true),
+        // New tests for pattern purpose validation
+        ("Four in twenty.", false),  // Should be invalid - fragment
+        ("They is knowing.", false), // Subject-verb agreement
+        ("Who red am bird?", false), // Nonsense word order
     ];
     
     println!();
@@ -484,7 +492,6 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
     // =====================================================
     for i in 0..words.len() {
         if let WordType::Number = tagged[i] {
-            // Look ahead for a noun
             if let Some(next_idx) = words.get(i + 1) {
                 let next_tag = &tagged[i + 1];
                 if matches!(next_tag, WordType::NounSg | WordType::NounPl) {
@@ -499,9 +506,47 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
         }
     }
 
-    let pattern_matches = lexicon.match_pattern(&words);
+    // =====================================================
+    // DETECT SENTENCE TYPE AND MATCH APPROPRIATE PATTERNS
+    // =====================================================
+    let trimmed = sentence.trim();
+    let is_question = trimmed.ends_with('?');
+    let is_exclamation = trimmed.ends_with('!');
+    let lower_sentence = sentence.to_lowercase();
+    let is_negative = lower_sentence.contains(" not ") || 
+                      lower_sentence.contains("n't") ||
+                      lower_sentence.starts_with("not ") ||
+                      lower_sentence.contains(" never ") ||
+                      lower_sentence.contains(" no ");
+    
+    // Match patterns based on sentence type
+    let pattern_matches = if is_question {
+        // Try question patterns first
+        let q_matches = lexicon.match_question_pattern(&words);
+        if !q_matches.is_empty() {
+            q_matches
+        } else {
+            // Fall back to echo patterns
+            let echo_matches = lexicon.match_echo_pattern(&words);
+            if !echo_matches.is_empty() {
+                echo_matches
+            } else {
+                lexicon.match_pattern(&words)
+            }
+        }
+    } else if is_negative {
+        let n_matches = lexicon.match_negative_pattern(&words);
+        if !n_matches.is_empty() {
+            n_matches
+        } else {
+            lexicon.match_pattern(&words)
+        }
+    } else {
+        lexicon.match_pattern(&words)
+    };
+    
     let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
-    let has_match    = !pattern_matches.is_empty();
+    let has_match = !pattern_matches.is_empty();
     
     let result_type = if !has_unknowns && has_match {
         ValidationResult::Valid
@@ -521,7 +566,6 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
         }
         ValidationResult::Warning => {
             // Optionally log warnings
-            // logger.log_warning(sentence);
         }
     }
 
@@ -544,7 +588,7 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
         if *tag == WordType::Unknown {
             print!("{}  ", format!("{}[⚠?]", word).yellow().bold());
         } else if matches!(result_type, ValidationResult::Error) && !has_unknowns {
-            print!("{}  ", format!("{}[{}]", word, abbrev(tag)).red().bold());
+            print!("{}[{}]  ", format!("{}", word).red().bold(), abbrev(tag));
         } else {
             print!("{}[{}]  ", word.cyan(), abbrev(tag).dimmed());
         }
@@ -608,6 +652,8 @@ fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut
         if !pattern_matches.is_empty() {
             println!("     Matched: {:?}", pattern_matches);
         }
+        println!("     Is question: {}", is_question);
+        println!("     Is negative: {}", is_negative);
     }
     
     // Auto-export if enabled

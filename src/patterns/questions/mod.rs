@@ -1,6 +1,7 @@
 // patterns/questions/mod.rs - Question patterns coordinator
 
-use crate::lexicon::Lexicon;
+use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
+use super::{r, o};
 
 mod yes_no;
 mod wh_questions;
@@ -13,14 +14,25 @@ mod alternative;
 mod special;
 
 pub fn load(lexicon: &mut Lexicon) {
-    // Load in order of priority (higher priority first)
-    wh_questions::load(lexicon);      // Priority 180 - WH- questions
-    yes_no::load(lexicon);             // Priority 170 - Yes/No questions  
-    echo::load(lexicon);               // Priority 175 - Echo questions
-    negative::load(lexicon);           // Priority 165 - Negative questions
-    tag::load(lexicon);                // Priority 160 - Tag questions
-    indirect::load(lexicon);           // Priority 155 - Indirect questions
-    rhetorical::load(lexicon);         // Priority 150 - Rhetorical questions
-    alternative::load(lexicon);        // Priority 145 - Alternative questions
-    special::load(lexicon);            // Priority 140 - Special questions
+    // Load all question patterns with QUESTION purpose
+    yes_no::load(lexicon);
+    wh_questions::load(lexicon);
+    negative::load(lexicon);
+    echo::load(lexicon);
+    tag::load(lexicon);
+    indirect::load(lexicon);
+    rhetorical::load(lexicon);
+    alternative::load(lexicon);
+    special::load(lexicon);
+    
+    // After loading all question patterns, set their purpose to Question
+    // This is a brute-force fix - in production, each pattern should be added with correct purpose
+    for pattern in &mut lexicon.patterns {
+        if pattern.name.starts_with("q_") || pattern.name.starts_with("neg_q_") {
+            pattern.purpose = PatternPurpose::Question;
+        }
+        if pattern.name.starts_with("echo_q_") {
+            pattern.purpose = PatternPurpose::EchoQuestion;
+        }
+    }
 }

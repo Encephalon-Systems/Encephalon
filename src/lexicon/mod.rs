@@ -67,12 +67,31 @@ impl Slot {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PatternPurpose {
+    /// Complete declarative sentence (e.g., "The cat sleeps.")
+    Sentence,
+    /// Interrogative sentence (e.g., "Where is the cat?")
+    Question,
+    /// Negative sentence (e.g., "The cat does not sleep.")
+    Negative,
+    /// Echo question (e.g., "You went where?")
+    EchoQuestion,
+    /// Noun phrase or incomplete utterance (e.g., "the cat", "what?")
+    Fragment,
+    /// Error detection pattern (marks invalid sentences)
+    Error,
+    /// Valid fragment or short form (e.g., "why?", "yes")
+    ValidFragment,
+}
+
 #[derive(Debug, Clone)]
 pub struct Pattern {
     pub name: String,
     pub slots: Vec<Slot>,
     pub types: Vec<WordType>,
     pub priority: u8,
+    pub purpose: PatternPurpose,
 }
 
 impl Pattern {
@@ -86,12 +105,45 @@ impl Pattern {
             slots,
             types,
             priority: 1,
+            purpose: PatternPurpose::Sentence,
         }
     }
     
     pub fn with_priority(mut self, priority: u8) -> Self {
         self.priority = priority;
         self
+    }
+    
+    pub fn with_purpose(mut self, purpose: PatternPurpose) -> Self {
+        self.purpose = purpose;
+        self
+    }
+    
+    /// Check if this pattern is meant for generating complete sentences
+    pub fn is_generatable_sentence(&self) -> bool {
+        matches!(self.purpose, PatternPurpose::Sentence) && 
+        !self.name.starts_with("frag_") &&
+        !self.name.starts_with("error_") &&
+        !self.name.starts_with("valid_")
+    }
+    
+    /// Check if this pattern is a question
+    pub fn is_question(&self) -> bool {
+        matches!(self.purpose, PatternPurpose::Question) ||
+        self.name.starts_with("q_")
+    }
+    
+    /// Check if this pattern is a negative sentence
+    pub fn is_negative(&self) -> bool {
+        matches!(self.purpose, PatternPurpose::Negative) ||
+        self.name.starts_with("neg_")
+    }
+    
+    /// Check if this pattern is an echo question
+    pub fn is_echo_question(&self) -> bool {
+        matches!(self.purpose, PatternPurpose::EchoQuestion) ||
+        self.name.starts_with("echo_q_") ||
+        self.name.starts_with("prep_")
     }
 }
 
@@ -223,39 +275,224 @@ impl Lexicon {
     pub fn add_pattern_with_priority(&mut self, name: &str, slots: Vec<Slot>, priority: u8) {
         self.patterns.push(Pattern::new(name, slots).with_priority(priority));
     }
+    
+    pub fn add_pattern_with_purpose(&mut self, name: &str, slots: Vec<Slot>, purpose: PatternPurpose) {
+        self.patterns.push(Pattern::new(name, slots).with_purpose(purpose));
+    }
+    
+    pub fn add_pattern_with_priority_and_purpose(&mut self, name: &str, slots: Vec<Slot>, priority: u8, purpose: PatternPurpose) {
+        self.patterns.push(Pattern::new(name, slots).with_priority(priority).with_purpose(purpose));
+    }
 
     pub fn add_pattern(&mut self, name: &str, types: Vec<WordType>) {
         let slots: Vec<Slot> = types.iter().map(|t| Slot::req(t.clone())).collect();
         self.patterns.push(Pattern::new(name, slots));
     }
 
+    /// Match patterns - ONLY returns sentence patterns for validation
     pub fn match_pattern(&self, words: &[String]) -> Vec<String> {
         let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| self.match_slots(words, &p.slots))
+            .filter(|p| p.purpose == PatternPurpose::Sentence && self.match_slots(words, &p.slots))
             .map(|p| (p.name.clone(), p.priority))
             .collect();
         
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
+    
+    /// Match question patterns
+    pub fn match_question_pattern(&self, words: &[String]) -> Vec<String> {
+        let mut matches: Vec<(String, u8)> = self.patterns.iter()
+            .filter(|p| p.purpose == PatternPurpose::Question && self.match_slots(words, &p.slots))
+            .map(|p| (p.name.clone(), p.priority))
+            .collect();
+        
+        matches.sort_by(|a, b| b.1.cmp(&a.1));
+        matches.into_iter().map(|(name, _)| name).collect()
+    }
+    
+    /// Match negative patterns
+    pub fn match_negative_pattern(&self, words: &[String]) -> Vec<String> {
+        let mut matches: Vec<(String, u8)> = self.patterns.iter()
+            .filter(|p| p.purpose == PatternPurpose::Negative && self.match_slots(words, &p.slots))
+            .map(|p| (p.name.clone(), p.priority))
+            .collect();
+        
+        matches.sort_by(|a, b| b.1.cmp(&a.1));
+        matches.into_iter().map(|(name, _)| name).collect()
+    }
+    
+    /// Match echo question patterns
+    pub fn match_echo_pattern(&self, words: &[String]) -> Vec<String> {
+        let mut matches: Vec<(String, u8)> = self.patterns.iter()
+            .filter(|p| p.purpose == PatternPurpose::EchoQuestion && self.match_slots(words, &p.slots))
+            .map(|p| (p.name.clone(), p.priority))
+            .collect();
+        
+        matches.sort_by(|a, b| b.1.cmp(&a.1));
+        matches.into_iter().map(|(name, _)| name).collect()
+    }
+    
+    /// Get all patterns for a specific purpose
+    pub fn get_patterns_by_purpose(&self, purpose: PatternPurpose) -> Vec<&Pattern> {
+        self.patterns.iter()
+            .filter(|p| p.purpose == purpose)
+            .collect()
+    }
+    
+    /// Get all generatable sentence patterns
+    pub fn get_sentence_patterns(&self) -> Vec<&Pattern> {
+        self.patterns.iter()
+            .filter(|p| p.is_generatable_sentence())
+            .collect()
+    }
+    
+    /// Get all question patterns
+    pub fn get_question_patterns(&self) -> Vec<&Pattern> {
+        self.patterns.iter()
+            .filter(|p| p.is_question())
+            .collect()
+    }
+    
+    /// Get all negative patterns
+    pub fn get_negative_patterns(&self) -> Vec<&Pattern> {
+        self.patterns.iter()
+            .filter(|p| p.is_negative())
+            .collect()
+    }
+    
+    /// Get all echo question patterns
+    pub fn get_echo_patterns(&self) -> Vec<&Pattern> {
+        self.patterns.iter()
+            .filter(|p| p.is_echo_question())
+            .collect()
+    }
 
+    /// Match slots with strict validation including subject-verb agreement
     fn match_slots(&self, words: &[String], slots: &[Slot]) -> bool {
         let mut wi = 0;
         let mut si = 0;
+        
+        // Track subject information for agreement checking
+        let mut subject_word: Option<String> = None;
+        let mut subject_type: Option<WordType> = None;
+        let mut subject_is_plural: Option<bool> = None;
+        let mut subject_index: usize = 0;
+        let mut verb_found = false;
 
         while si < slots.len() && wi < words.len() {
             let prev = wi.checked_sub(1).map(|j| words[j].as_str());
             let next = words.get(wi + 1).map(|s| s.as_str());
             let actual = self.get_type_with_context(&words[wi], prev, next);
 
+            // Identify the subject (first noun or pronoun in subject position)
+            if subject_word.is_none() && si < slots.len() {
+                let is_subject_type = matches!(slots[si].word_type, 
+                    WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
+                
+                if is_subject_type {
+                    subject_word = Some(words[wi].clone());
+                    subject_type = Some(actual.clone());
+                    subject_index = wi;
+                    
+                    // Determine if subject is plural
+                    subject_is_plural = Some(match &slots[si].word_type {
+                        WordType::NounPl => true,
+                        WordType::PronounSubj => {
+                            let subj_lower = words[wi].to_lowercase();
+                            matches!(subj_lower.as_str(), "we" | "they" | "you")
+                        }
+                        WordType::PronounSg3 => false,
+                        WordType::NounSg => false,
+                        _ => false,
+                    });
+                }
+            }
+
+            // Pronoun case checking - subject position requires subject pronoun
             if si == 0 && slots[si].word_type == WordType::PronounSubj {
                 if actual == WordType::PronounObj {
                     return false;
                 }
             }
 
+            // Object position requires object pronoun
             if slots[si].word_type == WordType::PronounObj && actual == WordType::PronounSubj {
                 return false;
+            }
+
+            // Subject-verb agreement checking
+            if let (Some(ref subj_word), Some(subj_plural)) = (&subject_word, subject_is_plural) {
+                let is_verb = matches!(slots[si].word_type, 
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbBe);
+                
+                if is_verb && !verb_found && wi > subject_index {
+                    verb_found = true;
+                    
+                    // Check agreement based on subject plurality
+                    match &slots[si].word_type {
+                        WordType::VerbSg => {
+                            // Singular verb requires singular subject
+                            if subj_plural {
+                                return false;
+                            }
+                            // Special case: "I" with verb-sg is wrong (I runs -> should be I run)
+                            let subj_lower = subj_word.to_lowercase();
+                            if subj_lower == "i" {
+                                return false;
+                            }
+                        }
+                        WordType::VerbPl => {
+                            // Plural verb requires plural subject or "I"/"you"
+                            let subj_lower = subj_word.to_lowercase();
+                            let is_i_or_you = subj_lower == "i" || subj_lower == "you";
+                            if !subj_plural && !is_i_or_you {
+                                return false;
+                            }
+                            // "he run" is wrong (he runs)
+                            if !subj_plural && subj_lower != "i" && subj_lower != "you" {
+                                return false;
+                            }
+                        }
+                        WordType::VerbBe => {
+                            // Special handling for be-verbs (am, is, are, was, were)
+                            let verb_lower = words[wi].to_lowercase();
+                            let subj_lower = subj_word.to_lowercase();
+                            
+                            // Check specific pronoun-verb combinations
+                            match (subj_lower.as_str(), verb_lower.as_str()) {
+                                ("i", "am") => {} // Correct
+                                ("i", "is") => return false,
+                                ("i", "are") => return false,
+                                ("i", "was") => {} // Correct
+                                ("i", "were") => return false,
+                                ("you", "are") => {} // Correct
+                                ("you", "is") => return false,
+                                ("you", "am") => return false,
+                                ("you", "were") => {} // Correct
+                                ("you", "was") => return false,
+                                ("he" | "she" | "it", "is") => {} // Correct
+                                ("he" | "she" | "it", "are") => return false,
+                                ("he" | "she" | "it", "was") => {} // Correct
+                                ("he" | "she" | "it", "were") => return false,
+                                ("we" | "they", "are") => {} // Correct
+                                ("we" | "they", "is") => return false,
+                                ("we" | "they", "were") => {} // Correct
+                                ("we" | "they", "was") => return false,
+                                _ => {
+                                    // For nouns
+                                    if subj_plural && (verb_lower == "is" || verb_lower == "was") {
+                                        return false;
+                                    }
+                                    if !subj_plural && (verb_lower == "are" || verb_lower == "were") {
+                                        return false;
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
             }
 
             if actual == slots[si].word_type {
@@ -268,10 +505,12 @@ impl Lexicon {
             }
         }
 
+        // Consume any remaining optional slots
         while si < slots.len() && slots[si].optional {
             si += 1;
         }
 
+        // All words must be consumed and all required slots must be matched
         wi == words.len() && si == slots.len()
     }
 
@@ -289,7 +528,8 @@ impl Lexicon {
         let mut best_score = 0usize;
         let mut best_fail: Option<FailDetail> = None;
 
-        for pattern in &self.patterns {
+        // Only consider sentence patterns for diagnosis
+        for pattern in self.patterns.iter().filter(|p| p.purpose == PatternPurpose::Sentence) {
             let (score, fail) = self.score_match(words, &tagged, &pattern.slots);
             let adjusted_score = score + (pattern.priority as usize * 10);
             if adjusted_score > best_score {
@@ -311,9 +551,23 @@ impl Lexicon {
         let mut wi = 0;
         let mut si = 0;
         let mut score = 0;
+        
+        // Track subject for better scoring
+        let mut subject_index = 0;
+        let mut subject_found = false;
 
         while si < slots.len() && wi < words.len() {
             let actual = tagged[wi].clone();
+
+            // Track subject position
+            if !subject_found && si < slots.len() {
+                let is_subject = matches!(slots[si].word_type, 
+                    WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
+                if is_subject {
+                    subject_found = true;
+                    subject_index = wi;
+                }
+            }
 
             if actual == slots[si].word_type {
                 score += 1;
@@ -322,11 +576,15 @@ impl Lexicon {
             } else if slots[si].optional {
                 si += 1;
             } else {
+                // Check if we're close - same position but wrong type
+                let is_close = wi == subject_index && matches!(slots[si].word_type, WordType::NounSg | WordType::NounPl);
+                
                 let fail = FailDetail {
                     word: words[wi].clone(),
                     actual: tagged[wi].clone(),
                     expected: slots[si].word_type.clone(),
                     position: wi,
+                    is_close,
                 };
                 return (score, Some(fail));
             }
@@ -416,6 +674,47 @@ impl Lexicon {
         }
         println!("========================================");
     }
+    
+    pub fn show_patterns_by_purpose(&self) {
+        use colored::Colorize;
+        
+        println!("========================================");
+        println!("PATTERNS ({} total)", self.patterns.len());
+        println!("========================================");
+        
+        let purposes = vec![
+            PatternPurpose::Sentence,
+            PatternPurpose::Question,
+            PatternPurpose::Negative,
+            PatternPurpose::EchoQuestion,
+            PatternPurpose::Fragment,
+            PatternPurpose::Error,
+            PatternPurpose::ValidFragment,
+        ];
+        
+        for purpose in purposes {
+            let patterns: Vec<&Pattern> = self.patterns.iter()
+                .filter(|p| p.purpose == purpose)
+                .collect();
+            
+            if !patterns.is_empty() {
+                println!("\n{}:", format!("{:?}", purpose).cyan().bold());
+                for pattern in patterns {
+                    let slot_str: Vec<String> = pattern.slots.iter().map(|s| {
+                        let t = format!("{:?}", s.word_type);
+                        if s.optional { format!("[{}?]", t) } else { t }
+                    }).collect();
+                    println!("  • {}: {}", pattern.name, slot_str.join(" "));
+                }
+            }
+        }
+        
+        println!("\n{}", "💡 Total patterns:".bold());
+        println!("   • {} valid patterns for generation", self.get_sentence_patterns().len());
+        println!("   • {} question patterns", self.get_question_patterns().len());
+        println!("   • {} negative patterns", self.get_negative_patterns().len());
+        println!("   • {} echo question patterns", self.get_echo_patterns().len());
+    }
 
     pub fn type_from_str(&self, s: &str) -> Option<WordType> {
         match s.to_lowercase().as_str() {
@@ -460,7 +759,7 @@ impl Lexicon {
     }
 
     pub fn check_number_agreement(&self, number_word: &str, _noun_word: &str, noun_type: &WordType) -> bool {
-        use crate::lexicon::numbers::{is_singular_number, is_plural_number, parse_number_value};
+        use crate::lexicon::numbers::{parse_number_value};
         
         let value = parse_number_value(number_word);
         
@@ -555,6 +854,7 @@ pub struct FailDetail {
     pub actual: WordType,
     pub expected: WordType,
     pub position: usize,
+    pub is_close: bool,
 }
 
 impl FailDetail {

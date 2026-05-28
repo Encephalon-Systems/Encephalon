@@ -18,13 +18,13 @@ pub fn load_verbs(lexicon: &mut Lexicon) {
     // Step 1: Load base verbs from sublexicons
     load_sublexicons(lexicon);
 
-    // Step 2: Generate regular forms for list_words_by_type completeness
+    // Step 2: Load irregular verbs (overrides any incorrect regular forms)
+    load_irregular_verbs(lexicon);
+
+    // Step 3: Generate regular forms for list_words_by_type completeness
     // (dynamic detection via detect_verb_form doesn't require this,
     // but it keeps derived forms visible in :list output)
     apply_regular_rules(lexicon);
-
-    // Step 3: Load irregular verbs (overrides any incorrect regular forms)
-    load_irregular_verbs(lexicon);
 
     println!("✓ Verbs loaded (with dynamic suffix rules)");
 }
