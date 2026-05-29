@@ -1,97 +1,242 @@
-// lexicon/nouns/sublexicon/abstract_.rs
-// Note: filename uses trailing underscore because `abstract` is a reserved keyword in Rust.
+// lexicon/nouns/sublexicon/abstract_.rs - Abstract concepts with Abstract semantics
 
 use super::super::super::{Lexicon, WordType};
 
-fn add(lexicon: &mut Lexicon, words: &[&str]) {
+fn add_abstract(lexicon: &mut Lexicon, word: &str) {
+    lexicon.add_word(word, WordType::NounSg);
+}
+
+fn add_many(lexicon: &mut Lexicon, words: &[&str]) {
     for w in words {
-        lexicon.add_word(w, WordType::NounSg);
+        add_abstract(lexicon, w);
     }
 }
 
 pub fn load(lexicon: &mut Lexicon) {
-    load_concepts(lexicon);
+    load_emotions(lexicon);
+    load_thoughts(lexicon);
+    load_qualities(lexicon);
+    load_relations(lexicon);
+    load_events(lexicon);
     load_time(lexicon);
     load_quantities(lexicon);
-    load_language(lexicon);
+    load_communication(lexicon);
     load_society(lexicon);
-    load_events(lexicon);
-    load_physical_properties(lexicon);
+    load_business(lexicon);
+    load_technology(lexicon);
+    load_science(lexicon);
+    load_art(lexicon);
+    load_philosophy(lexicon);
 }
 
-fn load_concepts(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "idea", "plan", "goal", "dream", "hope", "fear", "love", "hate",
-        "life", "death", "truth", "lie", "fact",
-        "reason", "cause", "effect", "impact",
-        "problem", "solution", "question", "answer",
-        "choice", "chance", "risk", "rule", "law",
-        "right", "wrong", "power", "freedom",
-        "belief", "attitude", "opinion", "theory", "concept", "theme", "topic",
-        "skill", "talent", "knowledge", "experience",
-        "habit", "behavior",
+fn load_emotions(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "love", "hate", "fear", "anger", "joy", "sadness",
+        "happiness", "excitement", "anxiety", "stress", "worry", "concern",
+        "peace", "calm", "serenity", "tranquility", "stillness",
+        "pride", "shame", "guilt", "regret", "remorse", "sorrow",
+        "hope", "despair", "optimism", "pessimism", "confidence", "doubt",
+        "trust", "mistrust", "faith", "belief", "conviction", "certainty",
+        "loneliness", "isolation", "belonging", "connection", "intimacy",
+        "curiosity", "wonder", "awe", "amazement", "astonishment",
+        "boredom", "apathy", "indifference", "ennui", "listlessness",
+        "gratitude", "appreciation", "thankfulness", "blessing",
+        "sympathy", "empathy", "compassion", "kindness", "generosity",
     ]);
 }
 
-fn load_time(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "age", "year", "month", "week",
-        "hour", "minute", "second",
-        "morning", "afternoon", "evening", "night", "day",
-        "time", "date", "period", "season",
-        "century", "decade", "moment",
-        "future", "past",
+fn load_thoughts(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "thought", "idea", "concept", "notion", "impression", "perception",
+        "belief", "opinion", "view", "perspective", "standpoint", "outlook",
+        "knowledge", "wisdom", "intelligence", "understanding", "comprehension",
+        "memory", "recollection", "remembrance", "reminder", "flashback",
+        "dream", "fantasy", "imagination", "vision", "hallucination",
+        "plan", "goal", "objective", "aim", "target", "purpose",
+        "decision", "choice", "option", "alternative", "selection",
+        "reason", "logic", "rationale", "justification", "explanation",
+        "secret", "mystery", "puzzle", "enigma", "riddle", "conundrum",
+        "truth", "fact", "reality", "certainty", "absoluteness",
+        "lie", "falsehood", "deception", "illusion", "misconception",
     ]);
 }
 
-fn load_quantities(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "money", "price", "cost", "value",
-        "number", "amount", "size", "level", "stage",
+fn load_qualities(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "quality", "characteristic", "trait", "attribute", "feature", "property",
+        "goodness", "badness", "excellence", "perfection", "flawlessness",
+        "beauty", "ugliness", "elegance", "grace", "charm", "appeal",
+        "strength", "weakness", "power", "force", "energy", "might",
+        "speed", "quickness", "swiftness", "rapidity", "velocity",
+        "size", "dimension", "measurement", "magnitude", "scale",
+        "color", "hue", "shade", "tint", "tone", "pigment",
+        "shape", "form", "figure", "outline", "silhouette", "contour",
+        "texture", "feel", "touch", "sensation", "surface", "grain",
+        "sound", "noise", "tone", "pitch", "volume", "resonance",
+        "taste", "flavor", "savor", "tang", "relish", "zest",
+        "smell", "odor", "scent", "fragrance", "aroma", "stink",
     ]);
 }
 
-fn load_language(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "news", "story", "history",
-        "language", "word", "sentence", "name", "title",
-        "message", "signal", "symbol",
-        "memory",
-    ]);
-}
-
-fn load_society(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "education", "culture", "tradition",
-        "society", "community", "family",
-        "relationship", "friendship",
-        "conflict", "agreement", "contract",
-        "promise", "request", "offer",
-        "reward", "punishment", "consequence",
-        "benefit", "advantage", "disadvantage",
-        "opportunity", "challenge", "difficulty",
-        "success", "failure", "mistake", "accident",
-        "surprise", "mystery", "secret",
+fn load_relations(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "relation", "relationship", "connection", "link", "bond", "tie",
+        "friendship", "companionship", "fellowship", "camaraderie", "solidarity",
+        "partnership", "alliance", "coalition", "union", "association",
+        "marriage", "wedlock", "matrimony", "union", "bond", "coupling",
+        "family", "kinship", "bloodline", "ancestry", "heritage", "lineage",
+        "community", "society", "population", "public", "citizenry",
+        "team", "group", "crew", "squad", "troop", "band",
+        "organization", "institution", "establishment", "enterprise",
+        "government", "administration", "regime", "authority", "leadership",
+        "country", "nation", "state", "realm", "kingdom", "empire",
+        "world", "earth", "globe", "planet", "universe", "cosmos",
     ]);
 }
 
 fn load_events(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "event", "situation", "condition", "state", "case", "matter",
-        "issue", "subject",
-        "pattern", "system", "process",
-        "result", "change", "development", "progress",
-        "movement",
+    add_many(lexicon, &[
+        "event", "occasion", "happening", "occurrence", "incident", "episode",
+        "party", "celebration", "festival", "gathering", "get together", "social",
+        "meeting", "conference", "convention", "summit", "forum", "symposium",
+        "concert", "performance", "show", "gig", "recital", "production",
+        "sports event", "game", "match", "tournament", "competition", "contest",
+        "wedding", "ceremony", "ritual", "rite", "service", "observance",
+        "funeral", "memorial", "service", "celebration of life", "wake",
+        "holiday", "vacation", "break", "time off", "leave", "recess",
+        "disaster", "catastrophe", "tragedy", "calamity", "mishap", "accident",
+        "crisis", "emergency", "critical situation", "urgent matter",
     ]);
 }
 
-fn load_physical_properties(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "shape", "color", "sound", "smell", "taste", "feeling", "thought",
-        "point", "part", "piece", "side", "line", "space", "way", "method",
-        "step", "kind", "type",
-        "direction", "position", "distance",
-        "speed", "force", "energy", "pressure",
-        "temperature", "weight", "height", "depth",
+fn load_time(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "time", "duration", "period", "span", "interval", "stretch",
+        "moment", "instant", "second", "minute", "hour", "day",
+        "week", "month", "year", "decade", "century", "millennium",
+        "past", "present", "future", "now", "then", "later",
+        "beginning", "start", "commencement", "onset", "outset",
+        "end", "conclusion", "termination", "completion", "finish",
+        "morning", "afternoon", "evening", "night", "midnight", "noon",
+        "today", "tomorrow", "yesterday", "tonight", "daybreak", "sunrise",
+        "sunset", "dusk", "dawn", "twilight", "gloaming", "crepuscule",
+        "deadline", "due date", "cutoff", "time limit", "target date",
+        "delay", "postponement", "deferral", "extension", "reprieve",
+        "wait", "pause", "break", "intermission", "interruption", "hiatus",
+    ]);
+}
+
+fn load_quantities(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "number", "count", "total", "sum", "quantity", "amount",
+        "majority", "minority", "plurality", "most", "some", "few",
+        "all", "none", "some", "any", "each", "every",
+        "half", "quarter", "third", "fifth", "tenth", "hundredth",
+        "dozen", "score", "gross", "myriad", "multitude", "myriad",
+        "infinity", "eternity", "perpetuity", "endlessness", "limitlessness",
+    ]);
+}
+
+fn load_communication(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "communication", "message", "signal", "transmission", "broadcast",
+        "word", "term", "expression", "phrase", "sentence", "statement",
+        "language", "tongue", "dialect", "vernacular", "slang", "jargon",
+        "speech", "talk", "conversation", "dialogue", "discussion", "debate",
+        "story", "narrative", "tale", "legend", "myth", "fable",
+        "news", "information", "data", "intelligence", "report", "update",
+        "question", "query", "inquiry", "interrogation", "request", "demand",
+        "answer", "reply", "response", "reaction", "feedback", "acknowledgment",
+        "greeting", "salutation", "welcome", "hello", "goodbye", "farewell",
+        "compliment", "praise", "flattery", "commendation", "admiration",
+        "insult", "offense", "slight", "snub", "affront", "disrespect",
+    ]);
+}
+
+fn load_society(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "society", "culture", "civilization", "humanity", "mankind", "people",
+        "economy", "market", "industry", "commerce", "trade", "business",
+        "politics", "government", "policy", "law", "regulation", "rule",
+        "education", "learning", "schooling", "training", "instruction",
+        "science", "research", "study", "investigation", "experiment", "discovery",
+        "technology", "innovation", "invention", "device", "machine", "apparatus",
+        "art", "music", "literature", "poetry", "dance", "theater",
+        "religion", "faith", "belief", "spirituality", "worship", "devotion",
+        "sport", "game", "competition", "contest", "tournament", "match",
+        "media", "press", "journalism", "broadcasting", "internet", "web",
+        "environment", "nature", "ecosystem", "habitat", "wilderness", "earth",
+    ]);
+}
+
+fn load_business(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "business", "company", "firm", "enterprise", "corporation", "organization",
+        "market", "industry", "sector", "field", "domain", "arena",
+        "product", "service", "offering", "solution", "item", "good",
+        "customer", "client", "user", "consumer", "buyer", "purchaser",
+        "employee", "worker", "staff", "personnel", "laborer", "associate",
+        "manager", "supervisor", "director", "executive", "leader", "chief",
+        "office", "workspace", "headquarters", "branch", "location", "facility",
+        "profit", "revenue", "income", "earnings", "gain", "return",
+        "loss", "expense", "cost", "spending", "expenditure", "outlay",
+        "investment", "capital", "funds", "money", "cash", "currency",
+        "contract", "agreement", "deal", "transaction", "sale", "purchase",
+    ]);
+}
+
+fn load_technology(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "technology", "innovation", "invention", "advancement", "breakthrough",
+        "software", "program", "application", "app", "tool", "utility",
+        "hardware", "device", "machine", "equipment", "apparatus", "instrument",
+        "network", "internet", "web", "cloud", "server", "database",
+        "system", "platform", "framework", "infrastructure", "architecture",
+        "data", "information", "content", "media", "file", "document",
+        "code", "script", "program", "routine", "procedure", "algorithm",
+        "security", "privacy", "protection", "safety", "defense", "guard",
+        "interface", "user interface", "gui", "dashboard", "panel", "console",
+    ]);
+}
+
+fn load_science(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "science", "research", "study", "investigation", "inquiry", "exploration",
+        "theory", "hypothesis", "assumption", "premise", "postulate", "principle",
+        "experiment", "test", "trial", "analysis", "examination", "observation",
+        "discovery", "finding", "result", "conclusion", "determination",
+        "biology", "chemistry", "physics", "mathematics", "astronomy", "geology",
+        "medicine", "health", "wellness", "healing", "treatment", "therapy",
+        "psychology", "mind", "behavior", "cognition", "emotion", "thought",
+        "sociology", "society", "culture", "group", "community", "population",
+    ]);
+}
+
+fn load_art(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "art", "fine art", "visual art", "applied art", "decorative art",
+        "painting", "drawing", "sketch", "illustration", "portrait", "landscape",
+        "sculpture", "statue", "figure", "carving", "model", "bust",
+        "photography", "photo", "picture", "image", "snapshot", "portrait",
+        "music", "song", "tune", "melody", "harmony", "rhythm",
+        "dance", "choreography", "movement", "step", "routine", "performance",
+        "theater", "drama", "play", "performance", "production", "show",
+        "film", "movie", "cinema", "motion picture", "video", "clip",
+        "literature", "writing", "prose", "poetry", "fiction", "nonfiction",
+        "design", "graphic design", "industrial design", "fashion design", "interior design",
+    ]);
+}
+
+fn load_philosophy(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "philosophy", "wisdom", "knowledge", "understanding", "insight", "enlightenment",
+        "truth", "reality", "existence", "being", "life", "death",
+        "morality", "ethics", "virtue", "right", "wrong", "good", "evil",
+        "freedom", "liberty", "independence", "autonomy", "self determination",
+        "justice", "fairness", "equality", "equity", "impartiality", "objectivity",
+        "meaning", "purpose", "significance", "importance", "value", "worth",
+        "mind", "consciousness", "awareness", "perception", "sensation", "feeling",
+        "soul", "spirit", "essence", "nature", "character", "identity",
+        "reason", "logic", "rationality", "sense", "intellect", "intelligence",
     ]);
 }

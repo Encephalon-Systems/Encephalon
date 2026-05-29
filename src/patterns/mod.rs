@@ -17,20 +17,19 @@ mod numbers;
 mod relative_clauses;
 mod cleft;
 mod ellipsis;
-mod exclamations; 
-mod correlative; 
-mod appositive; 
-mod parenthetical; 
-mod interjections; 
-mod conditional;
+mod exclamations;
+mod correlative;
+mod appositive;
+mod parenthetical;
+mod interjections;
 mod errors;
 
-use crate::lexicon::{Lexicon, WordType, Slot};
-use std::collections::HashMap;
+use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
 pub fn init_patterns(lexicon: &mut Lexicon) {
     lexicon.patterns.clear();
     
+    // Load all pattern modules
     fragments::load(lexicon);
     copular::load(lexicon);
     negation::load(lexicon);
@@ -52,9 +51,11 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     correlative::load(lexicon);
     appositive::load(lexicon);
     parenthetical::load(lexicon);
-    interjections::load(lexicon); 
-    conditional::load(lexicon);
+    interjections::load(lexicon);
     errors::load(lexicon);
+    
+    // Fix conditional patterns to be Fragments
+    complex::fix_conditional_patterns(lexicon);
     
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }
@@ -66,7 +67,7 @@ pub fn show_patterns(lexicon: &crate::lexicon::Lexicon) {
     println!("PATTERNS ({} total)", lexicon.patterns.len());
     println!("========================================");
     
-    let mut categories: HashMap<String, Vec<&crate::lexicon::Pattern>> = HashMap::new();
+    let mut categories: std::collections::HashMap<String, Vec<&crate::lexicon::Pattern>> = std::collections::HashMap::new();
     
     for pattern in &lexicon.patterns {
         let category = pattern.name.split('_').next().unwrap_or("other").to_string();
@@ -84,7 +85,13 @@ pub fn show_patterns(lexicon: &crate::lexicon::Lexicon) {
                     let t = format!("{:?}", s.word_type);
                     if s.optional { format!("[{}?]", t) } else { t }
                 }).collect();
-                println!("  • {}: {}", pattern.name, slot_str.join(" "));
+                let purpose_marker = match pattern.purpose {
+                    PatternPurpose::Fragment => " [FRAGMENT]".yellow(),
+                    PatternPurpose::Question => " [QUESTION]".green(),
+                    PatternPurpose::Negative => " [NEGATIVE]".red(),
+                    _ => "".normal(),
+                };
+                println!("  • {}{}: {}", pattern.name, purpose_marker, slot_str.join(" "));
             }
         }
     }

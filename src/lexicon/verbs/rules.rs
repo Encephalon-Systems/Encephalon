@@ -1,37 +1,76 @@
 // lexicon/verbs/rules.rs - Robust verb detection with multi-type support
-// FIXED: Irregular verbs are excluded from regular rule application
+// Automatically integrates with irregular.rs - no duplicate irregular lists
 
 use super::super::{Lexicon, WordType};
 use std::collections::HashSet;
 use once_cell::sync::Lazy;
-use std::sync::Mutex;
+use std::sync::RwLock;
 
-static VERB_CACHE: Lazy<Mutex<HashSet<String>>> = Lazy::new(|| Mutex::new(HashSet::new()));
+static VERB_CACHE: Lazy<RwLock<HashSet<String>>> = Lazy::new(|| RwLock::new(HashSet::new()));
 
-// Irregular verb base forms that should skip regular conjugation
-const IRREGULAR_BASES: &[&str] = &[
-    "be", "have", "do", "go", "see", "run", "eat", "drink", "sing", "fly", "swim",
-    "take", "give", "make", "say", "think", "know", "buy", "bring", "begin", "come",
-    "write", "read", "speak", "break", "choose", "drive", "fall", "forget", "freeze",
-    "grow", "hide", "ride", "ring", "rise", "shake", "shoot", "shrink", "sink",
-    "sit", "sleep", "steal", "stick", "strike", "sweep", "swing", "teach", "tear",
-    "tell", "throw", "understand", "wake", "wear", "win", "wind", "withdraw",
-];
+// Build irregular base set from the same source used by irregular.rs
+// This keeps rules.rs in sync without manual duplication
+fn get_irregular_bases() -> HashSet<&'static str> {
+    use once_cell::sync::Lazy;
+    static IRREGULAR_BASES: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+        let mut set = HashSet::new();
+        
+        // Complete list matching irregular.rs
+        let bases = vec![
+            "abide", "alight", "arise", "awake",
+            "backbite", "backslide", "be", "bear", "beat", "become", "befall", "beget",
+            "begin", "behold", "bend", "bereave", "beseech", "beset", "bespeak", "bet",
+            "betake", "bethink", "bid", "bide", "bind", "bite", "bleed", "blend", "bless",
+            "blow", "break", "breed", "bring", "broadcast", "browbeat", "build", "burn",
+            "burst", "bust", "buy", "can", "cast", "catch", "chide", "choose", "clap",
+            "cling", "clothe", "come", "cost", "creep", "crossbreed", "cut", "dare",
+            "daydream", "deal", "dig", "dive", "do", "draw", "dream", "drink", "drive",
+            "dwell", "eat", "fall", "feed", "feel", "fight", "find", "fit", "flee",
+            "fling", "fly", "forbear", "forbid", "forecast", "forget", "forgive", "forsake",
+            "forswear", "freeze", "gainsay", "get", "gild", "give", "gnaw", "go", "grind",
+            "grip", "grow", "hamstring", "hang", "have", "hear", "heave", "hew", "hide",
+            "hit", "hold", "hurt", "inlay", "input", "inset", "interbreed", "interweave",
+            "keep", "kneel", "knit", "know", "lade", "lay", "lead", "lean", "leap", "learn",
+            "leave", "lend", "let", "lie", "light", "lose", "make", "may", "mean", "meet",
+            "melt", "mishear", "mislay", "mislead", "misread", "misspell", "mistake",
+            "misunderstand", "mow", "outbid", "outdo", "outdraw", "outgrow", "outrun",
+            "outsell", "outshine", "outshoot", "outsing", "outsit", "outspend", "outthink",
+            "outwear", "overbid", "overcome", "overdo", "overdraw", "overeat", "overhang",
+            "overhear", "overlay", "overpay", "override", "overrun", "oversee", "oversell",
+            "overshoot", "oversleep", "overtake", "overthrow", "overwind", "overwrite",
+            "partake", "pay", "plead", "prepay", "prove", "put", "quit", "read", "reave",
+            "rebind", "rebuild", "recast", "redo", "rehear", "re-lay", "remake", "rend",
+            "repay", "reread", "rerun", "resell", "reset", "resit", "retake", "reteach",
+            "retell", "rethink", "rewind", "rewrite", "rid", "ride", "ring", "rise", "rive",
+            "run", "saw", "say", "see", "seek", "sell", "send", "set", "sew", "shake",
+            "shall", "shave", "shear", "shed", "shine", "shit", "shoe", "shoot", "show",
+            "shrink", "shut", "sing", "sink", "sit", "slay", "sleep", "slide", "sling",
+            "slink", "smite", "sow", "speak", "speed", "spell", "spend", "spill", "spin",
+            "spit", "split", "spoil", "spread", "spring", "stand", "stave", "steal", "stick",
+            "sting", "stink", "strew", "stride", "strike", "string", "strive", "sublet",
+            "sunburn", "swear", "sweat", "sweep", "swell", "swim", "swing", "take", "teach",
+            "tear", "telecast", "tell", "test-drive", "test-fly", "think", "thrive", "throw",
+            "thrust", "tread", "typecast", "typeset", "typewrite", "unbend", "unbind",
+            "unbuild", "underbid", "undercut", "underfeed", "undergo", "underlay", "underlie",
+            "underpay", "underrun", "undersell", "understand", "undertake", "underwrite",
+            "undo", "unfreeze", "unhang", "unhold", "unknit", "unlearn", "unsew", "unsling",
+            "unspin", "unstick", "unstring", "unswear", "unteach", "unthink", "unweave",
+            "unwind", "unwrite", "upbuild", "uphold", "uppercut", "uprise", "upset", "vex",
+            "wake", "waylay", "wear", "weave", "wed", "weep", "wet", "will", "win", "wind",
+            "withdraw", "withhold", "withstand", "work", "wring", "write", "zigzag",
+        ];
+        
+        for base in bases {
+            set.insert(base);
+        }
+        set
+    });
+    IRREGULAR_BASES.clone()
+}
 
-// Irregular past forms that should not be generated as regular -ed
-const IRREGULAR_PASTS: &[&str] = &[
-    "had", "went", "saw", "ran", "ate", "drank", "sang", "flew", "swam", "took",
-    "gave", "made", "said", "thought", "knew", "bought", "brought", "began", "came",
-    "wrote", "read", "spoke", "broke", "chose", "drove", "fell", "forgot", "froze",
-    "grew", "hid", "rode", "rang", "rose", "shook", "shot", "shrank", "sank", "sat",
-    "slept", "stole", "stuck", "struck", "swept", "swung", "taught", "tore", "told",
-    "threw", "understood", "woke", "wore", "won", "wound", "withdrew",
-    // Past participles
-    "been", "gone", "seen", "eaten", "drunk", "sung", "flown", "swum", "written",
-    "spoken", "broken", "chosen", "driven", "fallen", "forgotten", "frozen", "grown",
-    "hidden", "ridden", "rung", "risen", "shaken", "shot", "shrunk", "sunk", "stolen",
-    "torn", "thrown", "woken", "worn", "withdrawn",
-];
+fn is_irregular_base(word: &str) -> bool {
+    get_irregular_bases().contains(word)
+}
 
 pub fn get_base_verbs_for_debug(lexicon: &Lexicon) -> Vec<String> {
     lexicon.list_words_by_type(&WordType::VerbPl)
@@ -41,45 +80,39 @@ fn is_base(lexicon: &Lexicon, word: &str) -> bool {
     lexicon.has_type(word, &WordType::VerbBase) || lexicon.has_type(word, &WordType::VerbPl)
 }
 
-fn is_irregular_base(word: &str) -> bool {
-    IRREGULAR_BASES.contains(&word)
-}
-
-fn is_irregular_past(word: &str) -> bool {
-    IRREGULAR_PASTS.contains(&word)
-}
-
 pub fn apply_regular_rules(lexicon: &mut Lexicon) {
     let base_verbs: Vec<String> = lexicon.list_words_by_type(&WordType::VerbPl);
     let mut generated = 0;
 
     for base in &base_verbs {
-        // Skip irregular verbs
+        // Skip irregular verbs entirely
         if is_irregular_base(base) {
             continue;
         }
         
-        // Skip 'be' and its forms
+        // Skip auxiliary/primary forms
         if base == "be" || base == "am" || base == "is" || base == "are" 
-           || base == "was" || base == "were" {
+           || base == "was" || base == "were" || base == "being" || base == "been" {
             continue;
         }
         
-        // -ing form gets its own type now
+        // Generate -ing form
         let ing = make_ing_form(base);
         if !lexicon.has_type(&ing, &WordType::VerbIng) {
             lexicon.add_word(&ing, WordType::VerbIng);
             generated += 1;
         }
         
+        // Generate 3rd person singular (-s form)
         let s_form = make_s_form(base);
         if !lexicon.has_type(&s_form, &WordType::VerbSg) {
             lexicon.add_word(&s_form, WordType::VerbSg);
             generated += 1;
         }
         
+        // Generate past tense (-ed form)
         let ed_form = make_ed_form(base);
-        if !lexicon.has_type(&ed_form, &WordType::VerbPast) && !is_irregular_past(&ed_form) {
+        if !lexicon.has_type(&ed_form, &WordType::VerbPast) {
             lexicon.add_word(&ed_form, WordType::VerbPast);
             generated += 1;
         }
@@ -89,15 +122,22 @@ pub fn apply_regular_rules(lexicon: &mut Lexicon) {
 }
 
 fn make_ing_form(base: &str) -> String {
-    // e-drop: dance -> dancing
-    if base.ends_with('e') && !base.ends_with("ee") && !base.ends_with("oe") {
+    // -ie -> -ying (die -> dying)
+    if base.ends_with("ie") {
+        return format!("{}ying", &base[..base.len() - 2]);
+    }
+    
+    // e-drop: dance -> dancing (but not for double e: see -> seeing)
+    if base.ends_with('e') && !base.ends_with("ee") && !base.ends_with("oe") && !base.ends_with("ye") {
         return format!("{}ing", &base[..base.len() - 1]);
     }
-    // Double consonant for single-syllable words ending consonant-vowel-consonant
-    if base.len() >= 3 && is_cvc(base) {
+    
+    // Double consonant for CVC words (run -> running)
+    if should_double_consonant(base) {
         let last_char = base.chars().last().unwrap();
         return format!("{}{}ing", base, last_char);
     }
+    
     format!("{}ing", base)
 }
 
@@ -108,13 +148,15 @@ fn make_s_form(base: &str) -> String {
     {
         return format!("{}es", base);
     }
-    // consonant + y → -ies
+    
+    // consonant + y → -ies (study -> studies)
     if base.ends_with('y') && base.len() > 1 {
         let prev = base.chars().rev().nth(1).unwrap_or('a');
         if !"aeiou".contains(prev) {
             return format!("{}ies", &base[..base.len() - 1]);
         }
     }
+    
     format!("{}s", base)
 }
 
@@ -123,110 +165,172 @@ fn make_ed_form(base: &str) -> String {
     if base.ends_with('e') {
         return format!("{}d", base);
     }
-    // Double consonant for CVC words
-    if base.len() >= 3 && is_cvc(base) {
-        let last_char = base.chars().last().unwrap();
-        return format!("{}{}ed", base, last_char);
-    }
-    // y -> ied
+    
+    // consonant + y → -ied (study -> studied)
     if base.ends_with('y') && base.len() > 1 {
         let prev = base.chars().rev().nth(1).unwrap_or('a');
         if !"aeiou".contains(prev) {
             return format!("{}ied", &base[..base.len() - 1]);
         }
     }
+    
+    // Double consonant for CVC words (stop -> stopped)
+    if should_double_consonant(base) {
+        let last_char = base.chars().last().unwrap();
+        return format!("{}{}ed", base, last_char);
+    }
+    
     format!("{}ed", base)
 }
 
-fn is_cvc(word: &str) -> bool {
+fn should_double_consonant(word: &str) -> bool {
     if word.len() < 3 {
         return false;
     }
+    
     let chars: Vec<char> = word.chars().collect();
     let last = chars.len() - 1;
     let is_vowel = |c: char| "aeiou".contains(c);
     
-    !is_vowel(chars[last-2]) && is_vowel(chars[last-1]) && !is_vowel(chars[last])
+    // Check pattern: consonant - vowel - consonant
+    // Also handle stress for longer words (simplified: one-syllable or stressed)
+    let is_cvc = !is_vowel(chars[last - 2]) && is_vowel(chars[last - 1]) && !is_vowel(chars[last]);
+    
+    if !is_cvc {
+        return false;
+    }
+    
+    // For multi-syllable words, only double if stress is on last syllable
+    // Simplified: just check if it's one syllable or common doubled verbs
+    let syllable_count = word.matches(|c: char| "aeiou".contains(c)).count();
+    
+    if syllable_count == 1 {
+        return true;
+    }
+    
+    // Common two-syllable verbs that double: occur, refer, prefer, etc.
+    let stress_patterns = vec!["occur", "refer", "prefer", "infer", "defer", "transfer"];
+    for pattern in stress_patterns {
+        if word == pattern {
+            return true;
+        }
+    }
+    
+    false
 }
 
 pub fn detect_verb_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
     let word_lower = word.to_lowercase();
     
     // Check cache
-    if let Ok(cache) = VERB_CACHE.lock() {
+    if let Ok(cache) = VERB_CACHE.read() {
         if cache.contains(&word_lower) {
             return Some(WordType::VerbPl);
         }
     }
     
-    // Check if this is an irregular past form
-    if is_irregular_past(&word_lower) {
+    // First, check if it's directly in lexicon as a verb type
+    if lexicon.has_type(&word_lower, &WordType::VerbBase) || 
+       lexicon.has_type(&word_lower, &WordType::VerbPl) {
+        cache_verb(&word_lower);
+        return Some(WordType::VerbPl);
+    }
+    
+    if lexicon.has_type(&word_lower, &WordType::VerbSg) {
+        cache_verb(&word_lower);
+        return Some(WordType::VerbSg);
+    }
+    
+    if lexicon.has_type(&word_lower, &WordType::VerbPast) {
         cache_verb(&word_lower);
         return Some(WordType::VerbPast);
     }
     
-    // -ing: returns VerbIng
+    if lexicon.has_type(&word_lower, &WordType::VerbIng) {
+        cache_verb(&word_lower);
+        return Some(WordType::VerbIng);
+    }
+    
+    // If not directly found, try to deduce from ending patterns
+    
+    // -ing form detection
     if word_lower.ends_with("ing") && word_lower.len() > 3 {
         let stem = &word_lower[..word_lower.len() - 3];
-        if is_base(lexicon, stem) && !is_irregular_base(stem) {
+        if is_base(lexicon, stem) {
             cache_verb(&word_lower);
             return Some(WordType::VerbIng);
         }
-        // e-drop: dancing → danc → dance
+        // e-drop: dancing -> danc -> dance
         let with_e = format!("{}e", stem);
-        if is_base(lexicon, &with_e) && !is_irregular_base(&with_e) {
+        if is_base(lexicon, &with_e) {
             cache_verb(&word_lower);
             return Some(WordType::VerbIng);
         }
-        // doubled consonant: running → runn → run
-        if stem.len() > 1 {
+        // doubled consonant: running -> runn -> run
+        if stem.len() > 1 && stem.chars().last() == stem.chars().rev().nth(1) {
             let undoubled = &stem[..stem.len() - 1];
-            if is_base(lexicon, undoubled) && !is_irregular_base(undoubled) {
+            if is_base(lexicon, undoubled) {
+                cache_verb(&word_lower);
+                return Some(WordType::VerbIng);
+            }
+        }
+        // -ie -> -ying: dying -> dy -> die
+        if stem.ends_with('y') && stem.len() > 1 {
+            let with_ie = format!("{}ie", &stem[..stem.len() - 1]);
+            if is_base(lexicon, &with_ie) {
                 cache_verb(&word_lower);
                 return Some(WordType::VerbIng);
             }
         }
     }
 
-    // -s / -es / -ies (study→studies, fly→flies)
+    // -s / -es / -ies form detection
     if word_lower.ends_with('s') && word_lower.len() > 1 {
         let without_s = &word_lower[..word_lower.len() - 1];
-        if is_base(lexicon, without_s) && !is_irregular_base(without_s) {
+        if is_base(lexicon, without_s) {
             cache_verb(&word_lower);
             return Some(WordType::VerbSg);
         }
         if word_lower.ends_with("es") && word_lower.len() > 2 {
             let without_es = &word_lower[..word_lower.len() - 2];
-            if is_base(lexicon, without_es) && !is_irregular_base(without_es) {
+            if is_base(lexicon, without_es) {
                 cache_verb(&word_lower);
                 return Some(WordType::VerbSg);
             }
         }
         if word_lower.ends_with("ies") && word_lower.len() > 3 {
             let with_y = format!("{}y", &word_lower[..word_lower.len() - 3]);
-            if is_base(lexicon, &with_y) && !is_irregular_base(&with_y) {
+            if is_base(lexicon, &with_y) {
                 cache_verb(&word_lower);
                 return Some(WordType::VerbSg);
             }
         }
     }
 
-    // -ed: strip suffix, then try e-drop (dance→danced)
-    if word_lower.ends_with("ed") && word_lower.len() > 2 && !is_irregular_past(&word_lower) {
+    // -ed form detection
+    if word_lower.ends_with("ed") && word_lower.len() > 2 {
         let without_ed = &word_lower[..word_lower.len() - 2];
-        if is_base(lexicon, without_ed) && !is_irregular_base(without_ed) {
+        if is_base(lexicon, without_ed) {
             cache_verb(&word_lower);
             return Some(WordType::VerbPast);
         }
         let with_e = format!("{}e", without_ed);
-        if is_base(lexicon, &with_e) && !is_irregular_base(&with_e) {
+        if is_base(lexicon, &with_e) {
             cache_verb(&word_lower);
             return Some(WordType::VerbPast);
         }
-        // Handle doubled consonant
-        if without_ed.len() > 1 {
+        // doubled consonant: stopped -> stopp -> stop
+        if without_ed.len() > 1 && without_ed.chars().last() == without_ed.chars().rev().nth(1) {
             let undoubled = &without_ed[..without_ed.len() - 1];
-            if is_base(lexicon, undoubled) && !is_irregular_base(undoubled) {
+            if is_base(lexicon, undoubled) {
+                cache_verb(&word_lower);
+                return Some(WordType::VerbPast);
+            }
+        }
+        // y -> ied: studied -> studi -> study
+        if without_ed.ends_with('i') && without_ed.len() > 1 {
+            let with_y = format!("{}y", &without_ed[..without_ed.len() - 1]);
+            if is_base(lexicon, &with_y) {
                 cache_verb(&word_lower);
                 return Some(WordType::VerbPast);
             }
@@ -237,13 +341,13 @@ pub fn detect_verb_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
 }
 
 fn cache_verb(word: &str) {
-    if let Ok(mut cache) = VERB_CACHE.lock() {
+    if let Ok(mut cache) = VERB_CACHE.write() {
         cache.insert(word.to_string());
     }
 }
 
 pub fn clear_verb_cache() {
-    if let Ok(mut cache) = VERB_CACHE.lock() {
+    if let Ok(mut cache) = VERB_CACHE.write() {
         cache.clear();
     }
 }

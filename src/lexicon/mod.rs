@@ -1,7 +1,6 @@
-// lexicon/mod.rs - Lexicon module with dynamic verb handling and multiple types per word
+// src/lexicon/mod.rs - Lexicon module with dynamic verb handling and multiple types per word
 
 mod common;
-mod core;
 mod multi_def_speech;
 mod nouns;
 mod verbs;
@@ -11,13 +10,15 @@ mod numbers;
 mod prepositions;
 
 pub use common::load_common;
-pub use core::load_core;
 pub use multi_def_speech::{disambiguate, is_multi_def, load_multi_def_words};
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
+
+// Remove this line - the types are defined below, not in core:
+// pub use core::{Lexicon, WordType, Slot, PatternPurpose};
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -159,7 +160,6 @@ impl Lexicon {
 
     pub fn load_all(&mut self) {
         load_common(self);
-        load_core(self);
         load_verbs(self);
         load_nouns(self);
         adverbs::load_adverbs(self);

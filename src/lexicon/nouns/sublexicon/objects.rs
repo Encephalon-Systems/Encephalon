@@ -1,10 +1,14 @@
-// lexicon/nouns/sublexicon/objects.rs
+// lexicon/nouns/sublexicon/objects.rs - Objects with Object semantics
 
 use super::super::super::{Lexicon, WordType};
 
-fn add(lexicon: &mut Lexicon, words: &[&str]) {
+fn add_object(lexicon: &mut Lexicon, word: &str) {
+    lexicon.add_word(word, WordType::NounSg);
+}
+
+fn add_many(lexicon: &mut Lexicon, words: &[&str]) {
     for w in words {
-        lexicon.add_word(w, WordType::NounSg);
+        add_object(lexicon, w);
     }
 }
 
@@ -18,82 +22,188 @@ pub fn load(lexicon: &mut Lexicon) {
     load_tools(lexicon);
     load_household(lexicon);
     load_fasteners(lexicon);
+    load_containers(lexicon);
+    load_toys(lexicon);
+    load_sports(lexicon);
+    load_musical(lexicon);
+    load_medical(lexicon);
 }
 
 fn load_furniture(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "table", "chair", "desk", "bed", "sofa", "lamp", "mirror", "shelf",
-        "drawer", "cabinet", "wardrobe", "rack",
+    add_many(lexicon, &[
+        "table", "chair", "desk", "bed", "sofa", "couch", "lamp", "mirror", 
+        "shelf", "drawer", "cabinet", "wardrobe", "armoire", "dresser", 
+        "nightstand", "bench", "stool", "ottoman", "recliner", "rocking chair",
+        "bookshelf", "bookcase", "shelving", "cupboard", "hutch", "buffet",
+        "end table", "coffee table", "dining table", "futon", "mattress",
+        "pillow", "blanket", "quilt", "comforter", "sheet", "towel",
+        "curtain", "drape", "blind", "shade", "rug", "carpet", "mat",
         "door", "window", "wall", "floor", "ceiling", "roof", "stair",
+        "railing", "banister", "column", "beam", "panel", "frame",
     ]);
 }
 
 fn load_kitchen(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "cup", "plate", "bowl", "glass",
-        "knife", "fork", "spoon",
-        "pot", "pan", "bottle",
-        "bin", "basket", "tray",
+    add_many(lexicon, &[
+        "cup", "plate", "bowl", "glass", "mug", "stein", "tumbler",
+        "knife", "fork", "spoon", "utensil", "cutlery", "silverware",
+        "pot", "pan", "skillet", "saucepan", "frying pan", "lid", "cover",
+        "bottle", "jar", "container", "thermos", "flask", "canteen",
+        "bin", "basket", "tray", "platter", "dish", "saucer", "teacup",
+        "kettle", "teapot", "coffeemaker", "toaster", "blender", "mixer",
+        "microwave", "oven", "stove", "range", "grill", "refrigerator",
+        "freezer", "dishwasher", "sink", "faucet", "tap", "sponge",
+        "soap", "detergent", "towel", "napkin", "placemat", "tablecloth",
     ]);
 }
 
 fn load_clothing(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "bag", "umbrella", "helmet",
-        "glove", "sock", "shoe", "boot", "hat",
-        "shirt", "coat", "jacket", "dress", "suit", "tie", "belt",
+    add_many(lexicon, &[
+        "bag", "purse", "backpack", "suitcase", "luggage", "wallet", "pouch",
+        "umbrella", "parasol", "cane", "walking stick",
+        "helmet", "hat", "cap", "beret", "beanie", "bonnet", "hood",
+        "glove", "mitten", "sock", "stocking", "hose", "tights",
+        "shoe", "boot", "sandal", "slipper", "loafer", "sneaker", "heel",
+        "shirt", "blouse", "top", "t shirt", "polo", "button down", "sweater",
+        "jacket", "coat", "blazer", "suit", "vest", "waistcoat",
+        "dress", "gown", "robe", "nightgown", "pajamas", "nightshirt",
+        "pant", "trouser", "jean", "short", "skirt", "legging", "khaki",
+        "tie", "bowtie", "belt", "suspenders", "scarf", "shawl", "wrap",
     ]);
 }
 
 fn load_stationery(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "pen", "pencil", "paper", "page", "sheet",
-        "file", "folder", "envelope", "stamp",
-        "box", "key", "lock", "ring", "coin",
-        "ticket", "card", "map", "sign", "flag",
-        "gift", "prize", "award", "toy", "ball", "game",
+    add_many(lexicon, &[
+        "pen", "pencil", "marker", "crayon", "chalk", "eraser", "sharpener",
+        "paper", "page", "sheet", "notebook", "notepad", "journal", "diary",
+        "file", "folder", "binder", "envelope", "stamp", "label", "tag",
+        "box", "crate", "carton", "pack", "package", "parcel",
+        "key", "lock", "padlock", "chain", "ring", "clip", "binder clip",
+        "coin", "bill", "cash", "money", "currency", "check", "receipt",
+        "ticket", "card", "coupon", "voucher", "pass", "identification",
+        "map", "chart", "diagram", "graph", "plan", "blueprint",
+        "sign", "symbol", "logo", "emblem", "flag", "banner",
+        "gift", "present", "package", "wrapping", "ribbon", "bow",
+        "toy", "doll", "action figure", "puzzle", "game", "card game",
     ]);
 }
 
 fn load_media(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "book", "magazine", "newspaper", "journal",
-        "report", "document", "letter", "note",
-        "photo", "picture", "painting", "drawing", "poster", "frame",
+    add_many(lexicon, &[
+        "book", "novel", "textbook", "manual", "guide", "handbook",
+        "magazine", "journal", "periodical", "newspaper", "publication",
+        "report", "document", "paper", "essay", "article", "review",
+        "letter", "note", "memo", "message", "fax", "telegram",
+        "photo", "picture", "image", "snapshot", "portrait", "landscape",
+        "painting", "drawing", "sketch", "illustration", "cartoon", "comic",
+        "poster", "print", "canvas", "mural", "fresco", "tapestry",
+        "frame", "border", "mat", "mount", "glass", "plexi",
     ]);
 }
 
 fn load_electronics(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "phone", "computer", "keyboard", "screen", "camera",
-        "radio", "clock", "watch",
-        "remote", "speaker", "headphone", "microphone",
-        "projector", "printer", "scanner",
-        "router", "server", "disk", "chip", "sensor",
-        "battery", "cable", "charger", "plug", "socket",
+    add_many(lexicon, &[
+        "phone", "smartphone", "cellphone", "mobile", "handset",
+        "computer", "laptop", "desktop", "tablet", "notebook", "workstation",
+        "keyboard", "mouse", "trackpad", "monitor", "screen", "display",
+        "camera", "webcam", "lens", "flash", "tripod", "selfie stick",
+        "radio", "clock", "watch", "timer", "stopwatch", "alarm",
+        "remote", "controller", "joystick", "gamepad", "console",
+        "speaker", "headphone", "earphone", "earbud", "microphone", "mic",
+        "projector", "printer", "scanner", "copier", "fax machine",
+        "router", "modem", "switch", "hub", "adapter", "converter",
+        "server", "drive", "disk", "hard drive", "ssd", "memory stick",
+        "chip", "processor", "circuit", "board", "motherboard", "card",
+        "sensor", "detector", "scanner", "reader", "beacon",
+        "battery", "cell", "charger", "adapter", "cable", "wire", "cord",
+        "plug", "socket", "outlet", "port", "connector", "jack",
     ]);
 }
 
 fn load_tools(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "tool", "ladder", "hammer", "drill", "saw",
-        "wire", "pipe", "rope", "chain",
-        "brush", "sponge",
+    add_many(lexicon, &[
+        "tool", "implement", "instrument", "device", "gadget", "appliance",
+        "ladder", "stepstool", "scaffold", "platform", "lift",
+        "hammer", "mallet", "sledge", "maul", "club", "bat",
+        "drill", "driver", "screwdriver", "wrench", "pliers", "vise",
+        "saw", "blade", "knife", "cutter", "scissors", "shear",
+        "wire", "rope", "string", "twine", "cord", "thread",
+        "pipe", "tube", "hose", "conduit", "duct", "channel",
+        "brush", "broom", "mop", "duster", "sponge", "cloth",
+        "shovel", "spade", "hoe", "rake", "trowel", "pickaxe",
+        "axe", "hatchet", "machete", "scythe", "sickle", "pruner",
     ]);
 }
 
 fn load_household(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "blanket", "pillow", "towel", "curtain",
-        "carpet", "mat", "rug",
-        "comb", "razor", "soap",
-        "candle", "lighter",
-        "button", "switch",
+    add_many(lexicon, &[
+        "blanket", "quilt", "comforter", "duvet", "coverlet", "throw",
+        "pillow", "cushion", "pad", "mattress", "topper", "protector",
+        "towel", "washcloth", "hand towel", "bath towel", "beach towel",
+        "curtain", "drapery", "valance", "sheer", "blind", "shutter",
+        "carpet", "rug", "mat", "runner", "pad", "underlay",
+        "comb", "brush", "hairbrush", "hairpin", "bobby pin", "barrette",
+        "razor", "shaver", "blade", "trimmer", "clipper", "scissor",
+        "soap", "detergent", "shampoo", "conditioner", "lotion", "cream",
+        "candle", "wick", "taper", "votive", "pillar", "jar",
+        "lighter", "match", "flint", "striker", "igniter", "firestarter",
+        "button", "snap", "zipper", "buckle", "clasp", "hook",
+        "switch", "dial", "knob", "handle", "lever", "pedal",
     ]);
 }
 
 fn load_fasteners(lexicon: &mut Lexicon) {
-    add(lexicon, &[
-        "screw", "nail", "bolt",
+    add_many(lexicon, &[
+        "screw", "nail", "bolt", "nut", "washer", "rivet",
+        "pin", "clip", "clamp", "bracket", "anchor", "fastener",
+    ]);
+}
+
+fn load_containers(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "box", "crate", "carton", "container", "bin", "tub",
+        "basket", "hamper", "bushel", "basket", "bag", "sack",
+        "barrel", "drum", "keg", "cask", "vat", "tank",
+        "bucket", "pail", "can", "tin", "cylinder", "canister",
+        "jar", "jug", "pitcher", "carafe", "decanter", "flask",
+        "bottle", "vial", "ampoule", "tube", "capsule", "cartridge",
+    ]);
+}
+
+fn load_toys(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "toy", "doll", "action figure", "stuffed animal", "plush", "bear",
+        "ball", "marble", "top", "yo yo", "slinky", "spinner",
+        "puzzle", "jigsaw", "crossword", "sudoku", "riddle", "brainteaser",
+        "game", "board game", "card game", "video game", "pc game", "console game",
+        "blocks", "lego", "brick", "constructor", "building set", "model kit",
+    ]);
+}
+
+fn load_sports(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "ball", "football", "soccer ball", "basketball", "baseball", "tennis ball",
+        "bat", "racket", "club", "stick", "paddle", "glove",
+        "helmet", "pad", "guard", "protector", "vest", "jacket",
+        "net", "goal", "hoop", "court", "field", "rink",
+    ]);
+}
+
+fn load_musical(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "guitar", "piano", "violin", "drum", "flute", "trumpet",
+        "keyboard", "saxophone", "cello", "harp", "organ", "accordion",
+        "microphone", "amplifier", "speaker", "mixer", "pedal", "stand",
+        "sheet music", "score", "tab", "notation", "lyrics", "chord chart",
+    ]);
+}
+
+fn load_medical(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "bandage", "cast", "splint", "brace", "sling", "wrap",
+        "syringe", "needle", "catheter", "tube", "line", "port",
+        "stethoscope", "thermometer", "sphygmomanometer", "scale", "monitor", "screen",
+        "wheelchair", "walker", "crutch", "cane", "lift", "hoist",
+        "mask", "glove", "gown", "apron", "shield", "visor",
     ]);
 }

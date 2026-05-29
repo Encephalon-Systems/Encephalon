@@ -1,10 +1,12 @@
-// examples/chatbot.rs - Grammar-Aware Chatbot with Voice Support and WH-Questions
+// examples/chatbot.rs - Grammar-Aware Chatbot with Voice Support
+// FIXED: DecisionEngine created on the fly (no lifetime issues)
 
 use colored::*;
-use lexicon_grammaticae::lexicon::{Lexicon, WordType};
+use lexicon_grammaticae::lexicon::{Lexicon, WordType, PatternPurpose};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::patterns::show_patterns;
 use lexicon_grammaticae::utils::split_words;
+use lexicon_grammaticae::decisions::DecisionEngine;
 use std::io::{self, Write};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -118,6 +120,12 @@ impl ConversationMemory {
     
     fn set_voice_pitch(&mut self, pitch: i32) {
         self.voice_pitch = pitch.clamp(-50, 50);
+    }
+    
+    fn decisions(&self) -> DecisionEngine<'_> {
+        // This would require &self.lexicon, which we don't have here
+        // DecisionEngine creation moved to Chatbot
+        unimplemented!("DecisionEngine created by Chatbot")
     }
 }
 
@@ -242,7 +250,6 @@ enum Intent {
     PossessiveQuestion,
     NumberQuestion,
     RelativeClauseQuestion,
-    // WH-Question intents
     WhatQuestion(String),
     WhereQuestion(String),
     WhenQuestion(String),
@@ -268,12 +275,11 @@ impl Chatbot {
         lexicon.load_all();
         init_patterns(&mut lexicon);
 
-        // Publish the exact count once so every part of the program can use it.
         let _ = PATTERN_COUNT.set(lexicon.patterns.len());
 
         let mut responses = HashMap::new();
         
-        // Enhanced greeting responses
+        // Greeting responses
         responses.insert("greeting".to_string(), vec![
             "Hello! How are you feeling today?".to_string(),
             "Hi there! Great to see you again!".to_string(),
@@ -411,54 +417,54 @@ impl Chatbot {
         
         // WH-Question responses
         responses.insert("what_question".to_string(), vec![
-            "Great 'what' question! 'What' asks about things, actions, or information. For example: 'What is that?' or 'What are you doing?'".to_string(),
-            "'What' questions are so common! They ask for specific information about objects, events, or ideas. Try asking me 'What is your favorite color?'".to_string(),
+            "Great 'what' question! 'What' asks about things, actions, or information.".to_string(),
+            "'What' questions ask for specific information about objects, events, or ideas.".to_string(),
         ]);
         
         responses.insert("where_question".to_string(), vec![
-            "Nice 'where' question! 'Where' asks about location or place. Like 'Where is the station?' or 'Where do you live?'".to_string(),
-            "Location questions are super useful! 'Where' helps you find places. Want to ask me 'Where is the nearest coffee shop?'".to_string(),
+            "Nice 'where' question! 'Where' asks about location or place.".to_string(),
+            "Location questions help you find places. 'Where' is very useful!".to_string(),
         ]);
         
         responses.insert("when_question".to_string(), vec![
-            "Good 'when' question! 'When' asks about time. Examples: 'When will you arrive?' or 'When does the movie start?'".to_string(),
-            "Time-related questions! 'When' helps you schedule things. Try 'When is your birthday?' or 'When should we meet?'".to_string(),
+            "Good 'when' question! 'When' asks about time.".to_string(),
+            "Time-related questions help schedule things. 'When' is great for planning!".to_string(),
         ]);
         
         responses.insert("why_question".to_string(), vec![
-            "Excellent 'why' question! 'Why' asks for reasons or explanations. Like 'Why is the sky blue?' or 'Why did you choose that?'".to_string(),
-            "Curiosity is wonderful! 'Why' questions help us understand causes. What else would you like to know about?".to_string(),
+            "Excellent 'why' question! 'Why' asks for reasons or explanations.".to_string(),
+            "Curiosity is wonderful! 'Why' questions help us understand causes.".to_string(),
         ]);
         
         responses.insert("who_question".to_string(), vec![
-            "Great 'who' question! 'Who' asks about people or persons. Examples: 'Who is that?' or 'Who called you?'".to_string(),
-            "People questions! 'Who' helps identify individuals. Ask me 'Who is your favorite author?' or 'Who inspires you?'".to_string(),
+            "Great 'who' question! 'Who' asks about people or persons.".to_string(),
+            "People questions help identify individuals. 'Who' is very useful!".to_string(),
         ]);
         
         responses.insert("how_question".to_string(), vec![
-            "Nice 'how' question! 'How' asks about manner, condition, or degree. Like 'How are you?' or 'How does this work?'".to_string(),
-            "Manner and method questions! 'How' explains processes and states. Try 'How do I learn English?' or 'How was your day?'".to_string(),
+            "Nice 'how' question! 'How' asks about manner, condition, or degree.".to_string(),
+            "Manner and method questions explain processes. 'How' is fascinating!".to_string(),
         ]);
         
         responses.insert("which_question".to_string(), vec![
-            "Good 'which' question! 'Which' asks about choices between options. Example: 'Which color do you prefer, red or blue?'".to_string(),
-            "Choice questions are practical! 'Which' helps you select from alternatives. Ask 'Which restaurant is better?'".to_string(),
+            "Good 'which' question! 'Which' asks about choices between options.".to_string(),
+            "Choice questions help select from alternatives. 'Which' is practical!".to_string(),
         ]);
         
         responses.insert("echo_question".to_string(), vec![
-            "Nice echo question! That's when you repeat part of what someone said to ask for clarification. Like 'You went where?' or 'He said what?'".to_string(),
-            "Echo questions are great for confirming information! They often end with question words like 'who', 'what', 'where', 'when', 'why', or 'how'.".to_string(),
+            "Nice echo question! That's when you repeat part of what someone said to ask for clarification.".to_string(),
+            "Echo questions are great for confirming information!".to_string(),
         ]);
         
         // Bot-related questions
         responses.insert("question_about_bot".to_string(), vec![
             "I'm Lexi, a grammar-aware chatbot! I understand {} grammar patterns including all WH-questions.".to_string(),
-            "Built with Rust and a sophisticated grammar engine! I validate questions, possessives, negations, numbers, relative clauses, and more — {} patterns in total.".to_string(),
+            "Built with Rust and a sophisticated grammar engine! I validate {} patterns total.".to_string(),
         ]);
         
         responses.insert("what_can_you_do".to_string(), vec![
-            "I can validate grammar (including possessives, questions, numbers, and relative clauses), remember our conversation, tell jokes, and chat naturally! I understand {} grammar patterns — try asking me 'What is a possessive noun?' or 'Why is the sky blue?'".to_string(),
-            "Quite a lot! I understand {} grammar patterns including possessives, questions, negations, complex sentences, number agreement, and relative clauses. I can also answer WH-questions: what, where, when, why, who, which, and how!".to_string(),
+            "I can validate grammar, remember our conversation, tell jokes, and chat naturally! I understand {} grammar patterns.".to_string(),
+            "Quite a lot! I understand {} grammar patterns including possessives, questions, negations, and relative clauses.".to_string(),
         ]);
         
         responses.insert("how_are_you".to_string(), vec![
@@ -517,7 +523,7 @@ impl Chatbot {
         
         // Help
         responses.insert("help".to_string(), vec![
-            "I'm here to chat! Try:\n  • Saying hello\n  • Telling me how you feel\n  • Asking for a joke\n  • WH-questions: what, where, when, why, who, which, how\n  • Echo questions: 'You went where?' or 'He said what?'\n  • Using possessives like 'John's car'\n  • Using numbers like 'two cats' or 'half the pizza'\n  • Using relative clauses like 'the cat that is sleeping'\n  • Asking questions\n  • Sharing your opinions\n  • Talking about movies, music, travel, food, or work\n  • Typing :voice to toggle voice\n  • Typing :patterns to see grammar patterns\n  • Typing :quit to exit".to_string(),
+            "I'm here to chat! Try:\n  • Saying hello\n  • Telling me how you feel\n  • Asking for a joke\n  • WH-questions: what, where, when, why, who, which, how\n  • Echo questions: 'You went where?' or 'He said what?'\n  • Using possessives like 'John's car'\n  • Using numbers like 'two cats' or 'half the pizza'\n  • Using relative clauses like 'the cat that is sleeping'\n  • Typing :voice to toggle voice\n  • Typing :patterns to see grammar patterns\n  • Typing :quit to exit".to_string(),
         ]);
         
         // Default/fallback
@@ -538,7 +544,7 @@ impl Chatbot {
         wh_explanations.insert("how".to_string(), "asks about manner, condition, or degree".to_string());
         wh_explanations.insert("which".to_string(), "asks about choices between options".to_string());
         
-        // Jokes collection (expanded)
+        // Jokes collection
         let jokes = vec![
             "Why don't scientists trust atoms? Because they make up everything!".to_string(),
             "Why did the scarecrow win an award? He was outstanding in his field!".to_string(),
@@ -560,6 +566,11 @@ impl Chatbot {
         ];
         
         Self { lexicon, responses, jokes, wh_explanations }
+    }
+    
+    /// Helper to create a DecisionEngine (borrows lexicon, created fresh each use)
+    fn decisions(&self) -> DecisionEngine<'_> {
+        DecisionEngine::new(&self.lexicon)
     }
     
     fn classify_intent(&self, input: &str, words: &[String], _tagged: &[WordType]) -> Intent {
@@ -619,12 +630,12 @@ impl Chatbot {
             return Intent::Greeting;
         }
         
-        // Echo question detection (manual pattern matching without regex)
+        // Echo question detection
         if self.is_echo_question(&lower) {
             return Intent::EchoQuestion(lower);
         }
         
-        // WH-Question detection (starts with question word)
+        // WH-Question detection
         if lower.starts_with("what ") || lower == "what" {
             return Intent::WhatQuestion(lower);
         }
@@ -647,12 +658,12 @@ impl Chatbot {
             return Intent::WhichQuestion(lower);
         }
         
-        // How are you (wellness check — routes to how_are_you pool)
+        // How are you
         if lower.contains("how are you") || lower.contains("how do you feel") {
             return Intent::QuestionAboutBot;
         }
 
-        // What/who are you (capability/identity — routes to question_about_bot pool)
+        // What/who are you
         if lower.contains("what are you") || lower.contains("who are you") || lower.contains("tell me about yourself") {
             return Intent::WhatCanYouDo;
         }
@@ -759,7 +770,7 @@ impl Chatbot {
         let lower = text.to_lowercase();
         let words: Vec<&str> = lower.split_whitespace().collect();
         
-        // Pattern 1: "You went where?" (pronoun + past verb + wh-word at end)
+        // Pattern 1: "You went where?"
         if words.len() >= 3 {
             let last_word = words[words.len() - 1];
             let wh_words = ["what", "where", "when", "why", "who", "how"];
@@ -778,7 +789,7 @@ impl Chatbot {
             }
         }
         
-        // Pattern 2: "You are going where?" (pronoun + be + -ing + wh-word)
+        // Pattern 2: "You are going where?"
         if words.len() >= 4 {
             let last_word = words[words.len() - 1];
             let wh_words = ["what", "where", "when", "why", "who", "how"];
@@ -798,7 +809,7 @@ impl Chatbot {
             }
         }
         
-        // Pattern 3: "You have been where?" (pronoun + have/has + been + wh-word)
+        // Pattern 3: "You have been where?"
         if words.len() >= 4 {
             let last_word = words[words.len() - 1];
             let wh_words = ["what", "where", "when", "why", "who", "how"];
@@ -818,7 +829,7 @@ impl Chatbot {
             }
         }
         
-        // Pattern 4: Preposition + WH (e.g., "with who?", "to where?")
+        // Pattern 4: Preposition + WH
         if words.len() == 2 {
             let first_word = words[0];
             let second_word = words[1];
@@ -1204,7 +1215,7 @@ impl Chatbot {
         PATTERN_COUNT
             .get()
             .map(|n| n.to_string())
-            .unwrap_or_else(|| "995".to_string())
+            .unwrap_or_else(|| "800".to_string())
     }
 
     fn validate_grammar(&self, sentence: &str) -> bool {
@@ -1214,7 +1225,6 @@ impl Chatbot {
             return false;
         }
         
-        // First check number agreement
         let tagged: Vec<WordType> = words.iter()
             .map(|w| self.lexicon.get_type_dynamic(w))
             .collect();
@@ -1232,8 +1242,64 @@ impl Chatbot {
             }
         }
         
-        let has_match = !self.lexicon.match_pattern(&words).is_empty();
-        has_match
+        let trimmed = sentence.trim();
+        let has_question_mark = trimmed.ends_with('?');
+        let lower_trimmed = trimmed.to_lowercase();
+        
+        let is_question_word_start = lower_trimmed.starts_with("what ") ||
+                                      lower_trimmed.starts_with("where ") ||
+                                      lower_trimmed.starts_with("when ") ||
+                                      lower_trimmed.starts_with("why ") ||
+                                      lower_trimmed.starts_with("who ") ||
+                                      lower_trimmed.starts_with("whom ") ||
+                                      lower_trimmed.starts_with("whose ") ||
+                                      lower_trimmed.starts_with("which ") ||
+                                      lower_trimmed.starts_with("how ");
+        
+        let is_question = has_question_mark || is_question_word_start;
+        let is_short_input = words.len() <= 2;
+        let lower_sentence = sentence.to_lowercase();
+        let is_negative = lower_sentence.contains(" not ") || 
+                          lower_sentence.contains("n't") ||
+                          lower_sentence.starts_with("not ") ||
+                          lower_sentence.contains(" never ") ||
+                          lower_sentence.contains(" no ");
+        
+        let pattern_matches = if is_question {
+            let q_matches = self.lexicon.match_question_pattern(&words);
+            if !q_matches.is_empty() {
+                q_matches
+            } else {
+                let echo_matches = self.lexicon.match_echo_pattern(&words);
+                if !echo_matches.is_empty() {
+                    echo_matches
+                } else if is_short_input {
+                    self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+                } else {
+                    self.lexicon.match_pattern(&words)
+                }
+            }
+        } else if is_negative {
+            let n_matches = self.lexicon.match_negative_pattern(&words);
+            if !n_matches.is_empty() {
+                n_matches
+            } else if is_short_input {
+                self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+            } else {
+                self.lexicon.match_pattern(&words)
+            }
+        } else {
+            let s_matches = self.lexicon.match_pattern(&words);
+            if !s_matches.is_empty() {
+                s_matches
+            } else if is_short_input {
+                self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+            } else {
+                vec![]
+            }
+        };
+        
+        !pattern_matches.is_empty()
     }
     
     fn get_pattern_count(&self) -> usize {
@@ -1245,15 +1311,13 @@ fn print_banner() {
     let count = PATTERN_COUNT
         .get()
         .map(|n| n.to_string())
-        .unwrap_or_else(|| "995".to_string());
+        .unwrap_or_else(|| "800".to_string());
 
     println!("{}", "╔══════════════════════════════════════════════════════════════╗".cyan());
     println!("{}", "║                    🤖 LEΧΙ CHATBOT 🤖                        ║".cyan().bold());
     println!("{}", "║         Grammar-Aware Conversational Assistant               ║".cyan());
     println!("{}", "╠══════════════════════════════════════════════════════════════╣".cyan());
-    println!("{}", 
-           format!("║  • {} grammar patterns loaded and ready                    ║",
-        format!("{:<4}", count)).cyan());
+    println!("{}", format!("║  • {} grammar patterns loaded and ready                    ║", format!("{:<4}", count)).cyan());
     println!("{}", "║  • Chat naturally — I understand real English grammar!       ║".cyan());
     println!("{}", "║  • WH-Questions: what, where, when, why, who, which, how     ║".cyan());
     println!("{}", "║  • Echo Questions: 'You went where?', 'With who?'            ║".cyan());
@@ -1372,7 +1436,7 @@ fn main() {
             continue;
         }
         
-        // Handle voice commands (only if available)
+        // Handle voice commands
         if VOICE.is_available() {
             if input == ":voice" || input.starts_with(":voice ") {
                 if let Ok(mut memory) = MEMORY.lock() {
@@ -1539,7 +1603,6 @@ fn main() {
         let is_grammatical = bot.validate_grammar(input);
         let intent = bot.classify_intent(input, &words, &[]);
         
-        // Show grammar validation result for grammar check intent
         if intent == Intent::GrammarCheck {
             if is_grammatical {
                 println!("{}", "   ✓ Grammar: CORRECT".green().bold());
@@ -1596,7 +1659,6 @@ fn main() {
             }
         }
         
-        // Only show grammar tip for non-question statements that are ungrammatical
         if let Ok(memory) = MEMORY.lock() {
             if memory.grammar_feedback_preferences && !is_grammatical && !input.starts_with(':') && words.len() > 2 && !matches!(intent, Intent::GrammarCheck | Intent::WhatQuestion(_) | Intent::WhereQuestion(_) | Intent::WhenQuestion(_) | Intent::WhyQuestion(_) | Intent::WhoQuestion(_) | Intent::HowQuestion(_) | Intent::WhichQuestion(_)) {
                 let lower = input.to_lowercase();
@@ -1611,11 +1673,9 @@ fn main() {
             }
         }
         
-        // Generate response
         let response = bot.generate_response(intent, input);
         println!("{}", format!("🤖 Lexi: {}", response).cyan().bold());
         
-        // Speak the response if voice is available and enabled
         if VOICE.is_available() {
             let should_speak = MEMORY.lock()
                 .map(|m| m.voice_enabled)
@@ -1626,7 +1686,6 @@ fn main() {
             }
         }
         
-        // Update memory
         if let Ok(mut memory) = MEMORY.lock() {
             memory.interaction_count += 1;
             memory.state.last_input = Some(input.to_string());

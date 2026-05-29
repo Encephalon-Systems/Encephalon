@@ -11,9 +11,11 @@ mod people;
 mod places;
 mod transport;
 
-use super::super::{Lexicon};
+use super::super::Lexicon;
 
 pub fn load_sublexicon(lexicon: &mut Lexicon) {
+    println!("   Loading noun sublexicons...");
+    
     people::load(lexicon);
     body::load(lexicon);
     food::load(lexicon);
@@ -24,4 +26,6 @@ pub fn load_sublexicon(lexicon: &mut Lexicon) {
     animals::load(lexicon);
     transport::load(lexicon);
     health::load(lexicon);
+    
+    println!("   ✓ Noun sublexicons loaded");
 }

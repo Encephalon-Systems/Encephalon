@@ -523,7 +523,7 @@ dependencies = [
 
 [[package]]
 name = "lexicon_grammaticae"
-version = "0.2.5"
+version = "0.2.51"
 dependencies = [
  "cfg-if",
  "chrono",
