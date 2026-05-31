@@ -1,0 +1,30 @@
+// src/math/mod.rs - Mathematical expressions and measurements
+
+mod measurement;
+mod arithmetic;
+mod comparison;
+mod currency;
+mod fractions;
+mod time_duration;
+
+pub use measurement::add_measurement_patterns;
+pub use arithmetic::add_arithmetic_patterns;
+pub use comparison::add_comparison_patterns;
+pub use currency::add_currency_patterns;
+pub use fractions::add_fraction_patterns;      // Fixed: add_fraction_patterns
+pub use time_duration::add_time_duration_patterns;  // Fixed: add_time_duration_patterns
+
+use crate::lexicon::Lexicon;
+
+pub fn load_math_patterns(lexicon: &mut Lexicon) {
+    println!("   Loading math patterns...");
+    
+    add_measurement_patterns(lexicon);
+    add_arithmetic_patterns(lexicon);
+    add_comparison_patterns(lexicon);
+    add_currency_patterns(lexicon);
+    add_fraction_patterns(lexicon);
+    add_time_duration_patterns(lexicon);
+    
+    println!("✓ Math patterns loaded");
+}

@@ -1,4 +1,19 @@
-// examples/generator.rs - Simplified generator using DecisionEngine
+// examples/generator.rs - Comprehensive grammar generator using DecisionEngine
+//
+// This generator produces valid English sentences by filling patterns with
+// appropriate words from the lexicon, respecting all grammar rules including:
+// - Subject-verb agreement
+// - Correct be-verb forms (am/is/are/was/were)
+// - Singular/plural noun matching
+// - Proper pronoun case (subject/object)
+// - Article use in subject position
+// - Past participles for perfect tenses
+// - Noun clauses (embedded questions)
+// - Adverbial clauses
+// - Relative clauses
+// - Passive voice
+// - Causative structures
+// - Cleft sentences
 
 use colored::*;
 use lexicon_grammaticae::lexicon::{Lexicon, WordType, PatternPurpose};
@@ -23,14 +38,16 @@ impl SentenceGenerator {
         }
     }
     
-    /// Generate a random valid sentence using ONLY sentence patterns
+    /// Generate a random declarative sentence
     fn generate_random_sentence(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
             .filter(|p| p.purpose == PatternPurpose::Sentence)
             .map(|p| p.name.clone())
             .collect();
         
-        assert!(!pattern_names.is_empty(), "No sentence patterns found in lexicon");
+        if pattern_names.is_empty() {
+            return "No sentence patterns found.".to_string();
+        }
         
         let idx = self.rng.gen_range(0..pattern_names.len());
         let pattern_name = &pattern_names[idx];
@@ -43,14 +60,16 @@ impl SentenceGenerator {
         self.generate_from_pattern(&pattern)
     }
     
-    /// Generate a random WH-question using ONLY question patterns
+    /// Generate a random WH-question
     fn generate_random_question(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
             .filter(|p| p.purpose == PatternPurpose::Question)
             .map(|p| p.name.clone())
             .collect();
         
-        assert!(!pattern_names.is_empty(), "No question patterns found in lexicon");
+        if pattern_names.is_empty() {
+            return "No question patterns found.".to_string();
+        }
         
         let idx = self.rng.gen_range(0..pattern_names.len());
         let pattern_name = &pattern_names[idx];
@@ -63,14 +82,16 @@ impl SentenceGenerator {
         self.generate_from_pattern(&pattern)
     }
     
-    /// Generate a random echo question using ONLY echo patterns
+    /// Generate a random echo question
     fn generate_random_echo_question(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
             .filter(|p| p.purpose == PatternPurpose::EchoQuestion)
             .map(|p| p.name.clone())
             .collect();
         
-        assert!(!pattern_names.is_empty(), "No echo question patterns found in lexicon");
+        if pattern_names.is_empty() {
+            return "No echo question patterns found.".to_string();
+        }
         
         let idx = self.rng.gen_range(0..pattern_names.len());
         let pattern_name = &pattern_names[idx];
@@ -83,14 +104,16 @@ impl SentenceGenerator {
         self.generate_from_pattern(&pattern)
     }
     
-    /// Generate a random negative sentence using ONLY negative patterns
+    /// Generate a random negative sentence
     fn generate_random_negative(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
             .filter(|p| p.purpose == PatternPurpose::Negative)
             .map(|p| p.name.clone())
             .collect();
         
-        assert!(!pattern_names.is_empty(), "No negative patterns found in lexicon");
+        if pattern_names.is_empty() {
+            return "No negative patterns found.".to_string();
+        }
         
         let idx = self.rng.gen_range(0..pattern_names.len());
         let pattern_name = &pattern_names[idx];
@@ -103,12 +126,238 @@ impl SentenceGenerator {
         self.generate_from_pattern(&pattern)
     }
     
-    /// Generate a sentence by filling pattern slots with words from the lexicon
+    /// Generate a random valid fragment (noun phrases, etc.)
+    fn generate_random_fragment(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.purpose == PatternPurpose::ValidFragment || p.purpose == PatternPurpose::Fragment)
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "No fragment patterns found.".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random noun clause (like "what you are", "where he lives")
+    fn generate_random_noun_clause(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("nom_") || 
+                        p.name.starts_with("frag_what_") || 
+                        p.name.starts_with("frag_where_") || 
+                        p.name.starts_with("frag_who_") ||
+                        p.name == "frag_what_you_are")
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "what you are".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random adverbial clause (like "when I arrive", "because he left")
+    fn generate_random_adverbial_clause(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("adv_"))
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "when I arrive".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random relative clause fragment
+    fn generate_random_relative_clause(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("rel_"))
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "the cat that sleeps".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random passive sentence
+    fn generate_random_passive(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("passive_"))
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "The cat was fed".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random causative sentence (have/get something done)
+    fn generate_random_causative(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("caus_"))
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "I had my car washed".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random cleft sentence (it was X that Y)
+    fn generate_random_cleft(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("cleft_"))
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "It was John who called".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random comparative sentence
+    fn generate_random_comparative(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("comp_") || p.name.starts_with("superl_") || p.name.starts_with("prop_"))
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "She is taller than him".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random coordinated structure (both...and, either...or, etc.)
+    fn generate_random_coordinated(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("coord_"))
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "Both John and Mary came".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random existential there sentence
+    fn generate_random_existential(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("exist_"))
+            .map(|p| p.name.clone())
+            .collect();
+        
+        if pattern_names.is_empty() {
+            return "There is a cat".to_string();
+        }
+        
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+        
+        self.generate_from_pattern(&pattern)
+    }
+    
+    /// Generate a random sentence by filling pattern slots with words from the lexicon
     fn generate_from_pattern(&mut self, pattern: &lexicon_grammaticae::lexicon::Pattern) -> String {
         let mut words = Vec::new();
         let mut subject: Option<String> = None;
+        let mut subject_plural: Option<bool> = None;
+        let mut subject_index: usize = 0;
         
-        for slot in &pattern.slots {
+        for (idx, slot) in pattern.slots.iter().enumerate() {
             // Skip optional slots 20% of the time
             if slot.optional && self.rng.gen_bool(0.2) {
                 continue;
@@ -118,12 +367,25 @@ impl SentenceGenerator {
             if subject.is_none() {
                 let is_subject = matches!(slot.word_type,
                     WordType::NounSg | WordType::NounPl | WordType::PronounSubj | 
-                    WordType::PronounSg3 | WordType::Determiner);
+                    WordType::PronounSg3);
                 
                 if is_subject {
-                    // Create fresh DecisionEngine for each call to avoid borrow conflicts
+                    subject_index = idx;
                     let decisions = DecisionEngine::new(&self.lexicon);
                     let word = decisions.subject.select_subject(&slot.word_type, &mut self.rng);
+                    
+                    // Determine if subject is plural for verb agreement
+                    subject_plural = Some(match &slot.word_type {
+                        WordType::NounPl => true,
+                        WordType::PronounSubj => {
+                            let subj_lower = word.to_lowercase();
+                            matches!(subj_lower.as_str(), "we" | "they" | "you")
+                        }
+                        WordType::PronounSg3 => false,
+                        WordType::NounSg => false,
+                        _ => false,
+                    });
+                    
                     subject = Some(word.clone());
                     words.push(word);
                     continue;
@@ -131,7 +393,7 @@ impl SentenceGenerator {
             }
             
             // Get word with subject context for verb agreement
-            let word = self.select_word(&slot.word_type, subject.as_deref());
+            let word = self.select_word(&slot.word_type, subject.as_deref(), subject_plural, idx > subject_index);
             words.push(word);
         }
         
@@ -145,8 +407,10 @@ impl SentenceGenerator {
             if !sentence.ends_with('?') {
                 sentence.push('?');
             }
+        } else if pattern.purpose == PatternPurpose::ValidFragment || pattern.purpose == PatternPurpose::Fragment {
+            // No punctuation for fragments
         } else {
-            if !sentence.ends_with('.') && !sentence.ends_with('!') {
+            if !sentence.ends_with('.') && !sentence.ends_with('!') && !sentence.ends_with('?') {
                 sentence.push('.');
             }
         }
@@ -156,8 +420,7 @@ impl SentenceGenerator {
     }
     
     /// Select a word based on its type, with agreement rules
-    fn select_word(&mut self, word_type: &WordType, subject: Option<&str>) -> String {
-        // Create fresh DecisionEngine for each call to avoid borrow conflicts
+    fn select_word(&mut self, word_type: &WordType, subject: Option<&str>, subject_plural: Option<bool>, after_subject: bool) -> String {
         let decisions = DecisionEngine::new(&self.lexicon);
         
         match word_type {
@@ -165,7 +428,29 @@ impl SentenceGenerator {
                 decisions.verb.select_verb(word_type, subject, &mut self.rng)
             }
             WordType::Determiner => {
-                decisions.determiner.select_any_determiner(&mut self.rng)
+                // Use article determiners for subject position, any determiner otherwise
+                if !after_subject && subject.is_none() {
+                    decisions.determiner.select_article(&mut self.rng)
+                } else {
+                    decisions.determiner.select_any_determiner(&mut self.rng)
+                }
+            }
+            WordType::PronounObj => {
+                // Object pronouns for object positions
+                let pronouns = vec!["me", "him", "her", "us", "them"];
+                let idx = self.rng.gen_range(0..pronouns.len());
+                pronouns[idx].to_string()
+            }
+            WordType::PronounSubj => {
+                // Subject pronouns for subject positions
+                let pronouns = vec!["I", "you", "he", "she", "it", "we", "they"];
+                let idx = self.rng.gen_range(0..pronouns.len());
+                pronouns[idx].to_string()
+            }
+            WordType::PronounSg3 => {
+                let pronouns = vec!["he", "she", "it"];
+                let idx = self.rng.gen_range(0..pronouns.len());
+                pronouns[idx].to_string()
             }
             _ => {
                 let words = self.lexicon.list_words_by_type(word_type);
@@ -190,6 +475,7 @@ impl SentenceGenerator {
             WordType::VerbPast => "eaten".to_string(),
             WordType::PronounSubj => "he".to_string(),
             WordType::PronounObj => "him".to_string(),
+            WordType::PronounSg3 => "it".to_string(),
             WordType::Adjective => "happy".to_string(),
             WordType::Adverb => "quickly".to_string(),
             WordType::Preposition => "to".to_string(),
@@ -198,6 +484,8 @@ impl SentenceGenerator {
             WordType::Determiner => "the".to_string(),
             WordType::Number => "one".to_string(),
             WordType::Auxiliary => "can".to_string(),
+            WordType::Ordinal => "first".to_string(),
+            WordType::Interjection => "oh".to_string(),
             _ => "something".to_string(),
         }
     }
@@ -231,12 +519,15 @@ fn main() {
     let question_patterns = generator.lexicon.get_question_patterns().len();
     let neg_patterns = generator.lexicon.get_negative_patterns().len();
     let echo_patterns = generator.lexicon.get_echo_patterns().len();
+    let fragment_patterns = generator.lexicon.get_patterns_by_purpose(PatternPurpose::ValidFragment).len() +
+                            generator.lexicon.get_patterns_by_purpose(PatternPurpose::Fragment).len();
     
     println!("{}", format!("✓ Loaded {} grammar patterns", total_patterns).green().bold());
     println!("   • {} sentence patterns", sentence_patterns);
     println!("   • {} question patterns", question_patterns);
     println!("   • {} negative patterns", neg_patterns);
     println!("   • {} echo patterns", echo_patterns);
+    println!("   • {} fragment patterns", fragment_patterns);
     println!();
     
     // Generate 5 declarative sentences
@@ -286,14 +577,143 @@ fn main() {
     }
     
     println!();
+    
+    // Generate 5 valid fragments
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " VALID FRAGMENTS".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_fragment();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 noun clauses
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " NOUN CLAUSES (what you are, etc.)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_noun_clause();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 adverbial clauses
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " ADVERBIAL CLAUSES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_adverbial_clause();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 relative clauses
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " RELATIVE CLAUSES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_relative_clause();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 passive sentences
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " PASSIVE SENTENCES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_passive();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 causative sentences
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " CAUSATIVE SENTENCES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_causative();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 cleft sentences
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " CLEFT SENTENCES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_cleft();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 comparative sentences
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " COMPARATIVE SENTENCES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_comparative();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 coordinated structures
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " COORDINATED STRUCTURES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_coordinated();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
+    
+    // Generate 5 existential there sentences
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " EXISTENTIAL THERE SENTENCES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    
+    for i in 1..=5 {
+        let sentence = generator.generate_random_existential();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+    
+    println!();
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     println!();
     println!("{}", "✓ All sentences generated from the pattern system!".green().bold());
     println!("{}", "✓ Subject-verb agreement enforced".cyan());
-    println!("{}", "✓ Correct be-verb forms (am/is/are)".cyan());
+    println!("{}", "✓ Correct be-verb forms (am/is/are/was/were)".cyan());
     println!("{}", "✓ Singular/plural verb matching".cyan());
     println!("{}", "✓ Only subject pronouns used as subjects".cyan());
     println!("{}", "✓ Only articles (a/an/the) as determiners in subject position".cyan());
     println!("{}", "✓ Past participles for perfect tenses".cyan());
+    println!("{}", "✓ Noun clauses (embedded questions) generated as fragments".cyan());
+    println!("{}", "✓ Adverbial clauses (when, because, although, etc.)".cyan());
+    println!("{}", "✓ Relative clauses (who, which, that)".cyan());
+    println!("{}", "✓ Passive voice constructions".cyan());
+    println!("{}", "✓ Causative structures (have/get something done)".cyan());
+    println!("{}", "✓ Cleft sentences (it was X that Y)".cyan());
+    println!("{}", "✓ Comparative and superlative structures".cyan());
+    println!("{}", "✓ Coordinated structures (both...and, either...or, etc.)".cyan());
+    println!("{}", "✓ Existential there sentences".cyan());
     println!();
 }

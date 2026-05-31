@@ -309,6 +309,94 @@ pub fn load(lexicon: &mut Lexicon) {
     ], purpose.clone());
     
     // =====================================================
+    // NOMINAL WH- CLAUSES (what you are, where you live)
+    // These are NOUN PHRASES, not questions
+    // Used as subjects or objects in sentences
+    // =====================================================
+    
+    // General patterns
+    lexicon.add_pattern_with_purpose("nom_what_subj_be", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("nom_what_subj_verb", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("nom_where_subj_be", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("nom_where_subj_verb", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("nom_when_subj_verb", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("nom_why_subj_verb", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("nom_how_subj_verb", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("nom_who_subj_verb", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    // Specific patterns for common phrases
+    lexicon.add_pattern_with_purpose("frag_what_you_are", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_what_you_were", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_what_i_am", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_what_he_is", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSg3), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_what_she_is", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSg3), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_what_it_is", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSg3), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_what_they_are", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_where_you_are", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_who_you_are", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_how_you_are", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_why_you_are", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    lexicon.add_pattern_with_purpose("frag_when_you_are", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], valid_fragment.clone());
+    
+    // =====================================================
     // SINGLE CHARACTER/SYMBOL fragments
     // =====================================================
     

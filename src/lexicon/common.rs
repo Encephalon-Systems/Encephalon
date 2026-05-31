@@ -5,23 +5,97 @@ use super::{Lexicon, WordType};
 
 pub fn load_common(lexicon: &mut Lexicon) {
     // =====================================================
-    // DETERMINERS
+    // PRONOUNS (CRITICAL for questions and sentences)
     // =====================================================
-    for det in ["the", "a", "an", "this", "that", "these", "those"] {
+    
+    // Subject pronouns
+    for pronoun in ["i", "you", "he", "she", "it", "we", "they"] {
+        lexicon.add_word(pronoun, WordType::PronounSubj);
+    }
+    
+    // Object pronouns
+    for pronoun in ["me", "him", "her", "us", "them"] {
+        lexicon.add_word(pronoun, WordType::PronounObj);
+    }
+    
+    // Third person singular pronouns
+    for pronoun in ["he", "she", "it"] {
+        lexicon.add_word(pronoun, WordType::PronounSg3);
+    }
+    
+    // Possessive determiners
+    for det in ["my", "your", "his", "her", "its", "our", "their"] {
         lexicon.add_word(det, WordType::Determiner);
     }
 
     // =====================================================
-    // MODAL AUXILIARIES (additional ones beyond core)
+    // BE-VERBS (ESSENTIAL for questions like "What am I?")
+    // =====================================================
+    
+    // Present tense be-verbs
+    lexicon.add_word("am", WordType::VerbBe);
+    lexicon.add_word("is", WordType::VerbBe);
+    lexicon.add_word("are", WordType::VerbBe);
+    lexicon.add_word("be", WordType::VerbBe);
+    
+    // Past tense be-verbs
+    lexicon.add_word("was", WordType::VerbBe);
+    lexicon.add_word("were", WordType::VerbBe);
+    
+    // Participial forms
+    lexicon.add_word("being", WordType::VerbIng);
+    lexicon.add_word("been", WordType::VerbPast);
+    
+    // =====================================================
+    // DO-VERBS (for do-support in questions)
+    // =====================================================
+    
+    lexicon.add_word("do", WordType::VerbPl);
+    lexicon.add_word("does", WordType::VerbSg);
+    lexicon.add_word("did", WordType::VerbPast);
+    lexicon.add_word("doing", WordType::VerbIng);
+    lexicon.add_word("done", WordType::VerbPast);
+    
+    // =====================================================
+    // HAVE-VERBS
+    // =====================================================
+    
+    lexicon.add_word("have", WordType::VerbPl);
+    lexicon.add_word("has", WordType::VerbSg);
+    lexicon.add_word("had", WordType::VerbPast);
+    lexicon.add_word("having", WordType::VerbIng);
+    
+    // =====================================================
+    // DETERMINERS (expanded)
+    // =====================================================
+    for det in ["the", "a", "an", "this", "that", "these", "those"] {
+        lexicon.add_word(det, WordType::Determiner);
+    }
+    
+    // Additional determiners/quantifiers
+    for det in ["some", "any", "no", "every", "each", "both", "all", "many", "much", "few", "little", "several"] {
+        lexicon.add_word(det, WordType::Determiner);
+    }
+
+    // =====================================================
+    // MODAL AUXILIARIES
     // =====================================================
     for aux in [
-        "shall", "should", "may", "might", "must",
+        "can", "could", "will", "would", "shall", "should", 
+        "may", "might", "must", "ought",
     ] {
         lexicon.add_word(aux, WordType::Auxiliary);
     }
 
     // =====================================================
-    // ADJECTIVES (core set)
+    // QUESTION WORDS (WH- WORDS)
+    // =====================================================
+    for qword in ["what", "where", "when", "why", "who", "whom", "whose", "which", "how"] {
+        lexicon.add_word(qword, WordType::QuestionWord);
+    }
+
+    // =====================================================
+    // ADJECTIVES (core set - expanded)
     // =====================================================
     let adjectives = vec![
         "good", "bad", "great", "terrible", "excellent", "poor", "perfect",
@@ -33,15 +107,17 @@ pub fn load_common(lexicon: &mut Lexicon) {
         "happy", "sad", "angry", "calm", "excited", "bored", "tired",
         "scared", "afraid", "worried", "anxious", "nervous", "confident",
         "sick", "healthy", "chronic", "acute", "severe", "mild", "serious",
-        "painful", "nauseous", "weak", "strong",
+        "painful", "nauseous", "weak", "strong", "tired", "energetic",
         "hot", "cold", "warm", "cool", "freezing", "boiling",
         "soft", "hard", "rough", "smooth", "bumpy", "slippery", "sticky",
-        "wet", "dry", "damp", "moist",
+        "wet", "dry", "damp", "moist", "empty", "full", "clean", "dirty",
         "important", "necessary", "useful", "helpful", "valuable",
         "different", "same", "similar", "unique", "special", "ordinary",
         "normal", "usual", "strange", "odd", "weird", "familiar",
-        "foreign", "local", "global", "free", "open", "closed", "empty",
-        "full", "complete", "total", "partial", "whole", "entire",
+        "foreign", "local", "global", "free", "open", "closed",
+        "complete", "total", "partial", "whole", "entire", "right", "wrong",
+        "true", "false", "ready", "hungry", "thirsty", "sleepy", "awake",
+        "alive", "dead", "easy", "difficult", "hard", "simple", "complex",
     ];
     
     for adj in adjectives {
@@ -68,11 +144,11 @@ pub fn load_common(lexicon: &mut Lexicon) {
     // BASIC ADVERBS (core set - extensive list in adverbs module)
     // =====================================================
     let adverbs = vec![
-        "very", "quite", "really", "not", "well", "badly",
-        "today", "tomorrow", "yesterday", "now", "then",
-        "always", "never", "sometimes", "often",
+        "very", "quite", "really", "not", "well", "badly", "so", "too",
+        "today", "tomorrow", "yesterday", "now", "then", "soon", "later",
+        "always", "never", "sometimes", "often", "usually", "rarely", "frequently",
         "here", "there", "everywhere", "anywhere", "nowhere",
-        "yes", "no", "maybe", "perhaps",
+        "yes", "no", "maybe", "perhaps", "definitely", "certainly",
     ];
     
     for adv in adverbs {
@@ -80,13 +156,17 @@ pub fn load_common(lexicon: &mut Lexicon) {
     }
 
     // =====================================================
-    // BASE VERBS (core set)
+    // BASE VERBS (core set - expanded)
     // =====================================================
     let verbs = vec![
         "run", "walk", "talk", "eat", "sing", "fly", "go", "see", "come",
-        "dance", "stop", "study", "play", "work", "sleep",
+        "dance", "stop", "study", "play", "work", "sleep", "read", "write",
         "present", "deny", "report", "diagnose", "treat", "prescribe", "sign",
-        "complain", "suffer", "feel", "experience",
+        "complain", "suffer", "feel", "experience", "live", "die", "love", "hate",
+        "think", "know", "believe", "understand", "remember", "forget",
+        "want", "need", "like", "dislike", "prefer", "help", "make", "do",
+        "say", "tell", "ask", "answer", "call", "meet", "leave", "arrive",
+        "start", "begin", "finish", "end", "change", "improve", "grow",
     ];
     
     for verb in verbs {
@@ -99,6 +179,11 @@ pub fn load_common(lexicon: &mut Lexicon) {
     let ing_verbs = vec![
         "running", "barking", "singing", "walking", "eating", "dancing",
         "sleeping", "working", "playing", "studying", "writing", "reading",
+        "thinking", "knowing", "believing", "understanding", "remembering",
+        "wanting", "needing", "liking", "helping", "making", "doing",
+        "saying", "telling", "asking", "answering", "calling", "meeting",
+        "leaving", "arriving", "starting", "beginning", "finishing", "ending",
+        "changing", "improving", "growing", "living", "dying", "loving", "haring",
     ];
     
     for ing in ing_verbs {
@@ -126,10 +211,57 @@ pub fn load_common(lexicon: &mut Lexicon) {
         ("swung", WordType::VerbPast), ("took", WordType::VerbPast),
         ("threw", WordType::VerbPast), ("woke", WordType::VerbPast),
         ("wore", WordType::VerbPast), ("wrote", WordType::VerbPast),
+        ("thought", WordType::VerbPast), ("bought", WordType::VerbPast),
+        ("caught", WordType::VerbPast), ("taught", WordType::VerbPast),
+        ("fought", WordType::VerbPast), ("sought", WordType::VerbPast),
+        ("left", WordType::VerbPast), ("lost", WordType::VerbPast),
+        ("met", WordType::VerbPast), ("read", WordType::VerbPast),
+        ("said", WordType::VerbPast), ("told", WordType::VerbPast),
+        ("understood", WordType::VerbPast), ("heard", WordType::VerbPast),
+        ("found", WordType::VerbPast), ("held", WordType::VerbPast),
+        ("kept", WordType::VerbPast), ("slept", WordType::VerbPast),
+        ("swept", WordType::VerbPast), ("wept", WordType::VerbPast),
     ];
     
     for (verb, typ) in irregular_past {
         lexicon.add_word(verb, typ);
+    }
+    
+    // =====================================================
+    // PAST PARTICIPLES (irregular)
+    // =====================================================
+    let irregular_past_participles = vec![
+        ("gone", WordType::VerbPast), ("come", WordType::VerbPast),
+        ("seen", WordType::VerbPast), ("run", WordType::VerbPast),
+        ("eaten", WordType::VerbPast), ("drunk", WordType::VerbPast),
+        ("sung", WordType::VerbPast), ("flown", WordType::VerbPast),
+        ("spoken", WordType::VerbPast), ("broken", WordType::VerbPast),
+        ("chosen", WordType::VerbPast), ("driven", WordType::VerbPast),
+        ("fallen", WordType::VerbPast), ("forgotten", WordType::VerbPast),
+        ("frozen", WordType::VerbPast), ("given", WordType::VerbPast),
+        ("grown", WordType::VerbPast), ("known", WordType::VerbPast),
+        ("lain", WordType::VerbPast), ("rung", WordType::VerbPast),
+        ("risen", WordType::VerbPast), ("shaken", WordType::VerbPast),
+        ("shrunk", WordType::VerbPast), ("sunk", WordType::VerbPast),
+        ("sat", WordType::VerbPast), ("stood", WordType::VerbPast),
+        ("stolen", WordType::VerbPast), ("swum", WordType::VerbPast),
+        ("swung", WordType::VerbPast), ("taken", WordType::VerbPast),
+        ("thrown", WordType::VerbPast), ("woken", WordType::VerbPast),
+        ("worn", WordType::VerbPast), ("written", WordType::VerbPast),
+        ("thought", WordType::VerbPast), ("bought", WordType::VerbPast),
+        ("caught", WordType::VerbPast), ("taught", WordType::VerbPast),
+        ("fought", WordType::VerbPast), ("sought", WordType::VerbPast),
+        ("left", WordType::VerbPast), ("lost", WordType::VerbPast),
+        ("met", WordType::VerbPast), ("read", WordType::VerbPast),
+        ("said", WordType::VerbPast), ("told", WordType::VerbPast),
+        ("understood", WordType::VerbPast), ("heard", WordType::VerbPast),
+        ("found", WordType::VerbPast), ("held", WordType::VerbPast),
+        ("kept", WordType::VerbPast), ("slept", WordType::VerbPast),
+        ("swept", WordType::VerbPast), ("wept", WordType::VerbPast),
+    ];
+    
+    for (part, typ) in irregular_past_participles {
+        lexicon.add_word(part, typ);
     }
 
     println!("✓ Common words loaded");

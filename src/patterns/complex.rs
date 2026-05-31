@@ -296,7 +296,76 @@ pub fn load(lexicon: &mut Lexicon) {
     // Gerunds as subjects (complete sentences)
     lexicon.add_pattern_with_purpose("gerund_subject", vec![
         r(WordType::VerbIng), r(WordType::VerbBe), r(WordType::Adjective)
-    ], sentence);
+    ], sentence.clone());
+    
+    // =====================================================
+    // SENTENCES WITH NOMINAL WH- CLAUSES
+    // =====================================================
+    
+    // I know what you are
+    lexicon.add_pattern_with_purpose("sent_know_what_subj_be", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], sentence.clone());
+    
+    // I know what you are doing
+    lexicon.add_pattern_with_purpose("sent_know_what_subj_be_ing", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbIng)
+    ], sentence.clone());
+    
+    // I don't know what you are
+    lexicon.add_pattern_with_purpose("sent_dont_know_what_subj_be", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::VerbPl), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], sentence.clone());
+    
+    // I don't know where you live
+    lexicon.add_pattern_with_purpose("sent_dont_know_where_subj_verb", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::VerbPl), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], sentence.clone());
+    
+    // Tell me what you are
+    lexicon.add_pattern_with_purpose("sent_tell_me_what_subj_be", vec![
+        r(WordType::VerbPl), r(WordType::PronounObj), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe)
+    ], sentence.clone());
+    
+    // I wonder where you live
+    lexicon.add_pattern_with_purpose("sent_wonder_where_subj_verb", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], sentence.clone());
+    
+    // I wonder why he left
+    lexicon.add_pattern_with_purpose("sent_wonder_why_subj_past", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::QuestionWord), r(WordType::PronounSg3), r(WordType::VerbPast)
+    ], sentence.clone());
+    
+    // This is what I need
+    lexicon.add_pattern_with_purpose("sent_det_be_what_subj_verb", vec![
+        r(WordType::Determiner), r(WordType::VerbBe), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], sentence.clone());
+    
+    // That's what I thought
+    lexicon.add_pattern_with_purpose("sent_dets_what_subj_past", vec![
+        r(WordType::Determiner), r(WordType::VerbBe), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPast)
+    ], sentence.clone());
+    
+    // What you are is important (pseudo-cleft with nominal clause as subject)
+    lexicon.add_pattern_with_purpose("sent_nom_clause_subject_be_adj", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbBe), r(WordType::Adjective)
+    ], sentence.clone());
+    
+    // What you see is what you get
+    lexicon.add_pattern_with_purpose("sent_what_subj_verb_is_what_subj_verb", vec![
+        r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbBe), r(WordType::QuestionWord), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], sentence.clone());
+    
+    // Do you know who she is? (question with embedded clause)
+    lexicon.add_pattern_with_purpose("sent_do_you_know_who_subj_be", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::QuestionWord), r(WordType::PronounSg3), r(WordType::VerbBe)
+    ], sentence.clone());
+    
+    // Can you tell me what this is?
+    lexicon.add_pattern_with_purpose("sent_can_you_tell_me_what_det_be", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj), r(WordType::QuestionWord), r(WordType::Determiner), r(WordType::VerbBe)
+    ], sentence.clone());
 }
 
 /// Fix any conditional patterns that may have been loaded with wrong purpose

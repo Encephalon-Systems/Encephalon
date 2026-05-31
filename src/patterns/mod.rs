@@ -14,6 +14,7 @@ mod imperative;
 mod comparative;
 mod medical;
 mod numbers;
+mod numbers_extended;
 mod relative_clauses;
 mod cleft;
 mod ellipsis;
@@ -23,6 +24,49 @@ mod appositive;
 mod parenthetical;
 mod interjections;
 mod errors;
+mod adverbs;
+mod quantity;
+mod causative;
+mod future_perfect;
+mod past_perfect_continuous;
+mod reported_speech;
+mod gerund_infinitive;
+mod clauses;
+mod compound_sentences;
+mod participle_phrases;
+mod conditional_expanded;
+mod parallelism;
+mod emphasis;
+mod subjunctive;
+mod phrasal_verbs;
+mod idioms;
+mod fixed_expressions;
+mod quasi_modals;
+mod contractions;
+mod collocations;
+mod preposition_stranding;
+mod hedging;
+mod intensifiers;
+mod formulaic_language;
+mod redundancy;
+mod corpus_ngrams;
+mod abbreviations;
+mod adverbial_clauses;
+mod nominal_clauses;
+mod causative_expanded;
+mod cleft_expanded;
+mod passive_expanded;
+mod inversion;
+mod comparatives_expanded;
+mod verb_patterns;
+mod prepositional_phrases;
+mod coordinated_structures;
+mod ellipsis_expanded;
+mod existential_expanded;
+mod comparatives_proportional;
+mod gerund_infinitive_expanded;
+mod modal_perfect;
+mod quantifiers_expanded;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -44,6 +88,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     comparative::load(lexicon);
     medical::load(lexicon);
     numbers::load(lexicon);
+    numbers_extended::load(lexicon);
     relative_clauses::load(lexicon);
     cleft::load(lexicon);
     ellipsis::load(lexicon);
@@ -53,9 +98,51 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     parenthetical::load(lexicon);
     interjections::load(lexicon);
     errors::load(lexicon);
-    
-    // Fix conditional patterns to be Fragments
-    complex::fix_conditional_patterns(lexicon);
+    adverbs::load(lexicon);
+    quantity::load(lexicon);
+    causative::load(lexicon);
+    future_perfect::load(lexicon);
+    past_perfect_continuous::load(lexicon);
+    reported_speech::load(lexicon);
+    gerund_infinitive::load(lexicon);
+    clauses::load(lexicon);
+    compound_sentences::load(lexicon);
+    participle_phrases::load(lexicon);
+    conditional_expanded::load(lexicon);
+    parallelism::load(lexicon);
+    emphasis::load(lexicon);
+    subjunctive::load(lexicon);
+    phrasal_verbs::load(lexicon);
+    idioms::load(lexicon);
+    fixed_expressions::load(lexicon);
+    quasi_modals::load(lexicon);
+    contractions::load(lexicon);
+    collocations::load(lexicon);
+    preposition_stranding::load(lexicon);
+    hedging::load(lexicon);
+    intensifiers::load(lexicon);
+    formulaic_language::load(lexicon);
+    redundancy::load(lexicon);
+    corpus_ngrams::load(lexicon);
+    abbreviations::load(lexicon);
+    adverbial_clauses::load(lexicon);
+    nominal_clauses::load(lexicon);
+    complex::fix_conditional_patterns(lexicon); // Fix conditional patterns to be Fragments
+    causative_expanded::load(lexicon);
+    cleft_expanded::load(lexicon);
+    passive_expanded::load(lexicon);
+    inversion::load(lexicon);
+    comparatives_expanded::load(lexicon);
+    verb_patterns::load(lexicon);
+    prepositional_phrases::load(lexicon);
+    coordinated_structures::load(lexicon);
+    ellipsis_expanded::load(lexicon);
+    existential_expanded::load(lexicon);
+    comparatives_proportional::load(lexicon);
+    gerund_infinitive_expanded::load(lexicon);
+    modal_perfect::load(lexicon);
+    quantifiers_expanded::load(lexicon);
+
     
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }
@@ -89,6 +176,8 @@ pub fn show_patterns(lexicon: &crate::lexicon::Lexicon) {
                     PatternPurpose::Fragment => " [FRAGMENT]".yellow(),
                     PatternPurpose::Question => " [QUESTION]".green(),
                     PatternPurpose::Negative => " [NEGATIVE]".red(),
+                    PatternPurpose::ValidFragment => " [VALID FRAGMENT]".green(),
+                    PatternPurpose::EchoQuestion => " [ECHO]".cyan(),
                     _ => "".normal(),
                 };
                 println!("  • {}{}: {}", pattern.name, purpose_marker, slot_str.join(" "));
@@ -119,6 +208,26 @@ pub fn show_patterns(lexicon: &crate::lexicon::Lexicon) {
     println!("   • Infinitives: to + base verb");
     println!("   • Gerunds: VerbIng as noun");
     println!("   • Conditionals: if... then...");
+    println!("   • Causative: have/get + object + past participle");
+    println!("   • Future perfect: will have + past participle");
+    println!("   • Past perfect continuous: had been + verb-ing");
+    println!("   • Reported speech: said/told + (that) + clause");
+    println!("   • Gerunds/Infinitives: verb + ing / to + verb");
+    println!("   • Adverbial clauses: when, while, because, although, etc.");
+    println!("   • Compound sentences: and, but, or, so, for");
+    println!("   • Participle phrases: -ing and -ed phrases");
+    println!("   • Phrasal verbs: verb + particle");
+    println!("   • Idioms and fixed expressions");
+    println!("   • Quasi-modals: used to, going to, supposed to");
+    println!("   • Contractions: 'm, 're, 's, 've, 'll, 'd, n't");
+    println!("   • Collocations: common word pairings");
+    println!("   • Preposition stranding: Who did you talk to?");
+    println!("   • Hedging: perhaps, maybe, I think");
+    println!("   • Intensifiers: very, extremely, absolutely");
+    println!("   • Formulaic language: How do you do? See you later");
+    println!("   • Redundancy: again and again, more and more");
+    println!("   • Corpus n-grams: common word sequences");
+    println!("   • Abbreviations: e.g., i.e., etc., a.m., p.m.");
     println!();
 }
 

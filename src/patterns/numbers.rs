@@ -198,4 +198,150 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("num_sentence_det_cardinal_noun_verb", vec![
         r(WordType::Determiner), r(WordType::Number), r(WordType::NounPl), r(WordType::VerbPl)
     ], PatternPurpose::Sentence);
+
+    // =====================================================
+    // FRACTION SENTENCES (complete sentences)
+    // =====================================================
+    
+    // Half the class is present
+    lexicon.add_pattern_with_purpose("num_fraction_sentence_half_noun_be", vec![
+        r(WordType::Number), r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adjective)
+    ], PatternPurpose::Sentence);
+    
+    // One third of the students are absent
+    lexicon.add_pattern_with_purpose("num_fraction_sentence_one_third_of_pl", vec![
+        r(WordType::Number), r(WordType::Number), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounPl),
+        r(WordType::VerbPl), r(WordType::Adjective)
+    ], PatternPurpose::Sentence);
+    
+    // Two-thirds of the work is done
+    lexicon.add_pattern_with_purpose("num_fraction_sentence_two_thirds_of_sg", vec![
+        r(WordType::Number), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbPast)
+    ], PatternPurpose::Sentence);
+    
+    // A quarter of the population lives here
+    lexicon.add_pattern_with_purpose("num_fraction_sentence_quarter_of_sg", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg),
+        r(WordType::VerbSg), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+    
+    // Three-quarters of the class voted
+    lexicon.add_pattern_with_purpose("num_fraction_sentence_three_quarters_of_pl", vec![
+        r(WordType::Number), r(WordType::NounPl), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg),
+        r(WordType::VerbPast)
+    ], PatternPurpose::Sentence);
+    
+    // =====================================================
+    // PERCENTAGE SENTENCES
+    // =====================================================
+    
+    // 50% of the population is vaccinated
+    lexicon.add_pattern_with_purpose("num_percent_sentence", vec![
+        r(WordType::Number), r(WordType::NounSg), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg),
+        r(WordType::VerbBe), r(WordType::VerbPast)
+    ], PatternPurpose::Sentence);
+    
+    // Twenty percent of the students passed
+    lexicon.add_pattern_with_purpose("num_percent_sentence_word", vec![
+        r(WordType::Number), r(WordType::NounSg), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounPl),
+        r(WordType::VerbPast)
+    ], PatternPurpose::Sentence);
+    
+    // One hundred percent of the effort was worth it
+    lexicon.add_pattern_with_purpose("num_percent_sentence_complex", vec![
+        r(WordType::Number), r(WordType::Number), r(WordType::NounSg), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg),
+        r(WordType::VerbPast), r(WordType::Adjective), r(WordType::PronounObj)
+    ], PatternPurpose::Sentence);
+    
+    // =====================================================
+    // RANGE SENTENCES
+    // =====================================================
+    
+    // The temperature is between 20 and 30 degrees
+    lexicon.add_pattern_with_purpose("num_range_sentence_between", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Preposition), r(WordType::Number),
+        r(WordType::Conjunction), r(WordType::Number), r(WordType::NounPl)
+    ], PatternPurpose::Sentence);
+    
+    // Prices range from $10 to $50
+    lexicon.add_pattern_with_purpose("num_range_sentence_from_to", vec![
+        r(WordType::NounPl), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::NounSg), r(WordType::Number),
+        r(WordType::Preposition), r(WordType::NounSg), r(WordType::Number)
+    ], PatternPurpose::Sentence);
+    
+    // It costs between 5 and 10 dollars
+    lexicon.add_pattern_with_purpose("num_range_sentence_costs", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::Preposition), r(WordType::Number),
+        r(WordType::Conjunction), r(WordType::Number), r(WordType::NounPl)
+    ], PatternPurpose::Sentence);
+    
+    // =====================================================
+    // NUMBER AGREEMENT SENTENCES (demonstrating singular/plural)
+    // =====================================================
+    
+    // One cat sleeps
+    lexicon.add_pattern_with_purpose("num_agreement_one_sg_noun_sg_verb", vec![
+        r(WordType::Number), r(WordType::NounSg), r(WordType::VerbSg)
+    ], PatternPurpose::Sentence);
+    
+    // Two cats sleep
+    lexicon.add_pattern_with_purpose("num_agreement_two_pl_noun_pl_verb", vec![
+        r(WordType::Number), r(WordType::NounPl), r(WordType::VerbPl)
+    ], PatternPurpose::Sentence);
+    
+    // Zero cats sleep here
+    lexicon.add_pattern_with_purpose("num_agreement_zero_pl_noun_pl_verb", vec![
+        r(WordType::Number), r(WordType::NounPl), r(WordType::VerbPl), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+    
+    // A single cat remains
+    lexicon.add_pattern_with_purpose("num_agreement_single_sg_noun_sg_verb", vec![
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg), r(WordType::VerbSg)
+    ], PatternPurpose::Sentence);
+    
+    // Several cats are playing
+    lexicon.add_pattern_with_purpose("num_agreement_several_pl_noun_pl_verb_ing", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl), r(WordType::VerbIng)
+    ], PatternPurpose::Sentence);
+    
+    // Many people agree
+    lexicon.add_pattern_with_purpose("num_agreement_many_pl_noun_pl_verb", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl)
+    ], PatternPurpose::Sentence);
+    
+    // Few students attended
+    lexicon.add_pattern_with_purpose("num_agreement_few_pl_noun_past_verb", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPast)
+    ], PatternPurpose::Sentence);
+    
+    // =====================================================
+    // ORDINAL NUMBER SENTENCES (complete sentences)
+    // =====================================================
+    
+    // She came in first place
+    lexicon.add_pattern_with_purpose("num_ordinal_sentence_pronoun_verb_prep_ord_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Preposition), r(WordType::Ordinal), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    // He was the second person to arrive
+    lexicon.add_pattern_with_purpose("num_ordinal_sentence_pronoun_be_det_ord_noun_to_verb", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Determiner), r(WordType::Ordinal), r(WordType::NounSg), r(WordType::Preposition), r(WordType::VerbPl)
+    ], PatternPurpose::Sentence);
+    
+    // This is my third attempt
+    lexicon.add_pattern_with_purpose("num_ordinal_sentence_demo_be_poss_ord_noun", vec![
+        r(WordType::Determiner), r(WordType::VerbBe), r(WordType::Determiner), r(WordType::Ordinal), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+    
+    // The first step is the hardest
+    lexicon.add_pattern_with_purpose("num_ordinal_sentence_det_ord_noun_be_det_adj", vec![
+        r(WordType::Determiner), r(WordType::Ordinal), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Determiner), r(WordType::Adjective)
+    ], PatternPurpose::Sentence);
+    
+    // She finished third in the race
+    lexicon.add_pattern_with_purpose("num_ordinal_sentence_pronoun_verb_ord_prep_det_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Ordinal), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+
 }

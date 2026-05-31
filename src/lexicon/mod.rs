@@ -1,7 +1,7 @@
 // src/lexicon/mod.rs - Lexicon module with dynamic verb handling and multiple types per word
 
 mod common;
-mod multi_def_speech;
+pub mod multi_def_speech;
 mod nouns;
 mod verbs;
 mod adverbs;
@@ -10,15 +10,18 @@ mod numbers;
 mod prepositions;
 
 pub use common::load_common;
-pub use multi_def_speech::{disambiguate, is_multi_def, load_multi_def_words};
+#[allow(unused_imports)]
+pub use multi_def_speech::{
+    disambiguate, is_multi_def, load_multi_def_words,
+    MultiDefWord, SemanticField, Register,
+    get_feature_vector, get_enriched_entry, 
+    get_possible_types, export_for_ml, MULTI_DEF_WORDS
+};
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
-
-// Remove this line - the types are defined below, not in core:
-// pub use core::{Lexicon, WordType, Slot, PatternPurpose};
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -289,10 +292,42 @@ impl Lexicon {
         self.patterns.push(Pattern::new(name, slots));
     }
 
-    /// Match patterns - ONLY returns sentence patterns for validation
+    /// Match ANY pattern that matches (for debugging and general matching)
+    pub fn match_any_pattern(&self, words: &[String]) -> Vec<String> {
+        let mut matches: Vec<String> = self.patterns.iter()
+            .filter(|p| self.match_slots(words, &p.slots))
+            .map(|p| p.name.clone())
+            .collect();
+        matches.sort();
+        matches
+    }
+
+    /// Match patterns - Returns ANY pattern that matches (sentences, questions, fragments, etc.)
     pub fn match_pattern(&self, words: &[String]) -> Vec<String> {
         let mut matches: Vec<(String, u8)> = self.patterns.iter()
+            .filter(|p| self.match_slots(words, &p.slots))
+            .map(|p| (p.name.clone(), p.priority))
+            .collect();
+        
+        matches.sort_by(|a, b| b.1.cmp(&a.1));
+        matches.into_iter().map(|(name, _)| name).collect()
+    }
+    
+    /// Match only sentence patterns (declarative sentences)
+    pub fn match_sentence_pattern(&self, words: &[String]) -> Vec<String> {
+        let mut matches: Vec<(String, u8)> = self.patterns.iter()
             .filter(|p| p.purpose == PatternPurpose::Sentence && self.match_slots(words, &p.slots))
+            .map(|p| (p.name.clone(), p.priority))
+            .collect();
+        
+        matches.sort_by(|a, b| b.1.cmp(&a.1));
+        matches.into_iter().map(|(name, _)| name).collect()
+    }
+    
+    /// Match patterns excluding error patterns (for cleaner validation)
+    pub fn match_non_error_pattern(&self, words: &[String]) -> Vec<String> {
+        let mut matches: Vec<(String, u8)> = self.patterns.iter()
+            .filter(|p| !p.name.starts_with("error_") && self.match_slots(words, &p.slots))
             .map(|p| (p.name.clone(), p.priority))
             .collect();
         
@@ -378,15 +413,23 @@ impl Lexicon {
             .filter(|p| p.is_echo_question())
             .collect()
     }
+    
+    /// Public method to check if a pattern matches (for debugging)
+    pub fn does_pattern_match(&self, words: &[String], pattern_name: &str) -> bool {
+        if let Some(pattern) = self.patterns.iter().find(|p| p.name == pattern_name) {
+            self.match_slots(words, &pattern.slots)
+        } else {
+            false
+        }
+    }
 
     /// Match slots with strict validation including subject-verb agreement
-    fn match_slots(&self, words: &[String], slots: &[Slot]) -> bool {
+    pub fn match_slots(&self, words: &[String], slots: &[Slot]) -> bool {
         let mut wi = 0;
         let mut si = 0;
         
         // Track subject information for agreement checking
         let mut subject_word: Option<String> = None;
-        let mut subject_type: Option<WordType> = None;
         let mut subject_is_plural: Option<bool> = None;
         let mut subject_index: usize = 0;
         let mut verb_found = false;
@@ -403,7 +446,6 @@ impl Lexicon {
                 
                 if is_subject_type {
                     subject_word = Some(words[wi].clone());
-                    subject_type = Some(actual.clone());
                     subject_index = wi;
                     
                     // Determine if subject is plural

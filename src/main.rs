@@ -3,14 +3,19 @@
 mod lexicon;
 mod patterns;
 mod utils;
+mod math;
+mod decisions;
+mod validator;
+mod validator_cli;
 
 use std::io::{self, Write};
 use std::time::Instant;
 use std::fs::OpenOptions;
-use std::io::Write as IoWrite;
 use lexicon::{Lexicon, WordType, PatternPurpose};
 use patterns::init_patterns;
 use utils::{split_words, downcase_atom, ValidationLogger, Console};
+use validator::ValidationResult;
+use validator_cli::CliValidator;
 
 use colored::*;
 use messagio::{
@@ -95,13 +100,6 @@ impl SessionStats {
     }
 }
 
-#[derive(Debug)]
-enum ValidationResult {
-    Valid,
-    Warning,
-    Error,
-}
-
 // Global settings
 struct Settings {
     verbose: bool,
@@ -146,6 +144,9 @@ fn main() {
     let spinner_handle = spinner("Loading lexicon and patterns");
     lexicon.load_all();
     init_patterns(&mut lexicon);
+
+    math::load_math_patterns(&mut lexicon);
+
     spinner_handle.finish_success("Ready!");
     println!();
 
@@ -229,6 +230,7 @@ fn run(lexicon: &Lexicon) {
     let mut stats = SessionStats::new();
     let mut settings = Settings::default();
     let mut logger = ValidationLogger::new();
+    let validator = CliValidator::new(lexicon);
     
     loop {
         let prompt = format!("{} ", "you >".green().bold());
@@ -286,6 +288,97 @@ fn run(lexicon: &Lexicon) {
                             message(&format!("Results will be saved to: {}", settings.export_filename)).color(Color::Cyan).send();
                         }
                     }
+                    ":export-ml" => {
+                        pulse_custom("🤖 Exporting ML training data...", Color::Cyan, SoundType::Beep, 1);
+                        let ml_data = lexicon::multi_def_speech::export_for_ml();
+                        
+                        let filename = "ml_training_data.json";
+                        match std::fs::write(filename, &ml_data) {
+                            Ok(_) => {
+                                pulse_custom(&format!("✅ ML training data exported to {}", filename), Color::Green, SoundType::Success, 2);
+                                println!();
+                                println!("  📊 Data includes:");
+                                println!("     • {} multi-definition words", lexicon::multi_def_speech::MULTI_DEF_WORDS.len());
+                                println!("     • Ambiguity scores for each word");
+                                println!("     • Frequency ranks");
+                                println!("     • Semantic field annotations");
+                                println!("     • Register information");
+                                println!();
+                            }
+                            Err(e) => {
+                                pulse_custom(&format!("❌ Failed to export: {}", e), Color::Red, SoundType::Error, 2);
+                            }
+                        }
+                    }
+                    ":feature-vector" => {
+                        let parts: Vec<&str> = input.split_whitespace().collect();
+                        if parts.len() < 2 {
+                            message("Usage: :feature-vector <word>").color(Color::Yellow).send();
+                            message("Example: :feature-vector run").color(Color::Cyan).send();
+                        } else {
+                            let word = parts[1];
+                            if lexicon::multi_def_speech::is_multi_def(word) {
+                                let features = lexicon::multi_def_speech::get_feature_vector(word, None, None, lexicon);
+                                pulse_custom(&format!("Feature vector for '{}': {:?}", word, features), Color::Cyan, SoundType::Beep, 1);
+                                
+                                if let Some(entry) = lexicon::multi_def_speech::get_enriched_entry(word) {
+                                    println!();
+                                    println!("  Enriched data:");
+                                    println!("    • Ambiguity score: {:.2}", entry.ambiguity_score);
+                                    println!("    • Frequency rank: {:?}", entry.frequency_rank);
+                                    println!("    • Semantic field: {:?}", entry.semantic_field);
+                                    println!("    • Register: {:?}", entry.register);
+                                    println!("    • Possible types: {:?}", entry.types);
+                                }
+                            } else {
+                                pulse_custom(&format!("'{}' is not a multi-definition word", word), Color::Yellow, SoundType::Warning, 2);
+                            }
+                        }
+                    }
+                    ":debug-what" => {
+                        println!("\n🔍 Debugging 'what are you':");
+                        let test_words = vec!["what".to_string(), "are".to_string(), "you".to_string()];
+                        println!("  Words: {:?}", test_words);
+                        
+                        // Tag the words
+                        let tagged: Vec<WordType> = test_words.iter()
+                            .enumerate()
+                            .map(|(i, w)| {
+                                let prev = i.checked_sub(1).map(|j| test_words[j].as_str());
+                                let next = test_words.get(i + 1).map(|s| s.as_str());
+                                lexicon.get_type_with_context(w, prev, next)
+                            })
+                            .collect();
+                        println!("  Tags: {:?}", tagged);
+                        
+                        // Check what patterns match
+                        let all_matches = lexicon.match_any_pattern(&test_words);
+                        println!("  All matching patterns: {:?}", all_matches);
+                        
+                        let q_matches = lexicon.match_question_pattern(&test_words);
+                        println!("  Question patterns: {:?}", q_matches);
+                        
+                        let sentence_matches = lexicon.match_sentence_pattern(&test_words);
+                        println!("  Sentence patterns: {:?}", sentence_matches);
+                        
+                        let fragment_matches = lexicon.match_pattern_by_purpose(&test_words, PatternPurpose::Fragment);
+                        println!("  Fragment patterns: {:?}", fragment_matches);
+                        
+                        // Check specific patterns
+                        let target_patterns = ["q_what_are_you", "q_what_are_pronoun", "q_what_are_pronoun_verb"];
+                        for pat_name in target_patterns {
+                            let matches = lexicon.does_pattern_match(&test_words, pat_name);
+                            println!("  Pattern '{}' matches: {}", pat_name, matches);
+                        }
+                        
+                        // Also check patterns that start with q_what
+                        let what_patterns: Vec<&String> = lexicon.patterns.iter()
+                            .filter(|p| p.name.starts_with("q_what") && p.name.contains("are"))
+                            .map(|p| &p.name)
+                            .collect();
+                        println!("  Available 'what are' patterns: {:?}", what_patterns);
+                        println!();
+                    }
                     ":test"     => {
                         pulse_custom("🧪 Running validation tests...", Color::Cyan, SoundType::Beep, 1);
                         run_tests(lexicon);
@@ -335,7 +428,7 @@ fn run(lexicon: &Lexicon) {
                                 .color(Color::Cyan)
                                 .send();
                         } else {
-                            batch_validate(lexicon, parts[1], &mut stats, &settings, &mut logger);
+                            batch_validate(&validator, parts[1], &mut stats, &settings, &mut logger);
                         }
                     }
                     cmd if cmd.starts_with(":suggest") => {
@@ -364,9 +457,10 @@ fn run(lexicon: &Lexicon) {
                         pulse_custom("🎮 Returned to grammar shell", Color::Cyan, SoundType::Beep, 1);
                     }
                     _           => {
-                        let result = validate(lexicon, input, &settings, &mut logger);
-                        let duration = result.1;
-                        stats.record(result.0, duration);
+                        let result = validator.validate_and_print(input);
+                        logger.log_validation_result(input, &result);
+                        let duration = std::time::Instant::now().elapsed().as_millis();
+                        stats.record(result, duration);
                     }
                 }
             }
@@ -375,7 +469,7 @@ fn run(lexicon: &Lexicon) {
     }
 }
 
-fn batch_validate(lexicon: &Lexicon, filename: &str, stats: &mut SessionStats, settings: &Settings, logger: &mut ValidationLogger) {
+fn batch_validate(validator: &CliValidator, filename: &str, stats: &mut SessionStats, settings: &Settings, logger: &mut ValidationLogger) {
     match std::fs::read_to_string(filename) {
         Ok(content) => {
             println!();
@@ -391,8 +485,10 @@ fn batch_validate(lexicon: &Lexicon, filename: &str, stats: &mut SessionStats, s
             
             for (i, line) in lines.iter().enumerate() {
                 print!("  [{:>2}/{}] ", i + 1, lines.len());
-                let result = validate(lexicon, line, settings, logger);
-                stats.record(result.0, result.1);
+                let result = validator.validate_and_print(line);
+                logger.log_validation_result(line, &result);
+                let duration = std::time::Instant::now().elapsed().as_millis();
+                stats.record(result, duration);
                 sleep(Duration::from_millis(300));
             }
             
@@ -407,6 +503,8 @@ fn batch_validate(lexicon: &Lexicon, filename: &str, stats: &mut SessionStats, s
 }
 
 fn run_tests(lexicon: &Lexicon) {
+    let validator = CliValidator::new(lexicon);
+    
     let test_sentences = vec![
         ("The cat sleeps.", true),
         ("The cats sleep.", true),
@@ -418,6 +516,10 @@ fn run_tests(lexicon: &Lexicon) {
         ("They is running.", false),
         ("I am a doctor.", true),
         ("Me am a doctor.", false),
+        ("What am I?", true),
+        ("What am I", true),
+        ("What are you?", true),
+        ("What are you", true),
         ("Where is the station?", true),
         ("Where the station is?", false),
         ("I have two cats.", true),
@@ -427,7 +529,6 @@ fn run_tests(lexicon: &Lexicon) {
         ("She ate three apples.", true),
         ("He is first in line.", true),
         ("Give me half of the pizza.", true),
-        // Fragment tests
         ("Hello", true),
         ("Hi", true),
         ("Yes", true),
@@ -446,12 +547,8 @@ fn run_tests(lexicon: &Lexicon) {
     let mut passed = 0;
     let mut failed = 0;
     
-    // Create a temporary logger for tests (disabled)
-    let mut temp_logger = ValidationLogger::new();
-    
     for (sentence, expected_valid) in test_sentences {
-        let result = validate(lexicon, sentence, &Settings::default(), &mut temp_logger);
-        let is_valid = matches!(result.0, ValidationResult::Valid);
+        let is_valid = validator.is_valid(sentence);
         let passed_test = is_valid == expected_valid;
         
         if passed_test {
@@ -473,391 +570,19 @@ fn run_tests(lexicon: &Lexicon) {
     println!();
 }
 
-fn validate(lexicon: &Lexicon, sentence: &str, settings: &Settings, logger: &mut ValidationLogger) -> (ValidationResult, u128) {
-    let start = Instant::now();
-    let lower = downcase_atom(sentence);
-    let words = split_words(&lower);
-    
-    if words.is_empty() {
-        return (ValidationResult::Error, 0);
-    }
-
-    // Tag every word using context-aware lookup
-    let tagged: Vec<WordType> = words.iter().enumerate()
-        .map(|(i, w)| {
-            let prev = i.checked_sub(1).map(|j| words[j].as_str());
-            let next = words.get(i + 1).map(|s| s.as_str());
-            lexicon.get_type_with_context(w, prev, next)
-        })
-        .collect();
-
-    // =====================================================
-    // NUMBER AGREEMENT SEMANTIC CHECKING
-    // =====================================================
-    for i in 0..words.len() {
-        if let WordType::Number = tagged[i] {
-            if let Some(next_idx) = words.get(i + 1) {
-                let next_tag = &tagged[i + 1];
-                if matches!(next_tag, WordType::NounSg | WordType::NounPl) {
-                    if !lexicon.check_number_agreement(&words[i], next_idx, next_tag) {
-                        let error_msg = lexicon.get_number_agreement_error(&words[i], next_idx, next_tag);
-                        pulse_error_enhanced(&format!("  ✗ {}", error_msg), 2);
-                        println!();
-                        return (ValidationResult::Error, start.elapsed().as_millis());
-                    }
-                }
-            }
-        }
-    }
-
-    // =====================================================
-    // DETECT SENTENCE TYPE AND MATCH APPROPRIATE PATTERNS
-    // =====================================================
-    let trimmed = sentence.trim();
-    let has_question_mark = trimmed.ends_with('?');
-    let lower_trimmed = trimmed.to_lowercase();
-    
-    // Detect question by either question mark OR question word at start
-    let is_question_word_start = lower_trimmed.starts_with("what ") ||
-                                  lower_trimmed.starts_with("where ") ||
-                                  lower_trimmed.starts_with("when ") ||
-                                  lower_trimmed.starts_with("why ") ||
-                                  lower_trimmed.starts_with("who ") ||
-                                  lower_trimmed.starts_with("whom ") ||
-                                  lower_trimmed.starts_with("whose ") ||
-                                  lower_trimmed.starts_with("which ") ||
-                                  lower_trimmed.starts_with("how ") ||
-                                  lower_trimmed == "what" ||
-                                  lower_trimmed == "where" ||
-                                  lower_trimmed == "when" ||
-                                  lower_trimmed == "why" ||
-                                  lower_trimmed == "who" ||
-                                  lower_trimmed == "how";
-    
-    let is_question = has_question_mark || is_question_word_start;
-    let is_short_input = words.len() <= 2;
-    let is_exclamation = trimmed.ends_with('!');
-    let lower_sentence = sentence.to_lowercase();
-    let is_negative = lower_sentence.contains(" not ") || 
-                      lower_sentence.contains("n't") ||
-                      lower_sentence.starts_with("not ") ||
-                      lower_sentence.contains(" never ") ||
-                      lower_sentence.contains(" no ");
-    
-    // Match patterns based on sentence type
-    let pattern_matches = if is_question {
-        // Try question patterns first
-        let q_matches = lexicon.match_question_pattern(&words);
-        if !q_matches.is_empty() {
-            q_matches
-        } else {
-            // Fall back to echo patterns
-            let echo_matches = lexicon.match_echo_pattern(&words);
-            if !echo_matches.is_empty() {
-                echo_matches
-            } else if is_short_input {
-                // For short inputs, try fragment patterns
-                lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
-            } else {
-                lexicon.match_pattern(&words)
-            }
-        }
-    } else if is_negative {
-        let n_matches = lexicon.match_negative_pattern(&words);
-        if !n_matches.is_empty() {
-            n_matches
-        } else if is_short_input {
-            lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
-        } else {
-            lexicon.match_pattern(&words)
-        }
-    } else if is_exclamation {
-        let matches = lexicon.match_pattern(&words);
-        if !matches.is_empty() {
-            matches
-        } else if is_short_input {
-            lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
-        } else {
-            vec![]
-        }
-    } else {
-        let s_matches = lexicon.match_pattern(&words);
-        if !s_matches.is_empty() {
-            s_matches
-        } else if is_short_input {
-            // For short inputs like "Hello", "Yes", "No"
-            let fragment_matches = lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment);
-            if !fragment_matches.is_empty() {
-                fragment_matches
-            } else {
-                lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment)
-            }
-        } else {
-            vec![]
-        }
-    };
-    
-    let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
-    let has_match = !pattern_matches.is_empty();
-    
-    let result_type = if !has_unknowns && has_match {
-        ValidationResult::Valid
-    } else if has_unknowns {
-        ValidationResult::Warning
-    } else {
-        ValidationResult::Error
-    };
-
-    // Log the result
-    match result_type {
-        ValidationResult::Valid => {
-            logger.log_valid(sentence);
-        }
-        ValidationResult::Error => {
-            logger.log_invalid(sentence);
-        }
-        ValidationResult::Warning => {}
-    }
-
-    // Status line
-    match result_type {
-        ValidationResult::Valid => {
-            pulse_custom(&format!("  {}", status_valid()), Color::Green, SoundType::Success, 2);
-        }
-        ValidationResult::Warning => {
-            pulse_custom(&format!("  {} Unknown words detected", status_warn()), Color::Yellow, SoundType::Warning, 3);
-        }
-        ValidationResult::Error => {
-            pulse_error_enhanced(&format!("  {}!!! No pattern match !!!", status_error()), 3);
-        }
-    }
-
-    // Tagged word breakdown
-    print!("     ");
-    for (word, tag) in words.iter().zip(&tagged) {
-        if *tag == WordType::Unknown {
-            print!("{}  ", format!("{}[⚠?]", word).yellow().bold());
-        } else if matches!(result_type, ValidationResult::Error) && !has_unknowns {
-            print!("{}[{}]  ", format!("{}", word).red().bold(), abbrev(tag));
-        } else {
-            print!("{}[{}]  ", word.cyan(), abbrev(tag).dimmed());
-        }
-    }
-    println!();
-
-    // Pattern match feedback
-    if has_match {
-        message("✓ Pattern matched: ")
-            .colored_text(&pattern_matches.join(", "), Color::Cyan)
-            .with_sound(SoundType::Success)
-            .send();
-    } else {
-        let diag = lexicon.diagnose(&words);
-
-        if !diag.unknown.is_empty() {
-            message("⚠ Unknown words detected: ")
-                .colored_text(&diag.unknown.join(", "), Color::Yellow)
-                .with_sound(SoundType::Warning)
-                .send();
-            
-            for unknown in &diag.unknown {
-                let suggestions = lexicon.suggest_corrections(unknown);
-                if !suggestions.is_empty() {
-                    message(&format!("  Did you mean: {}", suggestions.join(", ")))
-                        .color(Color::Cyan)
-                        .send();
-                }
-            }
-        }
-
-        if let Some(pat) = &diag.best_pattern {
-            if let Some(fail) = &diag.best_fail {
-                let error_msg = format!("✗ Closest pattern: {} — '{}' is {} but expected {}", 
-                    pat, fail.word, abbrev(&fail.actual), abbrev(&fail.expected));
-                
-                pulse_error_enhanced(&error_msg, 2);
-                
-                message(&format!("  💡 Problem word: '{}'", fail.word))
-                    .color(Color::Red)
-                    .send();
-                message(&format!("     {}", fail.friendly_message()))
-                    .color(Color::Yellow)
-                    .send();
-            } else {
-                let warn_msg = format!("⚠ Closest pattern: {} — structure mismatch", pat);
-                pulse_warning_enhanced(&warn_msg, 2);
-            }
-        } else {
-            pulse_error_enhanced("✗ No close pattern found — try :patterns to see available structures", 3);
-        }
-    }
-    
-    // Verbose output if enabled
-    if settings.verbose {
-        println!();
-        println!("  {} Verbose Analysis:", "🔍".dimmed());
-        println!("     Words: {:?}", words);
-        println!("     Tags: {:?}", tagged.iter().map(abbrev).collect::<Vec<_>>());
-        println!("     Pattern matches: {}", pattern_matches.len());
-        if !pattern_matches.is_empty() {
-            println!("     Matched: {:?}", pattern_matches);
-        }
-        println!("     Is question: {}", is_question);
-        println!("     Is negative: {}", is_negative);
-        println!("     Is short input: {}", is_short_input);
-    }
-    
-    // Auto-export if enabled
-    if settings.auto_export {
-        export_result(sentence, &result_type, &settings.export_filename);
-    }
-    
-    // Calculate complexity score
-    let complexity = calculate_complexity(&words, &tagged);
-    if complexity > 5.0 {
-        println!("  {} Sentence complexity: {:.1}/10 {}", "📊".cyan(), complexity, "(complex)".red());
-    } else if complexity > 2.0 {
-        println!("  {} Sentence complexity: {:.1}/10 {}", "📊".cyan(), complexity, "(moderate)".yellow());
-    } else {
-        println!("  {} Sentence complexity: {:.1}/10 {}", "📊".cyan(), complexity, "(simple)".green());
-    }
-    
-    println!();
-    
-    let duration = start.elapsed();
-    (result_type, duration.as_millis())
+// Helper trait for logger
+trait ValidationLoggerExt {
+    fn log_validation_result(&mut self, sentence: &str, result: &ValidationResult);
 }
 
-fn export_result(sentence: &str, result: &ValidationResult, filename: &str) {
-    let result_str = match result {
-        ValidationResult::Valid => "VALID ✅",
-        ValidationResult::Warning => "WARNING ⚠",
-        ValidationResult::Error => "ERROR ✗",
-    };
-    
-    if let Ok(mut file) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(filename) 
-    {
-        let _ = writeln!(file, "{}: {}", result_str, sentence);
-    }
-}
-
-fn calculate_complexity(words: &[String], tagged: &[WordType]) -> f64 {
-    let word_count = words.len() as f64;
-    let unique_types = tagged.iter()
-        .filter(|t| !matches!(t, WordType::Unknown))
-        .collect::<std::collections::HashSet<_>>()
-        .len() as f64;
-    
-    let avg_length: f64 = words.iter()
-        .map(|w| w.len() as f64)
-        .sum::<f64>() / word_count.max(1.0);
-    
-    let complexity = (word_count * 0.3) + (unique_types * 0.5) + (avg_length * 0.2);
-    complexity.min(10.0).max(0.0)
-}
-
-// ============================================================================
-// ENHANCED PULSING FUNCTIONS
-// ============================================================================
-
-fn pulse_error_enhanced(text: &str, times: usize) {
-    let pulse_speed = 150;
-    
-    for i in 0..times {
-        print!("\r");
-        for _ in 0..text.len() + 5 {
-            print!(" ");
-        }
-        print!("\r");
-        
-        print!("\r{}", text.color(Color::BrightRed).bold().to_string());
-        io::stdout().flush().unwrap();
-        
-        let _ = play_error_sound();
-        
-        if i < times - 1 {
-            sleep(Duration::from_millis(pulse_speed));
-            print!("\r{}", text.color(Color::Red).dimmed().to_string());
-            io::stdout().flush().unwrap();
-            sleep(Duration::from_millis(pulse_speed));
+impl ValidationLoggerExt for ValidationLogger {
+    fn log_validation_result(&mut self, sentence: &str, result: &ValidationResult) {
+        match result {
+            ValidationResult::Valid => self.log_valid(sentence),
+            ValidationResult::Error => self.log_invalid(sentence),
+            ValidationResult::Warning => {}
         }
     }
-    println!();
-}
-
-fn pulse_warning_enhanced(text: &str, times: usize) {
-    let pulse_speed = 150;
-    
-    for i in 0..times {
-        print!("\r{}", text.color(Color::BrightYellow).bold().to_string());
-        io::stdout().flush().unwrap();
-        let _ = play_warning_sound();
-        
-        if i < times - 1 {
-            sleep(Duration::from_millis(pulse_speed));
-            print!("\r{}", text.color(Color::Yellow).dimmed().to_string());
-            io::stdout().flush().unwrap();
-            sleep(Duration::from_millis(pulse_speed));
-        }
-    }
-    println!();
-}
-
-fn play_error_sound() -> Result<(), String> {
-    if !*SOUND_ENABLED.lock().unwrap() {
-        return Ok(());
-    }
-    messagio::play_error_sound()
-}
-
-fn play_warning_sound() -> Result<(), String> {
-    if !*SOUND_ENABLED.lock().unwrap() {
-        return Ok(());
-    }
-    messagio::play_warning_sound()
-}
-
-fn abbrev(t: &WordType) -> &'static str {
-    match t {
-        WordType::Determiner  => "Det",
-        WordType::QuestionWord => "Q",
-        WordType::NounSg      => "N.sg",
-        WordType::NounPl      => "N.pl",
-        WordType::VerbSg      => "V.sg",
-        WordType::VerbPl      => "V.pl",
-        WordType::VerbBase    => "V.base",
-        WordType::VerbPast    => "V.past",
-        WordType::VerbIng     => "V.ing",
-        WordType::VerbBe      => "V.be",
-        WordType::PronounSubj => "Pro.subj",
-        WordType::PronounObj  => "Pro.obj",
-        WordType::PronounSg3  => "Pro.3sg",
-        WordType::Auxiliary   => "Aux",
-        WordType::Adjective   => "Adj",
-        WordType::Preposition => "Prep",
-        WordType::Adverb      => "Adv",
-        WordType::Conjunction => "Conj",
-        WordType::Apostrophe  => "'",
-        WordType::Number      => "Num",
-        WordType::Ordinal     => "Ord",
-        WordType::Interjection => "Intj",
-        WordType::Unknown     => "?",
-    }
-}
-
-fn status_valid() -> String {
-    format!("✓ VALID")
-}
-
-fn status_warn() -> String {
-    format!("⚠ WARN")
-}
-
-fn status_error() -> String {
-    format!("✗ ERROR")
 }
 
 fn print_help() {
@@ -869,9 +594,9 @@ fn print_help() {
     message("").colored_text("Type any sentence to validate it.", Color::White).send();
     println!();
     message("Status indicators (one beep per pulse):").send();
-    pulse_custom(&format!("  {}", status_valid()), Color::Green, SoundType::Success, 1);
-    pulse_custom(&format!("  {}", status_warn()), Color::Yellow, SoundType::Warning, 1);
-    pulse_error_enhanced(&format!("  {}", status_error()), 1);
+    pulse_custom("  ✓ VALID", Color::Green, SoundType::Success, 1);
+    pulse_custom("  ⚠ WARN", Color::Yellow, SoundType::Warning, 1);
+    pulse_custom("  ✗ ERROR", Color::Red, SoundType::Error, 1);
     println!();
     message("Commands:").send();
     println!("  {} :list      — show all words in lexicon", "▶".green());
@@ -884,6 +609,9 @@ fn print_help() {
     println!("  {} :reset     — reset session statistics", "▶".green());
     println!("  {} :verbose   — toggle verbose output", "▶".green());
     println!("  {} :export    — toggle auto-export to file", "▶".green());
+    println!("  {} :export-ml — export ML training data to JSON", "▶".green());
+    println!("  {} :feature-vector — show feature vector for a word", "▶".green());
+    println!("  {} :debug-what — debug 'what are you' pattern matching", "▶".green());
     println!("  {} :test      — run validation tests", "▶".green());
     println!("  {} :batch     — validate sentences from a file", "▶".green());
     println!("  {} :suggest   — show spelling suggestions", "▶".green());
@@ -910,6 +638,9 @@ fn print_help() {
     println!("  • Reset stats with {}", ":reset".yellow());
     println!("  • Enable verbose mode with {} for detailed analysis", ":verbose".yellow());
     println!("  • Auto-export results with {}", ":export".yellow());
+    println!("  • Export ML training data with {}", ":export-ml".yellow());
+    println!("  • View word feature vectors with {}", ":feature-vector".yellow());
+    println!("  • Debug pattern matching with {}", ":debug-what".yellow());
     println!("  • Run test suite with {}", ":test".yellow());
     println!("  • Batch process files with {} <filename>", ":batch".yellow());
     println!("  • Log results to Markdown files with {}", ":log".yellow());
@@ -986,7 +717,7 @@ fn toggle_audio_menu() {
                     set_pulse_speed_ms(speed);
                     pulse_custom(&format!("Pulse speed set to {}ms", speed), Color::Green, SoundType::Beep, 1);
                 } else {
-                    pulse_error_enhanced("Invalid speed value", 2);
+                    pulse_custom("Invalid speed value", Color::Red, SoundType::Error, 2);
                 }
             }
             "t" => {
@@ -996,7 +727,7 @@ fn toggle_audio_menu() {
                 sleep(Duration::from_millis(300));
                 pulse_custom("⚠ Warning beep", Color::Yellow, SoundType::Warning, 1);
                 sleep(Duration::from_millis(300));
-                pulse_error_enhanced("✗ Error beep", 1);
+                pulse_custom("✗ Error beep", Color::Red, SoundType::Error, 1);
             }
             "b" | "back" => {
                 pulse_custom("Returning to main shell", Color::Cyan, SoundType::Beep, 1);
@@ -1071,7 +802,7 @@ fn show_speed_menu() {
                     set_pulse_speed_ms(speed);
                     pulse_custom(&format!("Pulse speed set to {}ms", speed), Color::Green, SoundType::Beep, 1);
                 } else {
-                    pulse_error_enhanced("Invalid speed value", 2);
+                    pulse_custom("Invalid speed value", Color::Red, SoundType::Error, 2);
                 }
             }
             "b" | "back" => {
