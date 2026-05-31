@@ -397,6 +397,59 @@ pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
 
     MultiDefWord::new("off", vec![WordType::Adverb, WordType::Preposition, WordType::Adjective])
         .with_frequency(250),
+
+    // =====================================================
+    // NOUN / VERB pairs — natural-world / social
+    // =====================================================
+    MultiDefWord::new("mother", vec![WordType::NounSg, WordType::VerbPl])
+        .with_frequency(180)
+        .with_sense_full(WordType::NounSg, "a female parent",
+            vec!["parent", "mom", "mum", "matriarch"],
+            vec!["father", "child"]),
+
+    MultiDefWord::new("bark", vec![WordType::NounSg, WordType::VerbPl])
+        .with_frequency(60)
+        .with_sense_full(WordType::VerbPl, "make a short loud sound (dog) or strip outer layer",
+            vec!["yelp", "yap", "cry", "shout"],
+            vec!["whisper", "silence"]),
+
+    // =====================================================
+    // ADJECTIVE / NOUN pairs — social / legal
+    // =====================================================
+    MultiDefWord::new("criminal", vec![WordType::Adjective, WordType::NounSg])
+        .with_frequency(70)
+        .with_semantic_field(SemanticField::Legal)
+        .with_sense_full(WordType::Adjective, "relating to crime",
+            vec!["illegal", "unlawful", "felonious", "illicit"],
+            vec!["lawful", "legal", "innocent"]),
+
+    MultiDefWord::new("close", vec![WordType::Adjective, WordType::VerbPl, WordType::Adverb])
+        .with_frequency(300)
+        .with_sense_full(WordType::Adjective, "near in distance or relation",
+            vec!["near", "nearby", "adjacent", "intimate"],
+            vec!["far", "distant", "remote"]),
+
+    MultiDefWord::new("best", vec![WordType::Adjective, WordType::NounSg, WordType::Adverb])
+        .with_frequency(350)
+        .with_sense_full(WordType::Adjective, "of the highest quality",
+            vec!["finest", "greatest", "top", "optimal", "superior"],
+            vec!["worst", "poorest", "inferior"]),
+
+    MultiDefWord::new("enough", vec![WordType::Determiner, WordType::Adjective, WordType::Adverb])
+        .with_frequency(200)
+        .with_sense_full(WordType::Adverb, "to a sufficient degree",
+            vec!["sufficiently", "adequately", "satisfactorily"],
+            vec!["insufficiently", "inadequately"]),
+
+    // =====================================================
+    // MEDICAL DOMAIN — adjective with enriched entry
+    // =====================================================
+    MultiDefWord::new("medical", vec![WordType::Adjective, WordType::NounSg])
+        .with_frequency(80)
+        .with_semantic_field(SemanticField::Medical)
+        .with_sense_full(WordType::Adjective, "relating to medicine or health",
+            vec!["clinical", "therapeutic", "health", "pharmaceutical"],
+            vec!["non-medical", "surgical"]),
 ]);
 
 /// Get a feature vector for ML training for a specific word in context
