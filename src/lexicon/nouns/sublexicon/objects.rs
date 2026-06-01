@@ -27,6 +27,14 @@ pub fn load(lexicon: &mut Lexicon) {
     load_sports(lexicon);
     load_musical(lexicon);
     load_medical(lexicon);
+    load_outdoor(lexicon);
+}
+
+fn load_outdoor(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "fence", "gate", "mailbox", "shed", "deck", "patio",
+        "driveway", "porch", "hedge", "trellis", "gazebo", "fountain",
+    ]);
 }
 
 fn load_furniture(lexicon: &mut Lexicon) {

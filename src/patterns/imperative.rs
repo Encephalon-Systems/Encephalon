@@ -30,7 +30,13 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("imperative_verb_pronoun", vec![
         r(WordType::VerbPl), r(WordType::PronounObj)
     ], purpose.clone());
-    
+
+    // Ditransitive imperative: "Tell me the truth." / "Give him a book."
+    lexicon.add_pattern_with_purpose("imperative_verb_pronoun_noun", vec![
+        r(WordType::VerbPl), r(WordType::PronounObj),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
+    ], purpose.clone());
+
     // =====================================================
     // IMPERATIVE WITH PREPOSITIONAL PHRASE
     // =====================================================

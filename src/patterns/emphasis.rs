@@ -150,22 +150,9 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::Adverb), r(WordType::Adjective)
     ], sentence_purpose.clone());
     
-    // =====================================================
-    // AUXILIARY EMPHASIS (do/did for emphasis)
-    // =====================================================
-    
-    // I do believe you
-    lexicon.add_pattern_with_purpose("emphasis_do_verb", vec![
-        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbPl), r(WordType::PronounObj)
-    ], sentence_purpose.clone());
-    
-    // She does work hard
-    lexicon.add_pattern_with_purpose("emphasis_does_verb", vec![
-        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::VerbPl), r(WordType::Adverb)
-    ], sentence_purpose.clone());
-    
-    // He did call me
-    lexicon.add_pattern_with_purpose("emphasis_did_verb", vec![
-        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::VerbPl), r(WordType::PronounObj)
-    ], sentence_purpose);
+    // NOTE: "do/did" emphasis patterns ("I do believe you") were removed — the
+    // slot type system cannot restrict the first verb to do/does/did, so a generic
+    // "PronounSubj VerbPl VerbPl ..." shape wrongly accepted any verb pair
+    // ("I walk tell us"). Reinstate only if do/does/did gain a dedicated type.
+    let _ = sentence_purpose;
 }

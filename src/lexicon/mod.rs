@@ -277,6 +277,117 @@ impl Lexicon {
         result
     }
 
+    /// Resolve the part of speech of every word in a sentence with a second,
+    /// whole-sentence pass on top of the per-word context resolution.
+    ///
+    /// Per-word resolution only sees immediate neighbours, so it cannot tell a
+    /// predicate verb from a noun when the word is a noun/verb homograph
+    /// ("the dogs *run*" vs "the police *report*"). Two safe, global corrections
+    /// are applied here:
+    ///
+    /// 1. **Missing-verb promotion** — if the whole sentence has no verb at all,
+    ///    a noun-tagged homograph after the subject is almost certainly the
+    ///    predicate verb ("the dogs run fast", "the old man walks"). Promote the
+    ///    first such word. This only ever touches sentences that otherwise have
+    ///    no verb, so it cannot break a sentence that already parses.
+    /// 2. **Compound-tail demotion** — if a real finite verb already appeared and
+    ///    a later verb-tagged homograph sits immediately after a noun, it is the
+    ///    head of a compound noun object ("she reads the police report"). Demote
+    ///    it to a noun.
+    pub fn resolve_sentence(&self, words: &[String]) -> Vec<WordType> {
+        let mut tags: Vec<WordType> = (0..words.len())
+            .map(|i| {
+                let prev = i.checked_sub(1).map(|j| words[j].as_str());
+                let next = words.get(i + 1).map(|s| s.as_str());
+                self.get_type_with_context(&words[i], prev, next)
+            })
+            .collect();
+
+        let is_noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
+        let is_verbish = |t: &WordType| matches!(t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
+            | WordType::VerbPast | WordType::VerbIng | WordType::VerbBe | WordType::Auxiliary);
+        let is_subject = |t: &WordType| matches!(t,
+            WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
+
+        let can_be_verb = |w: &str| {
+            self.words.get(w).map_or(false, |ts| ts.iter().any(|t| matches!(t,
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast)))
+                || tag_verb_dynamically(self, w).is_some()
+        };
+        let can_be_noun = |w: &str| {
+            self.words.get(w).map_or(false, |ts| ts.iter().any(is_noun))
+                || detect_noun_form(self, w).is_some()
+        };
+        // Choose the verb/noun form from morphology so the result is deterministic
+        // (tag_verb_dynamically/detect_noun_form iterate hash sets and are not
+        // order-stable). A trailing "-s" marks a 3rd-person-singular verb or a
+        // plural noun ("plays", "runs" / "reports"); anything else is the base
+        // verb / singular noun. Agreement is then verified in match_slots.
+        let has_s_suffix = |w: &str| w.ends_with('s') && !w.ends_with("ss");
+        let verb_form = |w: &str| if has_s_suffix(w) { WordType::VerbSg } else { WordType::VerbPl };
+        let noun_form = |w: &str| if has_s_suffix(w) { WordType::NounPl } else { WordType::NounSg };
+
+        let is_finite = |t: &WordType| matches!(t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast | WordType::VerbBe);
+        let is_main_verb_tag = |t: &WordType| matches!(t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast);
+
+        // 0. Relative clauses. A relative pronoun (who/which/that/whom) directly
+        //    after a noun introduces a clause. When the next word is (or can be) a
+        //    verb it is a subject relative ("the dog that barks", "the man who
+        //    works"): tag the pronoun as a subject pronoun and promote a following
+        //    noun/verb homograph to its verb form. Object relatives where a
+        //    pronoun/determiner follows ("the book that she reads") are left alone.
+        const REL_PRONOUNS: [&str; 4] = ["who", "which", "that", "whom"];
+        for i in 1..words.len() {
+            if REL_PRONOUNS.contains(&words[i].as_str()) && is_noun(&tags[i - 1]) {
+                let promote_next = tags.get(i + 1).map_or(false, |t| {
+                    is_main_verb_tag(t) || (is_noun(t) && can_be_verb(&words[i + 1]))
+                });
+                if promote_next {
+                    tags[i] = WordType::PronounSubj;
+                    if is_noun(&tags[i + 1]) {
+                        tags[i + 1] = verb_form(&words[i + 1]);
+                    }
+                }
+            }
+        }
+
+        // 1. Compound-noun head demotion. A verb-tagged homograph sitting directly
+        //    after a noun is the head of a compound noun phrase when either a real
+        //    predicate verb appears earlier (object compound: "she reads the police
+        //    report") or a finite verb immediately follows it (subject compound:
+        //    "the police report was filed"). The "before / immediately after"
+        //    guard avoids demoting the genuine verb in coordinations like
+        //    "the dog runs and the cat sleeps".
+        for i in 1..words.len() {
+            if is_main_verb_tag(&tags[i]) && is_noun(&tags[i - 1]) && can_be_noun(&words[i]) {
+                let verb_before = tags[..i].iter().any(|t| is_finite(t));
+                let verb_right_after = tags.get(i + 1).map_or(false, |t| is_finite(t));
+                if verb_before || verb_right_after {
+                    tags[i] = noun_form(&words[i]);
+                }
+            }
+        }
+
+        // 2. Missing-verb promotion. If nothing in the sentence is a verb, a
+        //    noun-tagged homograph after the subject is the predicate verb
+        //    ("the dogs run fast", "the old man walks").
+        if !tags.iter().any(|t| is_verbish(t)) {
+            if let Some(subj) = tags.iter().position(|t| is_subject(t)) {
+                for i in (subj + 1)..words.len() {
+                    if is_noun(&tags[i]) && can_be_verb(&words[i]) {
+                        tags[i] = verb_form(&words[i]);
+                        break;
+                    }
+                }
+            }
+        }
+
+        tags
+    }
+
     /// Check context clues and override the base type when evidence is strong.
     /// Handles: ordinal vs adverb, number vs adjective/verb, noun vs verb,
     /// and verb-only words used as nouns after determiners.
@@ -297,6 +408,26 @@ impl Lexicon {
             WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast | WordType::VerbIng));
         let has_number  = types.iter().any(|t| matches!(t, WordType::Number));
         let has_ordinal = types.iter().any(|t| matches!(t, WordType::Ordinal));
+
+        // ── Sentence-initial verb before a determiner/object pronoun → imperative ──
+        // "Close the door." / "Light the candle." / "Tell me the truth."
+        // A sentence-initial adjective or noun is never directly followed by a
+        // determiner or object pronoun in a valid clause, so the verb reading is
+        // unambiguous here (cf. "Close friends are nice." — "friends" is a noun).
+        if prev_word.is_none() && has_verb {
+            if let Some(next) = next_word {
+                if self.has_type(next, &WordType::Determiner)
+                    || self.has_type(next, &WordType::PronounObj)
+                {
+                    if let Some(vt) = types.iter()
+                        .find(|t| matches!(t, WordType::VerbBase | WordType::VerbPl))
+                        .cloned()
+                    {
+                        return vt;
+                    }
+                }
+            }
+        }
 
         // ── Ordinal: prefer Ordinal over Adverb when used in ordinal position ──
         if has_ordinal {
@@ -343,16 +474,23 @@ impl Lexicon {
         // ── Determiner/Adjective before this word → prefer noun (even if verb-only) ──
         if let Some(prev) = prev_word {
             if self.has_type(prev, &WordType::Determiner) || self.has_type(prev, &WordType::Adjective) {
+                // Pre-nominal adjective: when this word can be an adjective and the
+                // next word continues a noun phrase (a noun head, or a further
+                // adjective stacked before the head), resolve it to Adjective even if
+                // it also has a verb or noun sense ("the quick brown fox" — quick and
+                // brown are Adjectives, not nouns/verbs). has_type covers words whose
+                // first dynamic type is a verb sense (e.g. "fox"); get_type_dynamic
+                // covers dynamically-detected nouns not in the static dictionary.
+                let next_continues_np = next_word.map(|nw| {
+                    self.has_type(nw, &WordType::NounSg)
+                        || self.has_type(nw, &WordType::NounPl)
+                        || self.has_type(nw, &WordType::Adjective)
+                        || matches!(self.get_type_dynamic(nw), WordType::NounSg | WordType::NounPl)
+                }).unwrap_or(false);
+                if next_continues_np && types.iter().any(|t| *t == WordType::Adjective) {
+                    return WordType::Adjective;
+                }
                 if has_noun {
-                    // If the next word resolves to a noun, this word is a pre-nominal
-                    // adjective ("a good teacher" — "good" is Adjective, not NounSg).
-                    // Use get_type_dynamic so dynamically-detected nouns are also covered.
-                    let next_is_noun = next_word.map(|nw| {
-                        matches!(self.get_type_dynamic(nw), WordType::NounSg | WordType::NounPl)
-                    }).unwrap_or(false);
-                    if next_is_noun && types.iter().any(|t| *t == WordType::Adjective) {
-                        return WordType::Adjective;
-                    }
                     if let Some(nt) = types.iter().find(|t| matches!(t, WordType::NounSg | WordType::NounPl)).cloned() {
                         return nt;
                     }
@@ -650,10 +788,12 @@ impl Lexicon {
         // after "did", "can", "will", etc. the main verb is always base form.
         let mut saw_auxiliary = false;
 
+        // Whole-sentence resolution so homograph verbs/nouns are tagged using
+        // global context, not just immediate neighbours.
+        let resolved = self.resolve_sentence(words);
+
         while si < slots.len() && wi < words.len() {
-            let prev = wi.checked_sub(1).map(|j| words[j].as_str());
-            let next = words.get(wi + 1).map(|s| s.as_str());
-            let actual = self.get_type_with_context(&words[wi], prev, next);
+            let actual = resolved[wi].clone();
 
             // Track any VerbPast/Auxiliary slot seen so far — after these, base form is correct.
             if matches!(slots[si].word_type, WordType::VerbPast | WordType::Auxiliary) {
@@ -791,7 +931,7 @@ impl Lexicon {
                 }
             }
 
-            if actual == slots[si].word_type {
+            if Self::slot_accepts(&actual, &slots[si].word_type) {
                 wi += 1;
                 si += 1;
             } else if slots[si].optional {
@@ -806,6 +946,20 @@ impl Lexicon {
         }
 
         wi == words.len() && si == slots.len()
+    }
+
+    /// Whether a word's resolved type satisfies a pattern slot's expected type.
+    /// VerbBase and VerbPl are interchangeable: for regular verbs the base form
+    /// equals the plural form ("water", "plant", "walk"), and dynamic tagging is
+    /// not consistent about which it assigns. Subject-verb agreement is enforced
+    /// from the SLOT type (e.g. a VerbPl slot still rejects "he water ..."), so
+    /// accepting a base-form word in a VerbPl slot does not weaken agreement.
+    fn slot_accepts(actual: &WordType, slot_type: &WordType) -> bool {
+        actual == slot_type
+            || matches!(
+                (actual, slot_type),
+                (WordType::VerbBase, WordType::VerbPl) | (WordType::VerbPl, WordType::VerbBase)
+            )
     }
 
     pub fn diagnose(&self, words: &[String]) -> DiagResult {

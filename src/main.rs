@@ -588,7 +588,7 @@ impl ValidationLoggerExt for ValidationLogger {
         match result {
             ValidationResult::Valid => self.log_valid(sentence),
             ValidationResult::Error => self.log_invalid(sentence),
-            ValidationResult::Warning => {}
+            ValidationResult::Warning => self.log_warning(sentence),
         }
     }
 }

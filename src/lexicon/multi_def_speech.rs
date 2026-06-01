@@ -614,6 +614,25 @@ pub fn disambiguate(
         }
     }
 
+    // Sentence-initial verb before a determiner/object pronoun → imperative.
+    // "Close the door." / "Light the candle." A sentence-initial adjective or
+    // noun is never directly followed by a determiner/object pronoun in a valid
+    // clause, so the verb reading is unambiguous (cf. "Close friends are nice.").
+    if prev_word.is_none() {
+        if let Some(next) = next_word {
+            if lexicon.has_type(next, &WordType::Determiner)
+                || lexicon.has_type(next, &WordType::PronounObj)
+            {
+                if entry.types.contains(&WordType::VerbPl) {
+                    return Some(WordType::VerbPl);
+                }
+                if entry.types.contains(&WordType::VerbBase) {
+                    return Some(WordType::VerbBase);
+                }
+            }
+        }
+    }
+
     // Rule 0: After Auxiliary or VerbBase → prefer verb (base/plural form after modals).
     // e.g. "can run", "will go", "should stay" — the word is a verb, not a noun.
     if let Some(prev) = prev_word {

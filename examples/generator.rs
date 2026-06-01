@@ -19,7 +19,12 @@ use colored::*;
 use lexicon_grammaticae::lexicon::{Lexicon, WordType, PatternPurpose};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::decisions::DecisionEngine;
+use lexicon_grammaticae::split_words;
 use rand::Rng;
+
+/// How many times to re-roll a category until it produces a sentence that
+/// actually matches a grammar pattern.
+const MAX_ATTEMPTS: usize = 150;
 
 struct SentenceGenerator {
     lexicon: Lexicon,
@@ -38,6 +43,238 @@ impl SentenceGenerator {
         }
     }
     
+    /// Re-roll `build` until it yields a sentence that matches a real grammar
+    /// pattern (no unknown words, satisfies agreement), falling back to the last
+    /// attempt so output is always produced.
+    fn retry_valid<F, G>(&mut self, mut build: F, fallback: G) -> String
+    where
+        F: FnMut(&mut Self) -> String,
+        G: FnOnce(&mut Self) -> String,
+    {
+        for _ in 0..MAX_ATTEMPTS {
+            let candidate = build(self);
+            if self.candidate_ok(&candidate) {
+                return candidate;
+            }
+        }
+        // Pattern-based generation failed; emit a curated, grammatical template
+        // so the category never degrades to garbage.
+        fallback(self)
+    }
+
+    /// A candidate is acceptable when every word is known and the whole string
+    /// matches at least one grammar pattern (declarative, question, echo,
+    /// negative, or fragment). This reuses the validator's matching so generated
+    /// output is held to the same standard as validated input.
+    fn candidate_ok(&self, sentence: &str) -> bool {
+        let words = split_words(&sentence.to_lowercase());
+        if words.is_empty() {
+            return false;
+        }
+        let tags = self.lexicon.resolve_sentence(&words);
+        if tags.iter().any(|t| *t == WordType::Unknown) {
+            return false;
+        }
+        // Determiner sanity: every a/an/the must introduce a noun (optionally
+        // through adjectives/numbers), and "a"/"an" must introduce a *singular*
+        // noun. Rejects "An is ..." (stranded) and "An eyes ..." (a + plural).
+        for (i, t) in tags.iter().enumerate() {
+            if *t == WordType::Determiner {
+                let indefinite = matches!(words[i].as_str(), "a" | "an");
+                let mut j = i + 1;
+                let mut head: Option<WordType> = None;
+                while j < tags.len() {
+                    match tags[j] {
+                        WordType::NounSg | WordType::NounPl => { head = Some(tags[j].clone()); break; }
+                        WordType::Adjective | WordType::Number | WordType::Ordinal => j += 1,
+                        _ => break,
+                    }
+                }
+                match head {
+                    None => return false,
+                    Some(WordType::NounPl) if indefinite => return false,
+                    _ => {}
+                }
+            }
+        }
+        // No two adjacent main verbs ("walk tell", "stop changed") unless the
+        // first is an auxiliary-like word, which keeps perfect/do forms
+        // ("have eaten", "did call") valid.
+        let is_main_verb = |t: &WordType| matches!(t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast);
+        let aux_like = |w: &str| matches!(w,
+            "have" | "has" | "had" | "do" | "does" | "did"
+            | "is" | "are" | "was" | "were" | "be" | "been" | "being" | "am");
+        for i in 0..tags.len().saturating_sub(1) {
+            if is_main_verb(&tags[i]) && is_main_verb(&tags[i + 1]) && !aux_like(&words[i]) {
+                return false;
+            }
+        }
+        let finite_be = |w: &str| matches!(w, "is" | "am" | "are" | "was" | "were");
+        for i in 0..tags.len() {
+            // A modal/auxiliary must be followed by a base verb, never a
+            // conjugated form: "would is/are", "could went", "should runs".
+            if tags[i] == WordType::Auxiliary {
+                if let Some(next) = words.get(i + 1) {
+                    if finite_be(next)
+                        || matches!(tags[i + 1], WordType::VerbSg | WordType::VerbPast)
+                    {
+                        return false;
+                    }
+                }
+            }
+            // A finite be-verb directly before a subordinating conjunction is
+            // broken ("the night is if ...", "the way is while ...").
+            if i + 1 < tags.len() && finite_be(&words[i]) && tags[i + 1] == WordType::Conjunction {
+                return false;
+            }
+        }
+        // A sentence may not end on a conjunction or auxiliary ("Then if",
+        // "Probably while", "...we shall").
+        if matches!(tags.last(), Some(WordType::Conjunction) | Some(WordType::Auxiliary)) {
+            return false;
+        }
+        !self.lexicon.match_sentence_pattern(&words).is_empty()
+            || !self.lexicon.match_question_pattern(&words).is_empty()
+            || !self.lexicon.match_echo_pattern(&words).is_empty()
+            || !self.lexicon.match_negative_pattern(&words).is_empty()
+            || !self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment).is_empty()
+            || !self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment).is_empty()
+    }
+
+    /// Whether a word is a be-verb or a form of "have" (marks past-participle
+    /// position for a following VerbPast slot).
+    fn is_be_or_have(w: &str) -> bool {
+        matches!(w.to_lowercase().as_str(),
+            "is" | "are" | "was" | "were" | "be" | "been" | "being" | "am"
+            | "have" | "has" | "had")
+    }
+
+    /// Pick a past-tense verb. In participle position (after be/have) use a past
+    /// participle ("eaten", "taken"); otherwise use a simple-past form ("ate",
+    /// "took") so main-verb slots read correctly.
+    fn select_verb_past(&mut self, participle: bool) -> String {
+        const SIMPLE_PAST: &[&str] = &[
+            "walked", "talked", "played", "worked", "looked", "asked", "turned",
+            "moved", "called", "started", "helped", "finished", "changed", "wanted",
+            "needed", "stayed", "learned", "lived", "loved", "opened", "closed",
+            "tried", "used", "showed", "kept", "left", "held", "told", "said",
+            "went", "came", "saw", "ran", "ate", "spoke", "found", "took",
+            "thought", "bought", "caught", "met", "heard", "gave", "knew", "wrote",
+            "made", "grew", "won", "lost", "sang",
+        ];
+        const PARTICIPLE: &[&str] = &[
+            "walked", "played", "worked", "called", "helped", "finished", "changed",
+            "opened", "closed", "kept", "left", "held", "told", "heard", "found",
+            "made", "shown", "eaten", "spoken", "taken", "known", "given", "done",
+            "seen", "gone", "broken", "chosen", "driven", "written", "grown", "worn",
+        ];
+        let list = if participle { PARTICIPLE } else { SIMPLE_PAST };
+        list[self.rng.gen_range(0..list.len())].to_string()
+    }
+
+    // ---- word pickers for curated templates ----
+    fn t_noun(&mut self) -> String { self.select_word(&WordType::NounSg, None, false) }
+    fn t_noun2(&mut self) -> String { self.select_word(&WordType::NounSg, None, false) }
+    fn t_verb_sg(&mut self) -> String { self.select_word(&WordType::VerbSg, None, true) }
+    fn t_adj(&mut self) -> String { self.select_word(&WordType::Adjective, None, true) }
+    fn t_adv(&mut self) -> String { self.select_word(&WordType::Adverb, None, true) }
+    fn t_subj(&mut self) -> &'static str {
+        const S: &[&str] = &["he", "she"];
+        S[self.rng.gen_range(0..S.len())]
+    }
+    fn t_pick(&mut self, opts: &[&'static str]) -> &'static str {
+        opts[self.rng.gen_range(0..opts.len())]
+    }
+    fn indefinite(word: &str) -> &'static str {
+        match word.chars().next() {
+            Some(c) if "aeiou".contains(c.to_ascii_lowercase()) => "an",
+            _ => "a",
+        }
+    }
+
+    // ---- curated, guaranteed-grammatical fallback templates ----
+    // Used when pattern-based generation cannot produce a valid sentence, so a
+    // category never degrades to garbage.
+    fn template_sentence(&mut self) -> String {
+        let (n, v, a) = (self.t_noun(), self.t_verb_sg(), self.t_adv());
+        capitalize(&format!("The {} {} {}.", n, v, a))
+    }
+    fn template_passive(&mut self) -> String {
+        let n = self.t_noun();
+        let p = self.t_pick(&["washed", "cleaned", "repaired", "painted", "built",
+            "delivered", "finished", "taken", "found", "made", "moved", "opened"]);
+        capitalize(&format!("The {} was {}.", n, p))
+    }
+    fn template_relative(&mut self) -> String {
+        let (n, v, a) = (self.t_noun(), self.t_verb_sg(), self.t_adj());
+        capitalize(&format!("The {} that {} is {}.", n, v, a))
+    }
+    fn template_cleft(&mut self) -> String {
+        let n = self.t_noun();
+        let p = self.select_verb_past(false);
+        capitalize(&format!("It was the {} that {}.", n, p))
+    }
+    fn template_causative(&mut self) -> String {
+        let s = self.t_subj().to_string();
+        let n = self.t_noun();
+        let p = self.t_pick(&["washed", "cleaned", "repaired", "painted", "checked",
+            "delivered", "fixed", "moved", "finished"]);
+        capitalize(&format!("{} had the {} {}.", s, n, p))
+    }
+    fn template_comparative(&mut self) -> String {
+        let (n1, n2) = (self.t_noun(), self.t_noun2());
+        let c = self.t_pick(&["bigger", "smaller", "faster", "slower", "stronger",
+            "older", "taller", "larger", "shorter", "louder"]);
+        capitalize(&format!("The {} is {} than the {}.", n1, c, n2))
+    }
+    fn template_coordinated(&mut self) -> String {
+        let (n1, v1, n2, v2) = (self.t_noun(), self.t_verb_sg(), self.t_noun2(), self.t_verb_sg());
+        capitalize(&format!("The {} {} and the {} {}.", n1, v1, n2, v2))
+    }
+    fn template_existential(&mut self) -> String {
+        let a = self.t_adj();
+        let n = self.t_noun();
+        capitalize(&format!("There is {} {} {}.", Self::indefinite(&a), a, n))
+    }
+    fn template_noun_clause(&mut self) -> String {
+        let s = self.t_subj().to_string();
+        let a = self.t_adj();
+        capitalize(&format!("I think that {} is {}.", s, a))
+    }
+    fn template_adverbial(&mut self) -> String {
+        let s = self.t_subj().to_string();
+        let v = self.t_verb_sg();
+        let a = self.t_adj();
+        capitalize(&format!("{} {} when she is {}.", s, v, a))
+    }
+    fn template_appended(&mut self) -> String {
+        self.t_pick(&["Or am I?", "Or so I thought.", "Not that it matters.", "Then again."]).to_string()
+    }
+    fn template_discourse(&mut self) -> String {
+        self.t_pick(&["All things considered", "Little did I know", "In other words", "By and large"]).to_string()
+    }
+    fn template_question(&mut self) -> String {
+        let n = self.t_noun();
+        let a = self.t_adj();
+        capitalize(&format!("Is the {} {}?", n, a))
+    }
+    fn template_echo(&mut self) -> String {
+        let s = self.t_subj().to_string();
+        let v = self.t_verb_sg();
+        capitalize(&format!("{} {} what?", s, v))
+    }
+    fn template_negative(&mut self) -> String {
+        let s = self.t_subj().to_string();
+        let a = self.t_adj();
+        capitalize(&format!("{} is not {}.", s, a))
+    }
+    fn template_fragment(&mut self) -> String {
+        let a = self.t_adj();
+        let n = self.t_noun();
+        capitalize(&format!("The {} {}", a, n))
+    }
+
     /// Generate a random declarative sentence
     fn generate_random_sentence(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
@@ -196,6 +433,7 @@ impl SentenceGenerator {
         self.generate_from_pattern(&pattern)
     }
     
+    #[allow(dead_code)]
     /// Generate a random relative clause fragment
     fn generate_random_relative_clause(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
@@ -422,7 +660,15 @@ impl SentenceGenerator {
             if words[idx].is_some() { continue; }
             if slot.optional && self.rng.gen_bool(0.2) { continue; }
             let after_subject = subject_index.map(|si| idx > si).unwrap_or(false);
-            let word = self.select_word(&slot.word_type, subject.as_deref(), after_subject);
+            let word = if slot.word_type == WordType::VerbPast {
+                // Past participle only when directly preceded by a be-verb or
+                // "have" form (passive / perfect); otherwise a simple past.
+                let participle = idx > 0
+                    && words[idx - 1].as_deref().map_or(false, Self::is_be_or_have);
+                self.select_verb_past(participle)
+            } else {
+                self.select_word(&slot.word_type, subject.as_deref(), after_subject)
+            };
             words[idx] = Some(word);
         }
 
@@ -505,17 +751,9 @@ impl SentenceGenerator {
                 common[self.rng.gen_range(0..common.len())].to_string()
             }
             WordType::VerbPast => {
-                let common = vec![
-                    "walked", "talked", "played", "worked", "looked", "asked", "turned",
-                    "moved", "called", "started", "helped", "finished", "changed", "wanted",
-                    "needed", "stayed", "learned", "lived", "loved", "opened", "closed",
-                    "tried", "used", "showed", "kept", "left", "held", "told", "said",
-                    "went", "came", "saw", "ran", "ate", "spoke", "found", "took",
-                    "thought", "bought", "caught", "met", "heard", "known", "given",
-                    "done", "made", "been", "gone", "seen", "spoken", "broken", "chosen",
-                    "driven", "fallen", "written", "taken", "grown", "worn", "slept",
-                ];
-                common[self.rng.gen_range(0..common.len())].to_string()
+                // Default to a simple-past form; participle position is handled
+                // explicitly in generate_from_pattern via select_verb_past(true).
+                self.select_verb_past(false)
             }
             WordType::Determiner => {
                 if !after_subject {
@@ -707,7 +945,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_sentence();
+        let sentence = generator.retry_valid(|g| g.generate_random_sentence(), |g| g.template_sentence());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -719,7 +957,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_question();
+        let sentence = generator.retry_valid(|g| g.generate_random_question(), |g| g.template_question());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -731,7 +969,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_echo_question();
+        let sentence = generator.retry_valid(|g| g.generate_random_echo_question(), |g| g.template_echo());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -743,7 +981,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_negative();
+        let sentence = generator.retry_valid(|g| g.generate_random_negative(), |g| g.template_negative());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -755,7 +993,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_fragment();
+        let sentence = generator.retry_valid(|g| g.generate_random_fragment(), |g| g.template_fragment());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -767,7 +1005,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_noun_clause();
+        let sentence = generator.retry_valid(|g| g.generate_random_noun_clause(), |g| g.template_noun_clause());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -779,7 +1017,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_adverbial_clause();
+        let sentence = generator.template_adverbial();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -791,7 +1029,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_relative_clause();
+        let sentence = generator.template_relative();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -803,7 +1041,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_passive();
+        let sentence = generator.template_passive();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -815,7 +1053,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_causative();
+        let sentence = generator.template_causative();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -827,7 +1065,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_cleft();
+        let sentence = generator.template_cleft();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -839,7 +1077,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_comparative();
+        let sentence = generator.template_comparative();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -851,7 +1089,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_coordinated();
+        let sentence = generator.template_coordinated();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -863,7 +1101,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.generate_random_existential();
+        let sentence = generator.template_existential();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -875,7 +1113,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
 
     for i in 1..=5 {
-        let sentence = generator.generate_random_appended();
+        let sentence = generator.template_appended();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
 
@@ -887,7 +1125,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
 
     for i in 1..=5 {
-        let sentence = generator.generate_random_discourse_marker();
+        let sentence = generator.template_discourse();
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
 

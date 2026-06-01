@@ -77,4 +77,28 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSg3), r(WordType::VerbBe),
         r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
     ], sentence.clone());
+
+    // Noun subject (with optional stacked adjectives) + verb + prepositional phrase
+    // "The dog runs over the hill." / "The big dog runs over the hill."
+    // "The quick brown fox jumps over the fence."
+    lexicon.add_pattern_with_purpose("det_adj_noun_sg_verbsg_prep_phrase", vec![
+        r(WordType::Determiner), o(WordType::Adjective), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbSg),
+        r(WordType::Preposition), r(WordType::Determiner),
+        o(WordType::Adjective), o(WordType::Adjective), r(WordType::NounSg)
+    ], sentence.clone());
+
+    lexicon.add_pattern_with_purpose("det_adj_noun_pl_verbpl_prep_phrase", vec![
+        r(WordType::Determiner), o(WordType::Adjective), o(WordType::Adjective), r(WordType::NounPl),
+        r(WordType::VerbPl),
+        r(WordType::Preposition), r(WordType::Determiner),
+        o(WordType::Adjective), o(WordType::Adjective), r(WordType::NounSg)
+    ], sentence.clone());
+
+    lexicon.add_pattern_with_purpose("det_adj_noun_sg_verbpast_prep_phrase", vec![
+        r(WordType::Determiner), o(WordType::Adjective), o(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbPast),
+        r(WordType::Preposition), r(WordType::Determiner),
+        o(WordType::Adjective), o(WordType::Adjective), r(WordType::NounSg)
+    ], sentence.clone());
 }

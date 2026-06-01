@@ -44,6 +44,39 @@ impl<'a> Validator<'a> {
     }
     
     /// Validate a sentence and return detailed results
+    /// Split a word sequence on top-level coordinating conjunctions
+    /// ("and"/"but"/"or"). Returns the clauses only when there are at least two
+    /// non-empty ones (no leading/trailing/doubled conjunction).
+    fn split_coordination(words: &[String]) -> Option<Vec<Vec<String>>> {
+        let is_coord = |w: &str| matches!(w, "and" | "but" | "or");
+        if !words.iter().any(|w| is_coord(w)) {
+            return None;
+        }
+        let mut clauses: Vec<Vec<String>> = Vec::new();
+        let mut current: Vec<String> = Vec::new();
+        for w in words {
+            if is_coord(w) {
+                if current.is_empty() {
+                    return None; // leading or doubled conjunction
+                }
+                clauses.push(std::mem::take(&mut current));
+            } else {
+                current.push(w.clone());
+            }
+        }
+        if current.is_empty() {
+            return None; // trailing conjunction
+        }
+        clauses.push(current);
+        if clauses.len() >= 2 { Some(clauses) } else { None }
+    }
+
+    /// Whether a clause stands alone as a valid declarative or negative sentence.
+    fn clause_is_valid(&self, words: &[String]) -> bool {
+        !self.lexicon.match_sentence_pattern(words).is_empty()
+            || !self.lexicon.match_negative_pattern(words).is_empty()
+    }
+
     pub fn validate(&self, sentence: &str) -> ValidationDetails {
         let start = std::time::Instant::now();
         let lower = downcase_atom(sentence);
@@ -65,14 +98,8 @@ impl<'a> Validator<'a> {
             };
         }
 
-        // Tag every word using context-aware lookup
-        let tagged: Vec<WordType> = words.iter().enumerate()
-            .map(|(i, w)| {
-                let prev = i.checked_sub(1).map(|j| words[j].as_str());
-                let next = words.get(i + 1).map(|s| s.as_str());
-                self.lexicon.get_type_with_context(w, prev, next)
-            })
-            .collect();
+        // Tag every word using whole-sentence context-aware resolution
+        let tagged: Vec<WordType> = self.lexicon.resolve_sentence(&words);
 
         // Detect sentence type
         let trimmed = sentence.trim();
@@ -165,8 +192,22 @@ impl<'a> Validator<'a> {
         };
         
         let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
-        let has_match = !pattern_matches.is_empty();
-        
+        let mut pattern_matches = pattern_matches;
+        let mut has_match = !pattern_matches.is_empty();
+
+        // Coordination fallback: a sentence joined by "and"/"but"/"or" is valid
+        // when each coordinated clause is itself a valid sentence
+        // ("The dog runs and the cat sleeps."). Only applied when no single
+        // pattern matched, so it can only accept, never reject.
+        if !has_match && !is_question && !has_unknowns {
+            if let Some(clauses) = Self::split_coordination(&words) {
+                if clauses.iter().all(|c| self.clause_is_valid(c)) {
+                    pattern_matches.push("coordinated_clauses".to_string());
+                    has_match = true;
+                }
+            }
+        }
+
         // Check article correctness
         let article_errors = Self::check_article_errors(sentence);
         
