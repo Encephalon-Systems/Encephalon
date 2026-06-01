@@ -1,38 +1,35 @@
-# 📚 Lexicon Grammaticae
+# Lexicon Grammaticae
 
-**A sophisticated, real-time English grammar validation shell with dynamic lexicon loading and audio-visual feedback.**
+**A real-time English grammar validation library and interactive shell with dynamic lexicon loading and audio-visual feedback.**
 
-Lexicon Grammaticae is a Rust-based natural language processing (NLP) tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a rich pattern-matching engine, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback.
+Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 2,100+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback.
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexicon_grammaticae_example.mp4" controls width="100%"></video>
 
 ---
 
-## ✨ Features
+## Features
 
-- **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, reducing the need for static word lists.
-- **Pattern-Based Grammar**: Validates sentences against a large set of grammatical patterns, including:
-  - Copular, transitive, intransitive, and ditransitive structures.
-  - Questions (WH-, Yes/No, Tag, Echo).
-  - Negation, passive voice, progressive, and perfect tenses.
-  - Conditionals, reported speech, possessives, and imperatives.
-  - Medical domain-specific patterns.
-- **Context-Aware Disambiguation**: Intelligently resolves words with multiple parts of speech (e.g., "run" as noun vs. verb) based on surrounding words (determiners, pronouns, etc.).
-- **Live Pattern Count**: The pattern count is read at runtime — add new patterns to the library and every part of the program reflects the new total automatically, with no hardcoded numbers anywhere.
-- **Interactive Shell** (`lexi`): A user-friendly CLI for testing sentences in real time with audio-visual pulse feedback and a detailed lexicon statistics display.
-- **Grammar-Aware Chatbot** (`chatbot`): A conversational assistant that validates your grammar as you chat, remembers your name and topics, tells jokes, and optionally speaks responses aloud via `espeak`.
-- **Audio-Visual Feedback**: Synchronized visual pulses (green for valid, yellow for warnings, red for errors) and optional audio beeps via `messagio`.
-- **Rich Command Set**: Commands for viewing the lexicon, grammar patterns, adjusting audio/speed, and getting spelling suggestions.
+- **2,100+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more.
+- **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, with ~18,000 generated verb forms and 6,800 noun forms.
+- **Context-Aware Disambiguation**: Resolves words with multiple parts of speech based on surrounding context. Rules cover Auxiliary preference after subject pronouns, VerbIng/NounSg after VerbBe, pre-nominal Adjective detection, and more than a dozen other context patterns.
+- **Multi-Definition Words**: A dedicated disambiguation engine handles 60+ high-frequency ambiguous words (`run`, `fast`, `good`, `light`, `that`, WH-words, etc.) with context-sensitive rule cascades.
+- **Subject-Verb Agreement**: Full enforcement for be-verb forms (`am/is/are/was/were`), do-support (`does/do/did`), singular/plural agreement, and base-form selection after auxiliaries and negation.
+- **Live Pattern Count**: The pattern count is read at runtime from the live lexicon — add new patterns and every binary reflects the new total automatically.
+- **Interactive Shell** (`lexi`): A user-friendly CLI for testing sentences in real time with color-coded pulse feedback and detailed word-tagging display.
+- **Grammar-Aware Chatbot** (`chatbot`): A conversational assistant that validates grammar as you chat, remembers your name and topics, and optionally speaks responses via `espeak`.
+- **Sentence Generator** (`examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
+- **Audio-Visual Feedback**: Synchronized visual pulses and optional audio beeps — green for valid, yellow for warnings, red for errors.
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
 - **Rust**: Install via [rustup.rs](https://rustup.rs/) (MSRV: 2021 edition).
-- **Audio (shell)**: The project uses `rodio` for audio. On Linux, you may need `alsa` or `pulseaudio` development libraries.
-- **Voice (chatbot)**: Requires `espeak` for text-to-speech. Install with:
+- **Audio (shell)**: Uses `rodio`. On Linux you may need `alsa` or `pulseaudio` dev libraries.
+- **Voice (chatbot)**: Requires `espeak` for text-to-speech:
   ```bash
   sudo apt-get install espeak
   # Optional — better voice quality:
@@ -41,103 +38,51 @@ Lexicon Grammaticae is a Rust-based natural language processing (NLP) tool that 
 
 ### Installation
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/your-username/lexicon_grammaticae.git
-   cd lexicon_grammaticae
-   ```
+```bash
+git clone https://codeberg.org/VulpesPhantasma/lexicon_grammaticae.git
+cd lexicon_grammaticae
+cargo run               # grammar shell
+cargo run --example generator   # random sentence generator
+```
 
-2. **Build and run the grammar shell:**
-   ```bash
-   cargo run
-   ```
-
-3. **Build and run the chatbot:**
-   ```bash
-   cargo run --example chatbot
-   ```
-
-   The first build will compile all dependencies (this may take a few minutes). Subsequent runs will be instant.
+The first build compiles all dependencies (a few minutes). Subsequent runs are instant.
 
 ---
 
-## 🖥️ Grammar Shell
+## Grammar Shell
 
-Run with `cargo run`. The shell loads the lexicon and pattern library, prints a statistics summary, then enters an interactive validation loop.
-
-### Startup
-
-On launch, the shell displays a live lexicon statistics block showing word counts broken down by grammatical category, followed by the total number of patterns loaded:
-
-```text
-════════════════════════════════════════════════════════
-                    LEXICON STATS
-════════════════════════════════════════════════════════
-  📚 Total unique words: 1,204
-  ─────────────────────────────────────────────
-  🔤 Verbs:      312 (Pl: 98, Sg: 97, Past: 61, Ing: 54, Be: 2)
-  📚 Nouns:      430 (Sg: 287, Pl: 143)
-  🎨 Adjectives:  88
-  ⚡ Adverbs:     74
-  📍 Prepositions: 21
-  🔗 Conjunctions: 14
-  🔍 Determiners:  11
-  👤 Pronouns:    18 (Subj: 6, Obj: 6, Sg3: 6)
-  ⚙️  Auxiliaries:  12
-  ❓ Question words: 8
-  ─────────────────────────────────────────────
-  📋 Total patterns: 634
-════════════════════════════════════════════════════════
-```
+Run with `cargo run`. The shell loads the lexicon and pattern library, displays a statistics summary, then enters an interactive validation loop.
 
 ### Validation
 
-Type any English sentence and press `Enter` to see the result. Each word is tagged with its grammatical category, and the sentence is matched against the pattern library.
-
 ```text
-╔══════════════════════════════════════════════════════════╗
-║            GRAMMAR VALIDATION SHELL                      ║
-║  Type a sentence. Get instant grammar feedback.          ║
-║  :quit to exit  •  :help for commands                    ║
-╚══════════════════════════════════════════════════════════╝
-
-you > the cat is sleeping on the mat
+you > She has already finished the work.
   ✓ VALID
-     the[Det]  cat[N.sg]  is[V.be]  sleeping[V.ing]  on[Prep]  the[Det]  mat[N.sg]
-✓ Pattern matched: copula_det_adj_noun_sg_is_ing_noun, copula_noun_sg_is_ing_noun
+     she[Pro.subj]  has[V.sg]  already[Adv]  finished[V.past]  the[Det]  work[N.sg]
+✓ Pattern matched:  perfect_pronoun_verbsg_adv_pastpart_det_noun
 
-you > She run quickly
-  ⚠ WARN Unknown words detected
-     She[Pro.subj]  run[⚠?]  quickly[Adv]
-⚠ Unknown words detected: run
-  Did you mean: runs, ran
-⚠ Closest pattern: sv_sg3_verbsg — 'She' is Pro.subj but expected V.sg
-  💡 Problem word: 'She'
-     'She' is a subject pronoun (I/he/she), use object pronoun (me/him/her)
+you > I am not a good person.
+  ✓ VALID
+     i[Pro.subj]  am[V.be]  not[Adv]  a[Det]  good[Adj]  person[N.sg]
+✓ Pattern matched:  neg_cop_i_am_not_det_adj_noun
+
+you > She is are happy.
+  ✗ ERROR  No pattern match
+     she[Pro.subj]  is[V.be]  are[V.be]  happy[Adj]
 ```
-
-### Audio-Visual Feedback
-
-Each result is accompanied by a colour-coded pulse animation and a synchronized audio beep (one beep per pulse):
-
-| Result | Visual | Sound |
-| :--- | :--- | :--- |
-| Valid | Bright green pulse | Single success beep |
-| Unknown words | Yellow pulse | Single warning beep |
-| No pattern match | Dramatic bright-red flashing pulse | Single error beep |
 
 ### Shell Commands
 
 | Command | Description |
 | :--- | :--- |
-| `:help` | Show the command reference and status indicator demo. |
-| `:list` | Display all words currently loaded in the lexicon. |
+| `:help` | Show the command reference. |
+| `:list` | Display all words in the lexicon. |
 | `:stats` | Show the full lexicon statistics block. |
 | `:patterns` | List all loaded grammatical patterns. |
 | `:audio` | Open the audio settings submenu. |
 | `:speed` | Open the animation speed submenu. |
-| `:suggest <word>` | Get spelling suggestions for a word using Levenshtein distance. |
-| `:clear` | Clear the in-memory word type cache. |
+| `:suggest <word>` | Get spelling suggestions using Levenshtein distance. |
+| `:clear` | Clear the word-type cache. |
 | `:quit` / `:exit` | Exit the shell. |
 
 ### Audio Submenu (`:audio`)
@@ -145,49 +90,16 @@ Each result is accompanied by a colour-coded pulse animation and a synchronized 
 | Key | Action |
 | :--- | :--- |
 | `A` | Toggle audio on/off. |
-| `+` | Increase volume by 5%. |
-| `-` | Decrease volume by 5%. |
+| `+` / `-` | Increase/decrease volume by 5%. |
 | `S` | Set a custom pulse speed (50–1000 ms). |
-| `T` | Play a test sequence (success, warning, error). |
+| `T` | Play a test sequence. |
 | `B` | Return to the main shell. |
-
-### Speed Submenu (`:speed`)
-
-| Key | Preset | Pulse speed | Spinner speed |
-| :--- | :--- | :--- | :--- |
-| `1` | Slow | 500 ms | 150 ms |
-| `2` | Normal | 300 ms | 100 ms |
-| `3` | Fast | 150 ms | 60 ms |
-| `4` | Very Fast | 75 ms | 30 ms |
-| `5` | Custom | User-defined | — |
-| `B` | Back | — | — |
 
 ---
 
-## 🤖 Chatbot
+## Chatbot
 
-Run with `cargo run --example chatbot`. The chatbot (`examples/chatbot.rs`) is a grammar-aware conversational assistant named **Lexi**. It validates your grammar as you chat and reports the exact number of patterns it has loaded at startup — automatically updated whenever new patterns are added to the library.
-
-### Startup
-
-```text
-╔══════════════════════════════════════════════════════════════╗
-║                    🤖 LEΧΙ CHATBOT 🤖                        ║
-║         Grammar-Aware Conversational Assistant               ║
-╠══════════════════════════════════════════════════════════════╣
-║  • 634 grammar patterns loaded and ready                     ║
-║  • Chat naturally — I understand real English grammar!       ║
-║  • Validate possessives: 'John's car', 'dogs' park'          ║
-║  • Ask me questions — I understand all question types!       ║
-║  • Type :quit to exit, :help for commands                    ║
-╚══════════════════════════════════════════════════════════════╝
-
-🤖 Lexi: Hello! I'm Lexi, your grammar-aware chatbot! I have loaded
-         634 grammar patterns covering possessives, questions,
-         negations, and much more.
-```
-
-The pattern count shown in the banner and welcome message is read directly from the loaded lexicon at runtime — it is never hardcoded. Adding new patterns to the `patterns/` module and wiring them into `init_patterns()` is all that is needed for Lexi to report the updated total.
+Run with `cargo run --example chatbot`. The chatbot, **Lexi**, is a grammar-aware conversational assistant. It validates your grammar as you chat and reports the live pattern count at startup.
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexi_example.mp4" controls width="100%"></video>
 
@@ -195,128 +107,146 @@ The pattern count shown in the banner and welcome message is read directly from 
 
 | Command | Description |
 | :--- | :--- |
-| `:help` | Show detailed help and command list. |
-| `:memory` | Show conversation memory (name, mood, topics, interaction count, pattern count). |
-| `:clear` | Clear conversation history (name is preserved). |
-| `:patterns` | List all loaded grammar patterns. |
-| `:count` | Display the exact number of grammar patterns loaded. |
+| `:help` | Show detailed help. |
+| `:memory` | Show conversation memory. |
+| `:clear` | Clear conversation history. |
+| `:patterns` | List all grammar patterns. |
+| `:count` | Display the exact number of patterns loaded. |
 | `:grammar` | Toggle inline grammar feedback on/off. |
-| `:voice` | Toggle voice on/off (requires `espeak`). |
-| `:voice on` / `:voice off` | Explicitly enable or disable voice. |
-| `:rate <0.5–2.0>` | Set speaking speed (1.0 is normal). |
-| `:pitch <0–99>` | Set voice pitch (65 is feminine, 40 is masculine). |
-| `:quit` / `:exit` | Exit the chatbot. |
-
-### Things to Try
-
-- Possessives: `"John's car"`, `"the dogs' park"`, `"children's books"`
-- Questions: `"Where is the station?"`, `"What are you doing?"`
-- Feelings: `"I feel tired"`, `"I'm happy today"`
-- Tell Lexi your name: `"My name is Alex"`
-- Ask for a joke: `"Tell me a joke"`
-- Grammar check: say `"check grammar"` before a sentence
+| `:voice` | Toggle voice output. |
+| `:rate <0.5–2.0>` | Set speaking speed. |
+| `:pitch <0–99>` | Set voice pitch. |
+| `:quit` / `:exit` | Exit. |
 
 ---
 
-## 🏗️ Project Architecture
+## Sentence Generator
+
+Run with `cargo run --example generator`. Generates random grammatically valid sentences across all pattern categories using curated common-word lists and two-pass subject detection.
+
+```text
+DECLARATIVE SENTENCES
+ 1. She walked to the store.
+ 2. The dog is sleeping quietly.
+ 3. We have finished the work.
+
+APPENDED CLAUSES (Or am I?, Or so I thought, ...)
+ 1. Or am I?
+ 2. Or so I thought.
+ 3. Not that it matters.
+
+DISCOURSE MARKERS (All things considered, ...)
+ 1. All things considered
+ 2. Little did I know
+ 3. In other words
+```
+
+---
+
+## Pattern Coverage
+
+Patterns are organized into modules under `src/patterns/`. Each module targets a specific grammatical domain:
+
+| Module | Coverage |
+| :--- | :--- |
+| `copular.rs` | Subject + be + adjective/noun |
+| `transitive.rs` | SVO, ditransitive, prepositional verbs, intransitive+adverb |
+| `negation.rs` | Core negation (not, n't, never) |
+| `negation_extended.rs` | Negated noun predicates, adj+noun, location, perfect, progressive, modal |
+| `progressive.rs` | Be + VerbIng, past progressive, progressive+adverb |
+| `passive.rs` + `passive_expanded.rs` | Be + past participle, with and without agent |
+| `questions/` | WH-, yes/no, tag, echo, alternative, negative, rhetorical |
+| `modal_perfect.rs` | Must/might/should + have + past participle |
+| `conditional.rs` + `conditional_expanded.rs` | If/unless/provided clauses |
+| `relative_clauses.rs` | Who/which/that relative clauses |
+| `appended_clauses.rs` | "Or am I?", "or so I thought", "not that it matters", "then again" |
+| `discourse_markers.rs` | "All things considered", "little did I know", "by and large", locative inversion |
+| `sentence_extensions.rs` | Perfect tenses, modal complements, adverb-initial, prep openers, coordinated VPs, time expressions, passive+agent |
+| `hedging.rs` | Epistemic modals, seem/appear, modal+verb+adv/adj |
+| `emphasis.rs` | IT-clefts, WH-clefts, inversion, do-emphasis |
+| `inversion.rs` | Negative adverbial inversion, locative inversion |
+| `subjunctive.rs` | Were/had conditionals |
+| `idioms.rs` + `fixed_expressions.rs` + `phrasal_verbs.rs` | Idiomatic constructions |
+| `collocations.rs` + `corpus_ngrams.rs` | Common word pairings and n-gram sequences |
+
+---
+
+## Examples
+
+**Valid Sentences:**
+
+- `"I am not a doctor."` — negated copular with noun predicate
+- `"She is not a good teacher."` — negated copular with adjective+noun
+- `"They are learning fast."` — progressive with trailing adjective
+- `"Did she call you?"` — past yes/no question with object
+- `"Or am I?"` — rhetorical appended clause
+- `"All things considered"` — participial discourse marker
+- `"Little did I know"` — dramatic fronted inversion
+- `"He must have left early."` — modal perfect
+- `"She has already finished the work."` — perfect with medial adverb
+- `"In the morning she reads the news."` — prepositional-phrase opener
+- `"He wants to learn the truth."` — infinitive complement
+- `"The dog was chased by a cat."` — passive with agent
+
+**Invalid Sentences (correctly rejected):**
+
+- `"She is are happy."` → double be-verb agreement error
+- `"I are tired."` → subject-verb agreement error
+- `"Him walk fast."` → object pronoun in subject position
+
+---
+
+## Architecture
 
 ```text
 src/
-├── lib.rs              # Library entry point
-├── main.rs             # CLI shell, UI, and audio-visual logic
-├── lexicon/            # Lexicon management
-│   ├── mod.rs          # Lexicon struct, WordType enum, caching
-│   ├── core.rs         # Core words (pronouns, auxiliaries, be-verbs)
-│   ├── common.rs       # Common words (determiners, prepositions, conjunctions)
-│   ├── multi_def_speech.rs # Words with multiple POS and disambiguation rules
-│   ├── verbs/          # Verb subsystem (dynamic detection, irregulars, rules)
-│   │   ├── mod.rs
-│   │   ├── irregular.rs
-│   │   ├── rules.rs
-│   │   └── sublexicon.rs
-│   ├── nouns/          # Noun subsystem (plurals, irregulars, sublexicons)
-│   │   ├── mod.rs
-│   │   ├── rules.rs
-│   │   └── sublexicon/
-│   │       ├── mod.rs
-│   │       ├── abstract_.rs
-│   │       ├── animals.rs
-│   │       ├── body.rs
-│   │       ├── food.rs
-│   │       ├── health.rs
-│   │       ├── nature.rs
-│   │       ├── objects.rs
-│   │       ├── people.rs
-│   │       ├── places.rs
-│   │       └── transport.rs
-│   └── adverbs/        # Adverb subsystem (manner, time, place, degree, etc.)
-│       ├── mod.rs
-│       ├── manner.rs
-│       ├── time.rs
-│       ├── place.rs
-│       ├── degree.rs
-│       ├── frequency.rs
-│       ├── connective.rs
-│       └── affirmation.rs
-├── patterns/           # Grammar pattern definitions
-│   ├── mod.rs          # Pattern coordinator and display
-│   ├── fragments.rs    # Noun phrase and fragment patterns
-│   ├── copular.rs      # Subject + be + complement patterns
-│   ├── negation.rs     # Negation patterns (not, n't contractions)
-│   ├── questions.rs    # All question types (WH-, yes/no, tag, echo)
-│   ├── progressive.rs  # Be + verb-ing patterns
-│   ├── transitive.rs   # SVO and related patterns
-│   ├── passive.rs      # Be + past participle patterns
-│   ├── complex.rs      # Perfect tenses, conditionals, reported speech
-│   ├── possessive.rs   # Apostrophe and of-possessives
-│   ├── existential.rs  # "There is/are" patterns
-│   ├── imperative.rs   # Command patterns
-│   ├── comparative.rs  # Comparative and superlative patterns
-│   └── medical.rs      # Medical domain patterns
-├── utils/              # Utilities
-│   ├── mod.rs          # Word splitting, contraction expansion, punctuation handling
-│   └── colors.rs       # Colored output and blink effects
+├── lib.rs                  # Library entry point
+├── main.rs                 # CLI shell, UI, and audio-visual logic
+├── validator.rs            # Core validation logic with agreement checking
+├── lexicon/
+│   ├── mod.rs              # Lexicon struct, WordType enum, disambiguation, caching
+│   ├── common.rs           # Core words (pronouns, be-verbs, auxiliaries, determiners)
+│   ├── multi_def_speech.rs # 60+ ambiguous words with context-sensitive disambiguation
+│   ├── verbs/              # Verb subsystem (dynamic detection, ~18,000 generated forms)
+│   │   ├── irregular.rs    # Irregular verb paradigms
+│   │   ├── rules.rs        # Suffix-rule engine (ing/s/ed generation)
+│   │   └── sublexicon.rs   # ~1,000 base verbs (A–Z)
+│   ├── nouns/              # Noun subsystem (plurals, ~6,800 forms)
+│   │   ├── rules.rs        # Plural detection heuristics
+│   │   └── sublexicon/     # Abstract, animals, body, food, health, nature, objects,
+│   │                       # people, places, transport
+│   ├── adjectives/         # 1,700+ adjectives (age, color, emotion, quality, etc.)
+│   ├── adverbs/            # 1,300+ adverbs (manner, time, place, degree, frequency, etc.)
+│   ├── prepositions/       # 776 prepositions (simple, compound, spatial, temporal, etc.)
+│   ├── numbers/            # Cardinal, ordinal, fractional number forms
+│   └── semantics/          # Semantic analysis, coherence scoring, sentiment
+├── patterns/
+│   ├── mod.rs              # Pattern coordinator (loads all modules, prints count)
+│   ├── [40+ pattern modules — see Pattern Coverage table above]
+│   └── errors/             # Error-detection patterns (agreement, article, perfect tense)
+├── decisions/              # Word selection logic for the generator
+│   ├── verb_selector.rs    # Agreement-aware verb selection
+│   ├── subject_selector.rs # Subject word selection
+│   └── determiner_selector.rs # Article selection (a/an/the)
 └── examples/
-    └── chatbot.rs      # Grammar-aware conversational chatbot (Lexi)
+    ├── generator.rs        # Random valid sentence generator
+    ├── chatbot.rs          # Grammar-aware conversational chatbot (Lexi)
+    ├── diagnose_patterns.rs
+    └── lexi.rs
 ```
 
 ### Key Components
 
-- **`Lexicon`**: A `HashMap<String, Vec<WordType>>` mapping words to their possible parts of speech. Provides methods for dynamic type detection, caching, and pattern matching.
-- **`WordType`**: An enum representing all grammatical categories (e.g., `NounSg`, `VerbPl`, `Auxiliary`, `Determiner`).
-- **`Pattern`**: Defines a sequence of required/optional `WordType` slots with a priority for matching.
+- **`Lexicon`**: A `HashMap<String, Vec<WordType>>` mapping words to their possible parts of speech. Includes context-aware type resolution, a static word-type cache, and agreement checking via `match_slots`.
+- **`WordType`**: An enum of all grammatical categories (`NounSg`, `VerbPl`, `Auxiliary`, `Determiner`, `VerbBe`, `VerbBase`, etc.).
+- **`Pattern`**: A named sequence of required/optional `Slot`s with priority and purpose (`Sentence`, `Question`, `Negative`, `Fragment`, `ValidFragment`, `EchoQuestion`).
+- **`PatternPurpose`**: Guides which pattern pool the validator searches first, enabling the validator to distinguish questions from declarations from fragments without re-matching everything.
 - **Dynamic Detection**: `verbs/rules.rs` and `nouns/rules.rs` use suffix stripping and rule-based heuristics to identify derived forms without explicit dictionary entries.
-- **Disambiguation**: `multi_def_speech` provides context-sensitive type selection for ambiguous words (e.g., "record" as noun or verb).
-- **`PATTERN_COUNT`**: A `OnceLock<usize>` set once at startup from the live lexicon. Every binary and response string reads from it — no count is ever hardcoded.
+- **Disambiguation**: `multi_def_speech.rs` provides context-sensitive type selection for ambiguous words, with eight cascading rules (auxiliary preference, determiner-noun, pre-nominal adjective, before-noun detection, after-preposition, after-"to" infinitive, adverb guard, default).
 
 ---
 
-## 🧪 Examples
-
-**Valid Sentences:**
-
-- `"I am a doctor."`
-- `"He is running quickly."`
-- `"Where did you put the book?"`
-- `"The car was repaired by a mechanic."`
-- `"If it rains, we will stay home."`
-- `"She has been working all day."`
-- `"John's car is red."`
-- `"The dogs are barking loudly."`
-- `"Can you help me?"`
-- `"There is a cat on the roof."`
-
-**Invalid Sentences (with helpful error messages):**
-
-- `"Me go store."` → *'Me' is an object pronoun, use subject pronoun 'I'.*
-- `"She run fast."` → *'run' is plural form, but singular verb required (adds -s/-es).*
-- `"He don't like it."` → *Subject-verb agreement error with negation.*
-- `"The children is playing."` → *'is' is singular be form, but plural subject requires 'are'.*
-- `"I have went home."` → *'went' is simple past, but past participle 'gone' required with 'have'.*
-
----
-
-## ⚙️ Dependencies
+## Dependencies
 
 | Crate | Purpose |
 | :--- | :--- |
@@ -324,51 +254,37 @@ src/
 | [`rodio`](https://crates.io/crates/rodio) | Audio playback for beep sounds on validation results. |
 | [`once_cell`](https://crates.io/crates/once_cell) | Lazy static initialization for caches and constant data. |
 | [`messagio`](https://codeberg.org/VulpesPhantasma/messagio) | Enhanced messaging and audio-visual effects (pulsing, spinners, sound). |
-| [`rand`](https://crates.io/crates/rand) | Random number generation used by the chatbot for varied responses. |
+| [`rand`](https://crates.io/crates/rand) | Random number generation for the sentence generator and chatbot. |
 | `cfg-if` | Conditional compilation macros for cross-platform compatibility. |
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
-Contributions are welcome! Areas for improvement include:
+Contributions are welcome. Areas for improvement:
 
-- **New Patterns**: Expand the pattern library (e.g., cleft sentences, relative clauses, more complex conditionals). Any patterns registered in `init_patterns()` are picked up automatically by both the shell and the chatbot.
-- **Performance**: Optimize `HashMap` lookups with `ahash` or `fxhash` for faster word lookups.
-- **Serialization**: Add `serde` support to save and load the compiled lexicon, reducing startup time.
-- **Unicode**: Extend word splitting and detection to handle non-ASCII characters and international text.
-- **Test Coverage**: Add unit tests for edge cases in verb/noun suffix detection and pattern matching.
-- **Spelling Suggestions**: Improve the Levenshtein distance algorithm with word frequency weighting.
-- **Chatbot Intents**: Add new `Intent` variants and response pools to `examples/chatbot.rs` for richer conversation.
+- **New Patterns**: Register new patterns in `init_patterns()` and they are picked up automatically by the shell, chatbot, and generator.
+- **Disambiguation Rules**: Extend `multi_def_speech.rs` or `resolve_with_context` in `mod.rs` for finer-grained context handling.
+- **Performance**: Swap the `HashMap` for `ahash` or `fxhash` for faster word lookups.
+- **Serialization**: Add `serde` support to serialize the compiled lexicon and reduce startup time.
+- **Test Coverage**: Add unit tests for edge cases in verb/noun suffix detection, pattern matching, and agreement checking.
 
-Please open an issue or submit a pull request on GitHub.
+Please open an issue or submit a pull request on Codeberg.
 
 ---
 
-## 📄 License
+## License
 
 This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
 
-You are free to:
-
-- Use this software commercially.
-- Modify and distribute copies.
-- Charge for the software.
-
-Under the following conditions:
-
-- Disclose source code of derivative works.
-- License derivative works under the same GPLv3.
-- State all changes made to the code.
-- Include copyright and license notices.
+You are free to use, modify, and distribute this software commercially, provided that derivative works are also licensed under GPLv3 and all source changes are disclosed.
 
 ---
 
-## 🙏 Acknowledgements
+## Acknowledgements
 
 - Built with Rust and its amazing ecosystem.
 - Inspired by traditional grammar checkers (e.g., LanguageTool) and modern NLP techniques.
 - Audio effects powered by the `rodio` crate.
 - Terminal effects powered by the `colored` and `messagio` crates.
 - Voice output powered by `espeak`.
-- Thanks to all open-source contributors who make Rust libraries possible.
