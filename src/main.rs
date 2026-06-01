@@ -117,13 +117,15 @@ impl Default for Settings {
     }
 }
 
+fn is_audio_available() -> bool {
+    rodio::OutputStream::try_default().is_ok()
+}
+
 fn main() {
     use std::io::IsTerminal;
 
     let mut config = load_config();
-    // Disable audio when not in an interactive terminal; the audio backend
-    // panics with OS error 13 (Permission Denied) if no sound device is reachable.
-    if !std::io::stdout().is_terminal() {
+    if config.audio_enabled && (!std::io::stdout().is_terminal() || !is_audio_available()) {
         config.audio_enabled = false;
     }
     apply_config(&config);
