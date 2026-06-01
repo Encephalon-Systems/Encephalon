@@ -59,21 +59,17 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Very low frequency (0-20%)
     count += add(lexicon, &[
-        "hardly", "scarcely", "barely", "almost never", "practically never",
-        "virtually never", "rarely ever", "seldom ever", "never",
+        "hardly", "scarcely", "barely", "never",
     ]);
     
     // Definite frequency (specific counts)
     count += add(lexicon, &[
-        "once", "twice", "thrice", "once weekly", "twice monthly",
-        "three times", "four times", "multiple times", "numerous times",
-        "countless times", "innumerable times", "several times",
+        "once", "twice", "thrice",
     ]);
     
     // Indefinite frequency
     count += add(lexicon, &[
-        "frequently", "repeatedly", "many times", "numerous times",
-        "countless times", "innumerable times", "innumerably",
+        "frequently", "repeatedly", "innumerably",
         "copiously", "abundantly", "plentifully", "profusely",
     ]);
     

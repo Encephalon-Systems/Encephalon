@@ -26,7 +26,6 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     // Strong affirmation
     count += add(lexicon, &[
         "absolutely", "definitely", "certainly", "undoubtedly", "unquestionably",
-        "indubitably", "incontestably", "irrefutably", "undeniable",
         "assuredly", "surely", "positively", "emphatically", "adamantly",
         "vigorously", "forcefully", "passionately", "wholeheartedly",
     ]);
@@ -43,27 +42,21 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Negation adverbs (no/negative)
     count += add(lexicon, &[
-        "no", "not", "never", "nay", "negative", "nowise", "nohow",
-        "none", "nothing", "nowhere", "no longer", "no more", "nope",
-        "nah", "nix", "not at all", "by no means", "not in the least",
+        "no", "not", "never", "nay", "negative",
+        "none", "nothing", "nowhere", "nope",
+        "nah",
     ]);
     
     // Probability adverbs (certainty spectrum)
     count += add(lexicon, &[
         // 100% certain
         "absolutely", "definitely", "certainly", "undoubtedly", "indisputably",
-        // 90-99%
-        "almost certainly", "very likely", "highly likely", "in all likelihood",
         // 70-89%
         "likely", "probably", "presumably", "supposedly",
         // 50-69%
         "possibly", "perhaps", "maybe", "conceivably",
         // 30-49%
         "unlikely", "improbably", "doubtfully", "questionably",
-        // 10-29%
-        "very unlikely", "highly unlikely", "almost certainly not",
-        // 0-9%
-        "certainly not", "definitely not", "absolutely not",
     ]);
     
     // Degree of certainty
@@ -84,10 +77,9 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Rhetorical affirmation
     count += add(lexicon, &[
-        "indeed", "truly", "verily", "forsooth", "certainly",
+        "indeed", "truly", "certainly",
         "assuredly", "emphatically", "decidedly", "distinctly",
-        "unequivocally", "unambiguously", "unmistakably", "demonstrably",
-        "verifiably", "confirmably", "tangibly", "perceptibly",
+        "unequivocally", "unambiguously", "unmistakably",
     ]);
     
     count

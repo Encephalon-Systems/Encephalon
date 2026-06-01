@@ -9,44 +9,44 @@ pub fn load(lexicon: &mut Lexicon) {
     let valid_fragment = PatternPurpose::ValidFragment;
     
     // =====================================================
-    // STANDALONE QUESTION WORDS
+    // STANDALONE QUESTION WORDS (valid on their own or with "?")
     // =====================================================
-    
+
     lexicon.add_pattern_with_purpose("frag_qword_what", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
-    
+    ], valid_fragment.clone());
+
     lexicon.add_pattern_with_purpose("frag_qword_where", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
-    
+    ], valid_fragment.clone());
+
     lexicon.add_pattern_with_purpose("frag_qword_when", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
-    
+    ], valid_fragment.clone());
+
     lexicon.add_pattern_with_purpose("frag_qword_why", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
-    
+    ], valid_fragment.clone());
+
     lexicon.add_pattern_with_purpose("frag_qword_who", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
-    
+    ], valid_fragment.clone());
+
     lexicon.add_pattern_with_purpose("frag_qword_whom", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
-    
+    ], valid_fragment.clone());
+
     lexicon.add_pattern_with_purpose("frag_qword_whose", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
-    
+    ], valid_fragment.clone());
+
     lexicon.add_pattern_with_purpose("frag_qword_which", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
-    
+    ], valid_fragment.clone());
+
     lexicon.add_pattern_with_purpose("frag_qword_how", vec![
         r(WordType::QuestionWord)
-    ], purpose.clone());
+    ], valid_fragment.clone());
     
     // =====================================================
     // SINGLE-WORD INTERJECTIONS AND GREETINGS

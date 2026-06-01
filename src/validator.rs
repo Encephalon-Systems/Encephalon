@@ -1,7 +1,10 @@
-// src/validator.rs - Grammar validation logic (library-friendly)
+// src/validator.rs - Grammar validation logic with article error detection
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
 use crate::utils::{split_words, downcase_atom};
+use crate::lexicon::semantics::{SemanticAnalyzer, SemanticResult};
+
+pub use crate::lexicon::semantics::Sentiment;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValidationResult {
@@ -21,17 +24,25 @@ pub struct ValidationDetails {
     pub is_exclamation: bool,
     pub complexity: f64,
     pub duration_ms: u128,
+    pub semantic: Option<SemanticResult>,
+    pub grammar_issues: Vec<String>,
 }
 
 pub struct Validator<'a> {
     pub lexicon: &'a Lexicon,
+    semantic_analyzer: Option<SemanticAnalyzer>,
 }
 
 impl<'a> Validator<'a> {
     pub fn new(lexicon: &'a Lexicon) -> Self {
-        Self { lexicon }
+        let semantic_analyzer = Some(SemanticAnalyzer::new(lexicon.clone()));
+        
+        Self {
+            lexicon,
+            semantic_analyzer,
+        }
     }
-
+    
     /// Validate a sentence and return detailed results
     pub fn validate(&self, sentence: &str) -> ValidationDetails {
         let start = std::time::Instant::now();
@@ -49,6 +60,8 @@ impl<'a> Validator<'a> {
                 is_exclamation: false,
                 complexity: 0.0,
                 duration_ms: start.elapsed().as_millis(),
+                semantic: None,
+                grammar_issues: vec!["Empty sentence".to_string()],
             };
         }
 
@@ -98,38 +111,53 @@ impl<'a> Validator<'a> {
                           lower_sentence.contains(" no ");
         let is_short_input = words.len() <= 2;
         
-        // Match patterns based on sentence type
+        // Match patterns based on sentence type - prioritize fragments for short inputs
         let pattern_matches = if is_question {
-            // Questions: only match question patterns
-            self.lexicon.match_question_pattern(&words)
+            let q_matches = self.lexicon.match_question_pattern(&words);
+            if !q_matches.is_empty() {
+                q_matches
+            } else {
+                // Short questions like "Why?" or "Who?" are valid fragments
+                let vf = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment);
+                if !vf.is_empty() { vf } else {
+                    self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+                }
+            }
         } else if is_negative {
-            // Negatives: try negative patterns first, then sentence patterns
             let n_matches = self.lexicon.match_negative_pattern(&words);
             if !n_matches.is_empty() {
                 n_matches
             } else {
                 self.lexicon.match_sentence_pattern(&words)
             }
+        } else if is_short_input {
+            // For short inputs (1-2 words), try fragment patterns first
+            let fragment_matches = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment);
+            if !fragment_matches.is_empty() {
+                fragment_matches
+            } else {
+                let regular_fragments = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment);
+                if !regular_fragments.is_empty() {
+                    regular_fragments
+                } else {
+                    // Then try sentence patterns
+                    self.lexicon.match_sentence_pattern(&words)
+                }
+            }
         } else {
-            // Declarative: try sentence patterns first
+            // For longer inputs, try sentence patterns first
             let s_matches = self.lexicon.match_sentence_pattern(&words);
             if !s_matches.is_empty() {
                 s_matches
             } else {
-                // Try ValidFragment patterns (for noun phrases like "what you are")
                 let valid_fragment_matches = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment);
                 if !valid_fragment_matches.is_empty() {
                     valid_fragment_matches
                 } else {
-                    // Then try regular fragments
                     let fragment_matches = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment);
                     if !fragment_matches.is_empty() {
                         fragment_matches
-                    } else if is_short_input {
-                        // For short inputs, try ValidFragment again as fallback
-                        self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment)
                     } else {
-                        // Finally try any non-error pattern
                         self.lexicon.match_non_error_pattern(&words)
                     }
                 }
@@ -139,8 +167,38 @@ impl<'a> Validator<'a> {
         let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
         let has_match = !pattern_matches.is_empty();
         
-        let result = if !has_unknowns && has_match {
-            ValidationResult::Valid
+        // Check article correctness
+        let article_errors = Self::check_article_errors(sentence);
+        
+        // Collect grammar issues
+        let mut grammar_issues = Vec::new();
+        for err in &article_errors {
+            grammar_issues.push(err.clone());
+        }
+        
+        // Semantic analysis
+        let semantic = if let Some(ref analyzer) = self.semantic_analyzer {
+            let semantic_result = analyzer.analyze(sentence);
+            
+            if !semantic_result.coherence.plausible {
+                grammar_issues.push(format!("Semantic plausibility: {:.0}%", semantic_result.coherence.plausibility * 100.0));
+                for violation in &semantic_result.coherence.violations {
+                    grammar_issues.push(violation.clone());
+                }
+            }
+            
+            Some(semantic_result)
+        } else {
+            None
+        };
+        
+        // Determine validation result
+        let grammar_result = if !has_unknowns && has_match {
+            if !article_errors.is_empty() {
+                ValidationResult::Error
+            } else {
+                ValidationResult::Valid
+            }
         } else if has_unknowns {
             ValidationResult::Warning
         } else {
@@ -150,7 +208,7 @@ impl<'a> Validator<'a> {
         let complexity = self.calculate_complexity(&words, &tagged);
         
         ValidationDetails {
-            result,
+            result: grammar_result,
             words,
             tags: tagged,
             matched_patterns: pattern_matches,
@@ -159,7 +217,90 @@ impl<'a> Validator<'a> {
             is_exclamation,
             complexity,
             duration_ms: start.elapsed().as_millis(),
+            semantic,
+            grammar_issues,
         }
+    }
+    
+    /// Check for article errors
+    fn check_article_errors(sentence: &str) -> Vec<String> {
+        let words: Vec<&str> = sentence.split_whitespace().collect();
+        let mut errors = Vec::new();
+        let mut i = 0;
+        
+        while i < words.len() {
+            let word = words[i].to_lowercase();
+            
+            // "a" before vowel sound → ERROR
+            if word == "a" && i + 1 < words.len() {
+                let next_word = words[i + 1];
+                if Self::starts_with_vowel_sound(next_word) {
+                    errors.push(format!("Use 'an' instead of 'a' before '{}'", next_word));
+                }
+            }
+            
+            // "an" before consonant sound → ERROR
+            if word == "an" && i + 1 < words.len() {
+                let next_word = words[i + 1];
+                if !Self::starts_with_vowel_sound(next_word) {
+                    errors.push(format!("Use 'a' instead of 'an' before '{}'", next_word));
+                }
+            }
+            
+            i += 1;
+        }
+        
+        errors
+    }
+    
+    /// Check if a word starts with a vowel sound (for a/an rule)
+    fn starts_with_vowel_sound(word: &str) -> bool {
+        let lower = word.to_lowercase();
+        let first_char = lower.chars().next().unwrap_or(' ');
+        
+        // Vowel letters
+        if matches!(first_char, 'a' | 'e' | 'i' | 'o' | 'u') {
+            return true;
+        }
+        
+        // Silent 'h' cases
+        let silent_h_words = ["hour", "honor", "honest", "heir", "herb", "honorable", "hourly", "honorary"];
+        for h_word in silent_h_words {
+            if lower.starts_with(h_word) {
+                return true;
+            }
+        }
+        
+        // 'u' that sounds like "you" (consonant sound)
+        let consonant_u_words = ["university", "unicorn", "union", "united", "useful", "usual", 
+                                  "ukulele", "utensil", "utility", "unicycle", "uranium", 
+                                  "urinal", "uterus", "utopia", "uniform", "unit", "universe"];
+        for u_word in consonant_u_words {
+            if lower.starts_with(u_word) {
+                return false;
+            }
+        }
+        
+        // 'eu' that sounds like "yoo"
+        let consonant_eu_words = ["europe", "euro", "eucalyptus", "euphemism", "euphoria", 
+                                   "european", "eurozone", "euthanasia"];
+        for eu_word in consonant_eu_words {
+            if lower.starts_with(eu_word) {
+                return false;
+            }
+        }
+        
+        // 'one' sounds like "wun"
+        if lower.starts_with("one") {
+            return false;
+        }
+        
+        // 'once' sounds like "wuns"
+        if lower.starts_with("once") {
+            return false;
+        }
+        
+        false
     }
     
     /// Validate and return just the result (no details)
@@ -172,7 +313,25 @@ impl<'a> Validator<'a> {
         matches!(self.validate(sentence).result, ValidationResult::Valid)
     }
     
-    /// Get diagnostic information for a sentence (without printing)
+    /// Check if a sentence is semantically plausible
+    pub fn is_plausible(&self, sentence: &str) -> bool {
+        if let Some(ref analyzer) = self.semantic_analyzer {
+            analyzer.is_plausible(sentence)
+        } else {
+            true
+        }
+    }
+    
+    /// Get semantic analysis for a sentence
+    pub fn analyze_semantics(&self, sentence: &str) -> Option<SemanticResult> {
+        if let Some(ref analyzer) = self.semantic_analyzer {
+            Some(analyzer.analyze(sentence))
+        } else {
+            None
+        }
+    }
+    
+    /// Get diagnostic information for a sentence
     pub fn diagnose(&self, sentence: &str) -> crate::lexicon::DiagResult {
         let lower = downcase_atom(sentence);
         let words = split_words(&lower);
@@ -187,6 +346,12 @@ impl<'a> Validator<'a> {
     /// Get the tagged word types for a sentence
     pub fn get_tags(&self, sentence: &str) -> Vec<WordType> {
         self.validate(sentence).tags
+    }
+    
+    /// Validate with full semantic report
+    pub fn validate_with_semantics(&self, sentence: &str) -> (ValidationResult, Option<SemanticResult>) {
+        let details = self.validate(sentence);
+        (details.result, details.semantic)
     }
     
     fn calculate_complexity(&self, words: &[String], tagged: &[WordType]) -> f64 {

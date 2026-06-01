@@ -18,29 +18,23 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "soon", "later", "earlier", "immediately", "instantly", "suddenly",
         "eventually", "finally", "ultimately", "already", "yet", "still",
         "just", "recently", "lately", "shortly", "presently",
-        "momentarily", "forthwith", "heretofore", "hereafter",
+        "momentarily",
         "concurrently", "simultaneously", "contemporaneously",
     ]);
     
     // Past time adverbs
     count += add(lexicon, &[
-        "before", "previously", "formerly", "once", "hitherto",
-        "theretofore", "erstwhile", "anciently", "historically",
+        "before", "previously", "formerly", "once", "historically",
         "originally", "initially", "prematurely", "belatedly",
-        "ago", "back", "earlier", "prior", "aforementioned",
-        "heretofore", "theretofore", "wheretofore",
-        "in the past", "traditionally", "conventionally",
-        "bygone", "foretime", "yesteryear",
+        "ago", "back", "earlier", "prior",
+        "traditionally", "conventionally",
     ]);
     
     // Future time adverbs
     count += add(lexicon, &[
         "afterwards", "subsequently", "thereafter", "henceforth",
-        "henceforward", "thenceforth", "thenceforward", "hereafter",
-        "hereinafter", "thereinafter", "whereafter",
-        "upcomingly", "impendingly", "forthcomingly",
-        "eventually", "ultimately", "in due course", "presently",
-        "by and by", "in the future", "later on",
+        "henceforward",
+        "eventually", "ultimately", "presently",
     ]);
     
     // Duration adverbs
@@ -49,9 +43,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "forever", "eternally", "endlessly", "perpetually", "incessantly",
         "continuously", "constantly", "continually", "uninterruptedly",
         "intermittently", "sporadically", "occasionally", "frequently",
-        "transiently", "ephemerally", "fleeting", "momentarily",
-        "protractedly", "lengthily", "prolongedly", "extendedly",
-        "enduringly", "lastingly", "abidingly", "persistently",
+        "lastingly", "persistently",
     ]);
     
     // Frequency with time periods
@@ -80,9 +72,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     count += add(lexicon, &[
         "approximately", "roughly", "about", "around", "circa",
         "nearly", "almost", "practically", "virtually", "essentially",
-        "generally", "broadly", "loosely", "approximately",
-        "roughly speaking", "more or less", "or so",
-        "in the vicinity of", "in the neighborhood of",
+        "generally", "broadly", "loosely",
+        "or so",
     ]);
     
     // Relative time adverbs
@@ -117,7 +108,6 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     count += add(lexicon, &[
         "soon", "shortly", "presently", "directly", "momentarily",
         "in a moment", "in a while", "before long", "any minute now",
-        "forthcomingly", "impendingly",
     ]);
     
     count

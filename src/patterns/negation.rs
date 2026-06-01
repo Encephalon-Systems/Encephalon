@@ -57,6 +57,18 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("neg_past_pronoun_did_not_verb", vec![
         r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Adverb), r(WordType::VerbPl)
     ], PatternPurpose::Negative);
+
+    // with pronoun object ("She did not call him.")
+    lexicon.add_pattern_with_purpose("neg_past_pronoun_did_not_verb_obj", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Adverb),
+        r(WordType::VerbPl), r(WordType::PronounObj)
+    ], PatternPurpose::Negative);
+
+    // with sg3 subject ("He did not call him.")
+    lexicon.add_pattern_with_purpose("neg_past_sg3_did_not_verb_obj", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Adverb),
+        r(WordType::VerbPl), r(WordType::PronounObj)
+    ], PatternPurpose::Negative);
     
     // =====================================================
     // CONTRACTIONS

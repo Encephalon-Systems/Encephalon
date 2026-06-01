@@ -344,4 +344,65 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Ordinal), r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
     ], PatternPurpose::Sentence);
 
+    // =====================================================
+    // SUBJECT + VERB + NUMBER + NOUN (e.g., "I have two cats.")
+    // =====================================================
+
+    // Pronoun + verb + number + plural noun  ("I have two cats.")
+    lexicon.add_pattern_with_purpose("num_pro_verbpl_num_noun_pl", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Number), r(WordType::NounPl)
+    ], PatternPurpose::Sentence);
+
+    // Pronoun + verb + number + singular noun  ("I have one cat.")
+    lexicon.add_pattern_with_purpose("num_pro_verbpl_num_noun_sg", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Number), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+
+    // Pronoun + past verb + number + plural noun  ("She ate three apples.")
+    lexicon.add_pattern_with_purpose("num_pro_verbpast_num_noun_pl", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Number), r(WordType::NounPl)
+    ], PatternPurpose::Sentence);
+
+    lexicon.add_pattern_with_purpose("num_sg3_verbpast_num_noun_pl", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Number), r(WordType::NounPl)
+    ], PatternPurpose::Sentence);
+
+    // Det + noun + verb + number + noun  ("The team has three players.")
+    lexicon.add_pattern_with_purpose("num_det_noun_verbsg_num_noun_pl", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbSg),
+        r(WordType::Number), r(WordType::NounPl)
+    ], PatternPurpose::Sentence);
+
+    // =====================================================
+    // ORDINAL PREDICATE (e.g., "He is first in line.")
+    // =====================================================
+
+    // Pronoun + be + ordinal + prep + noun  ("He is first in line.")
+    lexicon.add_pattern_with_purpose("num_pro_be_ord_prep_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Ordinal),
+        r(WordType::Preposition), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+
+    lexicon.add_pattern_with_purpose("num_sg3_be_ord_prep_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Ordinal),
+        r(WordType::Preposition), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+
+    // =====================================================
+    // FRACTION IMPERATIVE (e.g., "Give me half of the pizza.")
+    // =====================================================
+
+    // Verb + obj + noun + of + det + noun  ("Give me half of the pizza.")
+    lexicon.add_pattern_with_purpose("num_imp_verb_obj_noun_of_det_noun", vec![
+        r(WordType::VerbPl), r(WordType::PronounObj),
+        r(WordType::NounSg), r(WordType::Preposition),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+
+    lexicon.add_pattern_with_purpose("num_imp_verbbase_obj_noun_of_det_noun", vec![
+        r(WordType::VerbBase), r(WordType::PronounObj),
+        r(WordType::NounSg), r(WordType::Preposition),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Sentence);
+
 }

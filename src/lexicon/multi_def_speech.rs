@@ -614,6 +614,21 @@ pub fn disambiguate(
         }
     }
 
+    // Rule 0: After Auxiliary or VerbBase → prefer verb (base/plural form after modals).
+    // e.g. "can run", "will go", "should stay" — the word is a verb, not a noun.
+    if let Some(prev) = prev_word {
+        if lexicon.has_type(prev, &WordType::Auxiliary)
+            || lexicon.has_type(prev, &WordType::VerbBase)
+        {
+            if entry.types.contains(&WordType::VerbPl) {
+                return Some(WordType::VerbPl);
+            }
+            if entry.types.contains(&WordType::VerbBase) {
+                return Some(WordType::VerbBase);
+            }
+        }
+    }
+
     // Rule 1: After a determiner → noun
     if let Some(prev) = prev_word {
         if lexicon.has_type(prev, &WordType::Determiner)
@@ -653,8 +668,13 @@ pub fn disambiguate(
     }
 
     // Rule 5: Before a singular noun → adjective
+    // (skip if the word's primary type is Preposition — "in the room" stays Prep)
     if let Some(next) = next_word {
-        if lexicon.has_type(next, &WordType::NounSg)
+        let is_primarily_preposition = entry.types.first()
+            .map(|t| matches!(t, WordType::Preposition))
+            .unwrap_or(false);
+        if !is_primarily_preposition
+            && lexicon.has_type(next, &WordType::NounSg)
             && entry.types.contains(&WordType::Adjective)
         {
             return Some(WordType::Adjective);

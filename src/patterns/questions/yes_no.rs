@@ -276,4 +276,61 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_priority_and_purpose("q_must_we", vec![
         r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl)
     ], 180, PatternPurpose::Question);
+
+    // =====================================================
+    // YES/NO WITH OBJECT ("Did she call you?", "Can he see me?")
+    // =====================================================
+
+    lexicon.add_pattern_with_priority_and_purpose("q_did_sg3_verb_obj", vec![
+        r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_did_subj_verb_obj", vec![
+        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_aux_sg3_verb_obj", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_aux_subj_verb_obj", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    // With noun objects ("Did she read the book?")
+    lexicon.add_pattern_with_priority_and_purpose("q_did_sg3_verb_det_noun", vec![
+        r(WordType::VerbPast), r(WordType::PronounSg3), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_did_subj_verb_det_noun", vec![
+        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_aux_sg3_verb_det_noun", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSg3), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    // Infinitive questions ("Do you want to go?", "Can you help me do this?")
+    lexicon.add_pattern_with_priority_and_purpose("q_aux_subj_verb_to_verb", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::Preposition), r(WordType::VerbPl)
+    ], 175, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_aux_sg3_verb_to_verb", vec![
+        r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl),
+        r(WordType::Preposition), r(WordType::VerbPl)
+    ], 175, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_modal_subj_verb_to_verb", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::Preposition), r(WordType::VerbPl)
+    ], 175, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_modal_sg3_verb_to_verb", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSg3), r(WordType::VerbPl),
+        r(WordType::Preposition), r(WordType::VerbPl)
+    ], 175, PatternPurpose::Question);
 }

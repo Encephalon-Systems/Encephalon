@@ -27,14 +27,13 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     // Intensifiers (strong degree)
     count += add(lexicon, &[
         "highly", "extraordinarily", "exceptionally", "exceedingly", "immensely",
-        "vastly", "enormously", "tremendously", "colossally", "gigantically",
-        "monumentally", "profoundly", "deeply", "intensely", "powerfully",
+        "vastly", "enormously", "tremendously", "profoundly", "deeply", "intensely", "powerfully",
         "strongly", "mightily", "potently", "forcefully", "vehemently",
         "passionately", "fervently", "ardently", "zealously", "eagerly",
         "desperately", "urgently", "critically", "vitally", "essentially",
         "considerably", "drastically", "exponentially", "radically",
-        "phenomenally", "astoundingly", "staggeringly", "mind-bogglingly",
-        "stupendously", "prodigiously", "marvelously", "fantastically",
+        "phenomenally", "astoundingly", "staggeringly",
+        "stupendously", "marvelously", "fantastically",
     ]);
     
     // Diminishers (weak degree)
@@ -42,9 +41,9 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "slightly", "marginally", "minimally", "negligibly", "insignificantly",
         "trivially", "moderately", "partially", "somewhat", "fairly",
         "reasonably", "comparatively", "relatively", "proportionally",
-        "infinitesimally", "imperceptibly", "subtly", "faintly", "vaguely",
+        "subtly", "faintly", "vaguely",
         "ambiguously", "indistinctly", "dimly", "remotely", "distantly",
-        "nominally", "superficially", "tangentially", "peripherally",
+        "nominally", "superficially",
     ]);
     
     // Approximators
@@ -52,9 +51,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "approximately", "roughly", "about", "around", "circa", "nearly",
         "almost", "practically", "virtually", "essentially", "basically",
         "fundamentally", "substantially", "considerably", "appreciably",
-        "more or less", "give or take", "roughly speaking", "approximately",
-        "close to", "nearly", "just about", "all but",
-        "in the neighborhood of", "in the ballpark of",
+        "nearly", "just about",
     ]);
     
     // Comparative degree adverbs
@@ -92,7 +89,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "fundamentally", "essentially", "intrinsically", "inherently",
         "innately", "naturally", "characteristically", "typically",
         "marginally", "barely", "hardly", "scarcely",
-        "fractionally", "infinitesimally", "imperceptibly",
+        "fractionally",
     ]);
     
     // Excessiveness

@@ -350,58 +350,112 @@ impl SentenceGenerator {
         self.generate_from_pattern(&pattern)
     }
     
-    /// Generate a random sentence by filling pattern slots with words from the lexicon
+    /// Generate a random appended clause ("Or am I?", "Or so I thought", "Not that it matters")
+    fn generate_random_appended(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("appended_"))
+            .map(|p| p.name.clone())
+            .collect();
+
+        if pattern_names.is_empty() {
+            return "Or am I?".to_string();
+        }
+
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+
+        self.generate_from_pattern(&pattern)
+    }
+
+    /// Generate a random discourse marker ("All things considered", "Little did I know")
+    fn generate_random_discourse_marker(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("disc_"))
+            .map(|p| p.name.clone())
+            .collect();
+
+        if pattern_names.is_empty() {
+            return "All things considered".to_string();
+        }
+
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+
+        self.generate_from_pattern(&pattern)
+    }
+
+    /// Generate a random sentence by filling pattern slots with words from the lexicon.
+    /// Uses a two-pass approach: first locate and generate the subject, then fill
+    /// the remaining slots — so VerbBe agreement works even in inverted patterns
+    /// like "Or am I?" where the verb precedes the subject.
     fn generate_from_pattern(&mut self, pattern: &lexicon_grammaticae::lexicon::Pattern) -> String {
-        let mut words = Vec::new();
+        let n = pattern.slots.len();
+        let mut words: Vec<Option<String>> = vec![None; n];
+
+        // Pass 1: find the first subject-type slot and fill it
         let mut subject: Option<String> = None;
-        let mut subject_plural: Option<bool> = None;
-        let mut subject_index: usize = 0;
-        
+        let mut subject_index: Option<usize> = None;
+
         for (idx, slot) in pattern.slots.iter().enumerate() {
-            // Skip optional slots 20% of the time
-            if slot.optional && self.rng.gen_bool(0.2) {
-                continue;
+            if slot.optional { continue; }
+            let is_subject = matches!(slot.word_type,
+                WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
+            if is_subject && subject.is_none() {
+                // Route through select_word so NounSg/NounPl use common word lists
+                let word = self.select_word(&slot.word_type, None, false);
+                subject = Some(word.clone());
+                subject_index = Some(idx);
+                words[idx] = Some(word);
             }
-            
-            // Track the subject (first noun or pronoun in subject position)
-            if subject.is_none() {
-                let is_subject = matches!(slot.word_type,
-                    WordType::NounSg | WordType::NounPl | WordType::PronounSubj | 
-                    WordType::PronounSg3);
-                
-                if is_subject {
-                    subject_index = idx;
-                    let decisions = DecisionEngine::new(&self.lexicon);
-                    let word = decisions.subject.select_subject(&slot.word_type, &mut self.rng);
-                    
-                    // Determine if subject is plural for verb agreement
-                    subject_plural = Some(match &slot.word_type {
-                        WordType::NounPl => true,
-                        WordType::PronounSubj => {
-                            let subj_lower = word.to_lowercase();
-                            matches!(subj_lower.as_str(), "we" | "they" | "you")
+        }
+
+        // Pass 2: fill every remaining slot (subject slot already has a value)
+        for (idx, slot) in pattern.slots.iter().enumerate() {
+            if words[idx].is_some() { continue; }
+            if slot.optional && self.rng.gen_bool(0.2) { continue; }
+            let after_subject = subject_index.map(|si| idx > si).unwrap_or(false);
+            let word = self.select_word(&slot.word_type, subject.as_deref(), after_subject);
+            words[idx] = Some(word);
+        }
+
+        // Pass 3: correct a/an articles now that all following words are known.
+        for idx in 0..n {
+            if pattern.slots[idx].word_type == WordType::Determiner {
+                if let Some(ref current) = words[idx].clone() {
+                    if matches!(current.as_str(), "a" | "an") {
+                        // Find the next filled slot word to determine a vs. an
+                        let next_word = (idx + 1..n)
+                            .find_map(|j| words[j].as_deref());
+                        if let Some(next) = next_word {
+                            let decisions = DecisionEngine::new(&self.lexicon);
+                            words[idx] = Some(
+                                decisions.determiner.select_article_for_word(
+                                    Some(next),
+                                    &mut self.rng,
+                                )
+                            );
                         }
-                        WordType::PronounSg3 => false,
-                        WordType::NounSg => false,
-                        _ => false,
-                    });
-                    
-                    subject = Some(word.clone());
-                    words.push(word);
-                    continue;
+                    }
                 }
             }
-            
-            // Get word with subject context for verb agreement
-            let word = self.select_word(&slot.word_type, subject.as_deref(), subject_plural, idx > subject_index);
-            words.push(word);
         }
-        
-        assert!(!words.is_empty(), "Pattern produced no words");
-        
+
+        let result_words: Vec<String> = words.into_iter().flatten().collect();
+        if result_words.is_empty() {
+            return "...".to_string();
+        }
+
         // Build sentence
-        let mut sentence = words.join(" ");
-        
+        let mut sentence = result_words.join(" ");
+
         // Add appropriate punctuation
         if pattern.purpose == PatternPurpose::Question || pattern.purpose == PatternPurpose::EchoQuestion {
             if !sentence.ends_with('?') {
@@ -409,28 +463,76 @@ impl SentenceGenerator {
             }
         } else if pattern.purpose == PatternPurpose::ValidFragment || pattern.purpose == PatternPurpose::Fragment {
             // No punctuation for fragments
-        } else {
-            if !sentence.ends_with('.') && !sentence.ends_with('!') && !sentence.ends_with('?') {
-                sentence.push('.');
-            }
+        } else if !sentence.ends_with('.') && !sentence.ends_with('!') && !sentence.ends_with('?') {
+            sentence.push('.');
         }
-        
-        // Capitalize first letter
+
         capitalize(&sentence)
     }
-    
+
     /// Select a word based on its type, with agreement rules
-    fn select_word(&mut self, word_type: &WordType, subject: Option<&str>, subject_plural: Option<bool>, after_subject: bool) -> String {
+    fn select_word(&mut self, word_type: &WordType, subject: Option<&str>, after_subject: bool) -> String {
         let decisions = DecisionEngine::new(&self.lexicon);
         
         match word_type {
-            WordType::VerbBe | WordType::VerbSg | WordType::VerbPl | WordType::VerbPast => {
+            WordType::VerbBe => {
                 decisions.verb.select_verb(word_type, subject, &mut self.rng)
             }
+            // Patterns encode the required verb form in the slot type, so trust it directly.
+            // VerbSg = 3rd-person singular ("runs"), VerbPl = base/plural form ("run").
+            WordType::VerbSg => {
+                let common = vec![
+                    "runs", "walks", "talks", "eats", "sings", "goes", "sees",
+                    "comes", "stops", "plays", "works", "sleeps", "reads", "writes",
+                    "thinks", "knows", "wants", "needs", "likes", "helps", "makes",
+                    "says", "tells", "asks", "calls", "starts", "finishes",
+                    "changes", "grows", "keeps", "opens", "finds", "tries",
+                    "loves", "watches", "waits", "laughs", "sits", "stands",
+                    "listens", "smiles", "hopes", "moves", "stays", "learns",
+                ];
+                common[self.rng.gen_range(0..common.len())].to_string()
+            }
+            WordType::VerbPl => {
+                let common = vec![
+                    "run", "walk", "talk", "eat", "sing", "go", "see",
+                    "come", "stop", "play", "work", "sleep", "read", "write",
+                    "think", "know", "want", "need", "like", "help", "make",
+                    "say", "tell", "ask", "call", "start", "finish",
+                    "change", "grow", "keep", "open", "find", "try",
+                    "love", "watch", "wait", "laugh", "sit", "stand",
+                    "listen", "smile", "hope", "move", "stay", "learn",
+                ];
+                common[self.rng.gen_range(0..common.len())].to_string()
+            }
+            WordType::VerbPast => {
+                let common = vec![
+                    "walked", "talked", "played", "worked", "looked", "asked", "turned",
+                    "moved", "called", "started", "helped", "finished", "changed", "wanted",
+                    "needed", "stayed", "learned", "lived", "loved", "opened", "closed",
+                    "tried", "used", "showed", "kept", "left", "held", "told", "said",
+                    "went", "came", "saw", "ran", "ate", "spoke", "found", "took",
+                    "thought", "bought", "caught", "met", "heard", "known", "given",
+                    "done", "made", "been", "gone", "seen", "spoken", "broken", "chosen",
+                    "driven", "fallen", "written", "taken", "grown", "worn", "slept",
+                ];
+                common[self.rng.gen_range(0..common.len())].to_string()
+            }
             WordType::Determiner => {
-                // Use article determiners for subject position, any determiner otherwise
-                if !after_subject && subject.is_none() {
-                    decisions.determiner.select_article(&mut self.rng)
+                if !after_subject {
+                    // Only pass the subject word as a hint when it's a noun, not a pronoun.
+                    // Pronouns don't take articles ("an it" is wrong).
+                    const PRONOUNS: &[&str] = &[
+                        "i", "you", "he", "she", "it", "we", "they",
+                        "me", "him", "her", "us", "them",
+                    ];
+                    let noun_hint = subject.as_ref().and_then(|s| {
+                        if PRONOUNS.contains(&s.to_lowercase().as_str()) {
+                            None
+                        } else {
+                            Some(s.as_ref())
+                        }
+                    });
+                    decisions.determiner.select_article_for_word(noun_hint, &mut self.rng)
                 } else {
                     decisions.determiner.select_any_determiner(&mut self.rng)
                 }
@@ -453,17 +555,86 @@ impl SentenceGenerator {
                 pronouns[idx].to_string()
             }
             _ => {
+                let common = self.common_words_for_type(word_type);
+                if !common.is_empty() {
+                    return common[self.rng.gen_range(0..common.len())].to_string();
+                }
                 let words = self.lexicon.list_words_by_type(word_type);
-                if !words.is_empty() {
-                    let idx = self.rng.gen_range(0..words.len());
-                    words[idx].clone()
+                let filtered: Vec<&String> = words.iter().filter(|w| !w.contains(' ')).collect();
+                if !filtered.is_empty() {
+                    filtered[self.rng.gen_range(0..filtered.len())].clone()
+                } else if !words.is_empty() {
+                    words[self.rng.gen_range(0..words.len())].clone()
                 } else {
                     self.fallback_word(word_type)
                 }
             }
         }
     }
-    
+
+    fn common_words_for_type(&self, word_type: &WordType) -> Vec<&'static str> {
+        match word_type {
+            WordType::NounSg => vec![
+                "dog", "cat", "book", "car", "house", "person", "day", "time",
+                "hand", "eye", "water", "door", "room", "word", "place", "child",
+                "man", "woman", "friend", "life", "thing", "way", "year", "night",
+                "morning", "mind", "world", "city", "school", "job", "name",
+                "story", "fact", "idea", "question", "answer", "problem", "dream",
+                "heart", "voice", "sun", "moon", "tree", "road", "wall", "table",
+                "chair", "window", "letter", "phone", "garden", "light", "moment",
+            ],
+            WordType::NounPl => vec![
+                "dogs", "cats", "books", "cars", "houses", "people", "days", "times",
+                "hands", "eyes", "words", "doors", "rooms", "children", "men",
+                "women", "friends", "lives", "things", "years", "nights", "minds",
+                "cities", "schools", "names", "stories", "facts", "ideas",
+                "questions", "answers", "problems", "dreams", "hearts", "voices",
+                "trees", "roads", "walls", "tables", "chairs", "windows", "letters",
+                "phones", "gardens", "lights", "moments", "thoughts", "feelings",
+            ],
+            WordType::VerbIng => vec![
+                "running", "walking", "talking", "eating", "singing", "going",
+                "seeing", "coming", "dancing", "stopping", "playing", "working",
+                "sleeping", "reading", "writing", "thinking", "knowing", "wanting",
+                "needing", "liking", "helping", "making", "saying", "telling",
+                "asking", "calling", "meeting", "leaving", "starting", "finishing",
+                "changing", "growing", "learning", "holding", "moving", "opening",
+                "finding", "trying", "loving", "watching", "waiting", "laughing",
+                "sitting", "standing", "listening", "smiling", "crying", "hoping",
+            ],
+            WordType::Adjective => vec![
+                "good", "bad", "great", "small", "big", "old", "new", "happy",
+                "sad", "angry", "calm", "tired", "beautiful", "ugly", "fast",
+                "slow", "kind", "smart", "brave", "scared", "strong", "weak",
+                "hot", "cold", "soft", "hard", "clean", "dirty", "open", "busy",
+                "ready", "true", "simple", "easy", "difficult", "right", "wrong",
+                "dark", "bright", "long", "short", "young", "late", "early",
+                "quiet", "loud", "free", "full", "empty", "rich", "poor", "safe",
+                "strange", "familiar", "important", "useful", "interesting",
+            ],
+            WordType::Adverb => vec![
+                "quickly", "slowly", "happily", "sadly", "very", "quite", "really",
+                "always", "never", "sometimes", "often", "today", "now", "then",
+                "here", "there", "soon", "later", "easily", "carefully", "quietly",
+                "loudly", "gently", "well", "also", "still", "just", "already",
+                "almost", "even", "probably", "certainly", "definitely", "suddenly",
+                "finally", "again", "away", "back", "together", "deeply", "clearly",
+                "simply", "nearly", "truly", "mostly", "strongly", "calmly",
+            ],
+            WordType::Preposition => vec![
+                "in", "on", "at", "to", "for", "of", "with", "by", "from",
+                "about", "into", "through", "before", "after", "above", "below",
+                "between", "under", "over", "near", "behind", "without", "like",
+                "until", "since", "along", "across", "beside", "beyond", "past",
+            ],
+            WordType::Conjunction => vec![
+                "and", "but", "or", "so", "yet", "because", "since", "if",
+                "although", "though", "when", "while", "unless", "that",
+            ],
+            _ => vec![],
+        }
+    }
+
     /// Fallback words for when lexicon lookup fails
     fn fallback_word(&self, word_type: &WordType) -> String {
         match word_type {
@@ -696,6 +867,30 @@ fn main() {
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
+    println!();
+
+    // Generate 5 appended clauses
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " APPENDED CLAUSES (Or am I?, Or so I thought, ...)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    for i in 1..=5 {
+        let sentence = generator.generate_random_appended();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+
+    println!();
+
+    // Generate 5 discourse markers
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " DISCOURSE MARKERS (All things considered, ...)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    for i in 1..=5 {
+        let sentence = generator.generate_random_discourse_marker();
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+
     println!();
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     println!();

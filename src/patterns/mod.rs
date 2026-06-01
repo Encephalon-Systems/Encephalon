@@ -67,6 +67,9 @@ mod comparatives_proportional;
 mod gerund_infinitive_expanded;
 mod modal_perfect;
 mod quantifiers_expanded;
+mod appended_clauses;
+mod discourse_markers;
+mod sentence_extensions;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -142,8 +145,11 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     gerund_infinitive_expanded::load(lexicon);
     modal_perfect::load(lexicon);
     quantifiers_expanded::load(lexicon);
+    appended_clauses::load(lexicon);
+    discourse_markers::load(lexicon);
+    sentence_extensions::load(lexicon);
 
-    
+
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }
 

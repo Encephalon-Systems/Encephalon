@@ -75,6 +75,27 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::VerbIng)
     ], PatternPurpose::Sentence);
     
+    // Progressive + trailing adverb/adjective ("They are learning fast")
+    lexicon.add_pattern_with_purpose("prog_pronoun_are_ing_adv", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbIng), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+
+    lexicon.add_pattern_with_purpose("prog_pronoun_pl_ing_adv", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::VerbIng), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+
+    lexicon.add_pattern_with_purpose("prog_sg3_is_ing_adv", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::VerbIng), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+
+    lexicon.add_pattern_with_purpose("prog_pronoun_are_ing_adj", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::VerbIng), r(WordType::Adjective)
+    ], PatternPurpose::Sentence);
+
+    lexicon.add_pattern_with_purpose("prog_det_noun_is_ing_adv", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::VerbIng), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+
     // =====================================================
     // REMOVED: Question patterns (handled in questions module)
     // REMOVED: Patterns without subjects

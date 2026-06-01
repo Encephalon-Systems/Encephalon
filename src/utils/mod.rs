@@ -1,230 +1,270 @@
-// utils/mod.rs - Utility functions with apostrophe and contraction handling
+// src/utils/mod.rs - Utility functions for the grammar system
 
-mod log;
-mod console;
+use colored::Colorize;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::PathBuf;
+use chrono::Local;
 
-use once_cell::sync::Lazy;
-use std::collections::HashSet;
-
-// Re-export log functionality
-pub use log::ValidationLogger;
-
-// Re-export console functionality
-pub use console::Console;
-
-static CONTRACTIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
-    HashSet::from([
-        // Negative contractions
-        "isn't", "aren't", "wasn't", "weren't",
-        "don't", "doesn't", "didn't",
-        "can't", "won't", "wouldn't", "couldn't", "shouldn't",
-        "mightn't", "mustn't", "needn't", "daren't",
-        // Pronoun + verb contractions
-        "i'm", "you're", "he's", "she's", "it's", "we're", "they're",
-        "i've", "you've", "we've", "they've",
-        "i'll", "you'll", "he'll", "she'll", "it'll", "we'll", "they'll",
-        "i'd", "you'd", "he'd", "she'd", "it'd", "we'd", "they'd",
-        // Other common contractions
-        "let's", "that's", "what's", "who's", "where's", "when's", "why's",
-        "there's", "here's", "how's",
-        "o'clock",
-    ])
-});
-
-pub fn split_words(s: &str) -> Vec<String> {
-    let mut result = Vec::new();
-    
-    for word in s.split_whitespace() {
-        // First check for contractions
-        let lower = word.to_lowercase();
-        if is_contraction(&lower) {
-            result.extend(expand_contraction(&lower));
-            continue;
-        }
-        
-        // Handle apostrophes (possessives, abbreviations)
-        let mut current = String::new();
-        let chars: Vec<char> = word.chars().collect();
-        let mut i = 0;
-        let len = chars.len();
-        
-        while i < len {
-            let c = chars[i];
-            
-            if c == '\'' {
-                // Push current word if any
-                if !current.is_empty() {
-                    result.push(current.clone());
-                    current.clear();
-                }
-                // Add apostrophe as its own token
-                result.push("'".to_string());
-                i += 1;
-                
-                // Check for 's after apostrophe
-                if i < len && (chars[i] == 's' || chars[i] == 'S') {
-                    result.push("s".to_string());
-                    i += 1;
-                }
-            } else if c.is_alphabetic() {
-                current.push(c);
-                i += 1;
-            } else if c == '-' && !current.is_empty() {
-                // Handle hyphenated words as single tokens
-                current.push(c);
-                i += 1;
-            } else {
-                // Strip other punctuation at ends only
-                if !current.is_empty() {
-                    // Check if this punctuation is at the end
-                    let mut is_end_punctuation = true;
-                    for j in i..len {
-                        if chars[j].is_alphabetic() || chars[j] == '\'' {
-                            is_end_punctuation = false;
-                            break;
-                        }
-                    }
-                    if is_end_punctuation {
-                        result.push(current.clone());
-                        current.clear();
-                        break; // Skip trailing punctuation
-                    } else {
-                        current.push(c);
-                        i += 1;
-                    }
-                } else {
-                    i += 1;
-                }
-            }
-        }
-        
-        if !current.is_empty() {
-            result.push(current);
-        }
-    }
-    
-    result
+/// Split a sentence into words (handles punctuation)
+pub fn split_words(sentence: &str) -> Vec<String> {
+    sentence
+        .split_whitespace()
+        .map(|word| {
+            word.trim_matches(&[',', '.', '!', '?', ';', ':', '"', '\'', '(', ')'][..])
+                .to_string()
+        })
+        .filter(|w| !w.is_empty())
+        .collect()
 }
 
-fn is_contraction(word: &str) -> bool {
-    CONTRACTIONS.contains(word)
-}
-
-fn expand_contraction(contraction: &str) -> Vec<String> {
-    match contraction {
-        // Negative contractions (verb + not)
-        "isn't" => vec!["is".to_string(), "not".to_string()],
-        "aren't" => vec!["are".to_string(), "not".to_string()],
-        "wasn't" => vec!["was".to_string(), "not".to_string()],
-        "weren't" => vec!["were".to_string(), "not".to_string()],
-        "don't" => vec!["do".to_string(), "not".to_string()],
-        "doesn't" => vec!["does".to_string(), "not".to_string()],
-        "didn't" => vec!["did".to_string(), "not".to_string()],
-        "can't" => vec!["can".to_string(), "not".to_string()],
-        "won't" => vec!["will".to_string(), "not".to_string()],
-        "wouldn't" => vec!["would".to_string(), "not".to_string()],
-        "couldn't" => vec!["could".to_string(), "not".to_string()],
-        "shouldn't" => vec!["should".to_string(), "not".to_string()],
-        "mightn't" => vec!["might".to_string(), "not".to_string()],
-        "mustn't" => vec!["must".to_string(), "not".to_string()],
-        "needn't" => vec!["need".to_string(), "not".to_string()],
-        "daren't" => vec!["dare".to_string(), "not".to_string()],
-        
-        // Pronoun + be contractions
-        "i'm" => vec!["i".to_string(), "am".to_string()],
-        "you're" => vec!["you".to_string(), "are".to_string()],
-        "he's" => vec!["he".to_string(), "is".to_string()],
-        "she's" => vec!["she".to_string(), "is".to_string()],
-        "it's" => vec!["it".to_string(), "is".to_string()],
-        "we're" => vec!["we".to_string(), "are".to_string()],
-        "they're" => vec!["they".to_string(), "are".to_string()],
-        
-        // Pronoun + have contractions
-        "i've" => vec!["i".to_string(), "have".to_string()],
-        "you've" => vec!["you".to_string(), "have".to_string()],
-        "we've" => vec!["we".to_string(), "have".to_string()],
-        "they've" => vec!["they".to_string(), "have".to_string()],
-        
-        // Pronoun + will contractions
-        "i'll" => vec!["i".to_string(), "will".to_string()],
-        "you'll" => vec!["you".to_string(), "will".to_string()],
-        "he'll" => vec!["he".to_string(), "will".to_string()],
-        "she'll" => vec!["she".to_string(), "will".to_string()],
-        "it'll" => vec!["it".to_string(), "will".to_string()],
-        "we'll" => vec!["we".to_string(), "will".to_string()],
-        "they'll" => vec!["they".to_string(), "will".to_string()],
-        
-        // Pronoun + would/had contractions
-        "i'd" => vec!["i".to_string(), "would".to_string()],
-        "you'd" => vec!["you".to_string(), "would".to_string()],
-        "he'd" => vec!["he".to_string(), "would".to_string()],
-        "she'd" => vec!["she".to_string(), "would".to_string()],
-        "it'd" => vec!["it".to_string(), "would".to_string()],
-        "we'd" => vec!["we".to_string(), "would".to_string()],
-        "they'd" => vec!["they".to_string(), "would".to_string()],
-        
-        // Other common contractions
-        "let's" => vec!["let".to_string(), "us".to_string()],
-        "that's" => vec!["that".to_string(), "is".to_string()],
-        "what's" => vec!["what".to_string(), "is".to_string()],
-        "who's" => vec!["who".to_string(), "is".to_string()],
-        "where's" => vec!["where".to_string(), "is".to_string()],
-        "when's" => vec!["when".to_string(), "is".to_string()],
-        "why's" => vec!["why".to_string(), "is".to_string()],
-        "there's" => vec!["there".to_string(), "is".to_string()],
-        "here's" => vec!["here".to_string(), "is".to_string()],
-        "how's" => vec!["how".to_string(), "is".to_string()],
-        "o'clock" => vec!["of".to_string(), "the".to_string(), "clock".to_string()],
-        
-        _ => vec![contraction.to_string()],
-    }
-}
-
+/// Convert a string to lowercase for consistent processing
 pub fn downcase_atom(s: &str) -> String {
     s.to_lowercase()
 }
 
-pub fn list_length<T>(list: &[T]) -> usize {
-    list.len()
+/// Capitalize the first letter of a string
+pub fn capitalize(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        None => s.to_string(),
+        Some(first) => {
+            let mut result = first.to_uppercase().to_string();
+            result.extend(chars);
+            result
+        }
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_possessive_handling() {
-        assert_eq!(split_words("John's"), vec!["John", "'", "s"]);
-        assert_eq!(split_words("cat's"), vec!["cat", "'", "s"]);
-        assert_eq!(split_words("dogs'"), vec!["dogs", "'"]);
-        assert_eq!(split_words("James'"), vec!["James", "'"]);
+/// Fix article usage (a/an) based on the following word's sound
+/// Converts "a apple" → "an apple" and "an cat" → "a cat"
+pub fn fix_articles(sentence: &str) -> String {
+    let words: Vec<&str> = sentence.split_whitespace().collect();
+    let mut result = Vec::new();
+    let mut i = 0;
+    
+    while i < words.len() {
+        let word = words[i];
+        
+        // Check for "a" followed by a vowel sound
+        if word.to_lowercase() == "a" && i + 1 < words.len() {
+            let next_word = words[i + 1];
+            if starts_with_vowel_sound(next_word) {
+                result.push("an".to_string());
+                i += 1;
+                continue;
+            }
+        }
+        
+        // Check for "an" followed by a consonant sound
+        if word.to_lowercase() == "an" && i + 1 < words.len() {
+            let next_word = words[i + 1];
+            if !starts_with_vowel_sound(next_word) {
+                result.push("a".to_string());
+                i += 1;
+                continue;
+            }
+        }
+        
+        result.push(word.to_string());
+        i += 1;
     }
+    
+    result.join(" ")
+}
 
-    #[test]
-    fn test_contraction_expansion() {
-        assert_eq!(split_words("isn't"), vec!["is", "not"]);
-        assert_eq!(split_words("I'm"), vec!["i", "am"]);
-        assert_eq!(split_words("don't"), vec!["do", "not"]);
-        assert_eq!(split_words("it's"), vec!["it", "is"]);
-        assert_eq!(split_words("can't"), vec!["can", "not"]);
+/// Check if a word starts with a vowel sound (for a/an rule)
+fn starts_with_vowel_sound(word: &str) -> bool {
+    let lower = word.to_lowercase();
+    let first_char = lower.chars().next().unwrap_or(' ');
+    
+    // Vowel letters
+    if matches!(first_char, 'a' | 'e' | 'i' | 'o' | 'u') {
+        return true;
     }
-
-    #[test]
-    fn test_punctuation_stripping() {
-        assert_eq!(split_words("Hello!"), vec!["Hello"]);
-        assert_eq!(split_words("Hello, world!"), vec!["Hello", "world"]);
-        assert_eq!(split_words("Is it?"), vec!["Is", "it"]);
+    
+    // Silent 'h' cases (hour, honor, honest, heir)
+    if lower.starts_with("hour") || lower.starts_with("honor") || 
+       lower.starts_with("honest") || lower.starts_with("heir") {
+        return true;
     }
+    
+    // 'u' that sounds like "you" (consonant sound) - NOT vowel
+    if lower.starts_with("university") || lower.starts_with("unicorn") ||
+       lower.starts_with("union") || lower.starts_with("united") ||
+       lower.starts_with("useful") || lower.starts_with("usual") {
+        return false;
+    }
+    
+    // 'eu' that sounds like "yoo" - consonant sound
+    if lower.starts_with("europe") || lower.starts_with("euro") {
+        return false;
+    }
+    
+    // 'one' sounds like "wun" - consonant sound
+    if lower.starts_with("one") {
+        return false;
+    }
+    
+    false
+}
 
-    #[test]
-    fn test_complex_sentences() {
-        assert_eq!(
-            split_words("The dog isn't chasing John's cat!"),
-            vec!["The", "dog", "is", "not", "chasing", "John", "'", "s", "cat"]
+/// Levenshtein distance for spelling suggestions
+pub fn levenshtein_distance(a: &str, b: &str) -> usize {
+    let a_chars: Vec<char> = a.chars().collect();
+    let b_chars: Vec<char> = b.chars().collect();
+    let len_a = a_chars.len();
+    let len_b = b_chars.len();
+    
+    if len_a == 0 { return len_b; }
+    if len_b == 0 { return len_a; }
+    
+    let mut matrix = vec![vec![0; len_b + 1]; len_a + 1];
+    
+    for i in 0..=len_a { matrix[i][0] = i; }
+    for j in 0..=len_b { matrix[0][j] = j; }
+    
+    for i in 1..=len_a {
+        for j in 1..=len_b {
+            let cost = if a_chars[i-1] == b_chars[j-1] { 0 } else { 1 };
+            matrix[i][j] = std::cmp::min(
+                std::cmp::min(matrix[i-1][j] + 1, matrix[i][j-1] + 1),
+                matrix[i-1][j-1] + cost
+            );
+        }
+    }
+    
+    matrix[len_a][len_b]
+}
+
+// ============================================================================
+// LOGGING SYSTEM
+// ============================================================================
+
+/// Logger for validation results that writes to Markdown files
+pub struct ValidationLogger {
+    enabled: bool,
+    log_dir: PathBuf,
+    session_valid: usize,
+    session_invalid: usize,
+}
+
+impl ValidationLogger {
+    pub fn new() -> Self {
+        Self {
+            enabled: false,
+            log_dir: PathBuf::from("logs"),
+            session_valid: 0,
+            session_invalid: 0,
+        }
+    }
+    
+    pub fn enable(&mut self) {
+        self.enabled = true;
+        let _ = fs::create_dir_all(&self.log_dir);
+        println!("✓ Logging enabled -> {}", self.log_dir.display());
+    }
+    
+    pub fn disable(&mut self) {
+        self.enabled = false;
+        println!("🔇 Logging disabled");
+    }
+    
+    pub fn set_directory(&mut self, dir: &str) {
+        self.log_dir = PathBuf::from(dir);
+        let _ = fs::create_dir_all(&self.log_dir);
+        println!("📁 Log directory set to: {}", self.log_dir.display());
+    }
+    
+    pub fn log_valid(&mut self, sentence: &str) {
+        self.session_valid += 1;
+        if self.enabled {
+            self.write_log("VALID", sentence, "✅");
+        }
+    }
+    
+    pub fn log_invalid(&mut self, sentence: &str) {
+        self.session_invalid += 1;
+        if self.enabled {
+            self.write_log("INVALID", sentence, "❌");
+        }
+    }
+    
+    fn write_log(&self, status: &str, sentence: &str, emoji: &str) {
+        let date = Local::now();
+        let filename = format!("{}.md", date.format("%Y-%d-%m_%B"));
+        let filepath = self.log_dir.join(filename);
+        
+        let log_entry = format!(
+            "| {} | {} | {} | {} |\n",
+            date.format("%H:%M:%S"),
+            emoji,
+            status,
+            sentence
         );
-        assert_eq!(
-            split_words("I'm chasing the cat's toy"),
-            vec!["i", "am", "chasing", "the", "cat", "'", "s", "toy"]
-        );
+        
+        let file_exists = filepath.exists();
+        
+        if let Ok(mut file) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&filepath)
+        {
+            if !file_exists {
+                let _ = writeln!(file, "# Grammar Validation Log\n");
+                let _ = writeln!(file, "| Time | Status | Result | Sentence |");
+                let _ = writeln!(file, "|------|--------|--------|----------|");
+            }
+            let _ = write!(file, "{}", log_entry);
+        }
+    }
+    
+    pub fn show_summary(&self) {
+        println!();
+        println!("📊 Session Summary:");
+        println!("   Valid:   {} ✅", self.session_valid);
+        println!("   Invalid: {} ❌", self.session_invalid);
+        println!("   Total:   {}", self.session_valid + self.session_invalid);
+        if self.enabled {
+            println!("   Logging: enabled -> {}", self.log_dir.display());
+        } else {
+            println!("   Logging: disabled");
+        }
+        println!();
+    }
+}
+
+// ============================================================================
+// CONSOLE MODE
+// ============================================================================
+
+/// Simple console for interactive mode
+pub struct Console {
+    running: bool,
+}
+
+impl Console {
+    pub fn new() -> Self {
+        Self { running: false }
+    }
+    
+    pub fn start(&mut self) {
+        self.running = true;
+        println!("🎮 Entering console mode. Type 'exit' to return.");
+        
+        while self.running {
+            print!("{} ", "console>".purple().bold());
+            let _ = std::io::stdout().flush();
+            
+            let mut input = String::new();
+            std::io::stdin().read_line(&mut input).unwrap();
+            let input = input.trim();
+            
+            if input == "exit" || input == ":exit" {
+                self.running = false;
+            } else if !input.is_empty() {
+                println!("  Console received: {}", input);
+            }
+        }
     }
 }

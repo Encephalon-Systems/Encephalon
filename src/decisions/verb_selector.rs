@@ -37,20 +37,14 @@ impl<'a> VerbSelector<'a> {
     
     /// Select a past participle (for perfect tenses like "have eaten", "has gone")
     pub fn select_past_participle(&self, rng: &mut impl Rng) -> String {
-        // Past participles are stored as VerbPast in the lexicon
         let participles = self.lexicon.list_words_by_type(&WordType::VerbPast);
         if !participles.is_empty() {
             let idx = rng.gen_range(0..participles.len());
             return participles[idx].clone();
         }
-        // Fallback common past participles for when lexicon is empty
         let fallback = vec![
             "eaten", "drunk", "run", "walked", "talked", "slept", "played",
             "worked", "studied", "sung", "danced", "jumped", "sat", "stood",
-            "laughed", "cried", "thought", "known", "seen", "heard", "felt",
-            "loved", "hated", "written", "read", "driven", "flown", "broken",
-            "chosen", "spoken", "taken", "given", "made", "said", "gone",
-            "forgotten", "begun", "bought", "caught", "taught",
         ];
         let idx = rng.gen_range(0..fallback.len());
         fallback[idx].to_string()
@@ -60,10 +54,7 @@ impl<'a> VerbSelector<'a> {
     pub fn select_verb(&self, word_type: &WordType, subject: Option<&str>, rng: &mut impl Rng) -> String {
         match word_type {
             WordType::VerbBe => self.select_be_verb(subject, rng),
-            WordType::VerbPast => {
-                // For past participle slots (perfect tenses), return past participle
-                self.select_past_participle(rng)
-            }
+            WordType::VerbPast => self.select_past_participle(rng),
             WordType::VerbSg => {
                 if let Some(subj) = subject {
                     let subj_lower = subj.to_lowercase();
@@ -71,7 +62,6 @@ impl<'a> VerbSelector<'a> {
                         (!subj_lower.ends_with('s') && subj_lower != "i" && subj_lower != "you" && subj_lower != "we" && subj_lower != "they");
                     
                     if !is_singular {
-                        // Need plural verb instead
                         let plural_words = self.lexicon.list_words_by_type(&WordType::VerbPl);
                         if !plural_words.is_empty() {
                             let idx = rng.gen_range(0..plural_words.len());
@@ -94,7 +84,6 @@ impl<'a> VerbSelector<'a> {
                         subj_lower.ends_with('s');
                     
                     if !is_plural {
-                        // Need singular verb instead
                         let singular_words = self.lexicon.list_words_by_type(&WordType::VerbSg);
                         if !singular_words.is_empty() {
                             let idx = rng.gen_range(0..singular_words.len());

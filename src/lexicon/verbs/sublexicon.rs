@@ -855,7 +855,7 @@ fn load_t_verbs(lexicon: &mut Lexicon) {
         "tenon", "tenor", "tension", "tent", "tenure", "terrace", "terrain", "terrify", "territory",
         "terrorize", "test", "testify", "testimonial", "tether", "text", "texture", "thank",
         "thaw", "theater", "theft", "theme", "then", "theorize", "therapy", "there", "thicken",
-        "thieve", "thin", "thing", "thirst", "thong", "thorn", "thorough", "thou", "though",
+        "thieve", "thin", "thirst", "thorn", "thorough",
         "thrash", "thread", "threaten", "thresh", "thrice", "thrift", "thrill", "throat", "throb",
         "throne", "throng", "throttle", "thrum", "thrust", "thud", "thug", "thumb", "thump",
         "thunder", "thwart", "tick", "ticket", "tickle", "tide", "tidily", "tidy", "tie", "tier",

@@ -6,8 +6,9 @@ mod nouns;
 mod verbs;
 mod adverbs;
 mod adjectives;
-mod numbers;
+pub mod numbers;
 mod prepositions;
+pub mod semantics;
 
 pub use common::load_common;
 #[allow(unused_imports)]
@@ -15,7 +16,8 @@ pub use multi_def_speech::{
     disambiguate, is_multi_def, load_multi_def_words,
     MultiDefWord, SemanticField, Register,
     get_feature_vector, get_enriched_entry, 
-    get_possible_types, export_for_ml, MULTI_DEF_WORDS
+    get_possible_types, export_for_ml, MULTI_DEF_WORDS,
+    get_synonyms, get_antonyms, get_senses, WordSense,
 };
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
@@ -151,6 +153,7 @@ impl Pattern {
     }
 }
 
+#[derive(Debug, Clone)]  // Added Clone derive
 pub struct Lexicon {
     pub words: HashMap<String, Vec<WordType>>,
     pub patterns: Vec<Pattern>,
@@ -261,7 +264,10 @@ impl Lexicon {
                 self.get_type_dynamic(word)
             }
         } else {
-            self.get_type_dynamic(word)
+            let base = self.get_type_dynamic(word);
+            // Context override: if a word has both verb and noun types in the static
+            // dictionary, use surrounding syntax to pick the right one.
+            self.resolve_with_context(word, base, prev_word, next_word)
         };
         
         if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
@@ -269,6 +275,204 @@ impl Lexicon {
         }
         
         result
+    }
+
+    /// Check context clues and override the base type when evidence is strong.
+    /// Handles: ordinal vs adverb, number vs adjective/verb, noun vs verb,
+    /// and verb-only words used as nouns after determiners.
+    fn resolve_with_context(
+        &self,
+        word: &str,
+        base: WordType,
+        prev_word: Option<&str>,
+        next_word: Option<&str>,
+    ) -> WordType {
+        let types = match self.words.get(word) {
+            Some(t) => t,
+            None => return base,
+        };
+
+        let has_noun    = types.iter().any(|t| matches!(t, WordType::NounSg | WordType::NounPl));
+        let has_verb    = types.iter().any(|t| matches!(t,
+            WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast | WordType::VerbIng));
+        let has_number  = types.iter().any(|t| matches!(t, WordType::Number));
+        let has_ordinal = types.iter().any(|t| matches!(t, WordType::Ordinal));
+
+        // ── Ordinal: prefer Ordinal over Adverb when used in ordinal position ──
+        if has_ordinal {
+            if let Some(prev) = prev_word {
+                if self.has_type(prev, &WordType::VerbBe)
+                    || self.has_type(prev, &WordType::VerbSg)
+                    || self.has_type(prev, &WordType::Adverb)
+                {
+                    return WordType::Ordinal;
+                }
+            }
+            if let Some(next) = next_word {
+                if self.has_type(next, &WordType::Preposition)
+                    || self.has_type(next, &WordType::NounSg)
+                    || self.has_type(next, &WordType::NounPl)
+                {
+                    return WordType::Ordinal;
+                }
+            }
+        }
+
+        // ── Number: prefer Number over Adjective/Verb when in numeric context ──
+        if has_number {
+            if let Some(prev) = prev_word {
+                let prev_is_verb_or_subj =
+                    self.has_type(prev, &WordType::VerbPl)
+                    || self.has_type(prev, &WordType::VerbSg)
+                    || self.has_type(prev, &WordType::VerbPast)
+                    || self.has_type(prev, &WordType::VerbBe)
+                    || self.has_type(prev, &WordType::Auxiliary)
+                    || self.has_type(prev, &WordType::PronounSubj)
+                    || self.has_type(prev, &WordType::PronounSg3);
+                if prev_is_verb_or_subj {
+                    return WordType::Number;
+                }
+            }
+            if let Some(next) = next_word {
+                if self.has_type(next, &WordType::NounSg) || self.has_type(next, &WordType::NounPl) {
+                    return WordType::Number;
+                }
+            }
+        }
+
+        // ── Determiner/Adjective before this word → prefer noun (even if verb-only) ──
+        if let Some(prev) = prev_word {
+            if self.has_type(prev, &WordType::Determiner) || self.has_type(prev, &WordType::Adjective) {
+                if has_noun {
+                    if let Some(nt) = types.iter().find(|t| matches!(t, WordType::NounSg | WordType::NounPl)).cloned() {
+                        return nt;
+                    }
+                }
+                // Verb-only word after a determiner → must be a noun,
+                // UNLESS it is a past-tense/auxiliary form (did, was, were, had, etc.)
+                // which can never be a noun regardless of context.
+                let is_clearly_verb = types.iter().any(|t| *t == WordType::VerbPast)
+                    || types.iter().any(|t| *t == WordType::VerbBe)
+                    || types.iter().any(|t| *t == WordType::Auxiliary);
+                if has_verb && !has_noun && !is_clearly_verb {
+                    return WordType::NounSg;
+                }
+            }
+            // Subject pronoun before this word → prefer Auxiliary first, then verb over noun.
+            if self.has_type(prev, &WordType::PronounSubj) || self.has_type(prev, &WordType::PronounSg3) {
+                // Modal/auxiliary verbs (can, will, should…) must stay Auxiliary.
+                if types.iter().any(|t| *t == WordType::Auxiliary) {
+                    return WordType::Auxiliary;
+                }
+                if has_noun {
+                    if let Some(vt) = types.iter()
+                        .find(|t| matches!(t, WordType::VerbBase | WordType::VerbPl | WordType::VerbSg))
+                        .cloned()
+                    {
+                        return vt;
+                    }
+                }
+            }
+
+            // After Auxiliary → prefer VerbBe first (for "will be", "can be"),
+            // then VerbPl/VerbBase for other verbs ("can run", "will go").
+            // Skip when prev is VerbBe (e.g. "is home" — predicative, not verb-base).
+            if self.has_type(prev, &WordType::Auxiliary) {
+                if types.iter().any(|t| *t == WordType::VerbBe) {
+                    return WordType::VerbBe;
+                }
+                if let Some(vt) = types.iter()
+                    .find(|t| matches!(t, WordType::VerbPl | WordType::VerbBase))
+                    .cloned()
+                {
+                    return vt;
+                }
+            }
+            // After VerbBase (but not after VerbBe) → prefer verb form.
+            if self.has_type(prev, &WordType::VerbBase)
+                && !self.has_type(prev, &WordType::VerbBe)
+            {
+                if let Some(vt) = types.iter()
+                    .find(|t| matches!(t, WordType::VerbPl | WordType::VerbBase))
+                    .cloned()
+                {
+                    return vt;
+                }
+            }
+        }
+
+        // ── Next word is a verb → current word is likely a noun subject ──
+        // Only applies when the current word has both noun and verb types (genuine ambiguity).
+        // Verb-only words (like "have") that precede another verb-type word are NOT
+        // reclassified as nouns here — they stay as verbs.
+        // ── Determiner/Adjective ambiguity: prefer Adjective before a main verb ──
+        // e.g. "little did I know" — "little" is adj/adv here, not a determiner.
+        // Only fires when the word has both types and the next word is a main verb
+        // (not also a noun, so "many people" is unaffected).
+        if types.iter().any(|t| *t == WordType::Determiner)
+            && types.iter().any(|t| *t == WordType::Adjective)
+        {
+            if let Some(next) = next_word {
+                let next_is_main_verb = self.has_type(next, &WordType::VerbPast)
+                    || self.has_type(next, &WordType::VerbPl)
+                    || self.has_type(next, &WordType::VerbSg);
+                let next_is_noun = self.has_type(next, &WordType::NounSg)
+                    || self.has_type(next, &WordType::NounPl);
+                if next_is_main_verb && !next_is_noun {
+                    return WordType::Adjective;
+                }
+            }
+        }
+
+        // ── "you" after a content verb → PronounObj ("She called you") ──
+        // "you" in subject position (start of sentence, or after aux/VerbBe/VerbPast) stays PronounSubj.
+        if word == "you"
+            && types.iter().any(|t| *t == WordType::PronounObj)
+        {
+            if let Some(prev) = prev_word {
+                let prev_is_content_verb = (self.has_type(prev, &WordType::VerbPl)
+                    || self.has_type(prev, &WordType::VerbSg))
+                    && !matches!(prev, "do" | "does");
+                if prev_is_content_verb {
+                    return WordType::PronounObj;
+                }
+            }
+        }
+
+        // ── After VerbBe → prefer VerbIng (progressive) or NounSg (predicative) ──
+        // "They are learning fast" → VerbIng.
+        // "She will be home" → NounSg (home used predicatively, not as a base verb).
+        if let Some(prev) = prev_word {
+            if self.has_type(prev, &WordType::VerbBe) {
+                if types.iter().any(|t| *t == WordType::VerbIng) {
+                    return WordType::VerbIng;
+                }
+                // Predicative: prefer NounSg or Adjective over bare verb forms.
+                if has_noun {
+                    if let Some(nt) = types.iter()
+                        .find(|t| matches!(t, WordType::NounSg | WordType::NounPl))
+                        .cloned()
+                    {
+                        return nt;
+                    }
+                }
+            }
+        }
+
+        if let Some(next) = next_word {
+            let next_is_verb = self.has_type(next, &WordType::VerbSg)
+                || self.has_type(next, &WordType::VerbPl)
+                || self.has_type(next, &WordType::VerbBe)
+                || self.has_type(next, &WordType::VerbPast)
+                || self.has_type(next, &WordType::Auxiliary);
+            if next_is_verb && has_noun {
+                if let Some(nt) = types.iter().find(|t| matches!(t, WordType::NounSg | WordType::NounPl)).cloned() {
+                    return nt;
+                }
+            }
+        }
+
+        base
     }
 
     pub fn add_pattern_slots(&mut self, name: &str, slots: Vec<Slot>) {
@@ -433,11 +637,19 @@ impl Lexicon {
         let mut subject_is_plural: Option<bool> = None;
         let mut subject_index: usize = 0;
         let mut verb_found = false;
+        // True when VerbPast or Auxiliary appeared anywhere before the current slot —
+        // after "did", "can", "will", etc. the main verb is always base form.
+        let mut saw_auxiliary = false;
 
         while si < slots.len() && wi < words.len() {
             let prev = wi.checked_sub(1).map(|j| words[j].as_str());
             let next = words.get(wi + 1).map(|s| s.as_str());
             let actual = self.get_type_with_context(&words[wi], prev, next);
+
+            // Track any VerbPast/Auxiliary slot seen so far — after these, base form is correct.
+            if matches!(slots[si].word_type, WordType::VerbPast | WordType::Auxiliary) {
+                saw_auxiliary = true;
+            }
 
             // Identify the subject (first noun or pronoun in subject position)
             if subject_word.is_none() && si < slots.len() {
@@ -495,6 +707,11 @@ impl Lexicon {
                             }
                         }
                         WordType::VerbPl => {
+                            // After any auxiliary or past tense ("did", "can", "will", etc.)
+                            // the main verb is always base form — skip agreement check.
+                            if saw_auxiliary {
+                                // no check needed
+                            } else {
                             let subj_lower = subj_word.to_lowercase();
                             let is_i_or_you = subj_lower == "i" || subj_lower == "you";
                             if !subj_plural && !is_i_or_you {
@@ -502,6 +719,7 @@ impl Lexicon {
                             }
                             if !subj_plural && subj_lower != "i" && subj_lower != "you" {
                                 return false;
+                            }
                             }
                         }
                         WordType::VerbBe => {
@@ -538,6 +756,28 @@ impl Lexicon {
                             }
                         }
                         _ => {}
+                    }
+                }
+            }
+
+            // Number-noun agreement: Number slot followed immediately by a Noun slot
+            if actual == WordType::Number && slots[si].word_type == WordType::Number {
+                if let Some(next_slot) = slots.get(si + 1) {
+                    if let Some(next_word) = words.get(wi + 1) {
+                        let noun_type = &next_slot.word_type;
+                        match noun_type {
+                            WordType::NounSg => {
+                                if !self.check_number_agreement(&words[wi], next_word, noun_type) {
+                                    return false;
+                                }
+                            }
+                            WordType::NounPl => {
+                                if !self.check_number_agreement(&words[wi], next_word, noun_type) {
+                                    return false;
+                                }
+                            }
+                            _ => {}
+                        }
                     }
                 }
             }

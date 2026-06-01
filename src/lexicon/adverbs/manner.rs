@@ -19,7 +19,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "instantly", "immediately", "abruptly", "suddenly", "gradually",
         "sluggishly", "deliberately", "unhurriedly", "expeditiously",
         "hurriedly", "briskly", "cursorily", "perfunctorily",
-        "posthaste", "apace", "expeditiously", "fleetly", "like lightning",
+        "expeditiously",
     ]);
     
     // Emotional manner adverbs
@@ -62,7 +62,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Communication manner adverbs
     count += add(lexicon, &[
-        "articulately", "eloquently", "mumblingly", "whisperingly", "shoutingly",
+        "articulately", "eloquently",
         "politely", "impolitely", "formally", "informally", "casually",
         "seriously", "jokingly", "sarcastically", "ironically", "literally",
         "figuratively", "metaphorically", "symbolically", "verbosely", "concisely",
@@ -83,18 +83,18 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     // Sensory manner adverbs
     count += add(lexicon, &[
         "brightly", "dimly", "loudly", "silently", "sweetly", "sourly",
-        "bitterly", "salty", "savorily", "fragrantly", "odorously", "stinkily",
+        "bitterly", "salty", "fragrantly", "odorously",
         "smoothly", "roughly", "softly", "hardly", "warmly", "coolly",
         "hotly", "coldly", "wetly", "dryly", "sharply", "dully",
         "piercingly", "melodiously", "harmoniously", "discordantly",
-        "tunefully", "cacophonously", "sonorously", "resonantly",
+        "tunefully",
     ]);
     
     // Work/effort manner adverbs
     count += add(lexicon, &[
-        "industriously", "assiduously", "sedulously", "painstakingly",
+        "industriously", "painstakingly",
         "laboriously", "arduously", "strenuously", "energetically", "tirelessly",
-        "indefatigably", "unflaggingly", "unremittingly", "doggedly", "persistently",
+        "doggedly", "persistently",
         "diligently", "conscientiously", "meticulously", "thoroughly",
         "earnestly", "zealously", "fervently", "passionately",
     ]);

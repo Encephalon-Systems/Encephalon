@@ -18,9 +18,51 @@ pub use utils::split_words;
 pub use decisions::DecisionEngine;
 pub use validator::{Validator, ValidationResult, ValidationDetails};
 
+// Re-export semantics module (now part of lexicon)
+pub use lexicon::semantics::{
+    SemanticAnalyzer, SemanticResult, WordAnalysis,
+    SentimentAnalyzer, Sentiment,
+    CoherenceChecker, CoherenceResult,
+    SemanticField, get_semantic_field, are_compatible,
+    WordMeaning, WordMeaningDB,
+    WordNet,
+};
+
 // Re-export multi_def_speech functionality
 pub use lexicon::multi_def_speech::{
-    MultiDefWord, SemanticField, Register,
+    MultiDefWord, SemanticField as MultiDefSemanticField, Register,
     get_feature_vector, get_enriched_entry, 
-    is_multi_def, get_possible_types, export_for_ml
+    is_multi_def, get_possible_types, export_for_ml,
+    get_synonyms, get_antonyms, get_senses, WordSense,
 };
+
+// Re-export number utilities
+pub use lexicon::numbers::{
+    is_number, parse_number_value, is_singular_number, is_plural_number,
+    cardinal_to_ordinal, is_fraction,
+};
+
+/// Library version
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Quick validation helper - returns true if the sentence is grammatically valid
+pub fn is_grammatically_valid(lexicon: &Lexicon, sentence: &str) -> bool {
+    let validator = Validator::new(lexicon);
+    validator.is_valid(sentence)
+}
+
+/// Quick semantic analysis helper
+pub fn analyze_semantics(lexicon: &Lexicon, sentence: &str) -> SemanticResult {
+    let analyzer = SemanticAnalyzer::new(lexicon.clone());
+    analyzer.analyze(sentence)
+}
+
+/// Get pattern count
+pub fn pattern_count(lexicon: &Lexicon) -> usize {
+    lexicon.patterns.len()
+}
+
+/// Get word count
+pub fn word_count(lexicon: &Lexicon) -> usize {
+    lexicon.word_count()
+}

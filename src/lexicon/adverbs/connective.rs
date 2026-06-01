@@ -15,25 +15,22 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     // Logical connective adverbs (cause/effect)
     count += add(lexicon, &[
         "therefore", "thus", "hence", "consequently", "accordingly",
-        "as a result", "for this reason", "thereupon", "whereupon",
-        "ergo", "thence", "thenceforth", "therefor", "wherefore",
     ]);
     
     // Contrastive connective adverbs
     count += add(lexicon, &[
         "however", "nevertheless", "nonetheless", "notwithstanding",
-        "conversely", "alternatively", "instead", "rather", "contrarily",
-        "oppositely", "differently", "otherwise", "whereas", "whilst",
-        "albeit", "although", "though", "even so", "be that as it may",
-        "in contrast", "on the contrary", "on the other hand",
+        "conversely", "alternatively", "instead", "rather",
+        "differently", "otherwise", "whereas", "whilst",
+        "albeit", "although", "though",
     ]);
     
     // Additive connective adverbs
     count += add(lexicon, &[
         "furthermore", "moreover", "additionally", "besides", "also",
         "likewise", "similarly", "equally", "correspondingly", "identically",
-        "uniformly", "consistently", "in addition", "as well", "too",
-        "further", "plus", "and", "nor", "not only", "but also",
+        "uniformly", "consistently", "too",
+        "further", "plus", "and", "nor",
     ]);
     
     // Sequential connective adverbs
@@ -49,39 +46,37 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     // Comparative connective adverbs
     count += add(lexicon, &[
         "similarly", "likewise", "equally", "comparatively", "relatively",
-        "proportionally", "analogously", "correspondingly", "identically",
+        "proportionally", "correspondingly", "identically",
         "uniformly", "consistently", "inversely", "reciprocally",
-        "conversely", "oppositely", "differently", "alternatively",
+        "conversely", "differently", "alternatively",
     ]);
     
     // Exemplifying connective adverbs
     count += add(lexicon, &[
-        "for example", "for instance", "namely", "specifically",
-        "particularly", "in particular", "especially", "notably",
-        "particularly", "chiefly", "principally", "primarily",
+        "namely", "specifically",
+        "particularly", "especially", "notably",
+        "chiefly", "principally", "primarily",
         "predominantly", "essentially", "fundamentally",
     ]);
     
     // Summarizing connective adverbs
     count += add(lexicon, &[
-        "overall", "altogether", "all in all", "in summary", "to summarize",
-        "in conclusion", "finally", "ultimately", "in essence", "basically",
+        "overall", "altogether", "finally", "ultimately", "basically",
         "fundamentally", "essentially", "substantially", "effectively",
-        "practically", "virtually", "in short", "briefly", "concisely",
+        "practically", "virtually", "briefly", "concisely",
     ]);
     
     // Clarifying/restating connective adverbs
     count += add(lexicon, &[
-        "specifically", "particularly", "namely", "i.e.", "that is",
-        "in other words", "to clarify", "to explain", "specifically",
-        "particularly", "notably", "especially", "chiefly", "principally",
+        "specifically", "particularly", "namely",
+        "notably", "especially", "chiefly", "principally",
         "primarily", "predominantly", "precisely", "exactly", "strictly",
     ]);
     
     // Conditional connective adverbs
     count += add(lexicon, &[
-        "accordingly", "consequently", "subsequently", "ergo", "then",
-        "hence", "thus", "therefore", "wherefore", "thereupon",
+        "accordingly", "consequently", "subsequently", "then",
+        "hence", "thus", "therefore",
     ]);
     
     count

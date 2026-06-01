@@ -144,5 +144,51 @@ pub fn load(lexicon: &mut Lexicon) {
     // It is unlikely that he comes
     lexicon.add_pattern_with_purpose("hedge_unlikely_that_sentence", vec![
         r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adjective), r(WordType::Conjunction), r(WordType::PronounSg3), r(WordType::VerbSg)
+    ], sentence_purpose.clone());
+
+    // =====================================================
+    // MODAL + VERB + ADVERB/ADJECTIVE
+    // "He can run fast", "She will work hard", "They should leave now"
+    // =====================================================
+
+    lexicon.add_pattern_with_purpose("modal_subj_verb_adv", vec![
+        r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbPl), r(WordType::Adverb)
+    ], sentence_purpose.clone());
+
+    lexicon.add_pattern_with_purpose("modal_sg3_verb_adv", vec![
+        r(WordType::PronounSg3), r(WordType::Auxiliary), r(WordType::VerbPl), r(WordType::Adverb)
+    ], sentence_purpose.clone());
+
+    lexicon.add_pattern_with_purpose("modal_subj_verb_adj", vec![
+        r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbPl), r(WordType::Adjective)
+    ], sentence_purpose.clone());
+
+    lexicon.add_pattern_with_purpose("modal_sg3_verb_adj", vec![
+        r(WordType::PronounSg3), r(WordType::Auxiliary), r(WordType::VerbPl), r(WordType::Adjective)
+    ], sentence_purpose.clone());
+
+    lexicon.add_pattern_with_purpose("modal_noun_verb_adv", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Auxiliary), r(WordType::VerbPl), r(WordType::Adverb)
+    ], sentence_purpose.clone());
+
+    // Subject + auxiliary + be + noun/adj + optional adverb ("She will be home soon")
+    lexicon.add_pattern_with_purpose("modal_subj_be_noun_adv", vec![
+        r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbBe),
+        r(WordType::NounSg), r(WordType::Adverb)
+    ], sentence_purpose.clone());
+
+    lexicon.add_pattern_with_purpose("modal_sg3_be_noun_adv", vec![
+        r(WordType::PronounSg3), r(WordType::Auxiliary), r(WordType::VerbBe),
+        r(WordType::NounSg), r(WordType::Adverb)
+    ], sentence_purpose.clone());
+
+    lexicon.add_pattern_with_purpose("modal_subj_be_adj_adv", vec![
+        r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbBe),
+        r(WordType::Adjective), r(WordType::Adverb)
+    ], sentence_purpose.clone());
+
+    lexicon.add_pattern_with_purpose("modal_sg3_be_adj", vec![
+        r(WordType::PronounSg3), r(WordType::Auxiliary), r(WordType::VerbBe),
+        r(WordType::Adjective)
     ], sentence_purpose);
 }

@@ -1,9 +1,9 @@
 // src/validator_cli.rs - CLI-specific formatting for validator output
 
-use crate::validator::{Validator, ValidationResult};
 use colored::*;
-use messagio::{pulse_custom, message, SoundType, Color};
+use crate::validator::{Validator, ValidationResult, ValidationDetails};
 use crate::lexicon::WordType;
+use messagio::{pulse_custom, message, SoundType, Color};
 use std::io::Write;
 
 pub struct CliValidator<'a> {
@@ -91,6 +91,24 @@ impl<'a> CliValidator<'a> {
                 }
             } else {
                 pulse_error_enhanced("✗ No close pattern found — try :patterns to see available structures", 3);
+            }
+        }
+        
+        // Semantic info if available
+        if let Some(semantic) = details.semantic {
+            let sentiment_icon = match semantic.sentiment {
+                crate::validator::Sentiment::Positive => "😊",
+                crate::validator::Sentiment::Negative => "😔",
+                crate::validator::Sentiment::Neutral => "😐",
+                crate::validator::Sentiment::Mixed => "🤔",
+            };
+            let coherence_status = if semantic.coherence.plausible { "✓" } else { "⚠" };
+            println!("  {} Sentiment: {:?} {}", sentiment_icon, semantic.sentiment, coherence_status);
+            
+            if !semantic.coherence.violations.is_empty() {
+                for violation in &semantic.coherence.violations {
+                    println!("     ⚠ {}", violation.yellow());
+                }
             }
         }
         

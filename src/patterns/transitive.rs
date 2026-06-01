@@ -102,8 +102,32 @@ pub fn load(lexicon: &mut Lexicon) {
     ], PatternPurpose::Sentence);
     
     // =====================================================
-    // REMOVED: Patterns without objects (intransitive)
-    // These are now handled by intransitive patterns elsewhere
-    // REMOVED: Patterns with optional objects (caused "contained" with no object)
+    // INTRANSITIVE + ADVERB (Subject + Verb + Adverb)
+    // "She runs quickly."  "He sleeps soundly."  "They work hard."
     // =====================================================
+
+    // PronounSubj + VerbSg + Adverb  ("She runs quickly.")
+    lexicon.add_pattern_with_purpose("intrans_pro_verbsg_adv", vec![
+        r(WordType::PronounSubj), r(WordType::VerbSg), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+
+    // PronounSg3 + VerbSg + Adverb  (explicit 3rd-person form)
+    lexicon.add_pattern_with_purpose("intrans_sg3_verbsg_adv", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+
+    // PronounSubj + VerbPl + Adverb  ("I run quickly." / "They run quickly.")
+    lexicon.add_pattern_with_purpose("intrans_pro_verbpl_adv", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+
+    // Det + NounSg + VerbSg + Adverb  ("The cat runs quickly.")
+    lexicon.add_pattern_with_purpose("intrans_det_noun_sg_verbsg_adv", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbSg), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
+
+    // Det + NounPl + VerbPl + Adverb  ("The cats run quickly.")
+    lexicon.add_pattern_with_purpose("intrans_det_noun_pl_verbpl_adv", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl), r(WordType::Adverb)
+    ], PatternPurpose::Sentence);
 }

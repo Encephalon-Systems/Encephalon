@@ -15,8 +15,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     // Basic place adverbs
     count += add(lexicon, &[
         "here", "there", "everywhere", "anywhere", "nowhere", "somewhere",
-        "elsewhere", "wherever", "whereto", "wherefrom", "whereupon",
-        "hence", "thence", "whence", "whither", "thither", "hither",
+        "elsewhere", "wherever",
+        "hence",
     ]);
     
     // Location adverbs (inside/outside)
@@ -34,16 +34,14 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "beneath", "underneath", "overhead", "underfoot", "aloft",
         "downward", "upward", "upwards", "downwards", "uppermost",
         "lowermost", "topmost", "bottommost", "midway", "halfway",
-        "atop", "abaft", "astern", "adrift",
         "skyward", "heavenward", "earthward", "seaward",
     ]);
     
     // Horizontal position adverbs
     count += add(lexicon, &[
         "left", "right", "straight", "diagonally", "vertically", "horizontally",
-        "sideways", "sideward", "laterally", "transversely", "longitudinally",
-        "axially", "radially", "tangentially", "perpendicularly", "parallel",
-        "obliquely", "cata-cornered", "kitty-corner",
+        "sideways", "sideward", "laterally", "parallel",
+        "obliquely",
         "crosswise", "lengthwise", "widthwise",
     ]);
     
@@ -69,11 +67,11 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Positional relationship adverbs
     count += add(lexicon, &[
-        "alongside", "abreast", "astern", "ahead", "behind", "beside",
+        "alongside", "abreast", "ahead", "behind", "beside",
         "beyond", "across", "through", "throughout",
         "among", "between", "amidst", "amid", "amongst", "betwixt",
-        "opposite", "facing", "confronting", "across from",
-        "abaft", "fore", "aft", "port", "starboard",
+        "opposite", "facing", "confronting",
+        "fore", "aft", "port", "starboard",
         "leeward", "windward", "seaward", "landward",
     ]);
     
