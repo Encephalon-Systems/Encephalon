@@ -118,8 +118,14 @@ impl Default for Settings {
 }
 
 fn main() {
-    // Initialize messagio with config
-    let config = load_config();
+    use std::io::IsTerminal;
+
+    let mut config = load_config();
+    // Disable audio when not in an interactive terminal; the audio backend
+    // panics with OS error 13 (Permission Denied) if no sound device is reachable.
+    if !std::io::stdout().is_terminal() {
+        config.audio_enabled = false;
+    }
     apply_config(&config);
 
     // Welcome message with enhanced styling
