@@ -70,6 +70,7 @@ mod quantifiers_expanded;
 mod appended_clauses;
 mod discourse_markers;
 mod sentence_extensions;
+mod negation_extended;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -148,6 +149,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     appended_clauses::load(lexicon);
     discourse_markers::load(lexicon);
     sentence_extensions::load(lexicon);
+    negation_extended::load(lexicon);
 
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());

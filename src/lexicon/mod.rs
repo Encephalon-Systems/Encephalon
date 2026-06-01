@@ -344,6 +344,15 @@ impl Lexicon {
         if let Some(prev) = prev_word {
             if self.has_type(prev, &WordType::Determiner) || self.has_type(prev, &WordType::Adjective) {
                 if has_noun {
+                    // If the next word resolves to a noun, this word is a pre-nominal
+                    // adjective ("a good teacher" — "good" is Adjective, not NounSg).
+                    // Use get_type_dynamic so dynamically-detected nouns are also covered.
+                    let next_is_noun = next_word.map(|nw| {
+                        matches!(self.get_type_dynamic(nw), WordType::NounSg | WordType::NounPl)
+                    }).unwrap_or(false);
+                    if next_is_noun && types.iter().any(|t| *t == WordType::Adjective) {
+                        return WordType::Adjective;
+                    }
                     if let Some(nt) = types.iter().find(|t| matches!(t, WordType::NounSg | WordType::NounPl)).cloned() {
                         return nt;
                     }

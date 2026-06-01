@@ -629,11 +629,22 @@ pub fn disambiguate(
         }
     }
 
-    // Rule 1: After a determiner → noun
+    // Rule 1: After a determiner → noun.
+    // Guard: if the next word is itself a noun, this word is a pre-nominal adjective
+    // ("a good teacher" — "good" is Adjective not NounSg; "a run" — "run" is NounSg).
     if let Some(prev) = prev_word {
         if lexicon.has_type(prev, &WordType::Determiner)
             && entry.types.contains(&WordType::NounSg)
         {
+            if let Some(next) = next_word {
+                let next_is_noun = matches!(
+                    lexicon.get_type_dynamic(next),
+                    WordType::NounSg | WordType::NounPl
+                );
+                if next_is_noun && entry.types.contains(&WordType::Adjective) {
+                    return Some(WordType::Adjective);
+                }
+            }
             return Some(WordType::NounSg);
         }
     }
@@ -681,17 +692,22 @@ pub fn disambiguate(
         }
     }
 
-    // Rule 6: Before a verb → pronoun subject, then noun subject
-    if let Some(next) = next_word {
-        if lexicon.has_type(next, &WordType::VerbSg) ||
-           lexicon.has_type(next, &WordType::VerbPl) ||
-           lexicon.has_type(next, &WordType::VerbBe) ||
-           lexicon.has_type(next, &WordType::VerbIng) {
-            if entry.types.contains(&WordType::PronounSubj) {
-                return Some(WordType::PronounSubj);
-            }
-            if entry.types.contains(&WordType::NounSg) {
-                return Some(WordType::NounSg);
+    // Rule 6: Before a verb → pronoun subject, then noun subject.
+    // Guard: skip when prev is an adverb ("not", "never") — the word is then a verb
+    // in the negated/modified main clause, not a noun subject ("does not run fast").
+    let prev_is_adverb = prev_word.map(|p| lexicon.has_type(p, &WordType::Adverb)).unwrap_or(false);
+    if !prev_is_adverb {
+        if let Some(next) = next_word {
+            if lexicon.has_type(next, &WordType::VerbSg) ||
+               lexicon.has_type(next, &WordType::VerbPl) ||
+               lexicon.has_type(next, &WordType::VerbBe) ||
+               lexicon.has_type(next, &WordType::VerbIng) {
+                if entry.types.contains(&WordType::PronounSubj) {
+                    return Some(WordType::PronounSubj);
+                }
+                if entry.types.contains(&WordType::NounSg) {
+                    return Some(WordType::NounSg);
+                }
             }
         }
     }
