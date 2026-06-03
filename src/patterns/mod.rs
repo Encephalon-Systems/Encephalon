@@ -71,6 +71,26 @@ mod appended_clauses;
 mod discourse_markers;
 mod sentence_extensions;
 mod negation_extended;
+mod ditransitive;
+mod verb_complementation;
+mod light_verb;
+mod wish_preference;
+mod frequency_temporal;
+mod prepositional_verbs;
+mod it_extraposition;
+mod degree_result;
+mod stative_mental;
+mod adjective_complementation;
+mod spatial_motion;
+mod subordinate_expanded;
+mod comparison_equative;
+mod reflexive_emphatic;
+mod partitive;
+mod existential_modal;
+mod measure_predicates;
+mod compound_predicates;
+mod aspectual_phase;
+mod future_habitual;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -150,6 +170,26 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     discourse_markers::load(lexicon);
     sentence_extensions::load(lexicon);
     negation_extended::load(lexicon);
+    ditransitive::load(lexicon);
+    verb_complementation::load(lexicon);
+    light_verb::load(lexicon);
+    wish_preference::load(lexicon);
+    frequency_temporal::load(lexicon);
+    prepositional_verbs::load(lexicon);
+    it_extraposition::load(lexicon);
+    degree_result::load(lexicon);
+    stative_mental::load(lexicon);
+    adjective_complementation::load(lexicon);
+    spatial_motion::load(lexicon);
+    subordinate_expanded::load(lexicon);
+    comparison_equative::load(lexicon);
+    reflexive_emphatic::load(lexicon);
+    partitive::load(lexicon);
+    existential_modal::load(lexicon);
+    measure_predicates::load(lexicon);
+    compound_predicates::load(lexicon);
+    aspectual_phase::load(lexicon);
+    future_habitual::load(lexicon);
 
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
