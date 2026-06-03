@@ -471,9 +471,47 @@ impl Lexicon {
             }
         }
 
-        // ── Determiner/Adjective before this word → prefer noun (even if verb-only) ──
+        // ── Degree word before an adjective → Adverb ──
+        // "so"/"too"/"as" carry both Conjunction and Adverb senses; before an
+        // adjective they are degree adverbs ("it was so cold", "too hot"). Limited
+        // to an explicit whitelist so coordinators like "and" (which also has a
+        // marginal adverb sense) are never reinterpreted.
+        if matches!(word, "so" | "too" | "as")
+            && types.iter().any(|t| *t == WordType::Adverb)
+        {
+            if let Some(next) = next_word {
+                if self.has_type(next, &WordType::Adjective) {
+                    return WordType::Adverb;
+                }
+            }
+        }
+
+        // ── Object of a preposition is a noun, not a finite verb ──
+        // "afraid of dogs", "in art" — a noun/verb homograph after a preposition
+        // (other than infinitival "to") takes its noun reading.
         if let Some(prev) = prev_word {
-            if self.has_type(prev, &WordType::Determiner) || self.has_type(prev, &WordType::Adjective) {
+            // Require the previous word to be PRIMARILY a preposition — words like
+            // "here" carry a marginal preposition sense but are really adverbs.
+            if prev != "to"
+                && matches!(self.get_type_dynamic(prev), WordType::Preposition)
+                && has_noun
+            {
+                if let Some(nt) = types.iter()
+                    .find(|t| matches!(t, WordType::NounSg | WordType::NounPl))
+                    .cloned()
+                {
+                    return nt;
+                }
+            }
+        }
+
+        // ── Determiner/Adjective before this word → prefer noun (even if verb-only) ──
+        // Exclude degree adverbs that also carry an Adjective sense ("rather", "so",
+        // "very", "too"): "would rather stay" — stay is a verb, not a noun.
+        if let Some(prev) = prev_word {
+            let prev_is_adverb_primary = matches!(self.get_type_dynamic(prev), WordType::Adverb);
+            if !prev_is_adverb_primary
+                && (self.has_type(prev, &WordType::Determiner) || self.has_type(prev, &WordType::Adjective)) {
                 // Pre-nominal adjective: when this word can be an adjective and the
                 // next word continues a noun phrase (a noun head, or a further
                 // adjective stacked before the head), resolve it to Adjective even if
@@ -580,7 +618,8 @@ impl Lexicon {
                 let prev_is_content_verb = (self.has_type(prev, &WordType::VerbPl)
                     || self.has_type(prev, &WordType::VerbSg))
                     && !matches!(prev, "do" | "does");
-                if prev_is_content_verb {
+                // Object of a preposition is always objective case ("depend on you").
+                if prev_is_content_verb || self.has_type(prev, &WordType::Preposition) {
                     return WordType::PronounObj;
                 }
             }
@@ -612,7 +651,10 @@ impl Lexicon {
                 || self.has_type(next, &WordType::VerbBe)
                 || self.has_type(next, &WordType::VerbPast)
                 || self.has_type(next, &WordType::Auxiliary);
-            if next_is_verb && has_noun {
+            // A modal homograph ("might", "can", "will" — also nouns/verbs) before a
+            // verb stays Auxiliary: "there might be", "the will be read" is not intended.
+            let is_modal = types.iter().any(|t| *t == WordType::Auxiliary);
+            if next_is_verb && has_noun && !is_modal {
                 if let Some(nt) = types.iter().find(|t| matches!(t, WordType::NounSg | WordType::NounPl)).cloned() {
                     return nt;
                 }

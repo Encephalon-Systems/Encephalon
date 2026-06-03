@@ -43,6 +43,17 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Determiner), r(WordType::NounSg),
     ], s.clone());
 
+    // "I usually walk to work" (frequency adverb + intransitive verb + PP)
+    lexicon.add_pattern_with_purpose("freq_subj_adv_verb_prep_noun", vec![
+        r(WordType::PronounSubj), r(WordType::Adverb), r(WordType::VerbPl),
+        r(WordType::Preposition), r(WordType::NounSg),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("freq_sg3_adv_verb_prep_noun", vec![
+        r(WordType::PronounSubj), r(WordType::Adverb), r(WordType::VerbSg),
+        r(WordType::Preposition), r(WordType::NounSg),
+    ], s.clone());
+
     // =========================================================
     // FREQUENCY ADVERB WITH "BE"
     // "He is always late", "They are never on time"

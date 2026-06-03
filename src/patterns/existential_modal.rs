@@ -44,6 +44,23 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::NounPl),
     ], s.clone());
 
+    // "has"/"have" tag as finite verbs (VerbSg/VerbPl) and "been" as VerbPast,
+    // so the present-perfect existential also needs these literal tag sequences.
+    lexicon.add_pattern_with_purpose("exmod_there_hasv_been_det_noun", vec![
+        r(WordType::Adverb), r(WordType::VerbSg), r(WordType::VerbPast),
+        r(WordType::Determiner), r(WordType::NounSg),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("exmod_there_havev_been_det_noun", vec![
+        r(WordType::Adverb), r(WordType::VerbPl), r(WordType::VerbPast),
+        r(WordType::Determiner), r(WordType::NounSg),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("exmod_there_hasv_been_noun_pl", vec![
+        r(WordType::Adverb), r(WordType::VerbPl), r(WordType::VerbPast),
+        r(WordType::NounPl),
+    ], s.clone());
+
     // =========================================================
     // THERE + SEEM/APPEAR + TO BE + (DET) + NOUN
     // "There seems to be an issue", "There appear to be errors"

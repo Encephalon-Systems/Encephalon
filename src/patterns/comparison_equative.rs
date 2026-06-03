@@ -31,6 +31,14 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::NounSg),
     ], s.clone());
 
+    // Same, but the possessor pronoun tags as object case before the noun
+    // ("as her brother" → as + PronounObj + NounSg).
+    lexicon.add_pattern_with_purpose("equ_sg3_be_as_adj_as_pron_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adverb),
+        r(WordType::Adjective), r(WordType::Conjunction), r(WordType::PronounObj),
+        r(WordType::NounSg),
+    ], s.clone());
+
     // =========================================================
     // AS + ADVERB + AS (manner)
     // "He runs as fast as me", "She works as hard as him"
@@ -39,6 +47,17 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("equ_sg3_verb_as_adv_as_pron", vec![
         r(WordType::PronounSubj), r(WordType::VerbSg), r(WordType::Adverb),
         r(WordType::Adverb), r(WordType::Conjunction), r(WordType::PronounObj),
+    ], s.clone());
+
+    // "He runs as fast as me" — "fast"/"hard" tag as Adjective in this lexicon.
+    lexicon.add_pattern_with_purpose("equ_sg3_verb_as_adj_as_pron", vec![
+        r(WordType::PronounSubj), r(WordType::VerbSg), r(WordType::Adverb),
+        r(WordType::Adjective), r(WordType::Conjunction), r(WordType::PronounObj),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("equ_subj_verb_as_adj_as_pron", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Adverb),
+        r(WordType::Adjective), r(WordType::Conjunction), r(WordType::PronounObj),
     ], s.clone());
 
     lexicon.add_pattern_with_purpose("equ_subj_verb_as_adv_as_pron", vec![
@@ -65,6 +84,17 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("equ_sg3_verb_det_noun_as_pron", vec![
         r(WordType::PronounSubj), r(WordType::VerbSg), r(WordType::Determiner),
         r(WordType::NounSg), r(WordType::Conjunction), r(WordType::PronounObj),
+    ], s.clone());
+
+    // "It costs the same as before" — "same" tags Adjective, "before" Preposition.
+    lexicon.add_pattern_with_purpose("equ_sg3_verb_det_adj_as_prep", vec![
+        r(WordType::PronounSubj), r(WordType::VerbSg), r(WordType::Determiner),
+        r(WordType::Adjective), r(WordType::Conjunction), r(WordType::Preposition),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("equ_sg3_verb_det_adj_as_pron", vec![
+        r(WordType::PronounSubj), r(WordType::VerbSg), r(WordType::Determiner),
+        r(WordType::Adjective), r(WordType::Conjunction), r(WordType::PronounObj),
     ], s.clone());
 
     lexicon.add_pattern_with_purpose("equ_subj_verb_det_noun_as_det_noun", vec![

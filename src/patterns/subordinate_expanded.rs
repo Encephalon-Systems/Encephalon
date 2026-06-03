@@ -66,6 +66,12 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSubj), r(WordType::VerbPast),
     ], s.clone());
 
+    // "Although it rained, we went out" (main clause ends in a particle/adverb)
+    lexicon.add_pattern_with_purpose("conc_init_although_clause_main_adv", vec![
+        r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::VerbPast),
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Adverb),
+    ], s.clone());
+
     lexicon.add_pattern_with_purpose("conc_subj_verbpast_although_clause", vec![
         r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Conjunction),
         r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adjective),

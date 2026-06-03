@@ -21,6 +21,13 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::PronounObj),
     ], s.clone());
 
+    // Base/plural-form verbs that double as past ("hurt", "cut", "set"):
+    // "She hurt herself", "They cut themselves". VerbBase slot so the past reading
+    // is not rejected by present-tense subject agreement.
+    lexicon.add_pattern_with_purpose("refl_subj_base_pron", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBase), r(WordType::PronounObj),
+    ], s.clone());
+
     // "She hurt herself badly" (with adverb)
     lexicon.add_pattern_with_purpose("refl_sg3_past_pron_adv", vec![
         r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::PronounObj),

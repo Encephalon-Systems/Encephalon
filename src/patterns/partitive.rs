@@ -39,6 +39,19 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::VerbPast),
     ], s.clone());
 
+    // Quantifiers that tag as nouns ("most", "none", "all", "half"):
+    // "Most of them agree", "None of us left". VerbBase slot: the notional-plural
+    // quantifier head is tagged NounSg, so a VerbPl slot would fail SV agreement.
+    lexicon.add_pattern_with_purpose("part_nounq_of_pron_verb", vec![
+        r(WordType::NounSg), r(WordType::Preposition), r(WordType::PronounObj),
+        r(WordType::VerbBase),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("part_nounq_of_pron_verbpast", vec![
+        r(WordType::NounSg), r(WordType::Preposition), r(WordType::PronounObj),
+        r(WordType::VerbPast),
+    ], s.clone());
+
     lexicon.add_pattern_with_purpose("part_det_of_pron_be_adj", vec![
         r(WordType::Determiner), r(WordType::Preposition), r(WordType::PronounObj),
         r(WordType::VerbBe), r(WordType::Adjective),
@@ -68,6 +81,13 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("part_det_noun_of_noun_pl_verbpast", vec![
         r(WordType::Determiner), r(WordType::NounSg), r(WordType::Preposition),
         r(WordType::NounPl), r(WordType::VerbPast),
+    ], s.clone());
+
+    // Irregular plurals that tag NounSg ("people", "police"):
+    // "A lot of people came".
+    lexicon.add_pattern_with_purpose("part_det_noun_of_noun_sg_verbpast", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Preposition),
+        r(WordType::NounSg), r(WordType::VerbPast),
     ], s.clone());
 
     lexicon.add_pattern_with_purpose("part_det_noun_of_noun_sg_be_adj", vec![

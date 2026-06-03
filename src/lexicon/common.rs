@@ -22,6 +22,14 @@ pub fn load_common(lexicon: &mut Lexicon) {
     for pronoun in ["he", "she", "it"] {
         lexicon.add_word(pronoun, WordType::PronounSg3);
     }
+
+    // Reflexive/emphatic pronouns. English has no dedicated reflexive WordType;
+    // they occupy object position ("hurt herself", "believes in herself", "do it
+    // myself"), so they are tagged as object pronouns.
+    for pronoun in ["myself", "yourself", "himself", "herself", "itself",
+                    "ourselves", "yourselves", "themselves", "oneself"] {
+        lexicon.add_word(pronoun, WordType::PronounObj);
+    }
     
     // Possessive determiners
     for det in ["my", "your", "his", "her", "its", "our", "their"] {
@@ -81,6 +89,26 @@ pub fn load_common(lexicon: &mut Lexicon) {
                  "homes", "works", "hopes", "loves", "cares",
                  "changes", "uses", "moves", "turns", "plays", "walks", "talks",
                  "looks", "acts", "calls", "needs", "plans", "wishes", "times"] {
+        lexicon.add_word(noun, WordType::NounPl);
+    }
+
+    // Units of measure / currency. Many of these ("dollar", "meter", "pound")
+    // also exist as verbs in the verb sublexicon; registering the noun sense first
+    // keeps the noun reading primary so "five dollars" / "three meters" parse.
+    for noun in ["dollar", "cent", "pound", "euro", "penny", "buck",
+                 "meter", "metre", "kilometer", "centimeter", "millimeter",
+                 "inch", "yard", "mile", "foot",
+                 "gram", "kilogram", "kilo", "ton", "ounce",
+                 "liter", "litre", "gallon", "pint", "quart",
+                 "degree", "percent", "dozen", "pair"] {
+        lexicon.add_word(noun, WordType::NounSg);
+    }
+    for noun in ["dollars", "cents", "pounds", "euros", "pennies", "bucks",
+                 "meters", "metres", "kilometers", "centimeters", "millimeters",
+                 "inches", "yards", "miles", "feet",
+                 "grams", "kilograms", "kilos", "tons", "ounces",
+                 "liters", "litres", "gallons", "pints", "quarts",
+                 "degrees", "dozens", "pairs"] {
         lexicon.add_word(noun, WordType::NounPl);
     }
 
@@ -146,6 +174,9 @@ pub fn load_common(lexicon: &mut Lexicon) {
         "complete", "total", "partial", "whole", "entire", "right", "wrong",
         "true", "false", "ready", "hungry", "thirsty", "sleepy", "awake",
         "alive", "dead", "easy", "difficult", "hard", "simple", "complex",
+        "glad", "tall", "short", "wide", "narrow", "deep", "shallow", "thick",
+        "thin", "heavy", "light", "long", "high", "low", "proud", "sorry",
+        "interested", "bored", "tired", "pleased", "surprised", "amazed",
     ];
     
     for adj in adjectives {
@@ -204,6 +235,7 @@ pub fn load_common(lexicon: &mut Lexicon) {
         "want", "need", "like", "dislike", "prefer", "help", "make", "do",
         "say", "tell", "ask", "answer", "call", "meet", "leave", "arrive",
         "start", "begin", "finish", "end", "change", "improve", "grow",
+        "seem", "appear", "depend", "agree", "belong", "consist", "happen",
     ];
     
     for verb in verbs {

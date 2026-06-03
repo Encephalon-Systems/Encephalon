@@ -596,6 +596,19 @@ pub fn disambiguate(
         }
     }
 
+    // Possessive/object homographs ("her", "his"): a possessive determiner is
+    // always followed by a noun phrase, so it can never directly precede another
+    // determiner. "I told her the truth" / "give her a book" → object pronoun.
+    if entry.types.contains(&WordType::Determiner)
+        && entry.types.contains(&WordType::PronounObj)
+    {
+        if let Some(next) = next_word {
+            if lexicon.has_type(next, &WordType::Determiner) {
+                return Some(WordType::PronounObj);
+            }
+        }
+    }
+
     // =====================================================
     // SPECIAL HANDLING FOR WH- WORDS IN QUESTIONS
     // If the word is a QuestionWord and appears at the start of input,
