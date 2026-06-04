@@ -26,6 +26,7 @@ pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
 
 use std::collections::HashMap;
+use std::cell::RefCell;
 use std::sync::Mutex;
 use once_cell::sync::Lazy;
 
@@ -58,22 +59,46 @@ pub enum WordType {
     Unknown,
 }
 
+/// A composition category: a named group of sub-patterns that a slot can match a
+/// *span* of words against. A sentence frame can say "a noun phrase goes here"
+/// via `Slot::sub(Category::NounPhrase)` instead of enumerating every noun-phrase
+/// shape inline. This is what lets N sub-patterns and M frames cover up to N×M
+/// sentences from N+M authored rules (Lever C) instead of N×M flat patterns.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Category {
+    NounPhrase,
+    VerbPhrase,
+    PrepPhrase,
+}
+
 #[derive(Debug, Clone)]
 pub struct Slot {
     pub word_type: WordType,
     pub optional: bool,
+    /// When `Some`, this slot matches a *span* of words against any sub-pattern
+    /// registered under the category (recursively), rather than a single word by
+    /// `word_type`. `word_type` is ignored for sub slots.
+    pub sub: Option<Category>,
 }
 
 impl Slot {
     pub fn req(t: WordType) -> Self {
-        Slot { word_type: t, optional: false }
+        Slot { word_type: t, optional: false, sub: None }
     }
     pub fn opt(t: WordType) -> Self {
-        Slot { word_type: t, optional: true }
+        Slot { word_type: t, optional: true, sub: None }
+    }
+    /// A required composition slot: matches a span via a category's sub-patterns.
+    pub fn sub(category: Category) -> Self {
+        Slot { word_type: WordType::Unknown, optional: false, sub: Some(category) }
+    }
+    /// An optional composition slot: the whole sub-phrase may be absent.
+    pub fn sub_opt(category: Category) -> Self {
+        Slot { word_type: WordType::Unknown, optional: true, sub: Some(category) }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PatternPurpose {
     /// Complete declarative sentence (e.g., "The cat sleeps.")
     Sentence,
@@ -98,6 +123,13 @@ pub struct Pattern {
     pub types: Vec<WordType>,
     pub priority: u8,
     pub purpose: PatternPurpose,
+    /// When `Some`, this pattern is a composition sub-pattern (e.g. a noun-phrase
+    /// shape) reachable only through `Slot::sub` slots — never matched as a
+    /// standalone sentence/fragment.
+    pub category: Option<Category>,
+    /// Precomputed `slots.iter().any(|s| s.sub.is_some())`, so the matcher's hot
+    /// loop selects flat vs. composed matching with an O(1) read.
+    has_sub: bool,
 }
 
 impl Pattern {
@@ -106,12 +138,15 @@ impl Pattern {
             .filter(|s| !s.optional)
             .map(|s| s.word_type.clone())
             .collect();
+        let has_sub = slots.iter().any(|s| s.sub.is_some());
         Pattern {
             name: name.to_string(),
             slots,
             types,
             priority: 1,
             purpose: PatternPurpose::Sentence,
+            category: None,
+            has_sub,
         }
     }
     
@@ -123,6 +158,18 @@ impl Pattern {
     pub fn with_purpose(mut self, purpose: PatternPurpose) -> Self {
         self.purpose = purpose;
         self
+    }
+
+    /// Tag this pattern as a composition sub-pattern in `category`.
+    pub fn with_category(mut self, category: Category) -> Self {
+        self.category = Some(category);
+        self
+    }
+
+    /// Whether any slot is a composition (span) slot, which selects the recursive
+    /// matcher instead of the flat fast path. O(1) — precomputed in `new`.
+    pub fn has_sub_slots(&self) -> bool {
+        self.has_sub
     }
     
     /// Check if this pattern is meant for generating complete sentences
@@ -153,15 +200,47 @@ impl Pattern {
     }
 }
 
+/// Lazily-built lookup index over `Lexicon::patterns`, keyed by purpose, so a
+/// matcher only visits patterns of the purpose it cares about instead of all of
+/// them. `built_for_len` records the pattern count the index was built for; when
+/// it diverges from `patterns.len()` (e.g. math patterns added after
+/// `init_patterns`) the index is rebuilt on the next match. Stores indices into
+/// `patterns`, not clones.
+#[derive(Debug, Clone)]
+struct PatternIndex {
+    built_for_len: usize,
+    by_purpose: HashMap<PatternPurpose, Vec<usize>>,
+    by_category: HashMap<Category, Vec<usize>>,
+}
+
+impl Default for PatternIndex {
+    fn default() -> Self {
+        // usize::MAX means "never built" so the first match always builds it,
+        // even for an empty lexicon (len 0).
+        PatternIndex {
+            built_for_len: usize::MAX,
+            by_purpose: HashMap::new(),
+            by_category: HashMap::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]  // Added Clone derive
 pub struct Lexicon {
     pub words: HashMap<String, Vec<WordType>>,
     pub patterns: Vec<Pattern>,
+    // Interior mutability: matchers take `&self` but need to populate this cache
+    // on first use. Lexicon is only used single-threaded (CLI / library calls).
+    index: RefCell<PatternIndex>,
 }
 
 impl Lexicon {
     pub fn new() -> Self {
-        Lexicon { words: HashMap::new(), patterns: Vec::new() }
+        Lexicon {
+            words: HashMap::new(),
+            patterns: Vec::new(),
+            index: RefCell::new(PatternIndex::default()),
+        }
     }
 
     pub fn load_all(&mut self) {
@@ -685,91 +764,222 @@ impl Lexicon {
         self.patterns.push(Pattern::new(name, slots));
     }
 
+    /// Register a composable sub-pattern (e.g. a noun-phrase shape) under a
+    /// category. Sub-patterns are matched only as spans inside `Slot::sub` slots,
+    /// never as standalone sentences/fragments.
+    pub fn add_subpattern(&mut self, category: Category, name: &str, slots: Vec<Slot>) {
+        self.patterns.push(Pattern::new(name, slots).with_category(category));
+    }
+
+    /// Rebuild the purpose index if the pattern set has changed (or was never
+    /// built). Cheap no-op on the common path: a single integer compare.
+    fn ensure_index(&self) {
+        if self.index.borrow().built_for_len == self.patterns.len() {
+            return;
+        }
+        let mut idx = self.index.borrow_mut();
+        // Re-check after taking the mutable borrow (defensive; single-threaded).
+        if idx.built_for_len == self.patterns.len() {
+            return;
+        }
+        idx.by_purpose.clear();
+        idx.by_category.clear();
+        for (i, p) in self.patterns.iter().enumerate() {
+            // Composition sub-patterns are reachable only via `Slot::sub`; keep
+            // them out of the purpose buckets so they never match standalone.
+            match &p.category {
+                Some(cat) => idx.by_category.entry(cat.clone()).or_default().push(i),
+                None => idx.by_purpose.entry(p.purpose.clone()).or_default().push(i),
+            }
+        }
+        idx.built_for_len = self.patterns.len();
+    }
+
+    /// Run `match_slots_resolved` over the given candidate pattern indices,
+    /// skipping any whose slot-count range can't accommodate `words.len()`. That
+    /// length check is a couple of integer comparisons and rejects most patterns
+    /// before the expensive slot walk. A pattern matches only when every required
+    /// slot is filled and no word is left over, i.e. `required <= len <= total`,
+    /// where `required = p.types.len()` (non-optional slots) and `total =
+    /// p.slots.len()`.
+    fn matches_in<I: IntoIterator<Item = usize>>(
+        &self,
+        words: &[String],
+        resolved: &[WordType],
+        candidates: I,
+    ) -> Vec<(String, u8)> {
+        let wl = words.len();
+        let mut out = Vec::new();
+        for i in candidates {
+            let p = &self.patterns[i];
+            // Sub-patterns are matched only as spans inside composition slots.
+            if p.category.is_some() {
+                continue;
+            }
+            if p.has_sub_slots() {
+                // Composition (Lever C): a span slot can consume many words, so the
+                // flat length filter doesn't apply — the recursive matcher decides.
+                if self.reach_ends(resolved, &p.slots, 0, 0, 0).contains(&wl) {
+                    out.push((p.name.clone(), p.priority));
+                }
+                continue;
+            }
+            // Flat fast path: cheap length filter, then the agreement-aware walk.
+            if wl < p.types.len() || wl > p.slots.len() {
+                continue;
+            }
+            if self.match_slots_resolved(words, resolved, &p.slots) {
+                out.push((p.name.clone(), p.priority));
+            }
+        }
+        out
+    }
+
+    /// Indexed lookup for one purpose: visits only patterns of that purpose,
+    /// length-filtered, sorted by priority (desc). Shared by the purpose-specific
+    /// matchers below.
+    fn match_by_purpose(&self, words: &[String], purpose: PatternPurpose) -> Vec<String> {
+        let resolved = self.resolve_sentence(words);
+        self.ensure_index();
+        // Clone the bucket out so the index borrow is released before matching —
+        // composition slots may rebuild/borrow the index recursively.
+        let bucket: Vec<usize> = self
+            .index
+            .borrow()
+            .by_purpose
+            .get(&purpose)
+            .cloned()
+            .unwrap_or_default();
+        let mut matches = self.matches_in(words, &resolved, bucket);
+        matches.sort_by(|a, b| b.1.cmp(&a.1));
+        matches.into_iter().map(|(name, _)| name).collect()
+    }
+
+    /// All end positions `e` such that `slots` fully match `words[start..e]` using
+    /// pre-resolved POS tags. Word-type slots advance one position (optional slots
+    /// may also be skipped); composition slots recurse into their category's
+    /// sub-patterns, trying every span each accepts, then continue from there.
+    ///
+    /// A flat pattern with sub slots matches the whole sentence iff the returned
+    /// set contains `words.len()`. This is purely *structural* — the flat
+    /// matcher's subject-verb agreement is not (yet) applied on the composed path.
+    fn reach_ends(
+        &self,
+        resolved: &[WordType],
+        slots: &[Slot],
+        si: usize,
+        wi: usize,
+        depth: usize,
+    ) -> Vec<usize> {
+        // Backstop against pathological / self-referential categories.
+        const MAX_COMPOSE_DEPTH: usize = 256;
+        if depth > MAX_COMPOSE_DEPTH {
+            return Vec::new();
+        }
+        if si == slots.len() {
+            return vec![wi];
+        }
+        let slot = &slots[si];
+        let mut ends: Vec<usize> = Vec::new();
+        if let Some(cat) = &slot.sub {
+            self.ensure_index();
+            let bucket: Vec<usize> = self
+                .index
+                .borrow()
+                .by_category
+                .get(cat)
+                .cloned()
+                .unwrap_or_default();
+            for pi in bucket {
+                let sub_slots = self.patterns[pi].slots.clone();
+                // The sub-pattern consumes words[wi..mid]; continue from each mid.
+                for mid in self.reach_ends(resolved, &sub_slots, 0, wi, depth + 1) {
+                    for e in self.reach_ends(resolved, slots, si + 1, mid, depth + 1) {
+                        if !ends.contains(&e) {
+                            ends.push(e);
+                        }
+                    }
+                }
+            }
+            if slot.optional {
+                for e in self.reach_ends(resolved, slots, si + 1, wi, depth + 1) {
+                    if !ends.contains(&e) {
+                        ends.push(e);
+                    }
+                }
+            }
+        } else {
+            if wi < resolved.len() && Self::slot_accepts(&resolved[wi], &slot.word_type) {
+                for e in self.reach_ends(resolved, slots, si + 1, wi + 1, depth + 1) {
+                    if !ends.contains(&e) {
+                        ends.push(e);
+                    }
+                }
+            }
+            if slot.optional {
+                for e in self.reach_ends(resolved, slots, si + 1, wi, depth + 1) {
+                    if !ends.contains(&e) {
+                        ends.push(e);
+                    }
+                }
+            }
+        }
+        ends
+    }
+
     /// Match ANY pattern that matches (for debugging and general matching)
     pub fn match_any_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<String> = self.patterns.iter()
-            .filter(|p| self.match_slots(words, &p.slots))
-            .map(|p| p.name.clone())
+        let resolved = self.resolve_sentence(words);
+        let mut names: Vec<String> = self
+            .matches_in(words, &resolved, 0..self.patterns.len())
+            .into_iter()
+            .map(|(name, _)| name)
             .collect();
-        matches.sort();
-        matches
+        names.sort();
+        names
     }
 
     /// Match patterns - Returns ANY pattern that matches (sentences, questions, fragments, etc.)
     pub fn match_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
+        let resolved = self.resolve_sentence(words);
+        let mut matches = self.matches_in(words, &resolved, 0..self.patterns.len());
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
-    
+
     /// Match only sentence patterns (declarative sentences)
     pub fn match_sentence_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::Sentence && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, PatternPurpose::Sentence)
     }
-    
+
     /// Match patterns excluding error patterns (for cleaner validation)
     pub fn match_non_error_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| !p.name.starts_with("error_") && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
+        let resolved = self.resolve_sentence(words);
+        let candidates = (0..self.patterns.len())
+            .filter(|&i| !self.patterns[i].name.starts_with("error_"));
+        let mut matches = self.matches_in(words, &resolved, candidates);
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
-    
+
     /// Match patterns by specific purpose (for fragments, valid fragments, etc.)
     pub fn match_pattern_by_purpose(&self, words: &[String], purpose: PatternPurpose) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == purpose && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, purpose)
     }
-    
+
     /// Match question patterns
     pub fn match_question_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::Question && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, PatternPurpose::Question)
     }
-    
+
     /// Match negative patterns
     pub fn match_negative_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::Negative && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, PatternPurpose::Negative)
     }
-    
+
     /// Match echo question patterns
     pub fn match_echo_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::EchoQuestion && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, PatternPurpose::EchoQuestion)
     }
     
     /// Get all patterns for a specific purpose
@@ -816,11 +1026,32 @@ impl Lexicon {
         }
     }
 
-    /// Match slots with strict validation including subject-verb agreement
+    /// Match slots with strict validation including subject-verb agreement.
+    ///
+    /// Convenience wrapper that resolves the sentence's POS tags and delegates to
+    /// [`Lexicon::match_slots_resolved`]. When matching one sentence against many
+    /// patterns, resolve once and call `match_slots_resolved` directly so the
+    /// whole-sentence resolution is not repeated per pattern.
     pub fn match_slots(&self, words: &[String], slots: &[Slot]) -> bool {
+        // Whole-sentence resolution so homograph verbs/nouns are tagged using
+        // global context, not just immediate neighbours.
+        let resolved = self.resolve_sentence(words);
+        self.match_slots_resolved(words, &resolved, slots)
+    }
+
+    /// Match slots against pre-resolved POS tags. `resolved` must be
+    /// `self.resolve_sentence(words)`; hoisting that call out of a per-pattern
+    /// loop is the entire point — resolution depends only on `words`, not on the
+    /// pattern, so it is wasteful to recompute it for every candidate pattern.
+    pub fn match_slots_resolved(
+        &self,
+        words: &[String],
+        resolved: &[WordType],
+        slots: &[Slot],
+    ) -> bool {
         let mut wi = 0;
         let mut si = 0;
-        
+
         // Track subject information for agreement checking
         let mut subject_word: Option<String> = None;
         let mut subject_is_plural: Option<bool> = None;
@@ -829,10 +1060,6 @@ impl Lexicon {
         // True when VerbPast or Auxiliary appeared anywhere before the current slot —
         // after "did", "can", "will", etc. the main verb is always base form.
         let mut saw_auxiliary = false;
-
-        // Whole-sentence resolution so homograph verbs/nouns are tagged using
-        // global context, not just immediate neighbours.
-        let resolved = self.resolve_sentence(words);
 
         while si < slots.len() && wi < words.len() {
             let actual = resolved[wi].clone();

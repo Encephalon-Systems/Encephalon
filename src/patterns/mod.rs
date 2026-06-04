@@ -91,6 +91,7 @@ mod measure_predicates;
 mod compound_predicates;
 mod aspectual_phase;
 mod future_habitual;
+mod clause_expansion;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -191,6 +192,8 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     aspectual_phase::load(lexicon);
     future_habitual::load(lexicon);
 
+    // Runs last: systematic clause frames that top the count up to a round number.
+    clause_expansion::load(lexicon);
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }

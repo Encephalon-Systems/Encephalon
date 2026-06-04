@@ -16,9 +16,11 @@
 // - Cleft sentences
 
 use colored::*;
-use lexicon_grammaticae::lexicon::{Lexicon, WordType, PatternPurpose};
+use lexicon_grammaticae::lexicon::{Lexicon, WordType, PatternPurpose, Category, Slot};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::decisions::DecisionEngine;
+use lexicon_grammaticae::math::units::{convert, Unit};
+use lexicon_grammaticae::lexicon::numbers::roman::{arabic_to_roman, roman_to_arabic};
 use lexicon_grammaticae::split_words;
 use rand::Rng;
 
@@ -716,6 +718,58 @@ impl SentenceGenerator {
         capitalize(&sentence)
     }
 
+    /// Generate a sentence from a *composed* frame (Lever C): each `Slot::sub`
+    /// slot is realized by picking a random sub-pattern of its category and
+    /// filling that sub-pattern's word slots. A handful of noun-phrase shapes
+    /// plus one frame thus yield many distinct sentences.
+    fn generate_composed(&mut self, frame: &str) -> String {
+        let frame_slots = match self.lexicon.patterns.iter().find(|p| p.name == frame) {
+            Some(p) => p.slots.clone(),
+            None => return "...".to_string(),
+        };
+
+        let mut words: Vec<String> = Vec::new();
+        for slot in &frame_slots {
+            if let Some(cat) = slot.sub.clone() {
+                // Realize the sub-phrase: pick a random sub-pattern in the
+                // category and fill each of its word slots.
+                let shapes: Vec<Vec<Slot>> = self
+                    .lexicon
+                    .patterns
+                    .iter()
+                    .filter(|p| p.category.as_ref() == Some(&cat))
+                    .map(|p| p.slots.clone())
+                    .collect();
+                if shapes.is_empty() {
+                    continue;
+                }
+                let shape = shapes[self.rng.gen_range(0..shapes.len())].clone();
+                for s in &shape {
+                    words.push(self.select_word(&s.word_type, None, false));
+                }
+            } else {
+                words.push(self.select_word(&slot.word_type, None, false));
+            }
+        }
+
+        // Correct a/an now that the following words are known (disjoint field
+        // borrows: DecisionEngine reads the lexicon, rng is borrowed mutably).
+        let decisions = DecisionEngine::new(&self.lexicon);
+        for i in 0..words.len() {
+            if matches!(words[i].as_str(), "a" | "an") {
+                if let Some(next) = words.get(i + 1).cloned() {
+                    words[i] = decisions
+                        .determiner
+                        .select_article_for_word(Some(&next), &mut self.rng);
+                }
+            }
+        }
+
+        let mut sentence = words.join(" ");
+        sentence.push('.');
+        capitalize(&sentence)
+    }
+
     /// Select a word based on its type, with agreement rules
     fn select_word(&mut self, word_type: &WordType, subject: Option<&str>, after_subject: bool) -> String {
         let decisions = DecisionEngine::new(&self.lexicon);
@@ -898,6 +952,35 @@ impl SentenceGenerator {
             _ => "something".to_string(),
         }
     }
+}
+
+/// Register a small composition grammar for the demo: two (singular) noun-phrase
+/// shapes and one SVO frame. Singular NPs + a `VerbSg` frame keep every generated
+/// sentence agreement-correct (the composed match path is structural only).
+fn register_composition_demo(lex: &mut Lexicon) {
+    lex.add_subpattern(
+        Category::NounPhrase,
+        "gen_np_det_noun",
+        vec![Slot::req(WordType::Determiner), Slot::req(WordType::NounSg)],
+    );
+    lex.add_subpattern(
+        Category::NounPhrase,
+        "gen_np_det_adj_noun",
+        vec![
+            Slot::req(WordType::Determiner),
+            Slot::req(WordType::Adjective),
+            Slot::req(WordType::NounSg),
+        ],
+    );
+    lex.add_pattern_with_purpose(
+        "gen_comp_svo",
+        vec![
+            Slot::sub(Category::NounPhrase),
+            Slot::req(WordType::VerbSg),
+            Slot::sub(Category::NounPhrase),
+        ],
+        PatternPurpose::Sentence,
+    );
 }
 
 /// Capitalize the first letter of a string
@@ -1130,6 +1213,78 @@ fn main() {
     }
 
     println!();
+
+    // Demonstrate metric <-> imperial unit conversion
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " UNIT CONVERSIONS (metric <-> imperial)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    // Units grouped by dimension so a randomly chosen from/to pair always shares
+    // a dimension (and therefore converts). Each row picks a random group, two
+    // distinct units from it, and a random value.
+    let unit_groups: [&[Unit]; 4] = [
+        &[Unit::Millimeter, Unit::Centimeter, Unit::Meter, Unit::Kilometer,
+          Unit::Inch, Unit::Foot, Unit::Yard, Unit::Mile],
+        &[Unit::Milligram, Unit::Gram, Unit::Kilogram, Unit::Ounce, Unit::Pound, Unit::Stone],
+        &[Unit::Milliliter, Unit::Liter, Unit::FluidOunce, Unit::Cup,
+          Unit::Pint, Unit::Quart, Unit::Gallon],
+        &[Unit::Celsius, Unit::Fahrenheit, Unit::Kelvin],
+    ];
+    for i in 1..=7 {
+        let group = unit_groups[generator.rng.gen_range(0..unit_groups.len())];
+        let from = group[generator.rng.gen_range(0..group.len())];
+        let mut to = group[generator.rng.gen_range(0..group.len())];
+        while to == from {
+            to = group[generator.rng.gen_range(0..group.len())];
+        }
+        // Random value in 1.0..=100.0 with one decimal place.
+        let value = generator.rng.gen_range(10..=1000) as f64 / 10.0;
+        if let Some(result) = convert(value, from, to) {
+            let line = format!("{} {} = {:.2} {}", value, from.symbol(), result, to.symbol());
+            println!("{:>2}. {}", format!("{}", i).green().bold(), line);
+        }
+    }
+
+    println!();
+
+    // Demonstrate Arabic <-> Roman numeral conversion
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " ROMAN NUMERALS (arabic <-> roman)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    // Arabic -> Roman, with random values across the full range (0 -> "N").
+    for i in 1..=4 {
+        let n = generator.rng.gen_range(0..=3999u32);
+        if let Some(roman) = arabic_to_roman(n) {
+            println!("{:>2}. {} = {}", format!("{}", i).green().bold(), n, roman);
+        }
+    }
+    // Roman -> Arabic: roll a random value, render it, then parse it back.
+    for i in 5..=8 {
+        let n = generator.rng.gen_range(0..=3999u32);
+        if let Some(roman) = arabic_to_roman(n) {
+            if let Some(back) = roman_to_arabic(&roman) {
+                println!("{:>2}. {} = {}", format!("{}", i).green().bold(), roman, back);
+            }
+        }
+    }
+
+    println!();
+
+    // Composed sentences (Lever C): register a tiny composition grammar now —
+    // after the other sections, so its frame isn't picked up by the random
+    // sentence generators above — then build sentences from it.
+    register_composition_demo(&mut generator.lexicon);
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " COMPOSED SENTENCES (noun-phrase sub-patterns + 1 frame)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    for i in 1..=5 {
+        let sentence = generator.generate_composed("gen_comp_svo");
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+
+    println!();
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     println!();
     println!("{}", "✓ All sentences generated from the pattern system!".green().bold());
@@ -1148,5 +1303,8 @@ fn main() {
     println!("{}", "✓ Comparative and superlative structures".cyan());
     println!("{}", "✓ Coordinated structures (both...and, either...or, etc.)".cyan());
     println!("{}", "✓ Existential there sentences".cyan());
+    println!("{}", "✓ Metric <-> imperial unit conversion".cyan());
+    println!("{}", "✓ Arabic <-> Roman numeral conversion".cyan());
+    println!("{}", "✓ Compositional sentences (sub-pattern slots → many sentences)".cyan());
     println!();
 }
