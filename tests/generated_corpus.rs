@@ -108,8 +108,17 @@ fn instantiate(types: &[WordType]) -> Vec<String> {
 }
 
 fn expected_valid(_purpose: &PatternPurpose) -> bool {
-    // Every purpose in the live catalogue is an *acceptable* utterance in its mode.
+    // Every (positive) purpose in the live catalogue is an acceptable utterance.
     true
+}
+
+/// error_/warning_ patterns are negative detectors, not generatable positives:
+/// the string they describe is deliberately ill-formed, and whether a generic
+/// exemplar fill trips the specific error is undefined. Exclude them from the
+/// positive generate->validate round-trip.
+fn is_negative_detector(name: &str, purpose: &PatternPurpose) -> bool {
+    name.starts_with("error_") || name.starts_with("warning_")
+        || matches!(purpose, PatternPurpose::Error)
 }
 
 /// Render the final sentence string, adding the punctuation its purpose needs.
@@ -134,6 +143,7 @@ fn every_pattern_has_a_validating_instance() {
 
     for p in lexicon.patterns.iter() {
         if p.category.is_some() { continue; } // composition sub-pattern, not standalone
+        if is_negative_detector(&p.name, &p.purpose) { continue; } // negative example, not a positive
         let types = req_types(&p.slots);
         if types.is_empty() { continue; }
         total += 1;
