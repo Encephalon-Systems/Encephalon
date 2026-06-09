@@ -105,13 +105,19 @@ impl<'a> Validator<'a> {
 
         // Arithmetic statements ("2 + 2 = 4", "two plus two equals four", or any
         // mix) are recognised directly. This bypasses POS tagging, which would
-        // otherwise leave bare digits/operators as Unknown.
-        if crate::math::is_arithmetic_statement(&words) {
+        // otherwise leave bare digits/operators as Unknown. We recognise against
+        // the original-cased tokens, not the downcased ones, because canonical
+        // Roman numerals ("VII", "XLII") are uppercase — downcasing them first
+        // would hide them from the arithmetic recogniser. The original-cased
+        // tokens are also what we store, so the downstream truth checker
+        // (which re-reads `words`) sees the numerals as written.
+        let raw_words = split_words(sentence);
+        if crate::math::is_arithmetic_statement(&raw_words) {
             let tagged = self.lexicon.resolve_sentence(&words);
-            let complexity = self.calculate_complexity(&words, &tagged);
+            let complexity = self.calculate_complexity(&raw_words, &tagged);
             return ValidationDetails {
                 result: ValidationResult::Valid,
-                words,
+                words: raw_words,
                 tags: tagged,
                 matched_patterns: vec!["arithmetic_statement".to_string()],
                 is_question: false,

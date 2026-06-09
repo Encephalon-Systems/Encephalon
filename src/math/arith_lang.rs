@@ -10,7 +10,24 @@
 // The normalised string is then confirmed by the calc parser.
 
 use crate::lexicon::numbers::parse_number_value;
+use crate::lexicon::numbers::roman;
 use crate::math::calc;
+
+/// Try to read `word` as a Roman numeral operand (whole numbers only).
+///
+/// We require the token to be written in the canonical uppercase form ("VII",
+/// "XLII", "N"). This deliberately rejects lowercase, because single Roman
+/// letters double as ordinary English words ("i", "x", "c", "d", "m", "l") and
+/// as algebra variables; insisting on uppercase keeps "two times x" out of the
+/// arithmetic path while still accepting genuine numerals like "VII plus III".
+fn parse_roman_operand(word: &str) -> Option<u32> {
+    let is_upper_roman = !word.is_empty()
+        && word.chars().all(|c| "IVXLCDMN".contains(c));
+    if !is_upper_roman {
+        return None;
+    }
+    roman::roman_to_arabic(word)
+}
 
 /// Tokens (in addition to digits and the symbols `+ - * / ^ = ( )`) that count
 /// as part of an arithmetic statement. Returns the normalised replacement and
@@ -36,6 +53,10 @@ fn classify(word: &str, prev_was_div_or_mul: bool) -> Option<Norm> {
     }
     // Number word: "two", "twenty-one".
     if let Some(v) = parse_number_value(&w) {
+        return Some(Norm::Number(v.to_string()));
+    }
+    // Roman numeral operand: "VII", "XLII", "N" (uppercase canonical only).
+    if let Some(v) = parse_roman_operand(word) {
         return Some(Norm::Number(v.to_string()));
     }
 
@@ -208,6 +229,32 @@ mod tests {
         assert!(is_arithmetic_statement(&ws("2 plus two equals four")));
         assert!(is_arithmetic_statement(&ws("two plus 2 = 4")));
         assert!(is_arithmetic_statement(&ws("3 times three = 9")));
+    }
+
+    #[test]
+    fn recognises_roman_numerals() {
+        assert!(is_arithmetic_statement(&ws("VII plus III")));
+        assert!(is_arithmetic_statement(&ws("X minus IV = VI")));
+        assert!(is_arithmetic_statement(&ws("II times III equals VI")));
+        // Mixed Roman, words, and digits in one statement.
+        assert!(is_arithmetic_statement(&ws("VII plus 3 equals ten")));
+    }
+
+    #[test]
+    fn truth_checks_roman_claims() {
+        assert!(check_arithmetic_truth(&ws("VII plus III = X")).unwrap().holds);
+        assert!(!check_arithmetic_truth(&ws("VII plus III = IX")).unwrap().holds);
+        assert!(check_arithmetic_truth(&ws("XII / IV equals III")).unwrap().holds);
+        // The zero symbol N participates as a whole number.
+        assert!(check_arithmetic_truth(&ws("V minus V = N")).unwrap().holds);
+    }
+
+    #[test]
+    fn lowercase_roman_letters_are_not_arithmetic() {
+        // Lowercase single letters double as English words / algebra variables,
+        // so they must not be read as Roman numerals.
+        assert!(!is_arithmetic_statement(&ws("x times x")));
+        assert!(!is_arithmetic_statement(&ws("i plus i")));
     }
 
     #[test]
