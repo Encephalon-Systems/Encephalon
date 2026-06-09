@@ -80,7 +80,7 @@ fn load_plants(lexicon: &mut Lexicon) {
         "seed", "nut", "grain", "kernel", "bean", "pea",
         "fruit", "berry", "vegetable", "herb", "spice", "seasoning",
         "oak", "maple", "pine", "cedar", "birch", "willow",
-        "rose", "tulip", "daisy", "lily", "orchid", "sunflower",
+        "rose", "tulip", "daisy", "lily", "orchid", "sunflower", "primrose",
         "cactus", "succulent", "palm", "fern", "moss", "algae",
     ]);
 }

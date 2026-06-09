@@ -33,7 +33,7 @@ pub fn load(lexicon: &mut Lexicon) {
 fn load_outdoor(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
         "fence", "gate", "mailbox", "shed", "deck", "patio",
-        "driveway", "porch", "hedge", "trellis", "gazebo", "fountain",
+        "driveway", "porch", "hedge", "trellis", "gazebo", "fountain", "pyre",
     ]);
 }
 

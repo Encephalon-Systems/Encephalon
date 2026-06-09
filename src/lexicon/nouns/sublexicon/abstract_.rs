@@ -142,6 +142,7 @@ fn load_communication(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
         "communication", "message", "signal", "transmission", "broadcast",
         "word", "term", "expression", "phrase", "sentence", "statement",
+        "preposition", "proverb", "saying", "adage", "maxim",
         "language", "tongue", "dialect", "vernacular", "slang", "jargon",
         "speech", "talk", "conversation", "dialogue", "discussion", "debate",
         "story", "narrative", "tale", "legend", "myth", "fable",
@@ -159,7 +160,8 @@ fn load_society(lexicon: &mut Lexicon) {
         "society", "culture", "civilization", "humanity", "mankind", "people",
         "economy", "market", "industry", "commerce", "trade", "business",
         "politics", "government", "policy", "law", "regulation", "rule",
-        "education", "learning", "schooling", "training", "instruction",
+        "education", "learning", "schooling", "training", "instruction", "class",
+        "poverty", "wealth", "prosperity",
         "science", "research", "study", "investigation", "experiment", "discovery",
         "technology", "innovation", "invention", "device", "machine", "apparatus",
         "art", "music", "literature", "poetry", "dance", "theater",

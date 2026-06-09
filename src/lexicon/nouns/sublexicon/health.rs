@@ -79,7 +79,7 @@ fn load_vitals(lexicon: &mut Lexicon) {
 fn load_biology(lexicon: &mut Lexicon) {
     add(lexicon, &[
         "organ", "tissue", "cell", "gene", "dna",
-        "virus", "bacteria",
+        "virus", "bacteria", "pregnancy", "birth",
     ]);
 }
 

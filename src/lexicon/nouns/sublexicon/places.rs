@@ -36,7 +36,7 @@ fn load_urban(lexicon: &mut Lexicon) {
         "street", "avenue", "boulevard", "road", "lane", "drive",
         "alley", "gully", "passage", "walkway", "sidewalk", "pavement",
         "square", "plaza", "circle", "court", "terrace", "place",
-        "block", "zone", "area", "region", "quarter", "sector",
+        "block", "zone", "area", "region", "quarter", "sector", "province", "county",
         "park", "garden", "playground", "recreation ground", "common", "green",
     ]);
 }
