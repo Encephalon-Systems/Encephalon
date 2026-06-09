@@ -684,14 +684,13 @@ impl Lexicon {
                 let is_clearly_verb = types.iter().any(|t| *t == WordType::VerbPast)
                     || types.iter().any(|t| *t == WordType::VerbBe)
                     || types.iter().any(|t| *t == WordType::Auxiliary);
-                // "what"/"which"/"whose" look like determiners but also head
-                // interrogatives ("what eat they?", "which run faster?"). When the
-                // following word is a pure verb with no noun sense, it is the
-                // predicate of an inverted question, not a nominalized head — so
-                // don't force it to a non-existent noun.
-                let prev_is_interrogative = matches!(prev.to_lowercase().as_str(),
-                    "what" | "which" | "whose" | "whatever" | "whichever");
-                if has_verb && !has_noun && !is_clearly_verb && !prev_is_interrogative {
+                // Only nominalize if the word can actually be a noun (a dynamic or
+                // morphological noun reading). A pure verb with no noun sense at all
+                // ("the eat", "what eat they?", "the boy and the run") stays a verb
+                // rather than being forced into a non-existent noun — this keeps
+                // inverted questions and elliptical/correlative verbs intact.
+                let nominalizable = detect_noun_form(self, word).is_some();
+                if has_verb && !has_noun && !is_clearly_verb && nominalizable {
                     return WordType::NounSg;
                 }
             }
