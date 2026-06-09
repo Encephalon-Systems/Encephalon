@@ -684,7 +684,14 @@ impl Lexicon {
                 let is_clearly_verb = types.iter().any(|t| *t == WordType::VerbPast)
                     || types.iter().any(|t| *t == WordType::VerbBe)
                     || types.iter().any(|t| *t == WordType::Auxiliary);
-                if has_verb && !has_noun && !is_clearly_verb {
+                // "what"/"which"/"whose" look like determiners but also head
+                // interrogatives ("what eat they?", "which run faster?"). When the
+                // following word is a pure verb with no noun sense, it is the
+                // predicate of an inverted question, not a nominalized head — so
+                // don't force it to a non-existent noun.
+                let prev_is_interrogative = matches!(prev.to_lowercase().as_str(),
+                    "what" | "which" | "whose" | "whatever" | "whichever");
+                if has_verb && !has_noun && !is_clearly_verb && !prev_is_interrogative {
                     return WordType::NounSg;
                 }
             }
