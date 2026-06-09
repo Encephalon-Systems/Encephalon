@@ -478,6 +478,21 @@ impl Lexicon {
             }
         }
 
+        // 1b. Progressive participle. A noun-tagged "-ing" homograph directly after
+        //     a copula/auxiliary BE is a present participle, not a predicate noun
+        //     ("the cat is running", "the hunter is hiding"). A determiner between
+        //     BE and the word ("is a painting") keeps the immediate-prev guard from
+        //     firing, so genuine predicate nouns are untouched.
+        for i in 1..words.len() {
+            if is_noun(&tags[i])
+                && tags[i - 1] == WordType::VerbBe
+                && words[i].len() > 4
+                && words[i].ends_with("ing")
+            {
+                tags[i] = WordType::VerbIng;
+            }
+        }
+
         // 2. Missing-verb promotion. If nothing in the sentence is a verb, a
         //    noun-tagged homograph after the subject is the predicate verb
         //    ("the dogs run fast", "the old man walks").
@@ -487,6 +502,29 @@ impl Lexicon {
                     if is_noun(&tags[i]) && can_be_verb(&words[i]) {
                         tags[i] = verb_form(&words[i]);
                         break;
+                    }
+                }
+            }
+        }
+
+        // 2b. Do-support predicate. In an inverted do-support question the operator
+        //     "do/does/did" is the only finite verb and the real predicate verb
+        //     follows the subject ("Did the dog bark?", "Does the wolf hunt?").
+        //     When a leading do-operator precedes the subject and no lexical verb
+        //     follows it, promote the first post-subject noun homograph to a verb.
+        let lead_is_do_support = matches!(
+            words.first().map(|w| w.to_lowercase()).as_deref(),
+            Some("do") | Some("does") | Some("did")
+        );
+        if lead_is_do_support {
+            if let Some(subj) = tags.iter().position(|t| is_subject(t)) {
+                let has_main_verb_after = tags[(subj + 1)..].iter().any(|t| is_main_verb_tag(t));
+                if !has_main_verb_after {
+                    for i in (subj + 1)..words.len() {
+                        if is_noun(&tags[i]) && can_be_verb(&words[i]) {
+                            tags[i] = verb_form(&words[i]);
+                            break;
+                        }
                     }
                 }
             }
