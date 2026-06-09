@@ -849,6 +849,33 @@ fn print_grammar_pulse(details: &ValidationDetails) {
     for issue in &details.grammar_issues {
         println!("{}", format!("      • {}", issue).red());
     }
+
+    // Truth check — gated behind grammar validation. Fires only on a statement
+    // already accepted as arithmetic, so "2 + 2 = 5" reads grammatically yet is
+    // reported false.
+    if details.matched_patterns.iter().any(|p| p == "arithmetic_statement") {
+        if let Some(t) = lexicon_grammaticae::math::check_arithmetic_truth(&details.words) {
+            use lexicon_grammaticae::math::calc::fmt_num;
+            if t.holds {
+                println!("{}", format!("   🧮 truth: ✓ true ({} = {})", fmt_num(t.lhs), fmt_num(t.rhs)).green());
+            } else {
+                println!("{}", format!("   🧮 truth: ✗ false (left {} ≠ right {})", fmt_num(t.lhs), fmt_num(t.rhs)).red());
+            }
+        }
+    }
+
+    // Sense check — the tag-aware semantic stage, present only for grammatically
+    // valid sentences with a subject + action verb to judge.
+    if let Some(sense) = &details.sense {
+        if sense.plausible {
+            println!("{}", "   🧠 sense: ✓ plausible".green().dimmed());
+        } else {
+            println!("{}", "   🧠 sense: ⚠ implausible".yellow());
+            for violation in &sense.violations {
+                println!("{}", format!("      • {}", violation).yellow());
+            }
+        }
+    }
 }
 
 fn print_banner() {
@@ -859,7 +886,8 @@ fn print_banner() {
     println!("{}", "║  • Chat naturally — I understand real English grammar!       ║".cyan());
     println!("{}", "║  • WH-Questions: what, where, when, why, who, which, how     ║".cyan());
     println!("{}", "║  • Word Analysis: 'synonyms for happy', ':define light'      ║".cyan());
-    println!("{}", "║  • I check the grammar of every message you send             ║".cyan());
+    println!("{}", "║  • Math: ':calc integrate x*sin(x)', or just '2 + 2 = 5'     ║".cyan());
+    println!("{}", "║  • I check grammar, truth, and meaning of every message      ║".cyan());
     println!("{}", "║  • Type :patterns to see grammar patterns                    ║".cyan());
     if VOICE.is_available() {
         println!("{}", "║  • 🎀 Voice enabled — type :voice to toggle                   ║".cyan());
@@ -885,10 +913,14 @@ fn print_help() {
     println!("  {} - Show available grammar patterns", ":patterns".yellow());
     println!("  {} - Show pattern count", ":count".yellow());
     println!("  {} - Define a word (definitions, synonyms, antonyms, related)", ":define <word>".yellow());
+    println!("  {} - Algebra & calculus (diff, integrate, solve, lim, taylor)", ":calc <expr>".yellow());
     println!();
     println!("{}", "💡 THINGS TO TRY".bold().green());
     println!("  • WH-Questions: \"What is your name?\", \"Where are you from?\"");
     println!("  • Word Analysis: \"synonyms for happy\", \"antonyms of hot\", \"define light\"");
+    println!("  • Math: \":calc integrate x*sin(x)\", \":calc solve 2x + 3 = 7\"");
+    println!("  • Truth: type \"2 + 2 = 4\" or \"two plus two equals five\"");
+    println!("  • Sense: try \"the cat sleeps\" vs \"the rock sleeps\"");
     println!("  • Feelings: \"I'm happy\" or \"I feel tired\"");
     println!("  • Tell me your name: \"My name is Alex\"");
     println!("  • Ask for a joke: \"Tell me a joke\"");
@@ -987,6 +1019,20 @@ fn main() {
             }
         }
         
+        // Calculator / CAS command: ":calc <expression>"
+        if input == ":calc" || input.starts_with(":calc ") {
+            let expr = input[":calc".len()..].trim();
+            if expr.is_empty() {
+                println!("{}", "🤖 Lexi: Usage: :calc <expression>  (e.g. :calc integrate x*sin(x))".cyan().bold());
+            } else {
+                match lexicon_grammaticae::math::calc::evaluate(expr) {
+                    Ok(out) => println!("{}", format!("🤖 Lexi: = {}", out).cyan().bold()),
+                    Err(e) => println!("{}", format!("🤖 Lexi: calc error: {}", e).red()),
+                }
+            }
+            continue;
+        }
+
         // Dictionary / thesaurus lookup command: ":define <word>"
         if input.starts_with(":define") || input.starts_with(":lookup") {
             match input.split_whitespace().nth(1) {

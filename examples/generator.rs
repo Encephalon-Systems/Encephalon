@@ -19,8 +19,9 @@ use colored::*;
 use lexicon_grammaticae::lexicon::{Lexicon, WordType, PatternPurpose, Category, Slot};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::decisions::DecisionEngine;
-use lexicon_grammaticae::math::units::{convert, Unit};
+use lexicon_grammaticae::math::{self, units::{convert, Unit}};
 use lexicon_grammaticae::lexicon::numbers::roman::{arabic_to_roman, roman_to_arabic};
+use lexicon_grammaticae::validator::Validator;
 use lexicon_grammaticae::split_words;
 use rand::Rng;
 
@@ -1271,6 +1272,106 @@ fn main() {
 
     println!();
 
+    // Arithmetic statements: generate a claim, confirm the grammar layer accepts
+    // it as a well-formed statement, then run the gated truth checker. Some are
+    // deliberately false to show grammar and truth are independent verdicts.
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " ARITHMETIC STATEMENTS (generate → validate → truth)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    for i in 1..=6 {
+        let a = generator.rng.gen_range(2..=12);
+        let b = generator.rng.gen_range(2..=9);
+        let (op, correct) = match generator.rng.gen_range(0..3) {
+            0 => ('+', a + b),
+            1 => ('*', a * b),
+            _ => ('-', a - b),
+        };
+        // Half the time, assert a wrong result so the truth checker has to catch it.
+        let shown = if generator.rng.gen_bool(0.5) {
+            correct
+        } else {
+            correct + generator.rng.gen_range(1..=3)
+        };
+        let stmt = format!("{} {} {} = {}", a, op, b, shown);
+        let words = split_words(&stmt);
+        let grammar = if math::is_arithmetic_statement(&words) {
+            "✓ valid".green()
+        } else {
+            "✗ invalid".red()
+        };
+        let truth = match math::check_arithmetic_truth(&words) {
+            Some(t) if t.holds => "✓ true".green(),
+            Some(_) => "✗ false".red(),
+            None => "—".dimmed(),
+        };
+        println!("{:>2}. {:<14} grammar {} · truth {}",
+            format!("{}", i).green().bold(), stmt, grammar, truth);
+    }
+
+    println!();
+
+    // Symbolic algebra & calculus: drive the CAS engine the way the :calc REPL
+    // command does, including products that need integration by parts.
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " CALCULUS ENGINE (:calc — diff / integrate / solve / lim)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    const CALC_DEMOS: &[&str] = &[
+        "diff x*sin(x)",
+        "d/dx exp(x^2)",
+        "integrate x*sin(x)",
+        "integrate x^2*exp(x)",
+        "integrate ln(x)",
+        "solve x^2 - 5x + 6 = 0",
+        "lim x->0 sin(x)/x",
+        "taylor exp(x) order 4",
+    ];
+    for (i, src) in CALC_DEMOS.iter().enumerate() {
+        match math::calc::evaluate(src) {
+            Ok(out) => println!("{:>2}. {:<24} {} {}",
+                format!("{}", i + 1).green().bold(), src, "→".dimmed(), out.cyan()),
+            Err(e) => println!("{:>2}. {:<24} {} {}",
+                format!("{}", i + 1).green().bold(), src, "!".red(), e.red()),
+        }
+    }
+
+    println!();
+
+    // Semantic sense: generate "the <noun> <verb>" with animate and inanimate
+    // subjects, then let the validator's tag-aware sense stage judge each. Build
+    // the sentences first (mutable rng), then validate (immutable lexicon).
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " SEMANTIC SENSE (grammatical, but does it mean anything?)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    const ANIMATE_NOUNS: &[&str] = &["cat", "dog", "man", "woman", "child", "bird", "horse"];
+    const INANIMATE_NOUNS: &[&str] = &["rock", "table", "car", "tree", "cloud", "river"];
+    const SENSE_VERBS: &[&str] = &["sleeps", "thinks", "eats", "dreams", "speaks", "laughs"];
+
+    let mut sense_sentences: Vec<String> = Vec::new();
+    for _ in 0..6 {
+        let pool = if generator.rng.gen_bool(0.5) { ANIMATE_NOUNS } else { INANIMATE_NOUNS };
+        let noun = pool[generator.rng.gen_range(0..pool.len())];
+        let verb = SENSE_VERBS[generator.rng.gen_range(0..SENSE_VERBS.len())];
+        sense_sentences.push(capitalize(&format!("the {} {}", noun, verb)));
+    }
+
+    let validator = Validator::new(&generator.lexicon);
+    for (i, s) in sense_sentences.iter().enumerate() {
+        let details = validator.validate(s);
+        let verdict = match &details.sense {
+            Some(c) if c.plausible => "✓ plausible".green(),
+            Some(c) => c.violations.first().cloned()
+                .unwrap_or_else(|| "implausible".to_string())
+                .yellow(),
+            None => "—".dimmed(),
+        };
+        println!("{:>2}. {:<22} {}", format!("{}", i + 1).green().bold(), s, verdict);
+    }
+
+    println!();
+
     // Composed sentences (Lever C): register a tiny composition grammar now —
     // after the other sections, so its frame isn't picked up by the random
     // sentence generators above — then build sentences from it.
@@ -1305,6 +1406,9 @@ fn main() {
     println!("{}", "✓ Existential there sentences".cyan());
     println!("{}", "✓ Metric <-> imperial unit conversion".cyan());
     println!("{}", "✓ Arabic <-> Roman numeral conversion".cyan());
+    println!("{}", "✓ Arithmetic statements with gated truth checking".cyan());
+    println!("{}", "✓ Symbolic algebra & calculus (diff/integrate/solve/lim/taylor)".cyan());
+    println!("{}", "✓ Tag-aware semantic sense checking (inanimate-subject anomalies)".cyan());
     println!("{}", "✓ Compositional sentences (sub-pattern slots → many sentences)".cyan());
     println!();
 }
