@@ -25,26 +25,36 @@ impl Sentiment {
 static SENTIMENT_WORDS: Lazy<HashMap<&'static str, f32>> = Lazy::new(|| {
     let mut m = HashMap::new();
     
+    // Mildly positive
+    for word in ["okay", "fine", "decent", "fair", "pleasant", "useful", "helpful", "friendly", "kind", "gentle", "warm", "bright", "clean", "fresh", "comfortable", "safe", "easy", "clear", "smooth", "healthy", "grateful", "thankful", "glad", "cheerful", "content"] {
+        m.insert(word, 0.5);
+    }
+
     // Positive words
-    for word in ["good", "great", "excellent", "wonderful", "amazing", "awesome", "fantastic", "beautiful", "lovely", "nice", "happy", "joy", "love", "peace", "calm", "relaxed", "excited", "hopeful", "optimistic", "proud", "confident", "success", "victory", "win", "winning"] {
+    for word in ["good", "great", "excellent", "wonderful", "amazing", "awesome", "fantastic", "beautiful", "lovely", "nice", "happy", "joy", "love", "peace", "calm", "relaxed", "excited", "hopeful", "optimistic", "proud", "confident", "success", "victory", "win", "winning", "delighted", "pleased", "enjoy", "admire", "respect", "trust", "inspire", "celebrate", "thrive", "flourish", "reward", "achieve", "improve", "strong", "smart", "brave"] {
         m.insert(word, 0.8);
     }
-    
+
     // Very positive
-    for word in ["perfect", "brilliant", "incredible", "outstanding", "spectacular", "magnificent", "glorious"] {
+    for word in ["perfect", "brilliant", "incredible", "outstanding", "spectacular", "magnificent", "glorious", "phenomenal", "superb", "marvelous", "exceptional", "stunning", "flawless"] {
         m.insert(word, 1.0);
     }
-    
+
+    // Mildly negative
+    for word in ["dull", "boring", "plain", "weak", "tired", "slow", "messy", "rough", "hard", "difficult", "confusing", "unclear", "annoying", "unfortunate", "clumsy", "awkward", "cold", "dirty", "cheap", "uncomfortable", "unsafe"] {
+        m.insert(word, -0.5);
+    }
+
     // Negative words
-    for word in ["bad", "terrible", "awful", "horrible", "disgusting", "hate", "anger", "sad", "depressed", "lonely", "miserable", "worried", "anxious", "nervous", "scared", "fear", "pain", "hurt", "suffer", "fail", "loss", "lose", "defeat"] {
+    for word in ["bad", "terrible", "awful", "horrible", "disgusting", "hate", "anger", "sad", "depressed", "lonely", "miserable", "worried", "anxious", "nervous", "scared", "fear", "pain", "hurt", "suffer", "fail", "loss", "lose", "defeat", "angry", "afraid", "cruel", "ugly", "broken", "wrong", "guilty", "ashamed", "jealous", "bitter", "gloomy", "weary", "stupid", "foolish", "rude", "selfish"] {
         m.insert(word, -0.8);
     }
-    
+
     // Very negative
-    for word in ["horrendous", "catastrophic", "devastating", "disastrous", "atrocious", "abysmal"] {
+    for word in ["horrendous", "catastrophic", "devastating", "disastrous", "atrocious", "abysmal", "appalling", "dreadful", "horrific", "tragic", "deplorable", "monstrous"] {
         m.insert(word, -1.0);
     }
-    
+
     m
 });
 

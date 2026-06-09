@@ -21,7 +21,7 @@ use crate::lexicon::{Lexicon, WordType, PatternPurpose, Slot};
 use super::r;
 
 /// The pattern catalogue is filled up to this many patterns.
-const TARGET_PATTERN_COUNT: usize = 3000;
+const TARGET_PATTERN_COUNT: usize = 5000;
 
 pub fn load(lexicon: &mut Lexicon) {
     use WordType::*;
@@ -32,11 +32,15 @@ pub fn load(lexicon: &mut Lexicon) {
         vec![r(Determiner), r(Adjective), r(NounSg)],                    // the big dog
         vec![r(PronounSg3)],                                             // he / she / it
         vec![r(Determiner), r(NounSg), r(Preposition), r(Determiner), r(NounSg)], // the cat on the mat
+        vec![r(Determiner), r(Adjective), r(Adjective), r(NounSg)],      // the big red dog
+        vec![r(Determiner), r(NounSg), r(Preposition), r(NounPl)],       // the box of toys (sg head)
     ];
     let subj_pl: Vec<Vec<Slot>> = vec![
         vec![r(Determiner), r(NounPl)],                                  // the dogs
         vec![r(Determiner), r(Adjective), r(NounPl)],                    // the big dogs
         vec![r(NounPl)],                                                 // dogs
+        vec![r(Determiner), r(Adjective), r(Adjective), r(NounPl)],      // the big red dogs
+        vec![r(Adjective), r(NounPl)],                                   // big dogs
     ];
 
     // ---- number-independent predicates (agreement via VerbBe / Auxiliary) ----
@@ -48,6 +52,9 @@ pub fn load(lexicon: &mut Lexicon) {
         vec![r(VerbBe), r(Preposition), r(Determiner), r(NounSg)],       // is in the house
         vec![r(VerbBe), r(VerbIng)],                                     // is running
         vec![r(VerbBe), r(VerbIng), r(Determiner), r(NounSg)],           // is reading a book
+        vec![r(VerbBe), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // is in the big house
+        vec![r(VerbBe), r(VerbIng), r(Determiner), r(NounPl)],           // is reading the books
+        vec![r(VerbBe), r(Adjective), r(Preposition), r(Determiner), r(NounSg)], // is happy in the house
     ];
     let pred_modal: Vec<Vec<Slot>> = vec![
         vec![r(Auxiliary), r(VerbPl)],                                   // can swim
@@ -56,6 +63,9 @@ pub fn load(lexicon: &mut Lexicon) {
         vec![r(Auxiliary), r(VerbPl), r(Determiner), r(NounPl)],         // can read the books
         vec![r(Auxiliary), r(VerbBe), r(Adjective)],                     // can be happy
         vec![r(Auxiliary), r(VerbBe), r(VerbIng)],                       // will be running
+        vec![r(Auxiliary), r(VerbPl), r(Preposition), r(Determiner), r(NounSg)], // can run in the park
+        vec![r(Auxiliary), r(VerbBe), r(Determiner), r(NounSg)],         // can be a doctor
+        vec![r(Auxiliary), r(VerbBe), r(VerbIng), r(Determiner), r(NounSg)], // will be reading a book
     ];
 
     // ---- lexical predicates, parameterised by the finite verb form ----
@@ -69,6 +79,9 @@ pub fn load(lexicon: &mut Lexicon) {
             vec![r(v.clone()), r(Determiner), r(Adjective), r(NounSg)],      // eats a red apple
             vec![r(v.clone()), r(Preposition), r(Determiner), r(NounSg)],    // looks at the sky
             vec![r(v.clone()), r(PronounObj), r(Determiner), r(NounSg)],     // gives him a book
+            vec![r(v.clone()), r(Determiner), r(NounSg), r(Preposition), r(Determiner), r(NounSg)], // eats an apple in the kitchen
+            vec![r(v.clone()), r(Adverb), r(Preposition), r(Determiner), r(NounSg)], // runs quickly to the park
+            vec![r(v.clone()), r(PronounObj)],                              // sees him
         ]
     };
 

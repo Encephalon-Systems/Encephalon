@@ -49,7 +49,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "dishonest", "deceitful", "dishonorable", "untrustworthy", "sneaky",
         "cowardly", "timid", "fearful", "anxious", "insecure",
         "pessimistic", "negative", "cynical", "hopeless", "depressed",
-        "irresponsible", "unreliable", "careless", "negligent", "reckless",
+        "irresponsible", "unreliable", "careful", "careless", "negligent", "reckless",
         "stubborn", "inflexible", "rigid", "unyielding", "obstinate",
         "jealous", "envious", "resentful", "bitter", "hostile",
     ]);

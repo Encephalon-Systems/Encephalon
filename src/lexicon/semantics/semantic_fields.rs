@@ -102,13 +102,116 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
     for work in ["work", "job", "career", "business", "company", "office", "meeting", "project", "task", "client", "boss", "manager", "employee"] {
         m.insert(work, SemanticField::Work);
     }
-    
+
+    // Plants
+    for plant in ["tree", "flower", "grass", "bush", "shrub", "vine", "weed", "fern", "moss", "rose", "tulip", "daisy", "oak", "pine", "maple", "leaf", "root", "branch", "seed", "stem"] {
+        m.insert(plant, SemanticField::Plant);
+    }
+
+    // Clothing
+    for clothing in ["shirt", "pants", "trousers", "dress", "skirt", "coat", "jacket", "sweater", "hat", "cap", "shoe", "boot", "sock", "glove", "scarf", "tie", "belt", "suit", "uniform", "jeans"] {
+        m.insert(clothing, SemanticField::Clothing);
+    }
+
+    // Tools
+    for tool in ["hammer", "screwdriver", "wrench", "saw", "drill", "knife", "axe", "shovel", "rake", "pliers", "chisel", "ladder", "needle", "scissors", "brush", "spanner"] {
+        m.insert(tool, SemanticField::Tool);
+    }
+
+    // Body parts
+    for body in ["head", "face", "eye", "ear", "nose", "mouth", "hand", "arm", "leg", "foot", "finger", "toe", "shoulder", "knee", "elbow", "chest", "back", "neck", "hair", "skin", "heart", "brain", "bone", "muscle", "tooth"] {
+        m.insert(body, SemanticField::Body);
+    }
+
+    // Family
+    for family in ["family", "mother", "father", "parent", "son", "daughter", "brother", "sister", "grandmother", "grandfather", "aunt", "uncle", "cousin", "nephew", "niece", "husband", "wife", "spouse", "sibling", "relative"] {
+        m.insert(family, SemanticField::Family);
+    }
+
+    // Weather
+    for weather in ["rain", "snow", "wind", "storm", "thunder", "lightning", "cloud", "sunshine", "fog", "frost", "hail", "drizzle", "breeze", "hurricane", "tornado", "blizzard"] {
+        m.insert(weather, SemanticField::Weather);
+    }
+
+    // Nature
+    for nature in ["mountain", "river", "lake", "ocean", "sea", "forest", "desert", "valley", "hill", "beach", "island", "cave", "cliff", "field", "meadow", "stream", "waterfall", "canyon", "rock", "stone"] {
+        m.insert(nature, SemanticField::Nature);
+    }
+
+    // Time
+    for time in ["day", "night", "morning", "afternoon", "evening", "hour", "minute", "second", "week", "month", "year", "decade", "century", "moment", "season", "spring", "summer", "autumn", "winter", "today", "tomorrow", "yesterday"] {
+        m.insert(time, SemanticField::Time);
+    }
+
+    // Color
+    for color in ["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "white", "gray", "grey", "violet", "indigo", "crimson", "scarlet", "turquoise", "magenta", "beige", "maroon"] {
+        m.insert(color, SemanticField::Color);
+    }
+
+    // Shape
+    for shape in ["circle", "square", "triangle", "rectangle", "oval", "sphere", "cube", "cylinder", "cone", "pyramid", "diamond", "hexagon", "octagon", "ellipse", "arc", "curve"] {
+        m.insert(shape, SemanticField::Shape);
+    }
+
+    // Sound
+    for sound in ["noise", "music", "melody", "rhythm", "tune", "beat", "echo", "whisper", "shout", "scream", "bang", "crash", "hum", "buzz", "ring", "chime", "roar", "rumble"] {
+        m.insert(sound, SemanticField::Sound);
+    }
+
+    // Thought / mental
+    for thought in ["idea", "thought", "concept", "notion", "belief", "opinion", "memory", "dream", "plan", "theory", "knowledge", "wisdom", "reason", "logic", "imagination", "doubt", "guess", "decision"] {
+        m.insert(thought, SemanticField::Thought);
+    }
+
+    // Education
+    for education in ["school", "college", "university", "class", "lesson", "course", "exam", "test", "homework", "lecture", "study", "degree", "diploma", "textbook", "grade", "semester"] {
+        m.insert(education, SemanticField::Education);
+    }
+
+    // Medicine
+    for medicine in ["medicine", "doctor", "nurse", "hospital", "patient", "disease", "illness", "symptom", "treatment", "surgery", "drug", "pill", "vaccine", "clinic", "diagnosis", "therapy", "wound", "fever"] {
+        m.insert(medicine, SemanticField::Medicine);
+    }
+
+    // Law
+    for law in ["law", "court", "judge", "jury", "lawyer", "trial", "crime", "justice", "verdict", "evidence", "witness", "contract", "rights", "sentence", "appeal", "statute"] {
+        m.insert(law, SemanticField::Law);
+    }
+
+    // Creation verbs
+    for creation in ["make", "create", "build", "construct", "produce", "form", "design", "invent", "develop", "assemble", "generate", "compose", "craft", "manufacture"] {
+        m.insert(creation, SemanticField::Creation);
+    }
+
+    // Destruction verbs
+    for destruction in ["destroy", "break", "smash", "crush", "demolish", "wreck", "ruin", "shatter", "burn", "tear", "damage", "ransack", "obliterate", "raze"] {
+        m.insert(destruction, SemanticField::Destruction);
+    }
+
     m
 });
 
 pub fn get_semantic_field(word: &str) -> SemanticField {
     let lower = word.to_lowercase();
     SEMANTIC_MAP.get(lower.as_str()).cloned().unwrap_or(SemanticField::Unknown)
+}
+
+/// Other words sharing this word's semantic field (e.g. for "dog": other
+/// animals). Returns an empty list for words with no known field. Used by the
+/// thesaurus to surface loosely-related words.
+pub fn related_words(word: &str) -> Vec<String> {
+    let field = get_semantic_field(word);
+    if field == SemanticField::Unknown {
+        return Vec::new();
+    }
+    let lower = word.to_lowercase();
+    let mut related: Vec<String> = SEMANTIC_MAP
+        .iter()
+        .filter(|(w, f)| **f == field && **w != lower.as_str())
+        .map(|(w, _)| w.to_string())
+        .collect();
+    related.sort();
+    related
 }
 
 pub fn are_compatible(field1: &SemanticField, field2: &SemanticField) -> bool {

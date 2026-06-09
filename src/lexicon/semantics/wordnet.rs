@@ -21,29 +21,103 @@ impl WordNet {
     }
     
     fn load_basic_relations(&mut self) {
-        // Synonyms
-        self.synonyms.insert("happy".to_string(), vec!["joyful".to_string(), "cheerful".to_string(), "glad".to_string()]);
-        self.synonyms.insert("sad".to_string(), vec!["unhappy".to_string(), "sorrowful".to_string(), "gloomy".to_string()]);
-        self.synonyms.insert("big".to_string(), vec!["large".to_string(), "huge".to_string(), "enormous".to_string()]);
-        self.synonyms.insert("small".to_string(), vec!["little".to_string(), "tiny".to_string(), "miniature".to_string()]);
-        self.synonyms.insert("run".to_string(), vec!["sprint".to_string(), "dash".to_string(), "jog".to_string()]);
-        self.synonyms.insert("walk".to_string(), vec!["stroll".to_string(), "amble".to_string(), "saunter".to_string()]);
-        self.synonyms.insert("good".to_string(), vec!["excellent".to_string(), "great".to_string(), "fine".to_string()]);
-        self.synonyms.insert("bad".to_string(), vec!["poor".to_string(), "terrible".to_string(), "awful".to_string()]);
-        
-        // Antonyms
-        self.antonyms.insert("happy".to_string(), vec!["sad".to_string(), "unhappy".to_string()]);
-        self.antonyms.insert("big".to_string(), vec!["small".to_string(), "tiny".to_string()]);
-        self.antonyms.insert("good".to_string(), vec!["bad".to_string(), "poor".to_string()]);
-        self.antonyms.insert("fast".to_string(), vec!["slow".to_string()]);
-        self.antonyms.insert("hot".to_string(), vec!["cold".to_string()]);
-        
-        // Hypernyms (is-a relationships)
-        self.hypernyms.insert("dog".to_string(), vec!["animal".to_string(), "mammal".to_string()]);
-        self.hypernyms.insert("cat".to_string(), vec!["animal".to_string(), "mammal".to_string()]);
-        self.hypernyms.insert("car".to_string(), vec!["vehicle".to_string()]);
-        self.hypernyms.insert("apple".to_string(), vec!["fruit".to_string()]);
-        self.hypernyms.insert("run".to_string(), vec!["move".to_string()]);
+        // Helper to cut down on `.to_string()` noise.
+        let mut syn = |w: &str, list: &[&str]| {
+            self.synonyms.insert(w.to_string(), list.iter().map(|s| s.to_string()).collect());
+        };
+        // Adjectives
+        syn("happy", &["joyful", "cheerful", "glad", "content", "delighted"]);
+        syn("sad", &["unhappy", "sorrowful", "gloomy", "miserable"]);
+        syn("big", &["large", "huge", "enormous", "massive"]);
+        syn("small", &["little", "tiny", "miniature", "compact"]);
+        syn("good", &["excellent", "great", "fine", "superb"]);
+        syn("bad", &["poor", "terrible", "awful", "dreadful"]);
+        syn("fast", &["quick", "rapid", "swift", "speedy"]);
+        syn("slow", &["sluggish", "leisurely", "unhurried"]);
+        syn("hot", &["warm", "scorching", "boiling"]);
+        syn("cold", &["chilly", "freezing", "frigid", "icy"]);
+        syn("smart", &["clever", "intelligent", "bright", "sharp"]);
+        syn("strong", &["powerful", "mighty", "sturdy", "robust"]);
+        syn("weak", &["feeble", "frail", "fragile"]);
+        syn("beautiful", &["lovely", "gorgeous", "attractive", "stunning"]);
+        syn("rich", &["wealthy", "affluent", "prosperous"]);
+        syn("easy", &["simple", "effortless", "straightforward"]);
+        syn("hard", &["difficult", "tough", "challenging"]);
+        // Verbs
+        syn("run", &["sprint", "dash", "jog", "race"]);
+        syn("walk", &["stroll", "amble", "saunter", "wander"]);
+        syn("make", &["create", "build", "produce", "construct"]);
+        syn("say", &["state", "declare", "utter", "remark"]);
+        syn("think", &["believe", "consider", "ponder", "reflect"]);
+        syn("see", &["observe", "view", "notice", "spot"]);
+        syn("help", &["assist", "aid", "support"]);
+        syn("start", &["begin", "commence", "initiate"]);
+        syn("stop", &["halt", "cease", "end"]);
+        // Nouns
+        syn("house", &["home", "dwelling", "residence"]);
+        syn("idea", &["thought", "notion", "concept"]);
+        syn("job", &["work", "occupation", "profession"]);
+        syn("problem", &["issue", "difficulty", "trouble"]);
+
+        let mut ant = |w: &str, list: &[&str]| {
+            self.antonyms.insert(w.to_string(), list.iter().map(|s| s.to_string()).collect());
+        };
+        ant("happy", &["sad", "unhappy", "miserable"]);
+        ant("sad", &["happy", "joyful", "cheerful"]);
+        ant("big", &["small", "tiny", "little"]);
+        ant("small", &["big", "large", "huge"]);
+        ant("good", &["bad", "poor", "inferior"]);
+        ant("bad", &["good", "excellent", "fine"]);
+        ant("fast", &["slow", "sluggish"]);
+        ant("slow", &["fast", "quick", "rapid"]);
+        ant("hot", &["cold", "cool", "freezing"]);
+        ant("cold", &["hot", "warm"]);
+        ant("strong", &["weak", "feeble", "frail"]);
+        ant("weak", &["strong", "powerful"]);
+        ant("rich", &["poor", "destitute"]);
+        ant("poor", &["rich", "wealthy"]);
+        ant("easy", &["difficult", "hard"]);
+        ant("hard", &["easy", "simple"]);
+        ant("light", &["dark", "heavy"]);
+        ant("up", &["down"]);
+        ant("open", &["closed", "shut"]);
+        ant("love", &["hate", "loathe"]);
+        ant("start", &["stop", "finish", "end"]);
+        ant("buy", &["sell"]);
+        ant("win", &["lose"]);
+
+        let mut hyp = |w: &str, list: &[&str]| {
+            self.hypernyms.insert(w.to_string(), list.iter().map(|s| s.to_string()).collect());
+        };
+        // Animals → mammal/bird/fish/reptile → animal
+        hyp("dog", &["mammal", "animal"]);
+        hyp("cat", &["mammal", "animal"]);
+        hyp("horse", &["mammal", "animal"]);
+        hyp("lion", &["mammal", "animal"]);
+        hyp("bird", &["animal"]);
+        hyp("eagle", &["bird", "animal"]);
+        hyp("salmon", &["fish", "animal"]);
+        hyp("snake", &["reptile", "animal"]);
+        // Vehicles
+        hyp("car", &["vehicle"]);
+        hyp("truck", &["vehicle"]);
+        hyp("bus", &["vehicle"]);
+        hyp("bicycle", &["vehicle"]);
+        // Food / plants
+        hyp("apple", &["fruit", "food"]);
+        hyp("banana", &["fruit", "food"]);
+        hyp("carrot", &["vegetable", "food"]);
+        hyp("oak", &["tree", "plant"]);
+        hyp("rose", &["flower", "plant"]);
+        // People
+        hyp("teacher", &["person", "human"]);
+        hyp("doctor", &["person", "human"]);
+        // Verbs
+        hyp("run", &["move"]);
+        hyp("walk", &["move"]);
+        hyp("sprint", &["run", "move"]);
+        hyp("whisper", &["speak", "communicate"]);
+        hyp("shout", &["speak", "communicate"]);
     }
     
     pub fn get_synonyms(&self, word: &str) -> Vec<String> {

@@ -16,6 +16,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         // Basic qualities
         "good", "bad", "great", "terrible", "excellent", "poor", "perfect",
         "wonderful", "awful", "nice", "mean", "kind", "cruel", "fair",
+        "beautiful", "difficult", "dangerous", "easy", "hard",
         "superior", "inferior", "superb", "mediocre", "average", "decent",
         "splendid", "magnificent", "marvelous", "fantastic", "fabulous",
         "horrible", "dreadful", "appalling", "atrocious", "abysmal",

@@ -155,6 +155,7 @@ fn load_household(lexicon: &mut Lexicon) {
         "soap", "detergent", "shampoo", "conditioner", "lotion", "cream",
         "candle", "wick", "taper", "votive", "pillar", "jar",
         "lighter", "match", "flint", "striker", "igniter", "firestarter",
+        "cigarette", "cigar", "pipe", "ashtray", "tobacco",
         "button", "snap", "zipper", "buckle", "clasp", "hook",
         "switch", "dial", "knob", "handle", "lever", "pedal",
     ]);

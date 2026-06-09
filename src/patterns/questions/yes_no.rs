@@ -313,6 +313,32 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Determiner), r(WordType::NounSg)
     ], 180, PatternPurpose::Question);
 
+    // Present-tense do/does with an object ("Do you understand me?",
+    // "Does she like the book?"). Past ("did") and modal forms above already
+    // cover the object case; these add the missing present-tense counterpart.
+    lexicon.add_pattern_with_priority_and_purpose("q_do_subj_verb_obj", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_does_sg3_verb_obj", vec![
+        r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_do_subj_verb_det_noun", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_does_sg3_verb_det_noun", vec![
+        r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_do_subj_verb_det_noun_pl", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounPl)
+    ], 180, PatternPurpose::Question);
+
     // Infinitive questions ("Do you want to go?", "Can you help me do this?")
     lexicon.add_pattern_with_priority_and_purpose("q_aux_subj_verb_to_verb", vec![
         r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),

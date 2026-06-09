@@ -9,6 +9,7 @@ mod adjectives;
 pub mod numbers;
 mod prepositions;
 pub mod semantics;
+pub mod thesaurus;
 
 pub use common::load_common;
 #[allow(unused_imports)]
@@ -24,6 +25,8 @@ pub use nouns::load_nouns;
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
+pub use verbs::transitivity::intransitive_prep;
+pub use thesaurus::LexicalEntry;
 
 use std::collections::HashMap;
 use std::cell::RefCell;
@@ -252,6 +255,9 @@ impl Lexicon {
         numbers::load_numbers(self);
         prepositions::load_prepositions(self);
         load_multi_def_words(self);
+        // Possessive clitic as its own token ("the dog 's bone"); the tokenizer
+        // keeps "'s" intact (see utils::split_words) so it resolves to Apostrophe.
+        self.add_word("'s", WordType::Apostrophe);
         println!("✓ Lexicon loaded");
     }
 
@@ -279,6 +285,28 @@ impl Lexicon {
 
     pub fn get_types(&self, word: &str) -> Option<&Vec<WordType>> {
         self.words.get(word)
+    }
+
+    /// Dual-purpose lookup: treat the lexicon as a dictionary + thesaurus and
+    /// return the consolidated entry for `word` (definitions, synonyms, antonyms,
+    /// and loosely-related words), or `None` if the word is unknown to it.
+    pub fn thesaurus(&self, word: &str) -> Option<LexicalEntry> {
+        thesaurus::lookup(word)
+    }
+
+    /// Synonyms for `word`, flattened across senses. Empty when unknown.
+    pub fn synonyms(&self, word: &str) -> Vec<String> {
+        thesaurus::synonyms(word)
+    }
+
+    /// Antonyms for `word`, flattened across senses. Empty when unknown.
+    pub fn antonyms(&self, word: &str) -> Vec<String> {
+        thesaurus::antonyms(word)
+    }
+
+    /// Dictionary definitions for `word`, each tagged with its part of speech.
+    pub fn define(&self, word: &str) -> Vec<(WordType, String)> {
+        thesaurus::define(word)
     }
     
     pub fn get_primary_type(&self, word: &str) -> Option<WordType> {
@@ -1061,11 +1089,46 @@ impl Lexicon {
         // after "did", "can", "will", etc. the main verb is always base form.
         let mut saw_auxiliary = false;
 
+        // Irrealis mood licenses the past subjunctive `were` with a singular subject
+        // ("If I were you", "I wish she were here"). Detected from a trigger word.
+        let irrealis = words.iter().any(|w| matches!(w.to_lowercase().as_str(),
+            "if" | "wish" | "wishes" | "wished" | "rather" | "though" | "suppose"
+            | "supposing" | "imagine"));
+
+        // A clause-initial gerund ("Swimming ...") or to-infinitive ("To win ...")
+        // phrase is the subject and is grammatically singular. Pre-seed a singular
+        // subject so a noun *inside* that phrase (an object, as in "Reading books
+        // ...") is not mistaken for the subject, and so the finite verb's agreement
+        // is checked against the (singular) phrase rather than its object.
+        let nonfinite_subject = match slots.first().map(|s| &s.word_type) {
+            Some(WordType::VerbIng) => true,
+            Some(WordType::Preposition) => {
+                words.first().map(|w| w.eq_ignore_ascii_case("to")).unwrap_or(false)
+                    && matches!(slots.get(1).map(|s| &s.word_type),
+                                Some(WordType::VerbPl) | Some(WordType::VerbBase))
+            }
+            _ => false,
+        };
+        if nonfinite_subject {
+            subject_word = words.first().cloned();
+            subject_is_plural = Some(false);
+        }
+
         while si < slots.len() && wi < words.len() {
             let actual = resolved[wi].clone();
 
             // Track any VerbPast/Auxiliary slot seen so far — after these, base form is correct.
             if matches!(slots[si].word_type, WordType::VerbPast | WordType::Auxiliary) {
+                saw_auxiliary = true;
+            }
+            // Subject-auxiliary inversion: a finite verb before the subject is
+            // do-support / copula fronting ("Does the boy eat?", "Do they eat?"),
+            // which licenses a base-form main verb after the subject. Treat it like
+            // an auxiliary so the later verb is not agreement-checked.
+            if subject_word.is_none()
+                && matches!(slots[si].word_type,
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbBe)
+            {
                 saw_auxiliary = true;
             }
 
@@ -1081,11 +1144,13 @@ impl Lexicon {
                     // Determine if subject is plural
                     subject_is_plural = Some(match &slots[si].word_type {
                         WordType::NounPl => true,
-                        WordType::PronounSubj => {
+                        // PronounSg3 slots are filled by PronounSubj words (see
+                        // slot_accepts), so judge number from the actual word, not
+                        // the slot — keeps "they eats" rejected even in a Sg3 slot.
+                        WordType::PronounSubj | WordType::PronounSg3 => {
                             let subj_lower = words[wi].to_lowercase();
                             matches!(subj_lower.as_str(), "we" | "they" | "you")
                         }
-                        WordType::PronounSg3 => false,
                         WordType::NounSg => false,
                         _ => false,
                     });
@@ -1106,9 +1171,16 @@ impl Lexicon {
 
             // Subject-verb agreement checking
             if let (Some(ref subj_word), Some(subj_plural)) = (&subject_word, subject_is_plural) {
-                let is_verb = matches!(slots[si].word_type, 
-                    WordType::VerbSg | WordType::VerbPl | WordType::VerbBe);
-                
+                // With a non-finite subject phrase, the bare VerbPl slot is the
+                // gerund/infinitive itself, not the finite verb — only the -s form
+                // or copula carries agreement, so don't let VerbPl trigger the check.
+                let is_verb = if nonfinite_subject {
+                    matches!(slots[si].word_type, WordType::VerbSg | WordType::VerbBe)
+                } else {
+                    matches!(slots[si].word_type,
+                        WordType::VerbSg | WordType::VerbPl | WordType::VerbBe)
+                };
+
                 if is_verb && !verb_found && wi > subject_index {
                     verb_found = true;
                     
@@ -1149,7 +1221,7 @@ impl Lexicon {
                                 ("i", "is") => return false,
                                 ("i", "are") => return false,
                                 ("i", "was") => {}
-                                ("i", "were") => return false,
+                                ("i", "were") => if !irrealis { return false },
                                 ("you", "are") => {}
                                 ("you", "is") => return false,
                                 ("you", "am") => return false,
@@ -1158,7 +1230,7 @@ impl Lexicon {
                                 ("he" | "she" | "it", "is") => {}
                                 ("he" | "she" | "it", "are") => return false,
                                 ("he" | "she" | "it", "was") => {}
-                                ("he" | "she" | "it", "were") => return false,
+                                ("he" | "she" | "it", "were") => if !irrealis { return false },
                                 ("we" | "they", "are") => {}
                                 ("we" | "they", "is") => return false,
                                 ("we" | "they", "were") => {}
@@ -1167,7 +1239,10 @@ impl Lexicon {
                                     if subj_plural && (verb_lower == "is" || verb_lower == "was") {
                                         return false;
                                     }
-                                    if !subj_plural && (verb_lower == "are" || verb_lower == "were") {
+                                    if !subj_plural && verb_lower == "are" {
+                                        return false;
+                                    }
+                                    if !subj_plural && verb_lower == "were" && !irrealis {
                                         return false;
                                     }
                                 }
@@ -1228,6 +1303,12 @@ impl Lexicon {
             || matches!(
                 (actual, slot_type),
                 (WordType::VerbBase, WordType::VerbPl) | (WordType::VerbPl, WordType::VerbBase)
+                // The resolver tags he/she/it as PronounSubj and never emits
+                // PronounSg3, so a PronounSg3 slot (third-person-singular subject)
+                // is satisfied by a PronounSubj word. Subject-verb agreement is
+                // still enforced from the actual word, so this can't accept a
+                // number mismatch.
+                | (WordType::PronounSubj, WordType::PronounSg3)
             )
     }
 

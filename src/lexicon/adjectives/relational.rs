@@ -29,6 +29,15 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "better", "worse", "greater", "lesser", "higher", "lower",
         "superior", "inferior", "preferable", "desirable", "undesirable",
         "comparable", "incomparable", "parallel", "perpendicular",
+
+        // Comparative -er forms (otherwise mis-tagged as -er agent nouns like
+        // "runner"). The base adjectives are listed elsewhere; these are the
+        // inflected comparatives that the morphology default does not recover.
+        "taller", "shorter", "faster", "slower", "stronger", "weaker",
+        "harder", "softer", "deeper", "shallower", "wider", "narrower",
+        "richer", "poorer", "cleaner", "dirtier", "brighter", "darker",
+        "warmer", "cooler", "thinner", "thicker", "tighter", "looser",
+        "smarter", "calmer", "quicker", "kinder", "prouder", "braver",
         
         // Ownership/possession
         "own", "personal", "private", "public", "shared", "communal",

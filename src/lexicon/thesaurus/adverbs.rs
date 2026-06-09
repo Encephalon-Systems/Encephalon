@@ -1,0 +1,115 @@
+// src/lexicon/thesaurus/adverbs.rs - Dictionary/thesaurus data for adverbs.
+
+use super::adv;
+use super::WordSense;
+
+pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
+    vec![
+        // ── Manner ───────────────────────────────────────────────────────────
+        ("quickly", adv("at a fast speed; rapidly",
+            &["rapidly", "swiftly", "speedily", "fast", "hastily"],
+            &["slowly", "gradually", "leisurely"])),
+        ("slowly", adv("at a slow speed",
+            &["gradually", "leisurely", "unhurriedly", "steadily"],
+            &["quickly", "rapidly", "swiftly"])),
+        ("carefully", adv("in a way that avoids damage or error",
+            &["cautiously", "attentively", "prudently", "meticulously"],
+            &["carelessly", "recklessly"])),
+        ("easily", adv("without difficulty or effort",
+            &["effortlessly", "readily", "smoothly", "comfortably"],
+            &["hardly", "barely"])),
+        ("loudly", adv("with a lot of volume",
+            &["noisily", "boomingly", "deafeningly"],
+            &["quietly", "softly", "silently"])),
+        ("quietly", adv("with little or no sound",
+            &["softly", "silently", "noiselessly", "faintly"],
+            &["loudly", "noisily"])),
+
+        // ── Frequency ────────────────────────────────────────────────────────
+        ("always", adv("on every occasion; at all times",
+            &["constantly", "continually", "perpetually", "invariably"],
+            &["never", "rarely", "seldom"])),
+        ("never", adv("not on any occasion; at no time",
+            &["not ever"],
+            &["always", "constantly", "frequently"])),
+        ("often", adv("frequently; many times",
+            &["frequently", "regularly", "repeatedly", "commonly"],
+            &["rarely", "seldom", "infrequently"])),
+        ("rarely", adv("not often; seldom",
+            &["seldom", "infrequently", "occasionally"],
+            &["often", "frequently", "always"])),
+        ("usually", adv("under normal conditions; generally",
+            &["normally", "generally", "typically", "ordinarily"],
+            &["rarely", "seldom"])),
+
+        // ── Degree ───────────────────────────────────────────────────────────
+        ("very", adv("in a high degree",
+            &["extremely", "highly", "exceedingly", "really", "greatly"],
+            &["slightly", "barely"])),
+        ("almost", adv("not quite; very nearly",
+            &["nearly", "practically", "virtually", "approximately"],
+            &[])),
+        ("completely", adv("totally; in every way",
+            &["totally", "entirely", "fully", "wholly", "utterly"],
+            &["partially", "partly"])),
+        ("hardly", adv("scarcely; barely",
+            &["barely", "scarcely", "faintly"],
+            &["easily", "readily"])),
+
+        // ── Time / certainty ─────────────────────────────────────────────────
+        ("now", adv("at the present time or moment",
+            &["currently", "presently", "immediately", "instantly"],
+            &["later", "then", "afterward"])),
+        ("soon", adv("in or after a short time",
+            &["shortly", "presently", "imminently", "quickly"],
+            &["later", "eventually"])),
+        ("maybe", adv("perhaps; possibly",
+            &["perhaps", "possibly", "conceivably"],
+            &["definitely", "certainly"])),
+        ("certainly", adv("without doubt; surely",
+            &["definitely", "surely", "undoubtedly", "absolutely"],
+            &["maybe", "perhaps", "possibly"])),
+
+        // ── More manner ──────────────────────────────────────────────────────
+        ("well", adv("in a good or satisfactory way",
+            &["nicely", "skillfully", "admirably", "competently"],
+            &["badly", "poorly"])),
+        ("badly", adv("in an unsatisfactory or unsuccessful way",
+            &["poorly", "inadequately", "incompetently"],
+            &["well", "nicely"])),
+        ("clearly", adv("in a way that is easy to perceive or understand",
+            &["plainly", "distinctly", "evidently", "obviously"],
+            &["vaguely", "unclearly"])),
+        ("suddenly", adv("quickly and unexpectedly",
+            &["abruptly", "unexpectedly", "instantly", "all at once"],
+            &["gradually", "slowly"])),
+        ("gently", adv("in a soft, mild, or careful manner",
+            &["softly", "tenderly", "mildly", "lightly"],
+            &["roughly", "harshly", "forcefully"])),
+        ("happily", adv("in a happy or contented way",
+            &["joyfully", "gladly", "cheerfully", "merrily"],
+            &["sadly", "unhappily"])),
+
+        // ── More degree / focus ──────────────────────────────────────────────
+        ("really", adv("in actual fact; very",
+            &["truly", "genuinely", "actually", "honestly"],
+            &[])),
+        ("just", adv("exactly; only a moment ago; simply",
+            &["merely", "simply", "barely", "precisely"],
+            &[])),
+        ("too", adv("to a higher degree than is desirable",
+            &["excessively", "overly", "unduly"],
+            &[])),
+        ("enough", adv("to the required degree or extent",
+            &["sufficiently", "adequately", "satisfactorily"],
+            &["insufficiently"])),
+
+        // ── Place ────────────────────────────────────────────────────────────
+        ("everywhere", adv("in or to all places",
+            &["all over", "throughout", "ubiquitously"],
+            &["nowhere"])),
+        ("nearby", adv("not far away; close at hand",
+            &["close", "near", "adjacent", "at hand"],
+            &["far", "distant"])),
+    ]
+}

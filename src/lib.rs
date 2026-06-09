@@ -14,6 +14,8 @@ pub mod math;
 // Re-export commonly used items for convenience
 pub use lexicon::Lexicon;
 pub use lexicon::WordType;
+pub use lexicon::LexicalEntry;
+pub use lexicon::thesaurus;
 pub use patterns::init_patterns;
 pub use utils::split_words;
 pub use decisions::DecisionEngine;

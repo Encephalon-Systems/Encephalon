@@ -1,13 +1,10 @@
 // examples/lexi.rs - Grammar-Aware Chatbot with Voice Support
 
 use colored::*;
-use lexicon_grammaticae::lexicon::Lexicon;
+use lexicon_grammaticae::lexicon::{Lexicon, WordType};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::patterns::show_patterns;
-use lexicon_grammaticae::utils::split_words;
-use lexicon_grammaticae::lexicon::multi_def_speech::{
-    get_synonyms, get_antonyms, is_multi_def, get_enriched_entry,
-};
+use lexicon_grammaticae::validator::{Validator, ValidationResult, ValidationDetails};
 use std::io::{self, Write};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -20,26 +17,18 @@ use std::time::Duration;
 // Conversation state tracking
 #[derive(Debug, Clone)]
 struct ConversationState {
-    last_intent: Option<String>,
-    last_topic: Option<String>,
     user_mood: Option<String>,
     questions_asked: Vec<String>,
-    topics_discussed: Vec<String>,
     last_grammar_result: Option<bool>,
-    last_input: Option<String>,
     last_wh_question: Option<String>,
 }
 
 impl ConversationState {
     fn new() -> Self {
         Self {
-            last_intent: None,
-            last_topic: None,
             user_mood: None,
             questions_asked: Vec::new(),
-            topics_discussed: Vec::new(),
             last_grammar_result: None,
-            last_input: None,
             last_wh_question: None,
         }
     }
@@ -48,11 +37,9 @@ impl ConversationState {
 // Conversation memory with persistent storage
 struct ConversationMemory {
     user_name: Option<String>,
-    user_preferences: HashMap<String, String>,
     context: HashMap<String, String>,
     interaction_count: u32,
     state: ConversationState,
-    grammar_feedback_preferences: bool,
     voice_enabled: bool,
     voice_rate: f32,
     voice_pitch: i32,
@@ -63,11 +50,9 @@ impl ConversationMemory {
     fn new() -> Self {
         Self {
             user_name: None,
-            user_preferences: HashMap::new(),
             context: HashMap::new(),
             interaction_count: 0,
             state: ConversationState::new(),
-            grammar_feedback_preferences: true,
             voice_enabled: true,
             voice_rate: 1.0,
             voice_pitch: 40,
@@ -78,13 +63,6 @@ impl ConversationMemory {
     fn update_mood(&mut self, mood: &str) {
         self.state.user_mood = Some(mood.to_string());
         self.context.insert("last_mood".to_string(), mood.to_string());
-    }
-    
-    fn record_topic(&mut self, topic: &str) {
-        if !self.state.topics_discussed.contains(&topic.to_string()) {
-            self.state.topics_discussed.push(topic.to_string());
-        }
-        self.state.last_topic = Some(topic.to_string());
     }
     
     fn record_grammar_result(&mut self, is_grammatical: bool) {
@@ -551,7 +529,7 @@ impl Chatbot {
         false
     }
     
-    fn generate_response(&self, intent: Intent, input: &str) -> String {
+    fn generate_response(&self, intent: Intent, grammar_ok: bool) -> String {
         let mut rng = rand::thread_rng();
         
         match intent {
@@ -584,30 +562,26 @@ impl Chatbot {
             }
             
             Intent::GrammarCheck => {
-                let is_grammatical = self.validate_grammar(input);
                 if let Ok(mut memory) = MEMORY.lock() {
-                    memory.record_grammar_result(is_grammatical);
+                    memory.record_grammar_result(grammar_ok);
                 }
-                if is_grammatical {
-                    let responses = self.responses.get("grammar_correct").unwrap();
-                    let idx = rng.gen_range(0..responses.len());
-                    responses[idx].clone()
-                } else {
-                    let responses = self.responses.get("grammar_incorrect").unwrap();
-                    let idx = rng.gen_range(0..responses.len());
-                    responses[idx].clone()
-                }
+                let key = if grammar_ok { "grammar_correct" } else { "grammar_incorrect" };
+                let responses = self.responses.get(key).unwrap();
+                let idx = rng.gen_range(0..responses.len());
+                responses[idx].clone()
             }
             
             Intent::SynonymQuestion(word) => {
-                let synonyms = get_synonyms(&word, None);
+                let synonyms = self.lexicon.synonyms(&word);
                 if let Ok(mut memory) = MEMORY.lock() {
                     memory.record_word_analysis(&word);
                 }
                 if !synonyms.is_empty() {
                     let responses = self.responses.get("synonym_response").unwrap();
                     let idx = rng.gen_range(0..responses.len());
-                    responses[idx].replace("{}", &word).replace("{}", &synonyms.join(", "))
+                    responses[idx]
+                        .replacen("{}", &word, 1)
+                        .replacen("{}", &synonyms.join(", "), 1)
                 } else {
                     let responses = self.responses.get("no_synonyms").unwrap();
                     let idx = rng.gen_range(0..responses.len());
@@ -616,14 +590,16 @@ impl Chatbot {
             }
             
             Intent::AntonymQuestion(word) => {
-                let antonyms = get_antonyms(&word, None);
+                let antonyms = self.lexicon.antonyms(&word);
                 if let Ok(mut memory) = MEMORY.lock() {
                     memory.record_word_analysis(&word);
                 }
                 if !antonyms.is_empty() {
                     let responses = self.responses.get("antonym_response").unwrap();
                     let idx = rng.gen_range(0..responses.len());
-                    responses[idx].replace("{}", &word).replace("{}", &antonyms.join(", "))
+                    responses[idx]
+                        .replacen("{}", &word, 1)
+                        .replacen("{}", &antonyms.join(", "), 1)
                 } else {
                     let responses = self.responses.get("no_synonyms").unwrap();
                     let idx = rng.gen_range(0..responses.len());
@@ -632,21 +608,10 @@ impl Chatbot {
             }
             
             Intent::WordMeaningQuestion(word) => {
-                let is_multi = is_multi_def(&word);
                 if let Ok(mut memory) = MEMORY.lock() {
                     memory.record_word_analysis(&word);
                 }
-                if is_multi {
-                    if let Some(entry) = get_enriched_entry(&word) {
-                        let responses = self.responses.get("word_meaning").unwrap();
-                        let idx = rng.gen_range(0..responses.len());
-                        responses[idx].replace("{}", &word).replace("{}", &entry.types.len().to_string())
-                    } else {
-                        format!("'{}' is a multi-definition word.", word)
-                    }
-                } else {
-                    format!("'{}' is not in my multi-definition database.", word)
-                }
+                self.describe_word(&word)
             }
             
             Intent::WhatQuestion(_) => {
@@ -795,19 +760,94 @@ impl Chatbot {
         }
     }
 
-    fn validate_grammar(&self, sentence: &str) -> bool {
-        let lower = sentence.to_lowercase();
-        let words = split_words(&lower);
-        if words.is_empty() {
-            return false;
+    /// Build a dictionary + thesaurus entry for a word: definitions (with part of
+    /// speech), synonyms, antonyms and loosely-related words, drawn from the
+    /// lexicon's thesaurus layer.
+    fn describe_word(&self, word: &str) -> String {
+        let entry = match self.lexicon.thesaurus(word) {
+            Some(e) => e,
+            None => return format!(
+                "I don't have '{}' in my dictionary yet. Try a common word like 'happy', 'run', or 'light'.",
+                word
+            ),
+        };
+
+        let mut out = String::new();
+        let defs = entry.definitions();
+        if defs.is_empty() {
+            out.push_str(&format!("'{}' — I know the word but have no definition on file.", word));
+        } else {
+            out.push_str(&format!("'{}':", word));
+            for (pos, def) in defs.iter().take(4) {
+                out.push_str(&format!("\n   ({}) {}", pos_label(pos), def));
+            }
         }
-        
-        let pattern_matches = self.lexicon.match_pattern(&words);
-        !pattern_matches.is_empty()
+
+        let preview = |items: Vec<String>| items.into_iter().take(6).collect::<Vec<_>>().join(", ");
+        let syns = entry.synonyms();
+        if !syns.is_empty() {
+            out.push_str(&format!("\n   synonyms: {}", preview(syns)));
+        }
+        let ants = entry.antonyms();
+        if !ants.is_empty() {
+            out.push_str(&format!("\n   antonyms: {}", preview(ants)));
+        }
+        if !entry.related.is_empty() {
+            out.push_str(&format!("\n   related: {}", preview(entry.related)));
+        }
+        out
     }
-    
+
     fn get_pattern_count(&self) -> usize {
         self.lexicon.patterns.len()
+    }
+}
+
+/// Short, human-friendly part-of-speech label for dictionary output.
+fn pos_label(t: &WordType) -> &'static str {
+    match t {
+        WordType::Adjective => "adj",
+        WordType::Adverb => "adv",
+        WordType::VerbBase | WordType::VerbSg | WordType::VerbPl
+        | WordType::VerbPast | WordType::VerbIng | WordType::VerbBe => "verb",
+        WordType::NounSg | WordType::NounPl => "noun",
+        WordType::Preposition => "prep",
+        WordType::Conjunction => "conj",
+        WordType::PronounSubj | WordType::PronounObj | WordType::PronounSg3 => "pron",
+        _ => "word",
+    }
+}
+
+/// Live, color-coded grammar feedback shown for every message: a compact pulse
+/// line plus any specific issues the validator found (article, agreement,
+/// transitivity, semantic plausibility).
+fn print_grammar_pulse(details: &ValidationDetails) {
+    match details.result {
+        ValidationResult::Valid => {
+            println!(
+                "{}",
+                format!(
+                    "   ✓ grammar ok · {} pattern(s) · {}ms",
+                    details.matched_patterns.len(),
+                    details.duration_ms
+                )
+                .green()
+                .dimmed()
+            );
+        }
+        ValidationResult::Warning => {
+            println!(
+                "{}",
+                "   ~ grammar: some words are unfamiliar, but the structure reads".yellow().dimmed()
+            );
+        }
+        ValidationResult::Error => {
+            println!("{}", "   ✗ grammar: needs work".red());
+        }
+    }
+
+    for issue in &details.grammar_issues {
+        println!("{}", format!("      • {}", issue).red());
     }
 }
 
@@ -818,7 +858,8 @@ fn print_banner() {
     println!("{}", "╠══════════════════════════════════════════════════════════════╣".cyan());
     println!("{}", "║  • Chat naturally — I understand real English grammar!       ║".cyan());
     println!("{}", "║  • WH-Questions: what, where, when, why, who, which, how     ║".cyan());
-    println!("{}", "║  • Word Analysis: 'synonyms for happy', 'antonyms of hot'    ║".cyan());
+    println!("{}", "║  • Word Analysis: 'synonyms for happy', ':define light'      ║".cyan());
+    println!("{}", "║  • I check the grammar of every message you send             ║".cyan());
     println!("{}", "║  • Type :patterns to see grammar patterns                    ║".cyan());
     if VOICE.is_available() {
         println!("{}", "║  • 🎀 Voice enabled — type :voice to toggle                   ║".cyan());
@@ -843,14 +884,15 @@ fn print_help() {
     }
     println!("  {} - Show available grammar patterns", ":patterns".yellow());
     println!("  {} - Show pattern count", ":count".yellow());
+    println!("  {} - Define a word (definitions, synonyms, antonyms, related)", ":define <word>".yellow());
     println!();
     println!("{}", "💡 THINGS TO TRY".bold().green());
     println!("  • WH-Questions: \"What is your name?\", \"Where are you from?\"");
-    println!("  • Word Analysis: \"synonyms for happy\", \"antonyms of hot\"");
+    println!("  • Word Analysis: \"synonyms for happy\", \"antonyms of hot\", \"define light\"");
     println!("  • Feelings: \"I'm happy\" or \"I feel tired\"");
     println!("  • Tell me your name: \"My name is Alex\"");
     println!("  • Ask for a joke: \"Tell me a joke\"");
-    println!("  • Grammar check: \"check grammar\" before a sentence");
+    println!("  • Grammar: I check every message — try \"A man smiles a cat\"");
     println!();
     println!("{}", "═══════════════════════════════════════════════════════════════".cyan());
     println!();
@@ -859,6 +901,10 @@ fn print_help() {
 fn main() {
     let bot = Chatbot::new();
     let pattern_count = bot.get_pattern_count();
+
+    // Built once and reused for every message: constructing a validator clones the
+    // lexicon for its semantic analyzer, so we avoid paying that cost per turn.
+    let validator = Validator::new(&bot.lexicon);
 
     print_banner();
 
@@ -941,6 +987,20 @@ fn main() {
             }
         }
         
+        // Dictionary / thesaurus lookup command: ":define <word>"
+        if input.starts_with(":define") || input.starts_with(":lookup") {
+            match input.split_whitespace().nth(1) {
+                Some(word) => {
+                    let msg = bot.describe_word(word);
+                    println!("{}", format!("🤖 Lexi: {}", msg).cyan().bold());
+                }
+                None => {
+                    println!("{}", "🤖 Lexi: Usage: :define <word>".cyan().bold());
+                }
+            }
+            continue;
+        }
+
         match input {
             ":quit" | ":exit" => {
                 let goodbye = "Goodbye! It was nice chatting with you!";
@@ -976,18 +1036,13 @@ fn main() {
         }
         
         let intent = bot.classify_intent(input);
-        
-        // For grammar check, also validate and show result
-        if intent == Intent::GrammarCheck {
-            let is_grammatical = bot.validate_grammar(input);
-            if is_grammatical {
-                println!("{}", "   ✓ Grammar: CORRECT".green().bold());
-            } else {
-                println!("{}", "   ✗ Grammar: INCORRECT".red().bold());
-            }
-        }
-        
-        let response = bot.generate_response(intent, input);
+
+        // Auto-validate every message and show live, color-coded grammar feedback.
+        let details = validator.validate(input);
+        let grammar_ok = details.result == ValidationResult::Valid;
+        print_grammar_pulse(&details);
+
+        let response = bot.generate_response(intent, grammar_ok);
         println!("{}", format!("🤖 Lexi: {}", response).cyan().bold());
         
         if VOICE.is_available() {

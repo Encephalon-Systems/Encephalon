@@ -464,6 +464,17 @@ fn run(lexicon: &Lexicon) {
                         console.start();
                         pulse_custom("🎮 Returned to grammar shell", Color::Cyan, SoundType::Beep, 1);
                     }
+                    cmd if cmd.starts_with(":thesaurus") || cmd.starts_with(":define")
+                        || cmd.starts_with(":syn") || cmd.starts_with(":ant") =>
+                    {
+                        let parts: Vec<&str> = input.split_whitespace().collect();
+                        if parts.len() < 2 {
+                            message(&format!("Usage: {} <word>", parts[0])).color(Color::Yellow).send();
+                            message("Example: :thesaurus happy").color(Color::Cyan).send();
+                        } else {
+                            show_thesaurus(lexicon, parts[0], parts[1]);
+                        }
+                    }
                     _           => {
                         let result = validator.validate_and_print(input);
                         logger.log_validation_result(input, &result);
@@ -593,6 +604,71 @@ impl ValidationLoggerExt for ValidationLogger {
     }
 }
 
+/// Render dictionary/thesaurus output for a word. `command` selects which facet
+/// to show: `:define` → definitions only, `:syn` → synonyms only, `:ant` →
+/// antonyms only, `:thesaurus` → everything.
+fn show_thesaurus(lexicon: &Lexicon, command: &str, word: &str) {
+    let entry = match lexicon.thesaurus(word) {
+        Some(e) => e,
+        None => {
+            pulse_custom(&format!("No dictionary/thesaurus entry for '{}'", word),
+                Color::Yellow, SoundType::Warning, 2);
+            let suggestions = lexicon.suggest_corrections(word);
+            if !suggestions.is_empty() {
+                message(&format!("Did you mean: {}?", suggestions.join(", ")))
+                    .color(Color::Cyan).send();
+            }
+            return;
+        }
+    };
+
+    let show_defs = matches!(command, ":define" | ":thesaurus");
+    let show_syn  = matches!(command, ":syn" | ":thesaurus");
+    let show_ant  = matches!(command, ":ant" | ":thesaurus");
+
+    println!();
+    println!("{}", "════════════════════════════════════════════════════════".cyan());
+    println!("  {} {}", "📖".cyan(), word.bold());
+    println!("{}", "════════════════════════════════════════════════════════".cyan());
+
+    if show_defs {
+        let defs = entry.definitions();
+        if defs.is_empty() {
+            println!("  {}", "(no definition on file)".dimmed());
+        } else {
+            for (pos, def) in defs {
+                let pos_label = format!("{:?}", pos).to_lowercase();
+                println!("  {} {}", format!("({})", pos_label).magenta(), def);
+            }
+        }
+    }
+
+    if show_syn {
+        let syns = entry.synonyms();
+        if syns.is_empty() {
+            println!("  {} {}", "Synonyms:".green().bold(), "—".dimmed());
+        } else {
+            println!("  {} {}", "Synonyms:".green().bold(), syns.join(", "));
+        }
+    }
+
+    if show_ant {
+        let ants = entry.antonyms();
+        if ants.is_empty() {
+            println!("  {} {}", "Antonyms:".red().bold(), "—".dimmed());
+        } else {
+            println!("  {} {}", "Antonyms:".red().bold(), ants.join(", "));
+        }
+    }
+
+    if command == ":thesaurus" && !entry.related.is_empty() {
+        println!("  {} {}", "Related:".blue().bold(), entry.related.join(", "));
+    }
+
+    println!("{}", "════════════════════════════════════════════════════════".cyan());
+    println!();
+}
+
 fn print_help() {
     println!();
     println!("{}", "════════════════════════════════════════════════════════".cyan());
@@ -623,6 +699,10 @@ fn print_help() {
     println!("  {} :test      — run validation tests", "▶".green());
     println!("  {} :batch     — validate sentences from a file", "▶".green());
     println!("  {} :suggest   — show spelling suggestions", "▶".green());
+    println!("  {} :thesaurus — define + synonyms + antonyms for a word", "▶".green());
+    println!("  {} :define    — dictionary definition(s) for a word", "▶".green());
+    println!("  {} :syn       — synonyms for a word", "▶".green());
+    println!("  {} :ant       — antonyms for a word", "▶".green());
     println!("  {} :log       — logging commands", "▶".green());
     println!("  {} :->console — enter console mode", "▶".green());
     println!("  {} :quit      — exit", "▶".green());

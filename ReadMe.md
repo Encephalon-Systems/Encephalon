@@ -2,7 +2,7 @@
 
 **A real-time English grammar validation library and interactive shell with dynamic lexicon loading and audio-visual feedback.**
 
-Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 2,100+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback.
+Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 4,250+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback.
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexicon_grammaticae_example.mp4" controls width="100%"></video>
 
@@ -10,10 +10,11 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 
 ## Features
 
-- **2,100+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more.
+- **4,250+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more.
 - **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, with ~18,000 generated verb forms and 6,800 noun forms.
 - **Context-Aware Disambiguation**: Resolves words with multiple parts of speech based on surrounding context. Rules cover Auxiliary preference after subject pronouns, VerbIng/NounSg after VerbBe, pre-nominal Adjective detection, and more than a dozen other context patterns.
 - **Multi-Definition Words**: A dedicated disambiguation engine handles 60+ high-frequency ambiguous words (`run`, `fast`, `good`, `light`, `that`, WH-words, etc.) with context-sensitive rule cascades.
+- **Dictionary + Thesaurus**: The same word list doubles as a lexical resource. `lexicon.thesaurus(word)` (or the `:thesaurus`/`:define`/`:syn`/`:ant` shell commands) returns consolidated definitions, synonyms, antonyms, and semantically-related words — drawing on an authored dataset, the multi-definition sense data, WordNet relations, and semantic-field grouping.
 - **Subject-Verb Agreement**: Full enforcement for be-verb forms (`am/is/are/was/were`), do-support (`does/do/did`), singular/plural agreement, and base-form selection after auxiliaries and negation.
 - **Live Pattern Count**: The pattern count is read at runtime from the live lexicon — add new patterns and every binary reflects the new total automatically.
 - **Interactive Shell** (`lexi`): A user-friendly CLI for testing sentences in real time with color-coded pulse feedback and detailed word-tagging display.
@@ -82,6 +83,10 @@ you > She is are happy.
 | `:audio` | Open the audio settings submenu. |
 | `:speed` | Open the animation speed submenu. |
 | `:suggest <word>` | Get spelling suggestions using Levenshtein distance. |
+| `:thesaurus <word>` | Show definitions, synonyms, antonyms, and related words. |
+| `:define <word>` | Show dictionary definition(s) only. |
+| `:syn <word>` | Show synonyms only. |
+| `:ant <word>` | Show antonyms only. |
 | `:clear` | Clear the word-type cache. |
 | `:quit` / `:exit` | Exit the shell. |
 
@@ -222,7 +227,7 @@ src/
 │   └── semantics/          # Semantic analysis, coherence scoring, sentiment
 ├── patterns/
 │   ├── mod.rs              # Pattern coordinator (loads all modules, prints count)
-│   ├── [40+ pattern modules — see Pattern Coverage table above]
+│   ├── [160+ pattern modules — see Pattern Coverage table above]
 │   └── errors/             # Error-detection patterns (agreement, article, perfect tense)
 ├── decisions/              # Word selection logic for the generator
 │   ├── verb_selector.rs    # Agreement-aware verb selection

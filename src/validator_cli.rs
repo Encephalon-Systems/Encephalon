@@ -30,8 +30,19 @@ impl<'a> CliValidator<'a> {
                 pulse_custom(&format!("  {} Unknown words detected", status_warn()), Color::Yellow, SoundType::Warning, 3);
             }
             ValidationResult::Error => {
-                pulse_error_enhanced(&format!("  {}!!! No pattern match !!!", status_error()), 3);
+                if details.grammar_issues.is_empty() {
+                    pulse_error_enhanced(&format!("  {}!!! No pattern match !!!", status_error()), 3);
+                } else {
+                    pulse_error_enhanced(&format!("  {} Grammar error", status_error()), 3);
+                }
             }
+        }
+
+        // Grammar issues (article errors, intransitive-verb misuse, etc.)
+        for issue in &details.grammar_issues {
+            message(&format!("  ⚠ {}", issue))
+                .color(Color::Yellow)
+                .send();
         }
         
         // Tagged word breakdown

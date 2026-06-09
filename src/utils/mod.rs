@@ -11,6 +11,11 @@ pub fn split_words(sentence: &str) -> Vec<String> {
     sentence
         .split_whitespace()
         .map(|word| {
+            // Keep the possessive clitic "'s" as an intact token; for everything
+            // else strip surrounding punctuation (including stray apostrophes).
+            if word == "'s" {
+                return word.to_string();
+            }
             word.trim_matches(&[',', '.', '!', '?', ';', ':', '"', '\'', '(', ')'][..])
                 .to_string()
         })

@@ -121,7 +121,7 @@ pub fn apply_regular_rules(lexicon: &mut Lexicon) {
     println!("   ✓ Generated {} regular verb forms", generated);
 }
 
-fn make_ing_form(base: &str) -> String {
+pub(crate) fn make_ing_form(base: &str) -> String {
     // -ie -> -ying (die -> dying)
     if base.ends_with("ie") {
         return format!("{}ying", &base[..base.len() - 2]);
@@ -141,7 +141,7 @@ fn make_ing_form(base: &str) -> String {
     format!("{}ing", base)
 }
 
-fn make_s_form(base: &str) -> String {
+pub(crate) fn make_s_form(base: &str) -> String {
     // -s, -sh, -ch, -x, -z, -o → +es
     if base.ends_with('s') || base.ends_with("sh") || base.ends_with("ch")
         || base.ends_with('x') || base.ends_with('z') || base.ends_with('o')
@@ -160,7 +160,7 @@ fn make_s_form(base: &str) -> String {
     format!("{}s", base)
 }
 
-fn make_ed_form(base: &str) -> String {
+pub(crate) fn make_ed_form(base: &str) -> String {
     // e-drop: dance -> danced
     if base.ends_with('e') {
         return format!("{}d", base);
