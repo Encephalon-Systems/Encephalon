@@ -187,15 +187,22 @@ static ANIMATE_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
         "see", "hear", "smell", "taste", "feel", "watch", "notice", "think",
         "believe", "know", "understand", "realize", "realise", "remember",
         "forget", "learn", "imagine", "wonder", "decide", "guess", "consider",
+        "read", "study", "plan", "choose", "ponder", "recall", "doubt",
+        "expect", "intend", "assume", "suspect", "dream",
         // emotion / volition
         "love", "hate", "like", "dislike", "enjoy", "want", "wish", "hope",
-        "fear", "worry", "prefer", "mind",
+        "fear", "worry", "prefer", "mind", "desire", "crave", "admire",
+        "respect", "trust", "regret", "grieve", "mourn", "celebrate",
         // communication
         "speak", "talk", "say", "tell", "ask", "answer", "reply", "shout",
-        "whisper", "sing", "argue", "promise", "complain",
+        "whisper", "sing", "argue", "promise", "complain", "greet", "apologize",
+        "apologise", "agree", "disagree", "explain", "boast", "scold",
         // bodily / life
-        "sleep", "eat", "drink", "breathe", "wake", "dream", "laugh", "cry",
-        "smile", "blink", "chew", "swallow", "yawn", "die", "live",
+        "sleep", "eat", "drink", "breathe", "wake", "laugh", "cry",
+        "smile", "blink", "chew", "swallow", "yawn", "die", "live", "weep",
+        "grin", "frown", "nod", "wink", "sneeze", "cough", "snore",
+        // intentional acts
+        "pray", "worship", "kneel", "meditate",
     ]
     .into_iter()
     .collect()

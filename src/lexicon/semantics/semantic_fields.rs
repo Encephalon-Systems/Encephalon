@@ -267,6 +267,29 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
         m.insert(space, SemanticField::Space);
     }
 
+    // Business (previously empty).
+    for business in ["company", "market", "profit", "loss", "trade", "deal",
+        "sale", "product", "price", "cost", "brand", "industry", "economy",
+        "finance", "investment", "budget", "debt", "income", "revenue", "bank",
+        "wage", "salary", "fee", "tax", "stock", "shop"] {
+        m.insert(business, SemanticField::Business);
+    }
+
+    // Politics (previously empty).
+    for politics in ["government", "election", "vote", "party", "policy",
+        "president", "senator", "congress", "democracy", "republic",
+        "parliament", "minister", "campaign", "treaty", "diplomacy", "nation",
+        "state", "council", "mayor", "governor"] {
+        m.insert(politics, SemanticField::Politics);
+    }
+
+    // Religion (previously empty).
+    for religion in ["god", "faith", "prayer", "soul", "spirit", "heaven",
+        "hell", "temple", "mosque", "bible", "sin", "worship", "ritual",
+        "angel", "saint", "miracle", "blessing", "gospel", "shrine"] {
+        m.insert(religion, SemanticField::Religion);
+    }
+
     m
 });
 
