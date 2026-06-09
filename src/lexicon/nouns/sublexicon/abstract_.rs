@@ -106,6 +106,7 @@ fn load_events(lexicon: &mut Lexicon) {
         "holiday", "vacation", "break", "time off", "leave", "recess",
         "disaster", "catastrophe", "tragedy", "calamity", "mishap", "accident",
         "crisis", "emergency", "critical situation", "urgent matter",
+        "problem", "issue", "difficulty", "dilemma", "predicament", "obstacle", "setback",
     ]);
 }
 

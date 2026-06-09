@@ -609,7 +609,7 @@ fn load_p_verbs(lexicon: &mut Lexicon) {
         "pretend", "pretest", "pretext", "prevail", "prevent", "preview", "prey",
         "price", "prick", "prickle", "prim", "prime", "primrose", "print", "prioritize",
         "prise", "privacy", "privateer", "privatize", "privilege", "privity",
-        "privy", "prize", "probate", "probe", "problem", "proceed", "process", "proclaim",
+        "privy", "prize", "probate", "probe", "proceed", "process", "proclaim",
         "procreate", "procure", "prod", "produce", "profane", "profess", "professionalize",
         "professor", "proffer", "profit", "profound", "profuse", "program", "progress", "prohibit",
         "project", "proliferate", "prolong", "promenade", "promise", "promote", "prompt", "prone",
