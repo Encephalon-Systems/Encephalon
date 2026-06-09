@@ -660,6 +660,15 @@ impl Lexicon {
                 saw_auxiliary = true;
             }
 
+            // Do-support inversion: a finite verb slot (VerbSg/VerbPl) appearing BEFORE the
+            // subject is the question operator "do/does" (e.g. "Does she know?", "Do they live?").
+            // After it the lexical verb is base form, so suppress subject-verb agreement on it.
+            if matches!(slots[si].word_type, WordType::VerbSg | WordType::VerbPl)
+                && subject_word.is_none()
+            {
+                saw_auxiliary = true;
+            }
+
             // Identify the subject (first noun or pronoun in subject position)
             if subject_word.is_none() && si < slots.len() {
                 let is_subject_type = matches!(slots[si].word_type, 
@@ -791,7 +800,18 @@ impl Lexicon {
                 }
             }
 
-            if actual == slots[si].word_type {
+            // After a do-support/modal auxiliary the lexical verb is base form, which the
+            // tagger may emit as VerbBase rather than VerbPl. Treat them as equivalent here
+            // (e.g. "Did the dog chase the cat?", "Why does he cry?").
+            // Require a subject already bound so this only affects the post-subject lexical
+            // verb of an inverted question, not a fronted imperative verb ("Cat the runs").
+            let slot_matches = actual == slots[si].word_type
+                || (saw_auxiliary
+                    && subject_word.is_some()
+                    && slots[si].word_type == WordType::VerbPl
+                    && actual == WordType::VerbBase);
+
+            if slot_matches {
                 wi += 1;
                 si += 1;
             } else if slots[si].optional {

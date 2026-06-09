@@ -333,4 +333,92 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Auxiliary), r(WordType::PronounSg3), r(WordType::VerbPl),
         r(WordType::Preposition), r(WordType::VerbPl)
     ], 175, PatternPurpose::Question);
+
+    // =====================================================
+    // DO / DOES YES-NO QUESTIONS WITH OBJECTS
+    // The existing object patterns above only cover "did" (VerbPast) and modals
+    // (Auxiliary). "do" (VerbPl) and "does" (VerbSg) need their own object slots.
+    // "she/he" frequently tag as PronounSubj, so cover both pronoun types.
+    // =====================================================
+
+    // "Do you understand me?" / "Do they like dogs?" / "Do you read the book?"
+    lexicon.add_pattern_with_priority_and_purpose("q_do_subj_verb_pobj", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_do_subj_verb_nounpl", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounPl)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_do_subj_verb_det_noun", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    // "Does she know?" — bare form, "she/he" tagged PronounSubj (q_does_he covers PronounSg3)
+    lexicon.add_pattern_with_priority_and_purpose("q_does_subj_bare", vec![
+        r(WordType::VerbSg), r(WordType::PronounSubj), r(WordType::VerbPl)
+    ], 180, PatternPurpose::Question);
+
+    // "Does she know the answer?" / "Does he like me?" / "Does it have wheels?"
+    lexicon.add_pattern_with_priority_and_purpose("q_does_subj_verb_pobj", vec![
+        r(WordType::VerbSg), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_does_subj_verb_nounpl", vec![
+        r(WordType::VerbSg), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounPl)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_does_subj_verb_det_noun", vec![
+        r(WordType::VerbSg), r(WordType::PronounSubj), r(WordType::VerbPl),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_does_sg3_verb_pobj", vec![
+        r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_does_sg3_verb_nounpl", vec![
+        r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::NounPl)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_does_sg3_verb_det_noun", vec![
+        r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    // Modal + PronounSubj with noun object ("Can you see the dog?", "Will they bring food?")
+    lexicon.add_pattern_with_priority_and_purpose("q_aux_subj_verb_det_noun", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl),
+        o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    // =====================================================
+    // DO-SUPPORT QUESTIONS WITH FULL-NP SUBJECTS
+    // "Did the dog bark?", "Does the cat sleep?", "Do the dogs bark?"
+    // Optional trailing object covers transitive cases ("Did the dog chase the cat?").
+    // =====================================================
+
+    // "Did the dog bark?" / "Did the children play?"
+    lexicon.add_pattern_with_priority_and_purpose("q_did_det_noun_sg_verb", vec![
+        r(WordType::VerbPast), r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPl),
+        o(WordType::PronounObj), o(WordType::Determiner), o(WordType::Adjective), o(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_did_det_noun_pl_verb", vec![
+        r(WordType::VerbPast), r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl),
+        o(WordType::PronounObj), o(WordType::Determiner), o(WordType::Adjective), o(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    // "Does the cat sleep?" (singular NP subject pairs with "does")
+    lexicon.add_pattern_with_priority_and_purpose("q_does_det_noun_sg_verb", vec![
+        r(WordType::VerbSg), r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPl),
+        o(WordType::PronounObj), o(WordType::Determiner), o(WordType::Adjective), o(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    // "Do the dogs bark?" (plural NP subject pairs with "do")
+    lexicon.add_pattern_with_priority_and_purpose("q_do_det_noun_pl_verb", vec![
+        r(WordType::VerbPl), r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPl),
+        o(WordType::PronounObj), o(WordType::Determiner), o(WordType::Adjective), o(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
 }
