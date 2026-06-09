@@ -44,6 +44,39 @@ impl<'a> Validator<'a> {
     }
     
     /// Validate a sentence and return detailed results
+    /// Split a word sequence on top-level coordinating conjunctions
+    /// ("and"/"but"/"or"). Returns the clauses only when there are at least two
+    /// non-empty ones (no leading/trailing/doubled conjunction).
+    fn split_coordination(words: &[String]) -> Option<Vec<Vec<String>>> {
+        let is_coord = |w: &str| matches!(w, "and" | "but" | "or");
+        if !words.iter().any(|w| is_coord(w)) {
+            return None;
+        }
+        let mut clauses: Vec<Vec<String>> = Vec::new();
+        let mut current: Vec<String> = Vec::new();
+        for w in words {
+            if is_coord(w) {
+                if current.is_empty() {
+                    return None; // leading or doubled conjunction
+                }
+                clauses.push(std::mem::take(&mut current));
+            } else {
+                current.push(w.clone());
+            }
+        }
+        if current.is_empty() {
+            return None; // trailing conjunction
+        }
+        clauses.push(current);
+        if clauses.len() >= 2 { Some(clauses) } else { None }
+    }
+
+    /// Whether a clause stands alone as a valid declarative or negative sentence.
+    fn clause_is_valid(&self, words: &[String]) -> bool {
+        !self.lexicon.match_sentence_pattern(words).is_empty()
+            || !self.lexicon.match_negative_pattern(words).is_empty()
+    }
+
     pub fn validate(&self, sentence: &str) -> ValidationDetails {
         let start = std::time::Instant::now();
         let lower = downcase_atom(sentence);
@@ -65,14 +98,8 @@ impl<'a> Validator<'a> {
             };
         }
 
-        // Tag every word using context-aware lookup
-        let tagged: Vec<WordType> = words.iter().enumerate()
-            .map(|(i, w)| {
-                let prev = i.checked_sub(1).map(|j| words[j].as_str());
-                let next = words.get(i + 1).map(|s| s.as_str());
-                self.lexicon.get_type_with_context(w, prev, next)
-            })
-            .collect();
+        // Tag every word using whole-sentence context-aware resolution
+        let tagged: Vec<WordType> = self.lexicon.resolve_sentence(&words);
 
         // Detect sentence type
         let trimmed = sentence.trim();
@@ -117,10 +144,17 @@ impl<'a> Validator<'a> {
             if !q_matches.is_empty() {
                 q_matches
             } else {
-                // Short questions like "Why?" or "Who?" are valid fragments
-                let vf = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment);
-                if !vf.is_empty() { vf } else {
-                    self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+                // Echo questions ("You went where?") keep the wh-word in situ, so
+                // they are tagged as questions but only match EchoQuestion patterns.
+                let echo = self.lexicon.match_echo_pattern(&words);
+                if !echo.is_empty() {
+                    echo
+                } else {
+                    // Short questions like "Why?" or "Who?" are valid fragments
+                    let vf = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment);
+                    if !vf.is_empty() { vf } else {
+                        self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+                    }
                 }
             }
         } else if is_negative {
@@ -165,15 +199,58 @@ impl<'a> Validator<'a> {
         };
         
         let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
-        let has_match = !pattern_matches.is_empty();
-        
+        let mut pattern_matches = pattern_matches;
+        let mut has_match = !pattern_matches.is_empty();
+
+        // Coordination fallback: a sentence joined by "and"/"but"/"or" is valid
+        // when each coordinated clause is itself a valid sentence
+        // ("The dog runs and the cat sleeps."). Only applied when no single
+        // pattern matched, so it can only accept, never reject.
+        if !has_match && !is_question && !has_unknowns {
+            if let Some(clauses) = Self::split_coordination(&words) {
+                if clauses.iter().all(|c| self.clause_is_valid(c)) {
+                    pattern_matches.push("coordinated_clauses".to_string());
+                    has_match = true;
+                }
+            }
+        }
+
         // Check article correctness
         let article_errors = Self::check_article_errors(sentence);
-        
+
+        // Detect an intransitive verb used with a direct object. Only when the
+        // sentence already matched a pattern and is not a question, so this can
+        // only reject an otherwise-valid sentence (e.g. "A man smiles a cat").
+        let intransitive_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_intransitive_object(&words, &tagged)
+        } else {
+            None
+        };
+
+        // Detect existential number disagreement ("There is many people"). Same
+        // guard as above so it can only reject an otherwise-valid sentence.
+        let existential_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_existential_agreement(&words, &tagged)
+        } else {
+            None
+        };
+
         // Collect grammar issues
         let mut grammar_issues = Vec::new();
         for err in &article_errors {
             grammar_issues.push(err.clone());
+        }
+        if let Some((issue, suggestion)) = &intransitive_issue {
+            grammar_issues.push(issue.clone());
+            if let Some(s) = suggestion {
+                grammar_issues.push(format!("Did you mean: \"{}\"?", s));
+            }
+        }
+        if let Some((issue, suggestion)) = &existential_issue {
+            grammar_issues.push(issue.clone());
+            if let Some(s) = suggestion {
+                grammar_issues.push(format!("Did you mean: \"{}\"?", s));
+            }
         }
         
         // Semantic analysis
@@ -194,7 +271,7 @@ impl<'a> Validator<'a> {
         
         // Determine validation result
         let grammar_result = if !has_unknowns && has_match {
-            if !article_errors.is_empty() {
+            if !article_errors.is_empty() || intransitive_issue.is_some() || existential_issue.is_some() {
                 ValidationResult::Error
             } else {
                 ValidationResult::Valid
@@ -222,6 +299,166 @@ impl<'a> Validator<'a> {
         }
     }
     
+    /// Detect number disagreement in an existential "there is/are ..." clause,
+    /// e.g. "There is many people" (→ "are") or "There are one cat" (→ "is").
+    ///
+    /// Returns `(issue, suggestion)` when the copula's number contradicts the
+    /// post-verbal noun phrase. Only the immediate NP head is inspected, and
+    /// coordinated NPs ("there is a cat and a dog") are left alone, so this can
+    /// only reject clear mismatches — never an arguable one.
+    fn check_existential_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        if words.len() < 3 || !words[0].eq_ignore_ascii_case("there") {
+            return None;
+        }
+        let verb = words[1].to_lowercase();
+        let verb_plural = match verb.as_str() {
+            "is" | "was" => false,
+            "are" | "were" => true,
+            _ => return None, // "there will be", "there has been", etc. — out of scope
+        };
+
+        // Coordination makes the notional number ambiguous ("there is a cat and a
+        // dog" vs "there are a cat and a dog" are both attested) — don't judge it.
+        if words[2..].iter().any(|w| matches!(w.to_lowercase().as_str(), "and" | "or")) {
+            return None;
+        }
+
+        // Walk to the first decisive number signal in the noun phrase head.
+        let mut np_plural: Option<bool> = None;
+        for k in 2..words.len() {
+            let w = words[k].to_lowercase();
+            if matches!(w.as_str(),
+                "many" | "several" | "few" | "both" | "various" | "numerous"
+                | "multiple" | "these" | "those") {
+                np_plural = Some(true);
+                break;
+            }
+            if matches!(w.as_str(),
+                "a" | "an" | "one" | "each" | "every" | "another" | "this" | "that") {
+                np_plural = Some(false);
+                break;
+            }
+            if tags[k] == Number {
+                np_plural = Some(w != "one");
+                break;
+            }
+            match tags[k] {
+                NounPl => { np_plural = Some(true); break; }
+                NounSg => { np_plural = Some(false); break; }
+                _ => {}
+            }
+        }
+
+        let np_plural = np_plural?;
+        if np_plural == verb_plural {
+            return None;
+        }
+
+        let corrected = match verb.as_str() {
+            "is" => "are",
+            "are" => "is",
+            "was" => "were",
+            "were" => "was",
+            _ => return None,
+        };
+        let mut fixed = words.to_vec();
+        fixed[1] = corrected.to_string();
+        Some((
+            format!(
+                "existential 'there {}' disagrees in number with the noun phrase — use 'there {}'",
+                verb, corrected
+            ),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// Detect a bare direct object placed after a strictly intransitive verb,
+    /// e.g. "A man smiles a cat" (should be "A man smiles at the cat").
+    ///
+    /// Returns `(issue, suggestion)` when found: `issue` explains the problem and
+    /// `suggestion` is the corrected sentence (when a preposition can repair it).
+    /// Only inspects sentences that otherwise matched a pattern, so it can only
+    /// reject — never accept.
+    fn check_intransitive_object(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        let is_lexical_verb = |t: &WordType| matches!(t, VerbSg | VerbPl | VerbBase | VerbPast);
+        let starts_object = |t: &WordType| matches!(t, Determiner | Adjective | NounSg | NounPl | PronounObj);
+
+        for i in 0..tags.len() {
+            if !is_lexical_verb(&tags[i]) {
+                continue;
+            }
+            // Outer Some => verb is intransitive; inner is the introducing prep.
+            let prep_opt = match crate::lexicon::intransitive_prep(&words[i]) {
+                Some(p) => p,
+                None => continue,
+            };
+
+            // Look at the next content token, allowing one intervening adverb
+            // ("smiles slyly a cat").
+            let mut j = i + 1;
+            if j < tags.len() && tags[j] == Adverb {
+                j += 1;
+            }
+            if j >= tags.len() || !starts_object(&tags[j]) {
+                continue; // no bare object follows (a preposition here is fine)
+            }
+
+            // A duration/measure phrase is acceptable even after an intransitive
+            // verb ("wait a minute", "slept eight hours"), so don't flag those.
+            if Self::object_head_is_temporal(words, tags, j) {
+                continue;
+            }
+
+            let verb = &words[i];
+            return Some(match prep_opt {
+                Some(prep) => {
+                    let mut fixed = words.to_vec();
+                    fixed.insert(i + 1, prep.to_string());
+                    let suggestion = Self::recapitalize(&fixed);
+                    (
+                        format!(
+                            "'{}' is intransitive — it takes a preposition (e.g. '{} {}') before an object, not a direct object",
+                            verb, verb, prep
+                        ),
+                        Some(suggestion),
+                    )
+                }
+                None => (
+                    format!("'{}' is intransitive — it cannot take a direct object", verb),
+                    None,
+                ),
+            });
+        }
+        None
+    }
+
+    /// Whether the noun phrase beginning at `start` is headed by a time/measure
+    /// noun (used to exempt "wait a minute"-style duration objects).
+    fn object_head_is_temporal(words: &[String], tags: &[WordType], start: usize) -> bool {
+        const TEMPORAL: &[&str] = &[
+            "second", "seconds", "minute", "minutes", "moment", "moments", "hour", "hours",
+            "day", "days", "week", "weeks", "month", "months", "year", "years",
+            "night", "nights", "morning", "afternoon", "evening", "while", "time",
+        ];
+        let mut k = start;
+        // Skip determiner / adjectives to reach the head noun.
+        while k < tags.len() && matches!(tags[k], WordType::Determiner | WordType::Adjective) {
+            k += 1;
+        }
+        k < words.len() && TEMPORAL.contains(&words[k].as_str())
+    }
+
+    /// Join lowercased words into a sentence with a capitalized first letter.
+    fn recapitalize(words: &[String]) -> String {
+        let mut s = words.join(" ");
+        if let Some(first) = s.get_mut(0..1) {
+            first.make_ascii_uppercase();
+        }
+        s
+    }
+
     /// Check for article errors
     fn check_article_errors(sentence: &str) -> Vec<String> {
         let words: Vec<&str> = sentence.split_whitespace().collect();

@@ -313,6 +313,14 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Determiner), r(WordType::NounSg)
     ], 180, PatternPurpose::Question);
 
+    // "Do you read the books?" — plural noun object with determiner. (The pronoun,
+    // bare-plural, and det+sg-noun object cases are covered by the comprehensive
+    // do/does object section further below.)
+    lexicon.add_pattern_with_priority_and_purpose("q_do_subj_verb_det_noun_pl", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounPl)
+    ], 180, PatternPurpose::Question);
+
     // Infinitive questions ("Do you want to go?", "Can you help me do this?")
     lexicon.add_pattern_with_priority_and_purpose("q_aux_subj_verb_to_verb", vec![
         r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl),

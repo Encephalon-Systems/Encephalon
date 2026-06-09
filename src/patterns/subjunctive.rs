@@ -115,6 +115,24 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Adverb), r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adjective),
         r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbPl), r(WordType::Determiner), r(WordType::NounSg)
     ], sentence_purpose.clone());
+
+    // Full conditional + main clause: "If I were you I would leave"
+    lexicon.add_pattern_with_purpose("subj_if_subj_were_obj_modal_verb", vec![
+        r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::PronounObj),
+        r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbPl)
+    ], sentence_purpose.clone());
+
+    // "If he were here it would help" (adverbial protasis complement)
+    lexicon.add_pattern_with_purpose("subj_if_subj_were_adv_modal_verb", vec![
+        r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adverb),
+        r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbPl)
+    ], sentence_purpose.clone());
+
+    // "If I were rich I would travel" (adjectival protasis complement)
+    lexicon.add_pattern_with_purpose("subj_if_subj_were_adj_modal_verb", vec![
+        r(WordType::Conjunction), r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adjective),
+        r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbPl)
+    ], sentence_purpose.clone());
     
     // =====================================================
     // WERE-TO SUBJUNCTIVE (hypothetical future)

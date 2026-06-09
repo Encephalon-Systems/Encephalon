@@ -596,6 +596,19 @@ pub fn disambiguate(
         }
     }
 
+    // Possessive/object homographs ("her", "his"): a possessive determiner is
+    // always followed by a noun phrase, so it can never directly precede another
+    // determiner. "I told her the truth" / "give her a book" → object pronoun.
+    if entry.types.contains(&WordType::Determiner)
+        && entry.types.contains(&WordType::PronounObj)
+    {
+        if let Some(next) = next_word {
+            if lexicon.has_type(next, &WordType::Determiner) {
+                return Some(WordType::PronounObj);
+            }
+        }
+    }
+
     // =====================================================
     // SPECIAL HANDLING FOR WH- WORDS IN QUESTIONS
     // If the word is a QuestionWord and appears at the start of input,
@@ -610,6 +623,25 @@ pub fn disambiguate(
         if let Some(prev) = prev_word {
             if lexicon.has_type(prev, &WordType::Preposition) {
                 return Some(WordType::QuestionWord);
+            }
+        }
+    }
+
+    // Sentence-initial verb before a determiner/object pronoun → imperative.
+    // "Close the door." / "Light the candle." A sentence-initial adjective or
+    // noun is never directly followed by a determiner/object pronoun in a valid
+    // clause, so the verb reading is unambiguous (cf. "Close friends are nice.").
+    if prev_word.is_none() {
+        if let Some(next) = next_word {
+            if lexicon.has_type(next, &WordType::Determiner)
+                || lexicon.has_type(next, &WordType::PronounObj)
+            {
+                if entry.types.contains(&WordType::VerbPl) {
+                    return Some(WordType::VerbPl);
+                }
+                if entry.types.contains(&WordType::VerbBase) {
+                    return Some(WordType::VerbBase);
+                }
             }
         }
     }

@@ -9,10 +9,13 @@ pub mod patterns;
 pub mod utils;
 pub mod decisions;
 pub mod validator;
+pub mod math;
 
 // Re-export commonly used items for convenience
 pub use lexicon::Lexicon;
 pub use lexicon::WordType;
+pub use lexicon::LexicalEntry;
+pub use lexicon::thesaurus;
 pub use patterns::init_patterns;
 pub use utils::split_words;
 pub use decisions::DecisionEngine;
@@ -36,10 +39,14 @@ pub use lexicon::multi_def_speech::{
     get_synonyms, get_antonyms, get_senses, WordSense,
 };
 
+// Re-export unit-conversion utilities (metric <-> imperial)
+pub use math::units::{convert, convert_to_other_system, Dimension, System, Unit};
+
 // Re-export number utilities
 pub use lexicon::numbers::{
     is_number, parse_number_value, is_singular_number, is_plural_number,
     cardinal_to_ordinal, is_fraction,
+    arabic_to_roman, roman_to_arabic, is_roman_numeral,
 };
 
 /// Library version

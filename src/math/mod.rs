@@ -6,6 +6,7 @@ mod comparison;
 mod currency;
 mod fractions;
 mod time_duration;
+pub mod units;
 
 pub use measurement::add_measurement_patterns;
 pub use arithmetic::add_arithmetic_patterns;
@@ -25,6 +26,7 @@ pub fn load_math_patterns(lexicon: &mut Lexicon) {
     add_currency_patterns(lexicon);
     add_fraction_patterns(lexicon);
     add_time_duration_patterns(lexicon);
-    
+    units::load_units(lexicon);
+
     println!("✓ Math patterns loaded");
 }

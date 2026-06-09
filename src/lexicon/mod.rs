@@ -9,6 +9,7 @@ mod adjectives;
 pub mod numbers;
 mod prepositions;
 pub mod semantics;
+pub mod thesaurus;
 
 pub use common::load_common;
 #[allow(unused_imports)]
@@ -24,8 +25,11 @@ pub use nouns::load_nouns;
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
+pub use verbs::transitivity::intransitive_prep;
+pub use thesaurus::LexicalEntry;
 
 use std::collections::HashMap;
+use std::cell::RefCell;
 use std::sync::Mutex;
 use once_cell::sync::Lazy;
 
@@ -58,22 +62,46 @@ pub enum WordType {
     Unknown,
 }
 
+/// A composition category: a named group of sub-patterns that a slot can match a
+/// *span* of words against. A sentence frame can say "a noun phrase goes here"
+/// via `Slot::sub(Category::NounPhrase)` instead of enumerating every noun-phrase
+/// shape inline. This is what lets N sub-patterns and M frames cover up to N×M
+/// sentences from N+M authored rules (Lever C) instead of N×M flat patterns.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Category {
+    NounPhrase,
+    VerbPhrase,
+    PrepPhrase,
+}
+
 #[derive(Debug, Clone)]
 pub struct Slot {
     pub word_type: WordType,
     pub optional: bool,
+    /// When `Some`, this slot matches a *span* of words against any sub-pattern
+    /// registered under the category (recursively), rather than a single word by
+    /// `word_type`. `word_type` is ignored for sub slots.
+    pub sub: Option<Category>,
 }
 
 impl Slot {
     pub fn req(t: WordType) -> Self {
-        Slot { word_type: t, optional: false }
+        Slot { word_type: t, optional: false, sub: None }
     }
     pub fn opt(t: WordType) -> Self {
-        Slot { word_type: t, optional: true }
+        Slot { word_type: t, optional: true, sub: None }
+    }
+    /// A required composition slot: matches a span via a category's sub-patterns.
+    pub fn sub(category: Category) -> Self {
+        Slot { word_type: WordType::Unknown, optional: false, sub: Some(category) }
+    }
+    /// An optional composition slot: the whole sub-phrase may be absent.
+    pub fn sub_opt(category: Category) -> Self {
+        Slot { word_type: WordType::Unknown, optional: true, sub: Some(category) }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PatternPurpose {
     /// Complete declarative sentence (e.g., "The cat sleeps.")
     Sentence,
@@ -98,6 +126,13 @@ pub struct Pattern {
     pub types: Vec<WordType>,
     pub priority: u8,
     pub purpose: PatternPurpose,
+    /// When `Some`, this pattern is a composition sub-pattern (e.g. a noun-phrase
+    /// shape) reachable only through `Slot::sub` slots — never matched as a
+    /// standalone sentence/fragment.
+    pub category: Option<Category>,
+    /// Precomputed `slots.iter().any(|s| s.sub.is_some())`, so the matcher's hot
+    /// loop selects flat vs. composed matching with an O(1) read.
+    has_sub: bool,
 }
 
 impl Pattern {
@@ -106,12 +141,15 @@ impl Pattern {
             .filter(|s| !s.optional)
             .map(|s| s.word_type.clone())
             .collect();
+        let has_sub = slots.iter().any(|s| s.sub.is_some());
         Pattern {
             name: name.to_string(),
             slots,
             types,
             priority: 1,
             purpose: PatternPurpose::Sentence,
+            category: None,
+            has_sub,
         }
     }
     
@@ -123,6 +161,18 @@ impl Pattern {
     pub fn with_purpose(mut self, purpose: PatternPurpose) -> Self {
         self.purpose = purpose;
         self
+    }
+
+    /// Tag this pattern as a composition sub-pattern in `category`.
+    pub fn with_category(mut self, category: Category) -> Self {
+        self.category = Some(category);
+        self
+    }
+
+    /// Whether any slot is a composition (span) slot, which selects the recursive
+    /// matcher instead of the flat fast path. O(1) — precomputed in `new`.
+    pub fn has_sub_slots(&self) -> bool {
+        self.has_sub
     }
     
     /// Check if this pattern is meant for generating complete sentences
@@ -153,15 +203,47 @@ impl Pattern {
     }
 }
 
+/// Lazily-built lookup index over `Lexicon::patterns`, keyed by purpose, so a
+/// matcher only visits patterns of the purpose it cares about instead of all of
+/// them. `built_for_len` records the pattern count the index was built for; when
+/// it diverges from `patterns.len()` (e.g. math patterns added after
+/// `init_patterns`) the index is rebuilt on the next match. Stores indices into
+/// `patterns`, not clones.
+#[derive(Debug, Clone)]
+struct PatternIndex {
+    built_for_len: usize,
+    by_purpose: HashMap<PatternPurpose, Vec<usize>>,
+    by_category: HashMap<Category, Vec<usize>>,
+}
+
+impl Default for PatternIndex {
+    fn default() -> Self {
+        // usize::MAX means "never built" so the first match always builds it,
+        // even for an empty lexicon (len 0).
+        PatternIndex {
+            built_for_len: usize::MAX,
+            by_purpose: HashMap::new(),
+            by_category: HashMap::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]  // Added Clone derive
 pub struct Lexicon {
     pub words: HashMap<String, Vec<WordType>>,
     pub patterns: Vec<Pattern>,
+    // Interior mutability: matchers take `&self` but need to populate this cache
+    // on first use. Lexicon is only used single-threaded (CLI / library calls).
+    index: RefCell<PatternIndex>,
 }
 
 impl Lexicon {
     pub fn new() -> Self {
-        Lexicon { words: HashMap::new(), patterns: Vec::new() }
+        Lexicon {
+            words: HashMap::new(),
+            patterns: Vec::new(),
+            index: RefCell::new(PatternIndex::default()),
+        }
     }
 
     pub fn load_all(&mut self) {
@@ -173,6 +255,9 @@ impl Lexicon {
         numbers::load_numbers(self);
         prepositions::load_prepositions(self);
         load_multi_def_words(self);
+        // Possessive clitic as its own token ("the dog 's bone"); the tokenizer
+        // keeps "'s" intact (see utils::split_words) so it resolves to Apostrophe.
+        self.add_word("'s", WordType::Apostrophe);
         println!("✓ Lexicon loaded");
     }
 
@@ -200,6 +285,28 @@ impl Lexicon {
 
     pub fn get_types(&self, word: &str) -> Option<&Vec<WordType>> {
         self.words.get(word)
+    }
+
+    /// Dual-purpose lookup: treat the lexicon as a dictionary + thesaurus and
+    /// return the consolidated entry for `word` (definitions, synonyms, antonyms,
+    /// and loosely-related words), or `None` if the word is unknown to it.
+    pub fn thesaurus(&self, word: &str) -> Option<LexicalEntry> {
+        thesaurus::lookup(word)
+    }
+
+    /// Synonyms for `word`, flattened across senses. Empty when unknown.
+    pub fn synonyms(&self, word: &str) -> Vec<String> {
+        thesaurus::synonyms(word)
+    }
+
+    /// Antonyms for `word`, flattened across senses. Empty when unknown.
+    pub fn antonyms(&self, word: &str) -> Vec<String> {
+        thesaurus::antonyms(word)
+    }
+
+    /// Dictionary definitions for `word`, each tagged with its part of speech.
+    pub fn define(&self, word: &str) -> Vec<(WordType, String)> {
+        thesaurus::define(word)
     }
     
     pub fn get_primary_type(&self, word: &str) -> Option<WordType> {
@@ -277,6 +384,117 @@ impl Lexicon {
         result
     }
 
+    /// Resolve the part of speech of every word in a sentence with a second,
+    /// whole-sentence pass on top of the per-word context resolution.
+    ///
+    /// Per-word resolution only sees immediate neighbours, so it cannot tell a
+    /// predicate verb from a noun when the word is a noun/verb homograph
+    /// ("the dogs *run*" vs "the police *report*"). Two safe, global corrections
+    /// are applied here:
+    ///
+    /// 1. **Missing-verb promotion** — if the whole sentence has no verb at all,
+    ///    a noun-tagged homograph after the subject is almost certainly the
+    ///    predicate verb ("the dogs run fast", "the old man walks"). Promote the
+    ///    first such word. This only ever touches sentences that otherwise have
+    ///    no verb, so it cannot break a sentence that already parses.
+    /// 2. **Compound-tail demotion** — if a real finite verb already appeared and
+    ///    a later verb-tagged homograph sits immediately after a noun, it is the
+    ///    head of a compound noun object ("she reads the police report"). Demote
+    ///    it to a noun.
+    pub fn resolve_sentence(&self, words: &[String]) -> Vec<WordType> {
+        let mut tags: Vec<WordType> = (0..words.len())
+            .map(|i| {
+                let prev = i.checked_sub(1).map(|j| words[j].as_str());
+                let next = words.get(i + 1).map(|s| s.as_str());
+                self.get_type_with_context(&words[i], prev, next)
+            })
+            .collect();
+
+        let is_noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
+        let is_verbish = |t: &WordType| matches!(t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
+            | WordType::VerbPast | WordType::VerbIng | WordType::VerbBe | WordType::Auxiliary);
+        let is_subject = |t: &WordType| matches!(t,
+            WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
+
+        let can_be_verb = |w: &str| {
+            self.words.get(w).map_or(false, |ts| ts.iter().any(|t| matches!(t,
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast)))
+                || tag_verb_dynamically(self, w).is_some()
+        };
+        let can_be_noun = |w: &str| {
+            self.words.get(w).map_or(false, |ts| ts.iter().any(is_noun))
+                || detect_noun_form(self, w).is_some()
+        };
+        // Choose the verb/noun form from morphology so the result is deterministic
+        // (tag_verb_dynamically/detect_noun_form iterate hash sets and are not
+        // order-stable). A trailing "-s" marks a 3rd-person-singular verb or a
+        // plural noun ("plays", "runs" / "reports"); anything else is the base
+        // verb / singular noun. Agreement is then verified in match_slots.
+        let has_s_suffix = |w: &str| w.ends_with('s') && !w.ends_with("ss");
+        let verb_form = |w: &str| if has_s_suffix(w) { WordType::VerbSg } else { WordType::VerbPl };
+        let noun_form = |w: &str| if has_s_suffix(w) { WordType::NounPl } else { WordType::NounSg };
+
+        let is_finite = |t: &WordType| matches!(t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast | WordType::VerbBe);
+        let is_main_verb_tag = |t: &WordType| matches!(t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast);
+
+        // 0. Relative clauses. A relative pronoun (who/which/that/whom) directly
+        //    after a noun introduces a clause. When the next word is (or can be) a
+        //    verb it is a subject relative ("the dog that barks", "the man who
+        //    works"): tag the pronoun as a subject pronoun and promote a following
+        //    noun/verb homograph to its verb form. Object relatives where a
+        //    pronoun/determiner follows ("the book that she reads") are left alone.
+        const REL_PRONOUNS: [&str; 4] = ["who", "which", "that", "whom"];
+        for i in 1..words.len() {
+            if REL_PRONOUNS.contains(&words[i].as_str()) && is_noun(&tags[i - 1]) {
+                let promote_next = tags.get(i + 1).map_or(false, |t| {
+                    is_main_verb_tag(t) || (is_noun(t) && can_be_verb(&words[i + 1]))
+                });
+                if promote_next {
+                    tags[i] = WordType::PronounSubj;
+                    if is_noun(&tags[i + 1]) {
+                        tags[i + 1] = verb_form(&words[i + 1]);
+                    }
+                }
+            }
+        }
+
+        // 1. Compound-noun head demotion. A verb-tagged homograph sitting directly
+        //    after a noun is the head of a compound noun phrase when either a real
+        //    predicate verb appears earlier (object compound: "she reads the police
+        //    report") or a finite verb immediately follows it (subject compound:
+        //    "the police report was filed"). The "before / immediately after"
+        //    guard avoids demoting the genuine verb in coordinations like
+        //    "the dog runs and the cat sleeps".
+        for i in 1..words.len() {
+            if is_main_verb_tag(&tags[i]) && is_noun(&tags[i - 1]) && can_be_noun(&words[i]) {
+                let verb_before = tags[..i].iter().any(|t| is_finite(t));
+                let verb_right_after = tags.get(i + 1).map_or(false, |t| is_finite(t));
+                if verb_before || verb_right_after {
+                    tags[i] = noun_form(&words[i]);
+                }
+            }
+        }
+
+        // 2. Missing-verb promotion. If nothing in the sentence is a verb, a
+        //    noun-tagged homograph after the subject is the predicate verb
+        //    ("the dogs run fast", "the old man walks").
+        if !tags.iter().any(|t| is_verbish(t)) {
+            if let Some(subj) = tags.iter().position(|t| is_subject(t)) {
+                for i in (subj + 1)..words.len() {
+                    if is_noun(&tags[i]) && can_be_verb(&words[i]) {
+                        tags[i] = verb_form(&words[i]);
+                        break;
+                    }
+                }
+            }
+        }
+
+        tags
+    }
+
     /// Check context clues and override the base type when evidence is strong.
     /// Handles: ordinal vs adverb, number vs adjective/verb, noun vs verb,
     /// and verb-only words used as nouns after determiners.
@@ -297,6 +515,26 @@ impl Lexicon {
             WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast | WordType::VerbIng));
         let has_number  = types.iter().any(|t| matches!(t, WordType::Number));
         let has_ordinal = types.iter().any(|t| matches!(t, WordType::Ordinal));
+
+        // ── Sentence-initial verb before a determiner/object pronoun → imperative ──
+        // "Close the door." / "Light the candle." / "Tell me the truth."
+        // A sentence-initial adjective or noun is never directly followed by a
+        // determiner or object pronoun in a valid clause, so the verb reading is
+        // unambiguous here (cf. "Close friends are nice." — "friends" is a noun).
+        if prev_word.is_none() && has_verb {
+            if let Some(next) = next_word {
+                if self.has_type(next, &WordType::Determiner)
+                    || self.has_type(next, &WordType::PronounObj)
+                {
+                    if let Some(vt) = types.iter()
+                        .find(|t| matches!(t, WordType::VerbBase | WordType::VerbPl))
+                        .cloned()
+                    {
+                        return vt;
+                    }
+                }
+            }
+        }
 
         // ── Ordinal: prefer Ordinal over Adverb when used in ordinal position ──
         if has_ordinal {
@@ -340,19 +578,64 @@ impl Lexicon {
             }
         }
 
-        // ── Determiner/Adjective before this word → prefer noun (even if verb-only) ──
+        // ── Degree word before an adjective → Adverb ──
+        // "so"/"too"/"as" carry both Conjunction and Adverb senses; before an
+        // adjective they are degree adverbs ("it was so cold", "too hot"). Limited
+        // to an explicit whitelist so coordinators like "and" (which also has a
+        // marginal adverb sense) are never reinterpreted.
+        if matches!(word, "so" | "too" | "as")
+            && types.iter().any(|t| *t == WordType::Adverb)
+        {
+            if let Some(next) = next_word {
+                if self.has_type(next, &WordType::Adjective) {
+                    return WordType::Adverb;
+                }
+            }
+        }
+
+        // ── Object of a preposition is a noun, not a finite verb ──
+        // "afraid of dogs", "in art" — a noun/verb homograph after a preposition
+        // (other than infinitival "to") takes its noun reading.
         if let Some(prev) = prev_word {
-            if self.has_type(prev, &WordType::Determiner) || self.has_type(prev, &WordType::Adjective) {
+            // Require the previous word to be PRIMARILY a preposition — words like
+            // "here" carry a marginal preposition sense but are really adverbs.
+            if prev != "to"
+                && matches!(self.get_type_dynamic(prev), WordType::Preposition)
+                && has_noun
+            {
+                if let Some(nt) = types.iter()
+                    .find(|t| matches!(t, WordType::NounSg | WordType::NounPl))
+                    .cloned()
+                {
+                    return nt;
+                }
+            }
+        }
+
+        // ── Determiner/Adjective before this word → prefer noun (even if verb-only) ──
+        // Exclude degree adverbs that also carry an Adjective sense ("rather", "so",
+        // "very", "too"): "would rather stay" — stay is a verb, not a noun.
+        if let Some(prev) = prev_word {
+            let prev_is_adverb_primary = matches!(self.get_type_dynamic(prev), WordType::Adverb);
+            if !prev_is_adverb_primary
+                && (self.has_type(prev, &WordType::Determiner) || self.has_type(prev, &WordType::Adjective)) {
+                // Pre-nominal adjective: when this word can be an adjective and the
+                // next word continues a noun phrase (a noun head, or a further
+                // adjective stacked before the head), resolve it to Adjective even if
+                // it also has a verb or noun sense ("the quick brown fox" — quick and
+                // brown are Adjectives, not nouns/verbs). has_type covers words whose
+                // first dynamic type is a verb sense (e.g. "fox"); get_type_dynamic
+                // covers dynamically-detected nouns not in the static dictionary.
+                let next_continues_np = next_word.map(|nw| {
+                    self.has_type(nw, &WordType::NounSg)
+                        || self.has_type(nw, &WordType::NounPl)
+                        || self.has_type(nw, &WordType::Adjective)
+                        || matches!(self.get_type_dynamic(nw), WordType::NounSg | WordType::NounPl)
+                }).unwrap_or(false);
+                if next_continues_np && types.iter().any(|t| *t == WordType::Adjective) {
+                    return WordType::Adjective;
+                }
                 if has_noun {
-                    // If the next word resolves to a noun, this word is a pre-nominal
-                    // adjective ("a good teacher" — "good" is Adjective, not NounSg).
-                    // Use get_type_dynamic so dynamically-detected nouns are also covered.
-                    let next_is_noun = next_word.map(|nw| {
-                        matches!(self.get_type_dynamic(nw), WordType::NounSg | WordType::NounPl)
-                    }).unwrap_or(false);
-                    if next_is_noun && types.iter().any(|t| *t == WordType::Adjective) {
-                        return WordType::Adjective;
-                    }
                     if let Some(nt) = types.iter().find(|t| matches!(t, WordType::NounSg | WordType::NounPl)).cloned() {
                         return nt;
                     }
@@ -442,7 +725,8 @@ impl Lexicon {
                 let prev_is_content_verb = (self.has_type(prev, &WordType::VerbPl)
                     || self.has_type(prev, &WordType::VerbSg))
                     && !matches!(prev, "do" | "does");
-                if prev_is_content_verb {
+                // Object of a preposition is always objective case ("depend on you").
+                if prev_is_content_verb || self.has_type(prev, &WordType::Preposition) {
                     return WordType::PronounObj;
                 }
             }
@@ -474,7 +758,10 @@ impl Lexicon {
                 || self.has_type(next, &WordType::VerbBe)
                 || self.has_type(next, &WordType::VerbPast)
                 || self.has_type(next, &WordType::Auxiliary);
-            if next_is_verb && has_noun {
+            // A modal homograph ("might", "can", "will" — also nouns/verbs) before a
+            // verb stays Auxiliary: "there might be", "the will be read" is not intended.
+            let is_modal = types.iter().any(|t| *t == WordType::Auxiliary);
+            if next_is_verb && has_noun && !is_modal {
                 if let Some(nt) = types.iter().find(|t| matches!(t, WordType::NounSg | WordType::NounPl)).cloned() {
                     return nt;
                 }
@@ -505,91 +792,222 @@ impl Lexicon {
         self.patterns.push(Pattern::new(name, slots));
     }
 
+    /// Register a composable sub-pattern (e.g. a noun-phrase shape) under a
+    /// category. Sub-patterns are matched only as spans inside `Slot::sub` slots,
+    /// never as standalone sentences/fragments.
+    pub fn add_subpattern(&mut self, category: Category, name: &str, slots: Vec<Slot>) {
+        self.patterns.push(Pattern::new(name, slots).with_category(category));
+    }
+
+    /// Rebuild the purpose index if the pattern set has changed (or was never
+    /// built). Cheap no-op on the common path: a single integer compare.
+    fn ensure_index(&self) {
+        if self.index.borrow().built_for_len == self.patterns.len() {
+            return;
+        }
+        let mut idx = self.index.borrow_mut();
+        // Re-check after taking the mutable borrow (defensive; single-threaded).
+        if idx.built_for_len == self.patterns.len() {
+            return;
+        }
+        idx.by_purpose.clear();
+        idx.by_category.clear();
+        for (i, p) in self.patterns.iter().enumerate() {
+            // Composition sub-patterns are reachable only via `Slot::sub`; keep
+            // them out of the purpose buckets so they never match standalone.
+            match &p.category {
+                Some(cat) => idx.by_category.entry(cat.clone()).or_default().push(i),
+                None => idx.by_purpose.entry(p.purpose.clone()).or_default().push(i),
+            }
+        }
+        idx.built_for_len = self.patterns.len();
+    }
+
+    /// Run `match_slots_resolved` over the given candidate pattern indices,
+    /// skipping any whose slot-count range can't accommodate `words.len()`. That
+    /// length check is a couple of integer comparisons and rejects most patterns
+    /// before the expensive slot walk. A pattern matches only when every required
+    /// slot is filled and no word is left over, i.e. `required <= len <= total`,
+    /// where `required = p.types.len()` (non-optional slots) and `total =
+    /// p.slots.len()`.
+    fn matches_in<I: IntoIterator<Item = usize>>(
+        &self,
+        words: &[String],
+        resolved: &[WordType],
+        candidates: I,
+    ) -> Vec<(String, u8)> {
+        let wl = words.len();
+        let mut out = Vec::new();
+        for i in candidates {
+            let p = &self.patterns[i];
+            // Sub-patterns are matched only as spans inside composition slots.
+            if p.category.is_some() {
+                continue;
+            }
+            if p.has_sub_slots() {
+                // Composition (Lever C): a span slot can consume many words, so the
+                // flat length filter doesn't apply — the recursive matcher decides.
+                if self.reach_ends(resolved, &p.slots, 0, 0, 0).contains(&wl) {
+                    out.push((p.name.clone(), p.priority));
+                }
+                continue;
+            }
+            // Flat fast path: cheap length filter, then the agreement-aware walk.
+            if wl < p.types.len() || wl > p.slots.len() {
+                continue;
+            }
+            if self.match_slots_resolved(words, resolved, &p.slots) {
+                out.push((p.name.clone(), p.priority));
+            }
+        }
+        out
+    }
+
+    /// Indexed lookup for one purpose: visits only patterns of that purpose,
+    /// length-filtered, sorted by priority (desc). Shared by the purpose-specific
+    /// matchers below.
+    fn match_by_purpose(&self, words: &[String], purpose: PatternPurpose) -> Vec<String> {
+        let resolved = self.resolve_sentence(words);
+        self.ensure_index();
+        // Clone the bucket out so the index borrow is released before matching —
+        // composition slots may rebuild/borrow the index recursively.
+        let bucket: Vec<usize> = self
+            .index
+            .borrow()
+            .by_purpose
+            .get(&purpose)
+            .cloned()
+            .unwrap_or_default();
+        let mut matches = self.matches_in(words, &resolved, bucket);
+        matches.sort_by(|a, b| b.1.cmp(&a.1));
+        matches.into_iter().map(|(name, _)| name).collect()
+    }
+
+    /// All end positions `e` such that `slots` fully match `words[start..e]` using
+    /// pre-resolved POS tags. Word-type slots advance one position (optional slots
+    /// may also be skipped); composition slots recurse into their category's
+    /// sub-patterns, trying every span each accepts, then continue from there.
+    ///
+    /// A flat pattern with sub slots matches the whole sentence iff the returned
+    /// set contains `words.len()`. This is purely *structural* — the flat
+    /// matcher's subject-verb agreement is not (yet) applied on the composed path.
+    fn reach_ends(
+        &self,
+        resolved: &[WordType],
+        slots: &[Slot],
+        si: usize,
+        wi: usize,
+        depth: usize,
+    ) -> Vec<usize> {
+        // Backstop against pathological / self-referential categories.
+        const MAX_COMPOSE_DEPTH: usize = 256;
+        if depth > MAX_COMPOSE_DEPTH {
+            return Vec::new();
+        }
+        if si == slots.len() {
+            return vec![wi];
+        }
+        let slot = &slots[si];
+        let mut ends: Vec<usize> = Vec::new();
+        if let Some(cat) = &slot.sub {
+            self.ensure_index();
+            let bucket: Vec<usize> = self
+                .index
+                .borrow()
+                .by_category
+                .get(cat)
+                .cloned()
+                .unwrap_or_default();
+            for pi in bucket {
+                let sub_slots = self.patterns[pi].slots.clone();
+                // The sub-pattern consumes words[wi..mid]; continue from each mid.
+                for mid in self.reach_ends(resolved, &sub_slots, 0, wi, depth + 1) {
+                    for e in self.reach_ends(resolved, slots, si + 1, mid, depth + 1) {
+                        if !ends.contains(&e) {
+                            ends.push(e);
+                        }
+                    }
+                }
+            }
+            if slot.optional {
+                for e in self.reach_ends(resolved, slots, si + 1, wi, depth + 1) {
+                    if !ends.contains(&e) {
+                        ends.push(e);
+                    }
+                }
+            }
+        } else {
+            if wi < resolved.len() && Self::slot_accepts(&resolved[wi], &slot.word_type) {
+                for e in self.reach_ends(resolved, slots, si + 1, wi + 1, depth + 1) {
+                    if !ends.contains(&e) {
+                        ends.push(e);
+                    }
+                }
+            }
+            if slot.optional {
+                for e in self.reach_ends(resolved, slots, si + 1, wi, depth + 1) {
+                    if !ends.contains(&e) {
+                        ends.push(e);
+                    }
+                }
+            }
+        }
+        ends
+    }
+
     /// Match ANY pattern that matches (for debugging and general matching)
     pub fn match_any_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<String> = self.patterns.iter()
-            .filter(|p| self.match_slots(words, &p.slots))
-            .map(|p| p.name.clone())
+        let resolved = self.resolve_sentence(words);
+        let mut names: Vec<String> = self
+            .matches_in(words, &resolved, 0..self.patterns.len())
+            .into_iter()
+            .map(|(name, _)| name)
             .collect();
-        matches.sort();
-        matches
+        names.sort();
+        names
     }
 
     /// Match patterns - Returns ANY pattern that matches (sentences, questions, fragments, etc.)
     pub fn match_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
+        let resolved = self.resolve_sentence(words);
+        let mut matches = self.matches_in(words, &resolved, 0..self.patterns.len());
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
-    
+
     /// Match only sentence patterns (declarative sentences)
     pub fn match_sentence_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::Sentence && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, PatternPurpose::Sentence)
     }
-    
+
     /// Match patterns excluding error patterns (for cleaner validation)
     pub fn match_non_error_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| !p.name.starts_with("error_") && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
+        let resolved = self.resolve_sentence(words);
+        let candidates = (0..self.patterns.len())
+            .filter(|&i| !self.patterns[i].name.starts_with("error_"));
+        let mut matches = self.matches_in(words, &resolved, candidates);
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
-    
+
     /// Match patterns by specific purpose (for fragments, valid fragments, etc.)
     pub fn match_pattern_by_purpose(&self, words: &[String], purpose: PatternPurpose) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == purpose && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, purpose)
     }
-    
+
     /// Match question patterns
     pub fn match_question_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::Question && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, PatternPurpose::Question)
     }
-    
+
     /// Match negative patterns
     pub fn match_negative_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::Negative && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, PatternPurpose::Negative)
     }
-    
+
     /// Match echo question patterns
     pub fn match_echo_pattern(&self, words: &[String]) -> Vec<String> {
-        let mut matches: Vec<(String, u8)> = self.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::EchoQuestion && self.match_slots(words, &p.slots))
-            .map(|p| (p.name.clone(), p.priority))
-            .collect();
-        
-        matches.sort_by(|a, b| b.1.cmp(&a.1));
-        matches.into_iter().map(|(name, _)| name).collect()
+        self.match_by_purpose(words, PatternPurpose::EchoQuestion)
     }
     
     /// Get all patterns for a specific purpose
@@ -636,11 +1054,32 @@ impl Lexicon {
         }
     }
 
-    /// Match slots with strict validation including subject-verb agreement
+    /// Match slots with strict validation including subject-verb agreement.
+    ///
+    /// Convenience wrapper that resolves the sentence's POS tags and delegates to
+    /// [`Lexicon::match_slots_resolved`]. When matching one sentence against many
+    /// patterns, resolve once and call `match_slots_resolved` directly so the
+    /// whole-sentence resolution is not repeated per pattern.
     pub fn match_slots(&self, words: &[String], slots: &[Slot]) -> bool {
+        // Whole-sentence resolution so homograph verbs/nouns are tagged using
+        // global context, not just immediate neighbours.
+        let resolved = self.resolve_sentence(words);
+        self.match_slots_resolved(words, &resolved, slots)
+    }
+
+    /// Match slots against pre-resolved POS tags. `resolved` must be
+    /// `self.resolve_sentence(words)`; hoisting that call out of a per-pattern
+    /// loop is the entire point — resolution depends only on `words`, not on the
+    /// pattern, so it is wasteful to recompute it for every candidate pattern.
+    pub fn match_slots_resolved(
+        &self,
+        words: &[String],
+        resolved: &[WordType],
+        slots: &[Slot],
+    ) -> bool {
         let mut wi = 0;
         let mut si = 0;
-        
+
         // Track subject information for agreement checking
         let mut subject_word: Option<String> = None;
         let mut subject_is_plural: Option<bool> = None;
@@ -650,21 +1089,45 @@ impl Lexicon {
         // after "did", "can", "will", etc. the main verb is always base form.
         let mut saw_auxiliary = false;
 
+        // Irrealis mood licenses the past subjunctive `were` with a singular subject
+        // ("If I were you", "I wish she were here"). Detected from a trigger word.
+        let irrealis = words.iter().any(|w| matches!(w.to_lowercase().as_str(),
+            "if" | "wish" | "wishes" | "wished" | "rather" | "though" | "suppose"
+            | "supposing" | "imagine"));
+
+        // A clause-initial gerund ("Swimming ...") or to-infinitive ("To win ...")
+        // phrase is the subject and is grammatically singular. Pre-seed a singular
+        // subject so a noun *inside* that phrase (an object, as in "Reading books
+        // ...") is not mistaken for the subject, and so the finite verb's agreement
+        // is checked against the (singular) phrase rather than its object.
+        let nonfinite_subject = match slots.first().map(|s| &s.word_type) {
+            Some(WordType::VerbIng) => true,
+            Some(WordType::Preposition) => {
+                words.first().map(|w| w.eq_ignore_ascii_case("to")).unwrap_or(false)
+                    && matches!(slots.get(1).map(|s| &s.word_type),
+                                Some(WordType::VerbPl) | Some(WordType::VerbBase))
+            }
+            _ => false,
+        };
+        if nonfinite_subject {
+            subject_word = words.first().cloned();
+            subject_is_plural = Some(false);
+        }
+
         while si < slots.len() && wi < words.len() {
-            let prev = wi.checked_sub(1).map(|j| words[j].as_str());
-            let next = words.get(wi + 1).map(|s| s.as_str());
-            let actual = self.get_type_with_context(&words[wi], prev, next);
+            let actual = resolved[wi].clone();
 
             // Track any VerbPast/Auxiliary slot seen so far — after these, base form is correct.
             if matches!(slots[si].word_type, WordType::VerbPast | WordType::Auxiliary) {
                 saw_auxiliary = true;
             }
-
-            // Do-support inversion: a finite verb slot (VerbSg/VerbPl) appearing BEFORE the
-            // subject is the question operator "do/does" (e.g. "Does she know?", "Do they live?").
-            // After it the lexical verb is base form, so suppress subject-verb agreement on it.
-            if matches!(slots[si].word_type, WordType::VerbSg | WordType::VerbPl)
-                && subject_word.is_none()
+            // Subject-auxiliary inversion: a finite verb before the subject is
+            // do-support / copula fronting ("Does the boy eat?", "Do they eat?"),
+            // which licenses a base-form main verb after the subject. Treat it like
+            // an auxiliary so the later verb is not agreement-checked.
+            if subject_word.is_none()
+                && matches!(slots[si].word_type,
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbBe)
             {
                 saw_auxiliary = true;
             }
@@ -681,11 +1144,13 @@ impl Lexicon {
                     // Determine if subject is plural
                     subject_is_plural = Some(match &slots[si].word_type {
                         WordType::NounPl => true,
-                        WordType::PronounSubj => {
+                        // PronounSg3 slots are filled by PronounSubj words (see
+                        // slot_accepts), so judge number from the actual word, not
+                        // the slot — keeps "they eats" rejected even in a Sg3 slot.
+                        WordType::PronounSubj | WordType::PronounSg3 => {
                             let subj_lower = words[wi].to_lowercase();
                             matches!(subj_lower.as_str(), "we" | "they" | "you")
                         }
-                        WordType::PronounSg3 => false,
                         WordType::NounSg => false,
                         _ => false,
                     });
@@ -706,9 +1171,16 @@ impl Lexicon {
 
             // Subject-verb agreement checking
             if let (Some(ref subj_word), Some(subj_plural)) = (&subject_word, subject_is_plural) {
-                let is_verb = matches!(slots[si].word_type, 
-                    WordType::VerbSg | WordType::VerbPl | WordType::VerbBe);
-                
+                // With a non-finite subject phrase, the bare VerbPl slot is the
+                // gerund/infinitive itself, not the finite verb — only the -s form
+                // or copula carries agreement, so don't let VerbPl trigger the check.
+                let is_verb = if nonfinite_subject {
+                    matches!(slots[si].word_type, WordType::VerbSg | WordType::VerbBe)
+                } else {
+                    matches!(slots[si].word_type,
+                        WordType::VerbSg | WordType::VerbPl | WordType::VerbBe)
+                };
+
                 if is_verb && !verb_found && wi > subject_index {
                     verb_found = true;
                     
@@ -749,7 +1221,7 @@ impl Lexicon {
                                 ("i", "is") => return false,
                                 ("i", "are") => return false,
                                 ("i", "was") => {}
-                                ("i", "were") => return false,
+                                ("i", "were") => if !irrealis { return false },
                                 ("you", "are") => {}
                                 ("you", "is") => return false,
                                 ("you", "am") => return false,
@@ -758,7 +1230,7 @@ impl Lexicon {
                                 ("he" | "she" | "it", "is") => {}
                                 ("he" | "she" | "it", "are") => return false,
                                 ("he" | "she" | "it", "was") => {}
-                                ("he" | "she" | "it", "were") => return false,
+                                ("he" | "she" | "it", "were") => if !irrealis { return false },
                                 ("we" | "they", "are") => {}
                                 ("we" | "they", "is") => return false,
                                 ("we" | "they", "were") => {}
@@ -767,7 +1239,10 @@ impl Lexicon {
                                     if subj_plural && (verb_lower == "is" || verb_lower == "was") {
                                         return false;
                                     }
-                                    if !subj_plural && (verb_lower == "are" || verb_lower == "were") {
+                                    if !subj_plural && verb_lower == "are" {
+                                        return false;
+                                    }
+                                    if !subj_plural && verb_lower == "were" && !irrealis {
                                         return false;
                                     }
                                 }
@@ -800,18 +1275,7 @@ impl Lexicon {
                 }
             }
 
-            // After a do-support/modal auxiliary the lexical verb is base form, which the
-            // tagger may emit as VerbBase rather than VerbPl. Treat them as equivalent here
-            // (e.g. "Did the dog chase the cat?", "Why does he cry?").
-            // Require a subject already bound so this only affects the post-subject lexical
-            // verb of an inverted question, not a fronted imperative verb ("Cat the runs").
-            let slot_matches = actual == slots[si].word_type
-                || (saw_auxiliary
-                    && subject_word.is_some()
-                    && slots[si].word_type == WordType::VerbPl
-                    && actual == WordType::VerbBase);
-
-            if slot_matches {
+            if Self::slot_accepts(&actual, &slots[si].word_type) {
                 wi += 1;
                 si += 1;
             } else if slots[si].optional {
@@ -826,6 +1290,26 @@ impl Lexicon {
         }
 
         wi == words.len() && si == slots.len()
+    }
+
+    /// Whether a word's resolved type satisfies a pattern slot's expected type.
+    /// VerbBase and VerbPl are interchangeable: for regular verbs the base form
+    /// equals the plural form ("water", "plant", "walk"), and dynamic tagging is
+    /// not consistent about which it assigns. Subject-verb agreement is enforced
+    /// from the SLOT type (e.g. a VerbPl slot still rejects "he water ..."), so
+    /// accepting a base-form word in a VerbPl slot does not weaken agreement.
+    fn slot_accepts(actual: &WordType, slot_type: &WordType) -> bool {
+        actual == slot_type
+            || matches!(
+                (actual, slot_type),
+                (WordType::VerbBase, WordType::VerbPl) | (WordType::VerbPl, WordType::VerbBase)
+                // The resolver tags he/she/it as PronounSubj and never emits
+                // PronounSg3, so a PronounSg3 slot (third-person-singular subject)
+                // is satisfied by a PronounSubj word. Subject-verb agreement is
+                // still enforced from the actual word, so this can't accept a
+                // number mismatch.
+                | (WordType::PronounSubj, WordType::PronounSg3)
+            )
     }
 
     pub fn diagnose(&self, words: &[String]) -> DiagResult {

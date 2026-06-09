@@ -12,6 +12,7 @@ mod indirect;
 mod rhetorical;
 mod alternative;
 mod special;
+mod elliptical_questions;
 
 pub fn load(lexicon: &mut Lexicon) {
     // Load all question patterns with QUESTION purpose
@@ -24,6 +25,7 @@ pub fn load(lexicon: &mut Lexicon) {
     rhetorical::load(lexicon);
     alternative::load(lexicon);
     special::load(lexicon);
+    elliptical_questions::load(lexicon);
     
     // After loading all question patterns, set their purpose to Question
     // This is a brute-force fix - in production, each pattern should be added with correct purpose

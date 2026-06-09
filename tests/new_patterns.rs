@@ -1,0 +1,636 @@
+// Integration test exercising the 20 new grammar pattern modules.
+// Run with:  cargo test --test new_patterns -- --nocapture
+
+use lexicon_grammaticae::{init_patterns, Lexicon, Validator, ValidationResult, WordType};
+
+fn build() -> Lexicon {
+    let mut lexicon = Lexicon::new();
+    lexicon.load_all();
+    init_patterns(&mut lexicon);
+    lexicon
+}
+
+/// (module, sentence) — one representative sentence per new module (3 each).
+const CASES: &[(&str, &str)] = &[
+    ("ditransitive", "She gave him a book."),
+    ("ditransitive", "I told her the truth."),
+    ("ditransitive", "We sent them a letter."),
+    ("verb_complementation", "I want you to leave."),
+    ("verb_complementation", "She made him cry."),
+    ("verb_complementation", "We let them go."),
+    ("light_verb", "I take a shower."),
+    ("light_verb", "She made a decision."),
+    ("light_verb", "We had a meeting."),
+    ("wish_preference", "I wish I knew."),
+    ("wish_preference", "I would rather stay."),
+    ("wish_preference", "She prefers tea."),
+    ("frequency_temporal", "She always arrives early."),
+    ("frequency_temporal", "I usually walk to work."),
+    ("frequency_temporal", "We meet here every day."),
+    ("prepositional_verbs", "I depend on you."),
+    ("prepositional_verbs", "She believes in herself."),
+    ("prepositional_verbs", "We agreed on a plan."),
+    ("it_extraposition", "It is important to study."),
+    ("it_extraposition", "It seems that he left."),
+    ("it_extraposition", "It takes time to learn."),
+    ("degree_result", "It was so cold."),
+    ("degree_result", "She is such a kind person."),
+    ("degree_result", "It is too hot to sleep."),
+    ("stative_mental", "I know the answer."),
+    ("stative_mental", "She loves music."),
+    ("stative_mental", "We understand the problem."),
+    ("adjective_complementation", "I am glad to help."),
+    ("adjective_complementation", "She is afraid of dogs."),
+    ("adjective_complementation", "We are interested in art."),
+    ("spatial_motion", "The book is on the table."),
+    ("spatial_motion", "She went to the store."),
+    ("spatial_motion", "We came from London."),
+    ("subordinate_expanded", "She studied so that she could pass."),
+    ("subordinate_expanded", "He left because he was tired."),
+    ("subordinate_expanded", "Although it rained, we went out."),
+    ("comparison_equative", "She is as tall as her brother."),
+    ("comparison_equative", "It costs the same as before."),
+    ("comparison_equative", "He runs as fast as me."),
+    ("reflexive_emphatic", "She hurt herself."),
+    ("reflexive_emphatic", "They helped each other."),
+    ("reflexive_emphatic", "I do like it."),
+    ("partitive", "Some of the students passed."),
+    ("partitive", "Most of them agree."),
+    ("partitive", "A lot of people came."),
+    ("existential_modal", "There might be a problem."),
+    ("existential_modal", "There has been a delay."),
+    ("existential_modal", "There seems to be an issue."),
+    ("measure_predicates", "She is ten years old."),
+    ("measure_predicates", "It costs five dollars."),
+    ("measure_predicates", "The room is three meters wide."),
+    ("compound_predicates", "She sang and danced."),
+    ("compound_predicates", "He opened the door and left."),
+    ("compound_predicates", "We laughed and cried."),
+    ("aspectual_phase", "She started to cry."),
+    ("aspectual_phase", "He stopped working."),
+    ("aspectual_phase", "They kept talking."),
+    ("future_habitual", "I am going to leave."),
+    ("future_habitual", "She used to smoke."),
+    ("future_habitual", "We would walk to school."),
+];
+
+#[test]
+fn report_new_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut valid = 0;
+    let mut warn = 0;
+    let mut err = 0;
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+
+    for (module, sentence) in CASES {
+        match v.validate_simple(sentence) {
+            ValidationResult::Valid => valid += 1,
+            ValidationResult::Warning => {
+                warn += 1;
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("WARNING  tags={:?}", tags)));
+            }
+            ValidationResult::Error => {
+                err += 1;
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("ERROR    tags={:?}", tags)));
+            }
+        }
+    }
+
+    println!("\n=== New-pattern coverage: {} cases ===", CASES.len());
+    println!("  VALID:   {}", valid);
+    println!("  WARNING: {}", warn);
+    println!("  ERROR:   {}", err);
+    if !failures.is_empty() {
+        println!("\n--- Non-valid cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    println!();
+}
+
+/// (module, sentence) — representative sentences for the second wave of grammar
+/// modules (embedded questions, clefts, semi-modals, relatives, etc.).
+const CASES2: &[(&str, &str)] = &[
+    ("embedded_questions", "I wonder where she is."),
+    ("embedded_questions", "She knows what he wants."),
+    ("embedded_questions", "I know how to swim."),
+    ("embedded_questions", "Tell me what you want."),
+    ("pseudo_cleft", "What I need is rest."),
+    ("pseudo_cleft", "What he did was leave."),
+    ("pseudo_cleft", "What matters is time."),
+    ("additive_responses", "So do I."),
+    ("additive_responses", "Neither am I."),
+    ("additive_responses", "Me too."),
+    ("semi_modals", "I have to leave."),
+    ("semi_modals", "She has to study."),
+    ("semi_modals", "You ought to leave."),
+    ("relative_clauses_expanded", "The man who called was angry."),
+    ("relative_clauses_expanded", "The house where I lived is old."),
+    ("relative_clauses_expanded", "The man whose dog barked is angry."),
+    ("temporal_clauses_expanded", "While he slept we left."),
+    ("temporal_clauses_expanded", "I was cooking when he arrived."),
+    ("temporal_clauses_expanded", "I left before he arrived."),
+    ("conditional_extended", "Unless you hurry we will leave."),
+    ("conditional_extended", "If I knew I would help."),
+    ("conditional_extended", "Even if it rains we will go."),
+    ("exclamative", "What a nice day!"),
+    ("exclamative", "How wonderful!"),
+    ("exclamative", "How fast he runs!"),
+    ("gerund_subject", "Swimming is healthy."),
+    ("gerund_subject", "Smoking causes cancer."),
+    ("gerund_subject", "Reading improves the mind."),
+    ("perception_causative", "I saw him leave."),
+    ("perception_causative", "I heard her singing."),
+    ("perception_causative", "I watched him leave."),
+    ("there_quantified", "There are many people."),
+    ("there_quantified", "There are three cats."),
+    ("there_quantified", "There are several books."),
+    ("comparative_than", "He is bigger than me."),
+    ("comparative_than", "She is smaller than him."),
+    ("comparative_than", "The box is larger than the bag."),
+    ("infinitive_subject", "To succeed is difficult."),
+    ("infinitive_subject", "To learn takes time."),
+    ("infinitive_subject", "To break the rule is wrong."),
+    ("negative_inversion", "Rarely do we agree."),
+    ("negative_inversion", "Never have I lied."),
+    ("negative_inversion", "Seldom is he wrong."),
+];
+
+#[test]
+fn report_more_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut valid = 0;
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+
+    for (module, sentence) in CASES2 {
+        match v.validate_simple(sentence) {
+            ValidationResult::Valid => valid += 1,
+            other => {
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("{:?}  tags={:?}", other, tags)));
+            }
+        }
+    }
+
+    println!("\n=== Second-wave coverage: {} cases ===", CASES2.len());
+    println!("  VALID:   {}", valid);
+    println!("  NON-VALID: {}", failures.len());
+    if !failures.is_empty() {
+        println!("\n--- Non-valid cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    println!();
+}
+
+/// (module, sentence) — representative sentences for the third wave of grammar
+/// modules (that-clauses, object complements, fronted adverbials, inverted
+/// conditionals, correlatives, purpose/for-to infinitives, phrasal-prepositional
+/// verbs, reduced relatives, imperatives, connectives, emphatic do, etc.).
+const CASES3: &[(&str, &str)] = &[
+    ("that_complement", "I think that he is right."),
+    ("that_complement", "She said that they agreed."),
+    ("that_complement", "I know that it works."),
+    ("that_complement", "I think he is right."),
+    ("object_complement", "They elected him president."),
+    ("object_complement", "She painted the wall red."),
+    ("object_complement", "He wiped the table clean."),
+    ("object_complement", "They made her angry."),
+    ("fronted_adverbial", "Yesterday he arrived."),
+    ("fronted_adverbial", "Suddenly the door opened."),
+    ("fronted_adverbial", "In the morning she runs."),
+    ("fronted_adverbial", "However he left."),
+    ("inverted_conditional", "Had I known I would have helped."),
+    ("inverted_conditional", "Should you need help call me."),
+    ("correlative_conjunction", "Both the cat and the dog slept."),
+    ("correlative_conjunction", "Either he or she will win."),
+    ("correlative_conjunction", "Neither the men nor the women agreed."),
+    ("correlative_conjunction", "I like both tea and coffee."),
+    ("purpose_infinitive", "He came to help."),
+    ("purpose_infinitive", "She left to catch the train."),
+    ("purpose_infinitive", "I study to learn."),
+    ("for_to_infinitive", "It is easy for him to win."),
+    ("for_to_infinitive", "I waited for her to arrive."),
+    ("for_to_infinitive", "It is time for us to leave."),
+    ("phrasal_prepositional", "I look forward to it."),
+    ("phrasal_prepositional", "She put up with him."),
+    ("phrasal_prepositional", "We came up with a plan."),
+    ("phrasal_prepositional", "They ran out of money."),
+    ("phrasal_prepositional", "He looks down on us."),
+    ("reduced_relative", "The man standing there is my father."),
+    ("reduced_relative", "The book written by him sold well."),
+    ("imperative_expanded", "Please sit down."),
+    ("imperative_expanded", "Let us go."),
+    ("imperative_expanded", "Do not worry."),
+    ("imperative_expanded", "Always tell the truth."),
+    ("discourse_connective", "Therefore we agree."),
+    ("discourse_connective", "Moreover it works."),
+    ("discourse_connective", "Nevertheless they tried."),
+    ("emphatic_do", "I do believe you."),
+    ("emphatic_do", "They did finish."),
+    ("emphatic_do", "He does try hard."),
+    ("comparative_correlative", "The more you eat the fatter you get."),
+    ("comparative_correlative", "The harder you work the luckier you get."),
+    ("reverse_pseudo_cleft", "Rest is what I need."),
+    ("reverse_pseudo_cleft", "Time is what we lack."),
+];
+
+#[test]
+fn report_third_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut valid = 0;
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+
+    for (module, sentence) in CASES3 {
+        match v.validate_simple(sentence) {
+            ValidationResult::Valid => valid += 1,
+            other => {
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("{:?}  tags={:?}", other, tags)));
+            }
+        }
+    }
+
+    println!("\n=== Third-wave coverage: {} cases ===", CASES3.len());
+    println!("  VALID:   {}", valid);
+    println!("  NON-VALID: {}", failures.len());
+    if !failures.is_empty() {
+        println!("\n--- Non-valid cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    println!();
+    assert!(failures.is_empty(), "{} non-valid third-wave case(s)", failures.len());
+}
+
+/// (module, sentence) — representative sentences for the fourth wave of grammar
+/// modules (as-clauses, so/such-that, wh-ever, prepositional dative, get-passive,
+/// need+gerund, locative inversion, whether, enough/too, prep+gerund, raising,
+/// ECM, tough-movement, one-of-superlative).
+const CASES4: &[(&str, &str)] = &[
+    ("as_clauses", "As you know he left."),
+    ("as_clauses", "He works as a teacher."),
+    ("as_clauses", "Do as I say."),
+    ("as_clauses", "She sang as she walked."),
+    ("so_that_result", "He was so tired that he slept."),
+    ("so_that_result", "It was such a good film that we watched it twice."),
+    ("so_that_result", "She ran so fast that she won."),
+    ("wh_ever_clauses", "Whatever happens we will cope."),
+    ("wh_ever_clauses", "Whoever wins gets a prize."),
+    ("wh_ever_clauses", "Wherever you go I follow."),
+    ("wh_ever_clauses", "However hard he tries he fails."),
+    ("prepositional_dative", "She gave a book to him."),
+    ("prepositional_dative", "He sent a letter to her."),
+    ("prepositional_dative", "I showed the photo to them."),
+    ("get_passive", "He got arrested."),
+    ("get_passive", "They got married."),
+    ("get_passive", "She got promoted."),
+    ("need_want_gerund", "It wants fixing."),
+    ("need_want_gerund", "They want to leave."),
+    ("locative_inversion", "On the hill stood a castle."),
+    ("locative_inversion", "Here comes the bus."),
+    ("locative_inversion", "Down came the rain."),
+    ("whether_clauses", "I wonder whether she knows."),
+    ("whether_clauses", "Whether he comes or not we leave."),
+    ("enough_too_infinitive", "He is old enough to drive."),
+    ("enough_too_infinitive", "She is too young to drink."),
+    ("enough_too_infinitive", "It is warm enough to swim."),
+    ("preposition_gerund", "After leaving he called."),
+    ("preposition_gerund", "By working hard she succeeded."),
+    ("preposition_gerund", "Without saying a word he left."),
+    ("raising_verbs", "He seems to know."),
+    ("raising_verbs", "She appears tired."),
+    ("raising_verbs", "They tend to agree."),
+    ("raising_verbs", "He seems happy."),
+    ("ecm_raising", "I believe him to be honest."),
+    ("ecm_raising", "We expect them to win."),
+    ("ecm_raising", "I want him to stay."),
+    ("tough_movement", "He is hard to please."),
+    ("tough_movement", "The book is easy to read."),
+    ("tough_movement", "She is difficult to understand."),
+    ("one_of_superlative", "She is one of the best students."),
+    ("one_of_superlative", "It is one of the largest cities."),
+    ("one_of_superlative", "One of the students passed."),
+];
+
+#[test]
+fn report_fourth_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut valid = 0;
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+
+    for (module, sentence) in CASES4 {
+        match v.validate_simple(sentence) {
+            ValidationResult::Valid => valid += 1,
+            other => {
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("{:?}  tags={:?}", other, tags)));
+            }
+        }
+    }
+
+    println!("\n=== Fourth-wave coverage: {} cases ===", CASES4.len());
+    println!("  VALID:   {}", valid);
+    println!("  NON-VALID: {}", failures.len());
+    if !failures.is_empty() {
+        println!("\n--- Non-valid cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    println!();
+    assert!(failures.is_empty(), "{} non-valid fourth-wave case(s)", failures.len());
+}
+
+/// Fifth-wave coverage (30 modules grown 3750 -> 4250): concessive, as-if, free
+/// relative, comparative-than, multiplicative, tag questions, so/neither, not-only,
+/// far-from/instead-of, in-case, given-that, all-cleft, had-better/would-rather,
+/// be-used-to, be-about-to, quantifier float, final purpose, measure/duration,
+/// existential relative/indefinite, phasal, adjective-that, let-us, imperative
+/// coordination, degree inversion, the-the, reciprocal/resultative, verb-that,
+/// embedded-wh, due-to.
+const CASES5: &[(&str, &str)] = &[
+    ("concessive_fronted", "Though tired he worked."),
+    ("concessive_fronted", "Strange as it seems it works."),
+    ("concessive_fronted", "Tired though he was he continued."),
+    ("concessive_fronted", "Though he tried he failed."),
+    ("as_if_clause", "He acts as if he knew."),
+    ("as_if_clause", "She looks as though she slept."),
+    ("free_relative_subject", "What he said was true."),
+    ("free_relative_subject", "Whoever comes is welcome."),
+    ("free_relative_subject", "What you need is rest."),
+    ("comparative_than_clause", "He runs faster than I do."),
+    ("comparative_than_clause", "She works harder than ever."),
+    ("comparative_than_clause", "She earns more than he does."),
+    ("multiplicative_comparison", "It is twice as big as the old one."),
+    ("multiplicative_comparison", "He is three times as strong."),
+    ("tag_question", "You like it do you."),
+    ("tag_question", "She is here is she."),
+    ("additive_so_neither", "So do I."),
+    ("additive_so_neither", "Neither do I."),
+    ("additive_so_neither", "Neither does she."),
+    ("not_only_but_also", "He not only sings but also dances."),
+    ("far_instead_gerund", "Far from helping he hindered."),
+    ("far_instead_gerund", "Instead of leaving he stayed."),
+    ("in_case_clause", "In case it rains take an umbrella."),
+    ("given_that_clause", "Given that he tried we forgive him."),
+    ("all_cleft", "All she did was cry."),
+    ("all_cleft", "All I want is rest."),
+    ("modal_idiom", "You had better leave."),
+    ("modal_idiom", "I would rather go home."),
+    ("be_used_to_gerund", "She is used to working late."),
+    ("be_about_to", "He is about to leave."),
+    ("be_about_to", "We are about to win."),
+    ("quantifier_float", "The boys all left."),
+    ("quantifier_float", "They both agreed."),
+    ("purpose_final_infinitive", "He left early to catch the train."),
+    ("measure_duration", "He ran for three hours."),
+    ("measure_duration", "It cost me ten dollars."),
+    ("measure_duration", "He weighs sixty kilos."),
+    ("existential_relative", "There is a man who knows."),
+    ("existential_relative", "There are students who study."),
+    ("existential_indefinite", "There is something wrong."),
+    ("existential_indefinite", "There is nothing new."),
+    ("aspectual_phasal_noun", "He kept on talking."),
+    ("aspectual_phasal_noun", "She ended up leaving."),
+    ("aspectual_phasal_noun", "He burst out laughing."),
+    ("adjective_that_clause", "I am glad that you came."),
+    ("adjective_that_clause", "She is sure that it works."),
+    ("let_us_imperative", "Let us go home."),
+    ("let_us_imperative", "Let us not argue."),
+    ("imperative_coordination", "Work hard and you will succeed."),
+    ("imperative_coordination", "Hurry up or we will be late."),
+    ("degree_inversion", "So tired was he that he slept."),
+    ("degree_inversion", "Little did he know."),
+    ("comparative_the_the", "The harder he tries the worse it gets."),
+    ("comparative_the_the", "The taller the better."),
+    ("reciprocal_resultative", "They love each other."),
+    ("reciprocal_resultative", "He painted the wall red."),
+    ("reciprocal_resultative", "She wiped the table clean."),
+    ("verb_that_clause_expanded", "I think that he left."),
+    ("embedded_wh_expanded", "She asked where he went."),
+    ("embedded_wh_expanded", "Tell me why you left."),
+    ("due_owing_to", "Due to the rain we stayed."),
+];
+
+#[test]
+fn report_fifth_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut valid = 0;
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+
+    for (module, sentence) in CASES5 {
+        match v.validate_simple(sentence) {
+            ValidationResult::Valid => valid += 1,
+            other => {
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("{:?}  tags={:?}", other, tags)));
+            }
+        }
+    }
+
+    println!("\n=== Fifth-wave coverage: {} cases ===", CASES5.len());
+    println!("  VALID:   {}", valid);
+    println!("  NON-VALID: {}", failures.len());
+    if !failures.is_empty() {
+        println!("\n--- Non-valid cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    println!();
+    assert!(failures.is_empty(), "{} non-valid fifth-wave case(s)", failures.len());
+}
+
+/// Sixth wave (4250 -> 5000): one representative sentence per new module.
+const CASES6: &[(&str, &str)] = &[
+    ("temporal_nominal_relative", "The moment he arrived we left."),
+    ("temporal_nominal_relative", "We left the moment he arrived."),
+    ("now_that_clause", "Now that you are here we can start."),
+    ("now_that_clause", "Now that he left we relaxed."),
+    ("as_long_as_clause", "You can stay as long as you behave."),
+    ("whereas_contrast", "She likes tea whereas he prefers coffee."),
+    ("whereas_contrast", "The plan is bold whereas the budget is small."),
+    ("pseudo_coordination", "Come and see the view."),
+    ("pseudo_coordination", "Try and finish the work."),
+    ("would_rather_than", "I would rather walk than drive."),
+    ("no_use_point_gerund", "It is no use crying."),
+    ("no_use_point_gerund", "There is no point waiting."),
+    ("rather_than_verb", "We walked rather than drove."),
+    ("as_well_as_coord", "She sings as well as dances."),
+    ("with_absolute", "With the sun setting we headed home."),
+    ("however_adj_clause", "However hard he tried he failed."),
+    ("provided_that_clause", "Provided that you agree we proceed."),
+    ("so_as_to_infinitive", "She left early so as to catch the train."),
+    ("be_to_future", "The president is to visit the city."),
+    ("be_to_future", "You are to leave now."),
+    ("middle_voice", "The book reads well."),
+    ("cognate_object", "She danced a slow dance."),
+    ("in_order_that", "He spoke slowly in order that all could hear."),
+];
+
+#[test]
+fn report_sixth_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut valid = 0;
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+
+    for (module, sentence) in CASES6 {
+        match v.validate_simple(sentence) {
+            ValidationResult::Valid => valid += 1,
+            other => {
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("{:?}  tags={:?}", other, tags)));
+            }
+        }
+    }
+
+    println!("\n=== Sixth-wave coverage: {} cases ===", CASES6.len());
+    println!("  VALID:   {}", valid);
+    println!("  NON-VALID: {}", failures.len());
+    if !failures.is_empty() {
+        println!("\n--- Non-valid cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    println!();
+    assert!(failures.is_empty(), "{} non-valid sixth-wave case(s)", failures.len());
+}
+
+/// Known-good / known-bad sentences that must keep their verdict after lexicon
+/// resolver changes. Guards against regressions in core tagging.
+const REGRESSION: &[(&str, bool)] = &[
+    ("The cat sleeps.", true),
+    ("The cats sleep.", true),
+    ("She runs quickly.", true),
+    ("She run quickly.", false),
+    ("He is happy.", true),
+    ("He are happy.", false),
+    ("They are running.", true),
+    ("They is running.", false),
+    ("I am a doctor.", true),
+    ("Me am a doctor.", false),
+    ("I have two cats.", true),
+    ("I have one cat.", true),
+    ("I have one cats.", false),
+    ("I have two cat.", false),
+    ("She ate three apples.", true),
+    ("He is first in line.", true),
+    ("We meet here every day.", true),
+    ("He opened the door and left.", true),
+    ("The dog runs fast.", true),
+    ("She gave him a book.", true),
+    ("I want you to leave.", true),
+    ("The book is on the table.", true),
+    ("She sang and danced.", true),
+    ("I know the answer.", true),
+    // Targeted guards for the resolver rules touched by the lexicon fixes:
+    ("This is her book.", true),       // "her" stays possessive Determiner before a noun
+    ("They saw her yesterday.", true), // "her" object pronoun after a verb
+    ("She depends on you.", true),     // "you" object after preposition
+    ("He is so tall.", true),          // "so" degree adverb before adjective
+    ("She walks in the morning.", true), // preposition + determiner + noun
+    ("The police report was filed.", true), // compound-noun head demotion still works
+    // Verb transitivity: strictly intransitive verbs reject a bare direct object,
+    // but stay valid with a preposition, with no object, or as a duration phrase.
+    ("A man smiles a cat.", false),       // intransitive verb + direct object
+    ("A man smiles at the cat.", true),   // ... fixed with a preposition
+    ("A man sleeps a cat.", false),       // pure intransitive cannot take an object
+    ("A man sleeps.", true),
+    ("She listens to the music.", true),
+    ("The child waited a minute.", true), // temporal NP is not a direct object
+    ("She runs a company.", true),        // ambitransitive verb unaffected
+    ("The man walked the dog.", true),    // ambitransitive verb unaffected
+    // Grammar-engine fine-tuning guards (agreement, subjunctive, frame gaps):
+    // Gerund/infinitive subjects are singular — the object inside the phrase is
+    // not the subject, and the finite verb must agree as singular.
+    ("Reading books is useful.", true),
+    ("To read books takes time.", true),
+    ("To win is everything.", true),
+    ("Swimming are healthy.", false),     // gerund subject takes a singular verb
+    // Existential "there" agrees in number with its noun phrase.
+    ("There is many people.", false),
+    ("There are one cat.", false),
+    ("There are three cats.", true),      // still valid
+    ("There is a cat.", true),            // still valid
+    // Past subjunctive "were" is licensed in irrealis (if/wish) contexts.
+    ("If I were you I would leave.", true),
+    ("If he were here it would help.", true),
+    ("I wish I were taller.", true),
+    ("I were happy.", false),             // ... but not in plain declaratives
+    // Frame-gap fills.
+    ("What annoys me is noise.", true),   // free-relative pseudo-cleft with object
+    ("Never have I seen such things.", true), // perfect negative inversion + object
+    ("He is taller than me.", true),      // comparative -er adjective recovered
+    ("He is more careful than me.", true), // periphrastic "more" + adjective
+];
+
+#[test]
+fn regression_known_verdicts() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+    let mut failures = Vec::new();
+    for (sentence, expected_valid) in REGRESSION {
+        let is_valid = matches!(v.validate_simple(sentence), ValidationResult::Valid);
+        if is_valid != *expected_valid {
+            failures.push((sentence, *expected_valid, v.get_tags(sentence)));
+        }
+    }
+    if !failures.is_empty() {
+        println!("\n=== REGRESSIONS ===");
+        for (s, exp, tags) in &failures {
+            println!("  {:?} expected valid={} tags={:?}", s, exp, tags);
+        }
+    }
+    assert!(failures.is_empty(), "{} regression(s)", failures.len());
+}
+
+#[test]
+fn probe_problem_words() {
+    use lexicon_grammaticae::lexicon::multi_def_speech::get_possible_types;
+    let lexicon = build();
+    let words = ["her","stay","so","glad","dogs","interested","might",
+                 "meters","dollars","tall","herself","seems","most","London"];
+    println!("\n=== Problem-word classification ===");
+    for w in words {
+        let dynamic = lexicon.get_type_dynamic(w);
+        let possible = get_possible_types(w);
+        println!("  {:12} dynamic={:?}  possible={:?}", w, dynamic, possible);
+    }
+    println!();
+}
+
+/// Resolve a sentence and print the part-of-speech tag for each word — handy for
+/// diagnosing whether a validation failure is a pattern gap or a lexicon mis-tag.
+#[test]
+fn probe_resolve() {
+    let lexicon = build();
+    for (_module, sent) in CASES {
+        let words: Vec<String> = sent.trim_end_matches(['.', '?', '!']).split_whitespace()
+            .map(|w| w.to_lowercase()).collect();
+        let tags = lexicon.resolve_sentence(&words);
+        println!("  {:?}", sent);
+        for (w, t) in words.iter().zip(&tags) {
+            println!("      {:12} -> {:?}", w, t);
+        }
+    }
+}
+

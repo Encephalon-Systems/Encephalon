@@ -55,6 +55,8 @@ pub fn load(lexicon: &mut Lexicon) {
         "traveler", "tutor", "user", "veterinarian", "viewer", 
         "visitor", "volunteer", "voter", "waiter", "waitress", 
         "winner", "worker", "writer",
+        "mailman", "mailwoman", "postman", "postwoman", "courier",
+        "astronaut", "carrier", "clerk",
     ];
     add_many(lexicon, &occupations);
     
@@ -85,5 +87,6 @@ pub fn load(lexicon: &mut Lexicon) {
         "recruit", "representative", "resident", "rival", "servant",
         "slave", "stranger", "subordinate", "superior", "supervisor",
         "teammate", "tenant", "trainer", "trustee", "visitor",
+        "alien", "foreigner", "immigrant", "newcomer", "outsider",
     ]);
 }

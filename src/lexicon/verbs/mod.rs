@@ -3,6 +3,7 @@
 mod irregular;
 mod rules;
 mod sublexicon;
+pub mod transitivity;
 
 use super::{Lexicon, WordType};
 use irregular::load_irregular_verbs;
