@@ -599,8 +599,12 @@ impl Lexicon {
         // ── Ordinal: prefer Ordinal over Adverb when used in ordinal position ──
         if has_ordinal {
             if let Some(prev) = prev_word {
+                // An ordinal word right after a verb is an ordinal adverbial
+                // ("he finished third", "she came first", "they ranked second").
                 if self.has_type(prev, &WordType::VerbBe)
                     || self.has_type(prev, &WordType::VerbSg)
+                    || self.has_type(prev, &WordType::VerbPl)
+                    || self.has_type(prev, &WordType::VerbPast)
                     || self.has_type(prev, &WordType::Adverb)
                 {
                     return WordType::Ordinal;
