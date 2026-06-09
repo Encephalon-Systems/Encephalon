@@ -1158,6 +1158,10 @@ impl Lexicon {
         // True when VerbPast or Auxiliary appeared anywhere before the current slot —
         // after "did", "can", "will", etc. the main verb is always base form.
         let mut saw_auxiliary = false;
+        // True between a fronted preposition and the noun it governs, so the object
+        // of a leading prepositional phrase ("In the house they live", "On the hill
+        // they wait") is not mistaken for the clause subject.
+        let mut pp_object_pending = false;
 
         // Irrealis mood licenses the past subjunctive `were` with a singular subject
         // ("If I were you", "I wish she were here"). Detected from a trigger word.
@@ -1202,12 +1206,25 @@ impl Lexicon {
                 saw_auxiliary = true;
             }
 
+            // A fronted preposition opens an adjunct PP whose object noun is not the
+            // subject; arm a one-shot guard until that noun is consumed.
+            if subject_word.is_none() && slots[si].word_type == WordType::Preposition {
+                pp_object_pending = true;
+            }
+
             // Identify the subject (first noun or pronoun in subject position)
             if subject_word.is_none() && si < slots.len() {
-                let is_subject_type = matches!(slots[si].word_type, 
+                let is_subject_type = matches!(slots[si].word_type,
                     WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
-                
-                if is_subject_type {
+
+                // The noun closing a fronted PP is the prepositional object, not the
+                // subject: skip it (and disarm the guard) so the real subject after
+                // the PP is the one whose agreement is checked.
+                if pp_object_pending
+                    && matches!(slots[si].word_type, WordType::NounSg | WordType::NounPl)
+                {
+                    pp_object_pending = false;
+                } else if is_subject_type {
                     subject_word = Some(words[wi].clone());
                     subject_index = wi;
                     

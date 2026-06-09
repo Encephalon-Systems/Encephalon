@@ -35,6 +35,23 @@ fn is_subject(t: &WordType) -> bool {
     matches!(t, WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3)
 }
 
+/// Index of the clause subject, skipping a fronted prepositional phrase's object
+/// noun ("In the house they live" — the subject is "they", not "house"). Mirrors
+/// the matcher's subject detection so generated agreement stays consistent.
+fn subject_position(types: &[WordType]) -> Option<usize> {
+    let mut pp_pending = false;
+    for (i, t) in types.iter().enumerate() {
+        if *t == WordType::Preposition {
+            pp_pending = true;
+        } else if pp_pending && matches!(t, WordType::NounSg | WordType::NounPl) {
+            pp_pending = false; // prepositional object, not the subject
+        } else if is_subject(t) {
+            return Some(i);
+        }
+    }
+    None
+}
+
 /// Build a sentence (sequence of words) from required slot types.
 fn instantiate(types: &[WordType]) -> Vec<String> {
     // Non-finite clause-initial subject ("Running ...", "To run ...") is singular.
@@ -42,7 +59,7 @@ fn instantiate(types: &[WordType]) -> Vec<String> {
         || (matches!(types.first(), Some(WordType::Preposition))
             && matches!(types.get(1), Some(WordType::VerbPl) | Some(WordType::VerbBase)));
 
-    let subj_i = types.iter().position(is_subject);
+    let subj_i = subject_position(types);
     let first_finite = types.iter().position(is_finite);
 
     // Decide the number of the (first) subject so it agrees with the first finite verb.
