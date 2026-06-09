@@ -239,4 +239,15 @@ mod tests {
         let entry = lookup("light");
         assert!(entry.is_some());
     }
+
+    #[test]
+    fn expanded_concrete_nouns_have_entries() {
+        // Newly authored everyday nouns resolve with a definition and relations.
+        for word in ["table", "river", "computer", "dog"] {
+            let entry = lookup(word).unwrap_or_else(|| panic!("{word} should be known"));
+            assert!(!entry.definitions().is_empty(), "{word} should have a definition");
+        }
+        assert!(synonyms("river").iter().any(|s| s == "stream"));
+        assert!(antonyms("mountain").iter().any(|s| s == "valley"));
+    }
 }

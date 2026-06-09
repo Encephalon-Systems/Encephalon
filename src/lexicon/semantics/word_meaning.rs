@@ -36,6 +36,48 @@ impl WordMeaningDB {
             ("bad", "of poor quality or low standard", "adjective", vec!["That was a bad idea."]),
             ("love", "strong feeling of affection", "noun", vec!["She has love for her family."]),
             ("work", "activity involving mental or physical effort", "noun", vec!["He goes to work every day."]),
+
+            // Common verbs
+            ("eat", "put food into the mouth and swallow it", "verb", vec!["They eat dinner at six."]),
+            ("drink", "take liquid into the mouth and swallow", "verb", vec!["She drinks water."]),
+            ("sleep", "rest with the eyes closed and consciousness suspended", "verb", vec!["Cats sleep a lot."]),
+            ("think", "use the mind to consider or reason", "verb", vec!["I think it will rain."]),
+            ("speak", "say words; talk", "verb", vec!["He speaks softly."]),
+            ("see", "perceive with the eyes", "verb", vec!["I can see the moon."]),
+            ("know", "be aware of through observation or information", "verb", vec!["They know the answer."]),
+            ("make", "form something by putting parts together", "verb", vec!["She makes bread."]),
+            ("go", "move from one place to another", "verb", vec!["We go home now."]),
+            ("come", "move toward the speaker or a place", "verb", vec!["Please come here."]),
+            ("give", "freely transfer the possession of something", "verb", vec!["Give me the book."]),
+            ("take", "lay hold of something with the hands", "verb", vec!["Take an umbrella."]),
+            ("find", "discover by searching or chance", "verb", vec!["I found my keys."]),
+            ("help", "make it easier for someone to do something", "verb", vec!["Can you help me?"]),
+
+            // Common nouns
+            ("water", "a clear liquid that forms the seas, lakes, and rain", "noun", vec!["She drinks water."]),
+            ("time", "the indefinite progress of existence and events", "noun", vec!["Time passes quickly."]),
+            ("day", "a period of twenty-four hours", "noun", vec!["It was a long day."]),
+            ("house", "a building for people to live in", "noun", vec!["They built a house."]),
+            ("friend", "a person one knows well and likes", "noun", vec!["He is my best friend."]),
+            ("child", "a young human being", "noun", vec!["The child laughed."]),
+            ("book", "a set of printed pages bound together", "noun", vec!["I read a good book."]),
+            ("food", "any substance eaten to provide nourishment", "noun", vec!["The food was delicious."]),
+            ("city", "a large town", "noun", vec!["She lives in the city."]),
+            ("tree", "a tall plant with a trunk and branches", "noun", vec!["A bird sat in the tree."]),
+            ("idea", "a thought or suggestion about a possible course of action", "noun", vec!["That is a great idea."]),
+            ("word", "a single unit of language with meaning", "noun", vec!["Choose your words carefully."]),
+
+            // Common adjectives
+            ("hot", "having a high temperature", "adjective", vec!["The soup is hot."]),
+            ("cold", "of or at a low temperature", "adjective", vec!["It is cold outside."]),
+            ("fast", "moving or able to move quickly", "adjective", vec!["He is a fast runner."]),
+            ("slow", "moving at a low speed", "adjective", vec!["The traffic was slow."]),
+            ("strong", "having great physical power", "adjective", vec!["She is very strong."]),
+            ("old", "having lived for a long time", "adjective", vec!["An old man sat down."]),
+            ("new", "made or introduced recently", "adjective", vec!["I bought a new phone."]),
+            ("beautiful", "pleasing to the senses or mind", "adjective", vec!["What a beautiful view."]),
+            ("easy", "achieved without great effort", "adjective", vec!["The test was easy."]),
+            ("hard", "difficult to do or accomplish", "adjective", vec!["It was a hard climb."]),
         ];
         
         for (word, def, pos, examples) in meanings {

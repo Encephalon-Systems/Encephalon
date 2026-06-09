@@ -188,6 +188,85 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
         m.insert(destruction, SemanticField::Destruction);
     }
 
+    // Artifacts / human-made objects (previously empty — these are the bulk of
+    // inanimate everyday nouns the coherence checker reasons about).
+    for artifact in ["table", "chair", "desk", "bed", "sofa", "couch", "bench",
+        "shelf", "cabinet", "drawer", "lamp", "clock", "mirror", "bottle", "cup",
+        "mug", "glass", "plate", "bowl", "spoon", "fork", "pot", "pan", "kettle",
+        "box", "bag", "basket", "bucket", "jar", "can", "key", "lock", "pen",
+        "pencil", "paper", "notebook", "book", "page", "map", "computer",
+        "laptop", "keyboard", "screen", "monitor", "phone", "camera", "radio",
+        "television", "machine", "engine", "motor", "wheel", "gear", "button",
+        "switch", "wire", "cable", "battery", "brick", "rope", "chain", "nail",
+        "candle", "lantern", "torch", "picture", "painting", "vase", "blanket",
+        "pillow", "cushion", "carpet", "curtain", "towel", "soap", "comb",
+        "broom", "mop", "toy", "ball", "doll", "kite", "drum", "flag", "coin",
+        "card", "ticket", "stamp", "ring", "necklace", "bracelet", "umbrella",
+        "wallet", "purse", "spectacles"] {
+        m.insert(artifact, SemanticField::Artifact);
+    }
+
+    // More animals.
+    for animal in ["duck", "goose", "hen", "rooster", "chick", "owl", "eagle",
+        "hawk", "sparrow", "robin", "parrot", "penguin", "swan", "bee", "ant",
+        "spider", "moth", "butterfly", "beetle", "worm", "snail", "crab",
+        "lobster", "octopus", "monkey", "gorilla", "ape", "kangaroo", "koala",
+        "camel", "donkey", "goat", "squirrel", "hedgehog", "otter", "seal",
+        "turtle", "lizard", "crocodile", "alligator", "leopard", "cheetah",
+        "panda", "zebra", "giraffe", "hippo", "rhino"] {
+        m.insert(animal, SemanticField::Animal);
+    }
+
+    // More people / roles.
+    for human in ["boy", "girl", "king", "queen", "prince", "princess",
+        "farmer", "worker", "artist", "writer", "author", "painter", "singer",
+        "dancer", "actor", "actress", "driver", "pilot", "sailor", "captain",
+        "chef", "cook", "baker", "builder", "scientist", "engineer", "hunter",
+        "guard", "priest", "neighbor", "stranger", "guest", "hero",
+        "leader", "boss", "citizen", "passenger", "customer"] {
+        m.insert(human, SemanticField::Human);
+    }
+
+    // More food.
+    for food in ["egg", "cheese", "butter", "sugar", "salt", "pepper", "honey",
+        "jam", "chocolate", "candy", "cookie", "biscuit", "sandwich", "burger",
+        "steak", "bacon", "sausage", "potato", "tomato", "carrot", "onion",
+        "bean", "pea", "corn", "lettuce", "cabbage", "mushroom", "lemon",
+        "cherry", "peach", "pear", "plum", "melon", "berry", "nut", "noodle",
+        "cereal", "porridge", "stew", "pie", "wine", "beer"] {
+        m.insert(food, SemanticField::Food);
+    }
+
+    // More vehicles.
+    for vehicle in ["van", "jeep", "taxi", "tractor", "helicopter", "jet",
+        "rocket", "submarine", "canoe", "kayak", "scooter", "wagon", "sled",
+        "carriage", "ferry", "yacht", "ambulance"] {
+        m.insert(vehicle, SemanticField::Vehicle);
+    }
+
+    // Quantity (previously empty).
+    for quantity in ["amount", "number", "total", "sum", "quantity", "dozen",
+        "pair", "half", "quarter", "majority", "minority", "bunch", "pile",
+        "heap", "stack", "portion", "fraction", "average", "count"] {
+        m.insert(quantity, SemanticField::Quantity);
+    }
+
+    // Quality / abstract property (previously empty).
+    for quality in ["beauty", "strength", "weakness", "speed", "honesty",
+        "courage", "kindness", "patience", "wisdom", "talent", "skill",
+        "ability", "quality", "value", "worth", "importance", "danger",
+        "safety", "comfort", "freedom", "truth", "justice", "peace"] {
+        m.insert(quality, SemanticField::Quality);
+    }
+
+    // Space / place (previously empty).
+    for space in ["space", "area", "region", "zone", "spot", "location",
+        "distance", "gap", "edge", "corner", "center", "middle", "surface",
+        "boundary", "border", "direction", "position", "height", "width",
+        "depth", "length"] {
+        m.insert(space, SemanticField::Space);
+    }
+
     m
 });
 

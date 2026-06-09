@@ -293,4 +293,15 @@ mod tests {
         let r = check(&["it", "sleeps"], vec![PronounSubj, VerbSg]).unwrap();
         assert!(r.plausible);
     }
+
+    #[test]
+    fn artifact_subjects_are_now_covered() {
+        // The Artifact field was empty before the vocabulary expansion, so these
+        // used to get "no opinion". Now they are correctly flagged.
+        for noun in ["table", "computer", "chair", "engine"] {
+            let r = check(&["the", noun, "thinks"], vec![Determiner, NounSg, VerbSg])
+                .unwrap_or_else(|| panic!("{noun} produced no verdict"));
+            assert!(!r.plausible, "'the {noun} thinks' should be implausible");
+        }
+    }
 }
