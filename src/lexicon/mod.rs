@@ -530,6 +530,28 @@ impl Lexicon {
             }
         }
 
+        // 3. Number-sequence normalization. Number words default to Adjective and are
+        //    only promoted to Number next to a verb/subject/noun, so a multi-word
+        //    numeral ("three hundred", "one hundred and four", "two thousand five")
+        //    loses the inner/trailing pieces. Within a run of number words — adjacent
+        //    directly or across a single "and"/"or"/"point" connector — tag every
+        //    number word as Number.
+        let is_number_word = |i: usize| self.has_type(&words[i], &WordType::Number);
+        let is_num_connector = |w: &str| matches!(w.to_lowercase().as_str(),
+            "and" | "or" | "point");
+        for i in 0..words.len() {
+            if !is_number_word(i) {
+                continue;
+            }
+            let left_run = (i >= 1 && is_number_word(i - 1))
+                || (i >= 2 && is_num_connector(&words[i - 1]) && is_number_word(i - 2));
+            let right_run = (i + 1 < words.len() && is_number_word(i + 1))
+                || (i + 2 < words.len() && is_num_connector(&words[i + 1]) && is_number_word(i + 2));
+            if left_run || right_run {
+                tags[i] = WordType::Number;
+            }
+        }
+
         tags
     }
 
