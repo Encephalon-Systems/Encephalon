@@ -53,9 +53,20 @@ pub fn load(lexicon: &mut Lexicon) {
     // =====================================================
     // PROPER NOUN + BE + ADJECTIVE
     // =====================================================
-    
+
     lexicon.add_pattern_with_purpose("copula_name_sg_is_adj", vec![
         r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adjective)
+    ], PatternPurpose::Sentence);
+
+    // =====================================================
+    // EMPHATIC "ONE" AS INDEFINITE ARTICLE
+    // "That is one ugly dog", "This is one big problem". "one" tags as a
+    // Number; here it is the emphatic equivalent of "a/an" before adj + noun.
+    // =====================================================
+
+    lexicon.add_pattern_with_purpose("copula_subj_be_one_adj_noun_sg", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Number),
+        r(WordType::Adjective), r(WordType::NounSg)
     ], PatternPurpose::Sentence);
     
     // =====================================================
