@@ -891,7 +891,7 @@ fn load_t_verbs(lexicon: &mut Lexicon) {
 
 fn load_u_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "ubiquitous", "udder", "ugly", "ulcer", "ululate", "umbilical", "umbrage", "umpire",
+        "ubiquitous", "udder", "ulcer", "ululate", "umbilical", "umbrage", "umpire",
         "unabridge", "unaccept", "unaccount", "unaccuse", "unacquaint", "unadapt", "unadjust",
         "unadmire", "unadmit", "unadopt", "unadorn", "unadvance", "unadvise", "unaffect", "unafford",
         "unagree", "unalign", "unallow", "unally", "unalter", "unamaze", "unamount", "unanalyze",

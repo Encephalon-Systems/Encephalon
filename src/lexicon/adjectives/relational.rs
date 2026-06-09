@@ -24,7 +24,10 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "equal", "unequal", "equivalent", "comparable", "incomparable",
         "relative", "absolute", "respective", "corresponding",
         "related", "unrelated", "connected", "disconnected",
-        
+
+        // Classifying / domain adjectives
+        "dental", "medical", "mental", "physical", "legal", "financial",
+
         // Comparative
         "better", "worse", "greater", "lesser", "higher", "lower",
         "superior", "inferior", "preferable", "desirable", "undesirable",

@@ -89,4 +89,12 @@ pub fn load(lexicon: &mut Lexicon) {
         "teammate", "tenant", "trainer", "trustee", "visitor",
         "alien", "foreigner", "immigrant", "newcomer", "outsider",
     ]);
+
+    // =====================================================
+    // CHARACTERIZATIONS
+    // =====================================================
+    add_many(lexicon, &[
+        "idiot", "fool", "genius", "expert", "coward", "hero", "villain",
+        "jerk", "brat", "rascal", "scoundrel", "drunkard",
+    ]);
 }

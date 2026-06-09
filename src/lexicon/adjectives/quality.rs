@@ -14,7 +14,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     count += add(lexicon, &[
         // Previously mis-filed as verbs; these are adjectives only.
-        "preposterous", "profound", "profuse", "prone",
+        "preposterous", "profound", "profuse", "prone", "ugly",
 
         // Basic qualities
         "good", "bad", "great", "terrible", "excellent", "poor", "perfect",

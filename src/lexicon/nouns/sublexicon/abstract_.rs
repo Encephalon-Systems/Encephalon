@@ -236,6 +236,7 @@ fn load_philosophy(lexicon: &mut Lexicon) {
         "truth", "reality", "existence", "being", "life", "death",
         "morality", "ethics", "virtue", "right", "wrong", "good", "evil",
         "freedom", "liberty", "independence", "autonomy", "self determination",
+        "access", "permission", "entry", "admittance",
         "justice", "fairness", "equality", "equity", "impartiality", "objectivity",
         "meaning", "purpose", "significance", "importance", "value", "worth",
         "mind", "consciousness", "awareness", "perception", "sensation", "feeling",
