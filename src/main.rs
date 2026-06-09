@@ -458,6 +458,27 @@ fn run(lexicon: &Lexicon) {
                             }
                         }
                     }
+                    cmd if cmd == ":calc" || cmd.starts_with(":calc ") => {
+                        let expr = input[":calc".len()..].trim();
+                        if expr.is_empty() {
+                            print_calc_help();
+                        } else {
+                            match lexicon_grammaticae::math::calc::evaluate(expr) {
+                                Ok(out) => pulse_custom(
+                                    &format!("  = {}", out),
+                                    Color::Green,
+                                    SoundType::Success,
+                                    1,
+                                ),
+                                Err(e) => pulse_custom(
+                                    &format!("  calc error: {}", e),
+                                    Color::Red,
+                                    SoundType::Error,
+                                    1,
+                                ),
+                            }
+                        }
+                    }
                     ":->console" => {
                         pulse_custom("🎮 Entering console mode...", Color::Cyan, SoundType::Beep, 1);
                         let mut console = Console::new();
@@ -669,6 +690,26 @@ fn show_thesaurus(lexicon: &Lexicon, command: &str, word: &str) {
     println!();
 }
 
+fn print_calc_help() {
+    println!();
+    println!("{}", "──────────────────  :calc  ──────────────────".cyan());
+    message("Algebraic calculator & calculus engine. Usage: :calc <expression>").send();
+    println!();
+    println!("  {}  :calc 2*(3+4)                 → 14", "▶".green());
+    println!("  {}  :calc x + 2x + 1              → 3*x + 1", "▶".green());
+    println!("  {}  :calc expand (x+1)^2          → x^2 + 2*x + 1", "▶".green());
+    println!("  {}  :calc solve 2x + 3 = 7        → x = 2", "▶".green());
+    println!("  {}  :calc d/dx x^2                → 2*x", "▶".green());
+    println!("  {}  :calc diff x*sin(x)           → sin(x) + x*cos(x)", "▶".green());
+    println!("  {}  :calc integrate x^2           → x^3/3 + C", "▶".green());
+    println!("  {}  :calc integrate x^2 from 0 to 1   → 0.333333", "▶".green());
+    println!("  {}  :calc lim x->0 sin(x)/x       → 1", "▶".green());
+    println!("  {}  :calc taylor exp(x) order 5   → 1 + x + x^2/2 + ...", "▶".green());
+    println!();
+    message("Constants: pi, e, tau   Functions: sin cos tan ln log exp sqrt asin atan sinh ...").send();
+    println!();
+}
+
 fn print_help() {
     println!();
     println!("{}", "════════════════════════════════════════════════════════".cyan());
@@ -704,6 +745,7 @@ fn print_help() {
     println!("  {} :syn       — synonyms for a word", "▶".green());
     println!("  {} :ant       — antonyms for a word", "▶".green());
     println!("  {} :log       — logging commands", "▶".green());
+    println!("  {} :calc      — algebraic calculator + calculus (type :calc for help)", "▶".green());
     println!("  {} :->console — enter console mode", "▶".green());
     println!("  {} :quit      — exit", "▶".green());
     println!();

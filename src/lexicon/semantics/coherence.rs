@@ -1,6 +1,9 @@
 // src/lexicon/semantics/coherence.rs - Semantic coherence checking
 
 use super::semantic_fields::{get_semantic_field, are_compatible, SemanticField};
+use crate::lexicon::WordType;
+use once_cell::sync::Lazy;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone)]
 pub struct CoherenceResult {
@@ -58,6 +61,37 @@ impl CoherenceChecker {
         }
     }
     
+    /// Tag-aware coherence check. Unlike `check`, this uses the validator's
+    /// resolved POS tags to locate the real subject head noun and main (action)
+    /// verb, then applies a *conservative* selectional restriction: it flags a
+    /// claim only when an unambiguously inanimate subject is paired with a verb
+    /// that requires a sentient/animate agent (e.g. "the rock sleeps"). When no
+    /// subject+action-verb pair is present (questions, fragments, copular
+    /// "X is Y"), it returns None — there is nothing to judge.
+    pub fn check_tagged(&self, words: &[String], tags: &[WordType]) -> Option<CoherenceResult> {
+        let (subj_i, verb_i) = find_subject_and_verb(tags)?;
+        let subject = words[subj_i].to_lowercase();
+        let verb = words[verb_i].to_lowercase();
+
+        let subj_field = get_semantic_field(&subject);
+        let mut violations = Vec::new();
+        let mut score: f32 = 1.0;
+
+        if animacy(&subj_field) == Animacy::Inanimate {
+            if let Some(base) = animate_verb_base(&verb) {
+                violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
+                score -= 0.6;
+            }
+        }
+
+        let plausibility = score.clamp(0.0, 1.0);
+        Some(CoherenceResult {
+            plausible: plausibility > 0.5,
+            plausibility,
+            violations,
+        })
+    }
+
     pub fn subject_verb_compatible(&self, subject: &str, verb: &str) -> bool {
         let subj_field = get_semantic_field(subject);
         let verb_field = get_semantic_field(verb);
@@ -101,5 +135,162 @@ impl CoherenceChecker {
             SemanticField::Food |
             SemanticField::Artifact
         )
+    }
+}
+
+#[derive(PartialEq)]
+enum Animacy {
+    Animate,
+    Inanimate,
+    Unknown,
+}
+
+/// Coarse animacy of a noun's semantic field. Only `Inanimate` drives a
+/// violation; `Unknown` (e.g. bare pronouns, words outside the field map) is
+/// deliberately treated as "no opinion" so the check never guesses.
+fn animacy(field: &SemanticField) -> Animacy {
+    use SemanticField::*;
+    match field {
+        Animal | Human | Family => Animacy::Animate,
+        Artifact | Vehicle | Building | Food | Clothing | Tool | Plant | Body
+        | Nature | Weather | Shape | Color | Sound | Thought | Time => Animacy::Inanimate,
+        _ => Animacy::Unknown,
+    }
+}
+
+/// Locate (subject-index, verb-index): the first subject noun/pronoun and the
+/// first *action* verb that follows it. A copular `be` is skipped — "the rock
+/// is heavy" ascribes a property and is perfectly coherent.
+fn find_subject_and_verb(tags: &[WordType]) -> Option<(usize, usize)> {
+    let subj = tags.iter().position(|t| {
+        matches!(
+            t,
+            WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3
+        )
+    })?;
+    let verb = tags[subj + 1..].iter().position(|t| {
+        matches!(
+            t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast
+        )
+    })?;
+    Some((subj, subj + 1 + verb))
+}
+
+/// Verbs whose subject must be a sentient/animate agent: predicates of
+/// perception, cognition, emotion, communication, and bodily life. Movement is
+/// deliberately excluded (rivers flow, cars move), keeping the check
+/// false-positive-averse.
+static ANIMATE_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    [
+        // perception / cognition
+        "see", "hear", "smell", "taste", "feel", "watch", "notice", "think",
+        "believe", "know", "understand", "realize", "realise", "remember",
+        "forget", "learn", "imagine", "wonder", "decide", "guess", "consider",
+        // emotion / volition
+        "love", "hate", "like", "dislike", "enjoy", "want", "wish", "hope",
+        "fear", "worry", "prefer", "mind",
+        // communication
+        "speak", "talk", "say", "tell", "ask", "answer", "reply", "shout",
+        "whisper", "sing", "argue", "promise", "complain",
+        // bodily / life
+        "sleep", "eat", "drink", "breathe", "wake", "dream", "laugh", "cry",
+        "smile", "blink", "chew", "swallow", "yawn", "die", "live",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// If `verb` (in any common inflection) requires an animate agent, return its
+/// canonical base form (for a readable message); otherwise None.
+fn animate_verb_base(verb: &str) -> Option<&'static str> {
+    verb_lemmas(verb)
+        .iter()
+        .find_map(|l| ANIMATE_VERBS.get(l.as_str()).copied())
+}
+
+/// Candidate base forms for an inflected verb surface form, covering regular
+/// -s/-es/-ing/-ed plus a few common irregular past forms.
+fn verb_lemmas(word: &str) -> Vec<String> {
+    let w = word.to_lowercase();
+    let mut out = vec![w.clone()];
+
+    const IRREGULAR: &[(&str, &str)] = &[
+        ("slept", "sleep"), ("ate", "eat"), ("drank", "drink"),
+        ("thought", "think"), ("knew", "know"), ("felt", "feel"),
+        ("saw", "see"), ("heard", "hear"), ("woke", "wake"),
+        ("said", "say"), ("spoke", "speak"), ("sang", "sing"),
+        ("understood", "understand"), ("dreamt", "dream"), ("told", "tell"),
+    ];
+    for (form, base) in IRREGULAR {
+        if w == *form {
+            out.push((*base).to_string());
+        }
+    }
+
+    if let Some(s) = w.strip_suffix("ing") {
+        out.push(s.to_string());
+        out.push(format!("{}e", s)); // smiling -> smile
+    }
+    if let Some(s) = w.strip_suffix("ed") {
+        out.push(s.to_string());
+        out.push(format!("{}e", s)); // liked -> like
+    }
+    if let Some(s) = w.strip_suffix("es") {
+        out.push(s.to_string());
+    }
+    if let Some(s) = w.strip_suffix("s") {
+        out.push(s.to_string());
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexicon::WordType::*;
+
+    fn check(words: &[&str], tags: Vec<WordType>) -> Option<CoherenceResult> {
+        let ws: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        CoherenceChecker::new().check_tagged(&ws, &tags)
+    }
+
+    #[test]
+    fn animate_subject_is_plausible() {
+        // "the cat sleeps"
+        let r = check(&["the", "cat", "sleeps"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+        assert!(r.violations.is_empty());
+    }
+
+    #[test]
+    fn inanimate_subject_with_sentience_verb_is_flagged() {
+        // "the rock sleeps"
+        let r = check(&["the", "rock", "sleeps"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations[0].contains("rock"));
+        // past-tense irregular: "the rock slept"
+        let r = check(&["the", "rock", "slept"], vec![Determiner, NounSg, VerbPast]).unwrap();
+        assert!(!r.plausible);
+    }
+
+    #[test]
+    fn inanimate_subject_with_neutral_verb_is_fine() {
+        // "the river flows" — movement is not an animacy violation
+        let r = check(&["the", "river", "flows"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+    }
+
+    #[test]
+    fn copular_be_is_not_judged() {
+        // "the rock is heavy" has no action verb -> nothing to check
+        assert!(check(&["the", "rock", "is", "heavy"], vec![Determiner, NounSg, VerbBe, Adjective]).is_none());
+    }
+
+    #[test]
+    fn unknown_subject_is_not_guessed() {
+        // pronoun "it sleeps" -> subject field unknown -> no opinion
+        let r = check(&["it", "sleeps"], vec![PronounSubj, VerbSg]).unwrap();
+        assert!(r.plausible);
     }
 }

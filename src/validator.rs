@@ -2,7 +2,7 @@
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
 use crate::utils::{split_words, downcase_atom};
-use crate::lexicon::semantics::{SemanticAnalyzer, SemanticResult};
+use crate::lexicon::semantics::{SemanticAnalyzer, SemanticResult, CoherenceResult};
 
 pub use crate::lexicon::semantics::Sentiment;
 
@@ -25,6 +25,10 @@ pub struct ValidationDetails {
     pub complexity: f64,
     pub duration_ms: u128,
     pub semantic: Option<SemanticResult>,
+    /// Tag-aware semantic "sense" verdict. Populated only for grammatically
+    /// valid sentences with a subject + action verb to judge; None otherwise
+    /// (the truth/sense stage is gated behind grammar validation).
+    pub sense: Option<CoherenceResult>,
     pub grammar_issues: Vec<String>,
 }
 
@@ -94,7 +98,30 @@ impl<'a> Validator<'a> {
                 complexity: 0.0,
                 duration_ms: start.elapsed().as_millis(),
                 semantic: None,
+                sense: None,
                 grammar_issues: vec!["Empty sentence".to_string()],
+            };
+        }
+
+        // Arithmetic statements ("2 + 2 = 4", "two plus two equals four", or any
+        // mix) are recognised directly. This bypasses POS tagging, which would
+        // otherwise leave bare digits/operators as Unknown.
+        if crate::math::is_arithmetic_statement(&words) {
+            let tagged = self.lexicon.resolve_sentence(&words);
+            let complexity = self.calculate_complexity(&words, &tagged);
+            return ValidationDetails {
+                result: ValidationResult::Valid,
+                words,
+                tags: tagged,
+                matched_patterns: vec!["arithmetic_statement".to_string()],
+                is_question: false,
+                is_negative: false,
+                is_exclamation: sentence.trim().ends_with('!'),
+                complexity,
+                duration_ms: start.elapsed().as_millis(),
+                semantic: None,
+                sense: None,
+                grammar_issues: vec![],
             };
         }
 
@@ -253,23 +280,9 @@ impl<'a> Validator<'a> {
             }
         }
         
-        // Semantic analysis
-        let semantic = if let Some(ref analyzer) = self.semantic_analyzer {
-            let semantic_result = analyzer.analyze(sentence);
-            
-            if !semantic_result.coherence.plausible {
-                grammar_issues.push(format!("Semantic plausibility: {:.0}%", semantic_result.coherence.plausibility * 100.0));
-                for violation in &semantic_result.coherence.violations {
-                    grammar_issues.push(violation.clone());
-                }
-            }
-            
-            Some(semantic_result)
-        } else {
-            None
-        };
-        
-        // Determine validation result
+        // Determine the grammar verdict first. The semantic "sense" stage is
+        // gated behind it: only a grammatically valid sentence is worth judging
+        // for meaning, and semantic findings never bleed into grammar_issues.
         let grammar_result = if !has_unknowns && has_match {
             if !article_errors.is_empty() || intransitive_issue.is_some() || existential_issue.is_some() {
                 ValidationResult::Error
@@ -281,9 +294,22 @@ impl<'a> Validator<'a> {
         } else {
             ValidationResult::Error
         };
-        
+
+        // Semantic analysis. Sentiment is always computed (it is informative
+        // even for imperfect input); the tag-aware sense check runs only once
+        // grammar validation has passed.
+        let mut sense = None;
+        let semantic = if let Some(ref analyzer) = self.semantic_analyzer {
+            if grammar_result == ValidationResult::Valid {
+                sense = analyzer.coherence_tagged(&words, &tagged);
+            }
+            Some(analyzer.analyze(sentence))
+        } else {
+            None
+        };
+
         let complexity = self.calculate_complexity(&words, &tagged);
-        
+
         ValidationDetails {
             result: grammar_result,
             words,
@@ -295,6 +321,7 @@ impl<'a> Validator<'a> {
             complexity,
             duration_ms: start.elapsed().as_millis(),
             semantic,
+            sense,
             grammar_issues,
         }
     }

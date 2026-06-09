@@ -38,6 +38,31 @@ impl<'a> CliValidator<'a> {
             }
         }
 
+        // Truth checker — gated behind the grammar validator. It fires only on a
+        // statement the validator already accepted as arithmetic, so a malformed
+        // claim never reaches it. A well-formed-but-false equation like
+        // "2 + 2 = 5" validates grammatically yet is reported false here.
+        if details.matched_patterns.iter().any(|p| p == "arithmetic_statement") {
+            if let Some(t) = crate::math::check_arithmetic_truth(&details.words) {
+                use crate::math::calc::fmt_num;
+                if t.holds {
+                    pulse_custom(
+                        &format!("  🧮 Truth: {} ({} = {})", "✓ true".green(), fmt_num(t.lhs), fmt_num(t.rhs)),
+                        Color::Green,
+                        SoundType::Success,
+                        1,
+                    );
+                } else {
+                    pulse_custom(
+                        &format!("  🧮 Truth: {} (left {} ≠ right {})", "✗ false".red(), fmt_num(t.lhs), fmt_num(t.rhs)),
+                        Color::Red,
+                        SoundType::Error,
+                        1,
+                    );
+                }
+            }
+        }
+
         // Grammar issues (article errors, intransitive-verb misuse, etc.)
         for issue in &details.grammar_issues {
             message(&format!("  ⚠ {}", issue))
@@ -106,23 +131,30 @@ impl<'a> CliValidator<'a> {
         }
         
         // Semantic info if available
-        if let Some(semantic) = details.semantic {
+        if let Some(semantic) = &details.semantic {
             let sentiment_icon = match semantic.sentiment {
                 crate::validator::Sentiment::Positive => "😊",
                 crate::validator::Sentiment::Negative => "😔",
                 crate::validator::Sentiment::Neutral => "😐",
                 crate::validator::Sentiment::Mixed => "🤔",
             };
-            let coherence_status = if semantic.coherence.plausible { "✓" } else { "⚠" };
-            println!("  {} Sentiment: {:?} {}", sentiment_icon, semantic.sentiment, coherence_status);
-            
-            if !semantic.coherence.violations.is_empty() {
-                for violation in &semantic.coherence.violations {
-                    println!("     ⚠ {}", violation.yellow());
+            println!("  {} Sentiment: {:?}", sentiment_icon, semantic.sentiment);
+        }
+
+        // Sense check — the tag-aware semantic stage, present only for sentences
+        // that passed grammar validation and had a subject + action verb to
+        // judge. A grammatical sentence that doesn't make sense is flagged here.
+        if let Some(sense) = &details.sense {
+            if sense.plausible {
+                println!("  {} Sense: {}", "🧠".cyan(), "✓ plausible".green());
+            } else {
+                pulse_custom(&format!("  🧠 Sense: {}", "⚠ implausible".yellow()), Color::Yellow, SoundType::Warning, 1);
+                for violation in &sense.violations {
+                    println!("     {} {}", "⚠".yellow(), violation.yellow());
                 }
             }
         }
-        
+
         // Complexity score
         if details.complexity > 5.0 {
             println!("  {} Sentence complexity: {:.1}/10 {}", "📊".cyan(), details.complexity, "(complex)".red());

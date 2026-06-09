@@ -62,6 +62,16 @@ impl SemanticAnalyzer {
         }
     }
     
+    /// Tag-aware semantic sense check, driven by the validator's resolved POS
+    /// tags. Returns None when there is no subject + action-verb pair to judge.
+    pub fn coherence_tagged(
+        &self,
+        words: &[String],
+        tags: &[crate::lexicon::WordType],
+    ) -> Option<CoherenceResult> {
+        self.coherence.check_tagged(words, tags)
+    }
+
     /// Check if a sentence is semantically plausible
     pub fn is_plausible(&self, sentence: &str) -> bool {
         let words: Vec<&str> = sentence.split_whitespace().collect();

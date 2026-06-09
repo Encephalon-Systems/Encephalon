@@ -87,8 +87,38 @@ you > She is are happy.
 | `:define <word>` | Show dictionary definition(s) only. |
 | `:syn <word>` | Show synonyms only. |
 | `:ant <word>` | Show antonyms only. |
+| `:calc <expression>` | Algebraic calculator + calculus engine (see below). |
 | `:clear` | Clear the word-type cache. |
 | `:quit` / `:exit` | Exit the shell. |
+
+### Calculator & Calculus (`:calc`)
+
+A self-contained computer-algebra engine (no external dependencies) that parses,
+simplifies, and evaluates expressions. Type `:calc` with no argument for inline
+help. Constants `pi`, `e`, `tau` and functions `sin cos tan ln log exp sqrt asin
+atan sinh ...` are recognised; implicit multiplication (`2x`, `(x+1)(x-1)`) works.
+
+| Command | Result |
+| :--- | :--- |
+| `:calc 2*(3+4)` | `14` |
+| `:calc x + 2x + 1` | `3*x + 1` |
+| `:calc expand (x+1)^2` | `x^2 + 2*x + 1` |
+| `:calc solve 2x + 3 = 7` | `x = 2` |
+| `:calc solve x^2 - 5x + 6 = 0` | `x = 3,  x = 2` |
+| `:calc d/dx x^2` | `2*x` |
+| `:calc diff x*sin(x)` | `sin(x) + x*cos(x)` |
+| `:calc integrate x^2` | `x^3/3 + C` |
+| `:calc integrate x^2 from 0 to 1` | `0.333333` |
+| `:calc lim x->0 sin(x)/x` | `1` |
+| `:calc taylor exp(x) order 5` | `x^5/120 + x^4/24 + x^3/6 + x^2/2 + x + 1` |
+
+The matching grammar patterns also let the validator accept spoken-math English
+such as *"the derivative of x is y"* or *"what is the derivative of x"*.
+
+The validator additionally recognises **arithmetic statements** written with
+symbols, number words, or any mix — `2 + 2 = 4`, `two plus two equals four`, and
+`2 plus two = four` all validate. (Non-math sentences are never misread as
+arithmetic, since every token must be a number or operator for the rule to fire.)
 
 ### Audio Submenu (`:audio`)
 
