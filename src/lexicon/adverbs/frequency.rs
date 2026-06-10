@@ -64,7 +64,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Definite frequency (specific counts)
     count += add(lexicon, &[
-        "once", "twice", "thrice",
+        "once", "twice", "thrice", "again",
     ]);
     
     // Indefinite frequency

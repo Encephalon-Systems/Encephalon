@@ -14,7 +14,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Positive emotions
     count += add(lexicon, &[
-        "happy", "joyful", "cheerful", "delighted", "pleased", "glad",
+        "happy", "joyful", "cheerful", "delighted", "pleased", "glad", "lucky",
         "ecstatic", "elated", "thrilled", "excited", "enthusiastic",
         "content", "satisfied", "fulfilled", "grateful", "thankful",
         "peaceful", "calm", "relaxed", "serene", "tranquil", "composed",

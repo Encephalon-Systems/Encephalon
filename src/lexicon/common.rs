@@ -137,8 +137,8 @@ pub fn load_common(lexicon: &mut Lexicon) {
     // MODAL AUXILIARIES
     // =====================================================
     for aux in [
-        "can", "could", "will", "would", "shall", "should", 
-        "may", "might", "must", "ought",
+        "can", "could", "will", "would", "shall", "should",
+        "may", "might", "must", "ought", "cannot",
     ] {
         lexicon.add_word(aux, WordType::Auxiliary);
     }
@@ -192,7 +192,7 @@ pub fn load_common(lexicon: &mut Lexicon) {
         "even", "whereas", "while", "wherever", "whenever",
         "where", "when",
         "both", "either", "neither", "whether",
-        "that", "provided",
+        "that", "provided", "lest",
     ];
     
     for conj in conjunctions {

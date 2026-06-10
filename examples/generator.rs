@@ -436,6 +436,30 @@ impl SentenceGenerator {
         self.generate_from_pattern(&pattern)
     }
     
+    /// Generate a random advanced multi-clause sentence ("X slept after Y ran.",
+    /// "He ran and she walked and they sat."). These patterns carry the `mc_`
+    /// prefix (src/patterns/advanced/).
+    fn generate_random_advanced_sentence(&mut self) -> String {
+        let pattern_names: Vec<String> = self.lexicon.patterns.iter()
+            .filter(|p| p.name.starts_with("mc_"))
+            .map(|p| p.name.clone())
+            .collect();
+
+        if pattern_names.is_empty() {
+            return "the dog slept and the cat ran".to_string();
+        }
+
+        let idx = self.rng.gen_range(0..pattern_names.len());
+        let pattern_name = &pattern_names[idx];
+
+        let pattern = self.lexicon.patterns.iter()
+            .find(|p| &p.name == pattern_name)
+            .expect("Pattern not found")
+            .clone();
+
+        self.generate_from_pattern(&pattern)
+    }
+
     #[allow(dead_code)]
     /// Generate a random relative clause fragment
     fn generate_random_relative_clause(&mut self) -> String {
@@ -1012,15 +1036,17 @@ fn main() {
     let question_patterns = generator.lexicon.get_question_patterns().len();
     let neg_patterns = generator.lexicon.get_negative_patterns().len();
     let echo_patterns = generator.lexicon.get_echo_patterns().len();
+    let advanced_patterns = generator.lexicon.get_advanced_patterns().len();
     let fragment_patterns = generator.lexicon.get_patterns_by_purpose(PatternPurpose::ValidFragment).len() +
                             generator.lexicon.get_patterns_by_purpose(PatternPurpose::Fragment).len();
-    
+
     println!("{}", format!("✓ Loaded {} grammar patterns", total_patterns).green().bold());
     println!("   • {} sentence patterns", sentence_patterns);
     println!("   • {} question patterns", question_patterns);
     println!("   • {} negative patterns", neg_patterns);
     println!("   • {} echo patterns", echo_patterns);
     println!("   • {} fragment patterns", fragment_patterns);
+    println!("   • {} advanced multi-clause patterns", advanced_patterns);
     println!();
     
     // Generate 5 declarative sentences
@@ -1070,7 +1096,22 @@ fn main() {
     }
     
     println!();
-    
+
+    // Generate 5 advanced multi-clause sentences
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " COMPLEX (MULTI-CLAUSE) SENTENCES".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    for i in 1..=5 {
+        let sentence = generator.retry_valid(
+            |g| g.generate_random_advanced_sentence(),
+            |_| "the dog slept and the cat ran".to_string(),
+        );
+        println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
+    }
+
+    println!();
+
     // Generate 5 valid fragments
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     println!("{}", " VALID FRAGMENTS".white().bold());

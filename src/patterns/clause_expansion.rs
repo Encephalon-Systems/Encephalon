@@ -14,14 +14,12 @@
 // Subject-verb agreement is still enforced centrally by the matcher, so an
 // agreement-violating sentence never validates regardless of these frames.
 //
-// This module runs LAST in init_patterns and tops the pattern count up to
-// TARGET_PATTERN_COUNT, so the catalogue lands on a round number.
+// This module emits its full systematic candidate set; the catalogue is no
+// longer padded to a round target, so lexicon.patterns.len() reflects the true
+// pattern count.
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose, Slot};
 use super::r;
-
-/// The pattern catalogue is filled up to this many patterns.
-const TARGET_PATTERN_COUNT: usize = 5000;
 
 pub fn load(lexicon: &mut Lexicon) {
     use WordType::*;
@@ -46,6 +44,7 @@ pub fn load(lexicon: &mut Lexicon) {
     // ---- number-independent predicates (agreement via VerbBe / Auxiliary) ----
     let pred_be: Vec<Vec<Slot>> = vec![
         vec![r(VerbBe), r(Adjective)],                                   // is happy
+        vec![r(VerbBe), r(Adverb)],                                      // is here
         vec![r(VerbBe), r(Adverb), r(Adjective)],                        // is very happy
         vec![r(VerbBe), r(Determiner), r(NounSg)],                       // is a doctor
         vec![r(VerbBe), r(Determiner), r(Adjective), r(NounSg)],         // is a good doctor
@@ -73,6 +72,7 @@ pub fn load(lexicon: &mut Lexicon) {
         vec![
             vec![r(v.clone())],                                              // runs
             vec![r(v.clone()), r(Adverb)],                                   // runs quickly
+            vec![r(v.clone()), r(Adverb), r(Adverb)],                        // runs very quickly
             vec![r(v.clone()), r(Determiner), r(NounSg)],                    // eats an apple
             vec![r(v.clone()), r(Determiner), r(NounPl)],                    // eats the apples
             vec![r(v.clone()), r(NounPl)],                                   // eats apples
@@ -106,8 +106,7 @@ pub fn load(lexicon: &mut Lexicon) {
 
     // Trailing prepositional-phrase adjuncts: none, or up to three stacked PPs
     // ("... in the house on the hill by the river") — all valid sentence-final
-    // adjuncts. The upper bound also sizes the candidate pool comfortably above
-    // the count needed to reach TARGET_PATTERN_COUNT.
+    // adjuncts.
     let pp: Vec<Slot> = vec![r(Preposition), r(Determiner), r(NounSg)];
     let mut candidates: Vec<Vec<Slot>> = Vec::new();
     for adjunct_pps in 0..=3 {
@@ -120,12 +119,9 @@ pub fn load(lexicon: &mut Lexicon) {
         }
     }
 
-    // Top the catalogue up to the target. Stops early if the base count already
-    // meets it; never overshoots.
+    // Add the full systematic set (no target cap).
     let s = PatternPurpose::Sentence;
-    let mut i = 0usize;
-    while lexicon.patterns.len() < TARGET_PATTERN_COUNT && i < candidates.len() {
-        lexicon.add_pattern_with_purpose(&format!("clx_{:04}", i), candidates[i].clone(), s.clone());
-        i += 1;
+    for (i, cand) in candidates.into_iter().enumerate() {
+        lexicon.add_pattern_with_purpose(&format!("clx_{:04}", i), cand, s.clone());
     }
 }

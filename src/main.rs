@@ -132,7 +132,15 @@ fn main() {
 
     // Welcome message with enhanced styling
     println!("{}", "╔══════════════════════════════════════════════════════════╗".cyan());
-    println!("{}", "║            GRAMMAR VALIDATION SHELL v2.0                 ║".cyan().bold());
+    {
+        // Box interior is 58 columns wide; center the versioned title.
+        const INNER: usize = 58;
+        let title = format!("GRAMMAR VALIDATION SHELL v{}", env!("CARGO_PKG_VERSION"));
+        let pad = INNER.saturating_sub(title.chars().count());
+        let (left, right) = (pad / 2, pad - pad / 2);
+        let line = format!("║{}{}{}║", " ".repeat(left), title, " ".repeat(right));
+        println!("{}", line.cyan().bold());
+    }
     println!("{}", "║  Type a sentence. Get instant grammar feedback.          ║".cyan());
     println!("{}", "║  :quit to exit  •  :help for commands                    ║".cyan());
     println!("{}", "╚══════════════════════════════════════════════════════════╝".cyan());
@@ -230,6 +238,7 @@ fn show_lexicon_stats(lexicon: &Lexicon) {
     println!("  {} Question patterns: {}", "❓".cyan(), lexicon.get_question_patterns().len());
     println!("  {} Negative patterns: {}", "🚫".cyan(), lexicon.get_negative_patterns().len());
     println!("  {} Echo patterns: {}", "🔊".cyan(), lexicon.get_echo_patterns().len());
+    println!("  {} Advanced (multi-clause): {}", "🧩".cyan(), lexicon.get_advanced_patterns().len());
     println!("{}", "════════════════════════════════════════════════════════".cyan().dimmed());
 }
 
@@ -271,6 +280,19 @@ fn run(lexicon: &Lexicon) {
                     ":patterns" => {
                         pulse_custom("📋 Showing grammar patterns...", Color::Cyan, SoundType::Beep, 1);
                         lexicon.show_patterns_by_purpose();
+                    }
+                    ":advanced" => {
+                        pulse_custom("🧩 Showing advanced multi-clause patterns...", Color::Cyan, SoundType::Beep, 1);
+                        let adv = lexicon.get_advanced_patterns();
+                        println!("  {} advanced multi-clause pattern(s)", adv.len().to_string().cyan());
+                        const SHOWN: usize = 40;
+                        for p in adv.iter().take(SHOWN) {
+                            let types: Vec<String> = p.types.iter().map(|t| format!("{:?}", t)).collect();
+                            println!("    {} {}", p.name.green(), types.join(" ").dimmed());
+                        }
+                        if adv.len() > SHOWN {
+                            println!("    {} … and {} more", "".dimmed(), adv.len() - SHOWN);
+                        }
                     }
                     ":audio"    => toggle_audio_menu(),
                     ":speed"    => show_speed_menu(),
@@ -727,6 +749,7 @@ fn print_help() {
     println!("  {} :list      — show all words in lexicon", "▶".green());
     println!("  {} :stats     — show lexicon statistics", "▶".green());
     println!("  {} :patterns  — show all grammar patterns", "▶".green());
+    println!("  {} :advanced  — show advanced multi-clause patterns", "▶".green());
     println!("  {} :audio     — toggle audio feedback", "▶".green());
     println!("  {} :speed     — show/adjust animation speeds", "▶".green());
     println!("  {} :session   — show session statistics", "▶".green());

@@ -187,8 +187,44 @@ mod have_got;
 mod conversational_hedges;
 mod far_way_comparative;
 
+// NEW MODULES - Eighth wave additions (log/probe-discovered gaps)
+mod passive_ditransitive;
+mod passive_raising;
+mod object_extraposition;
+mod fact_that_subject;
+mod participial_adverbial;
+mod ing_subordinator;
+mod complex_subordinator_noun;
+mod negative_adverbial_inversion;
+mod alternative_question;
+mod each_of_partitive;
+mod comparative_idioms;
+mod many_a_singular;
+mod serial_verb_motion;
+mod optative_formula;
+mod subjunctive_formulas;
+mod no_matter_wh;
+mod minor_interrogatives;
+mod as_for_topic;
+mod not_that_clause;
+mod absolute_extended;
+mod concessive_formula;
+mod had_best;
+mod view_to_gerund;
+mod exclamatory_inversion;
+
+// Ninth wave - residual probe gaps (declarative questions, semi-modal dare,
+// object topicalization, gapping coordination)
+mod declarative_question;
+mod dare_semimodal;
+mod topicalization;
+mod gapping_ellipsis;
+
 mod clause_coordination;
 mod clause_expansion;
+
+// Advanced, higher-complexity patterns - isolated tree, loaded additively last.
+mod advanced;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -384,8 +420,43 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     conversational_hedges::load(lexicon);
     far_way_comparative::load(lexicon);
 
+    // Eighth wave - log/probe-discovered gaps
+    passive_ditransitive::load(lexicon);
+    passive_raising::load(lexicon);
+    object_extraposition::load(lexicon);
+    fact_that_subject::load(lexicon);
+    participial_adverbial::load(lexicon);
+    ing_subordinator::load(lexicon);
+    complex_subordinator_noun::load(lexicon);
+    negative_adverbial_inversion::load(lexicon);
+    alternative_question::load(lexicon);
+    each_of_partitive::load(lexicon);
+    comparative_idioms::load(lexicon);
+    many_a_singular::load(lexicon);
+    serial_verb_motion::load(lexicon);
+    optative_formula::load(lexicon);
+    subjunctive_formulas::load(lexicon);
+    no_matter_wh::load(lexicon);
+    minor_interrogatives::load(lexicon);
+    as_for_topic::load(lexicon);
+    not_that_clause::load(lexicon);
+    absolute_extended::load(lexicon);
+    concessive_formula::load(lexicon);
+    had_best::load(lexicon);
+    view_to_gerund::load(lexicon);
+    exclamatory_inversion::load(lexicon);
+
+    // Ninth wave - residual probe gaps
+    declarative_question::load(lexicon);
+    dare_semimodal::load(lexicon);
+    topicalization::load(lexicon);
+    gapping_ellipsis::load(lexicon);
+
     clause_coordination::load(lexicon);
     clause_expansion::load(lexicon);
+
+    // Advanced multi-clause frames, additive on top of the core catalogue.
+    advanced::load(lexicon);
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }

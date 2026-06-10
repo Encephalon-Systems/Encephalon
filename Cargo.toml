@@ -1,6 +1,6 @@
 [package]
 name = "lexicon_grammaticae"
-version = "0.2.51"
+version = "0.3.0"
 edition = "2021"
 
 [lib]

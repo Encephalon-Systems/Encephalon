@@ -15,7 +15,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     // Point in time adverbs
     count += add(lexicon, &[
         "now", "then", "today", "tomorrow", "yesterday", "tonight",
-        "soon", "later", "earlier", "immediately", "instantly", "suddenly",
+        "soon", "sooner", "later", "earlier", "immediately", "instantly", "suddenly",
         "eventually", "finally", "ultimately", "already", "yet", "still",
         "just", "recently", "lately", "shortly", "presently",
         "momentarily",

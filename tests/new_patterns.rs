@@ -515,6 +515,193 @@ fn report_sixth_pattern_coverage() {
     assert!(failures.is_empty(), "{} non-valid sixth-wave case(s)", failures.len());
 }
 
+/// (module, sentence) — representative sentences for the eighth wave of grammar
+/// modules (probe-discovered gaps: retained-object passives, evidential
+/// passives, formulaic subjunctives/optatives, complex subordinators, etc.).
+/// The colloquial seventh wave (have_got, hedges) predates this harness section.
+const CASES8: &[(&str, &str)] = &[
+    ("passive_ditransitive", "He was given a book."),
+    ("passive_ditransitive", "She was told the truth."),
+    ("passive_raising", "He is said to be rich."),
+    ("passive_raising", "She is believed to have left."),
+    ("passive_raising", "There is said to be a problem."),
+    ("object_extraposition", "I find it hard to believe."),
+    ("object_extraposition", "She made it clear that she was angry."),
+    ("fact_that_subject", "The fact that he lied matters."),
+    ("participial_adverbial", "Once finished, the report was sent."),
+    ("participial_adverbial", "While walking home, I saw a fox."),
+    ("participial_adverbial", "When asked, she refused."),
+    ("ing_subordinator", "Seeing that it is late, we should go."),
+    ("ing_subordinator", "Assuming that it works, we win."),
+    ("ing_subordinator", "Granted that he tried, he still failed."),
+    ("complex_subordinator_noun", "I will help on condition that you listen."),
+    ("complex_subordinator_noun", "In the event that it rains, we will cancel."),
+    ("complex_subordinator_noun", "He ran for fear that he would be caught."),
+    ("complex_subordinator_noun", "I agree to the extent that it is fair."),
+    ("negative_adverbial_inversion", "Not until midnight did he sleep."),
+    ("negative_adverbial_inversion", "Only after dinner did she relax."),
+    ("alternative_question", "Do you want tea or coffee?"),
+    ("alternative_question", "Is it red or blue?"),
+    ("each_of_partitive", "Each of the boys has a bike."),
+    ("comparative_idioms", "It was more of a request than an order."),
+    ("comparative_idioms", "She is as kind as ever."),
+    ("comparative_idioms", "He is by far the best player."),
+    ("many_a_singular", "Many a man has tried."),
+    ("many_a_singular", "Many a night she cried."),
+    ("serial_verb_motion", "Go get the keys."),
+    ("serial_verb_motion", "Come catch me if you can."),
+    ("optative_formula", "May the best team win."),
+    ("optative_formula", "Long live the king."),
+    ("optative_formula", "Let there be light."),
+    ("subjunctive_formulas", "It is high time we left."),
+    ("subjunctive_formulas", "If only she were here."),
+    ("subjunctive_formulas", "Be careful lest you fall."),
+    ("no_matter_wh", "No matter what happens, we will go."),
+    ("no_matter_wh", "No matter how hard he tries, he fails."),
+    ("minor_interrogatives", "What if she says no?"),
+    ("minor_interrogatives", "How come you are late?"),
+    ("minor_interrogatives", "Why not try again?"),
+    ("minor_interrogatives", "Suppose we leave early."),
+    ("as_for_topic", "As for me, I prefer tea."),
+    ("not_that_clause", "Not that I care."),
+    ("not_that_clause", "Not that it matters."),
+    ("absolute_extended", "There being no objection, we proceeded."),
+    ("absolute_extended", "The rules notwithstanding, he entered."),
+    ("absolute_extended", "There is no denying that she won."),
+    ("concessive_formula", "Try as he might, he failed."),
+    ("concessive_formula", "Much as I like it, I cannot buy it."),
+    ("had_best", "You had best leave now."),
+    ("view_to_gerund", "He trained with a view to winning."),
+    ("exclamatory_inversion", "Am I ever tired!"),
+    ("exclamatory_inversion", "Boy, did I get lucky."),
+];
+
+#[test]
+fn report_eighth_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut valid = 0;
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+
+    for (module, sentence) in CASES8 {
+        match v.validate_simple(sentence) {
+            ValidationResult::Valid => valid += 1,
+            other => {
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("{:?}  tags={:?}", other, tags)));
+            }
+        }
+    }
+
+    println!("\n=== Eighth-wave coverage: {} cases ===", CASES8.len());
+    println!("  VALID:   {}", valid);
+    println!("  NON-VALID: {}", failures.len());
+    if !failures.is_empty() {
+        println!("\n--- Non-valid cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    println!();
+    assert!(failures.is_empty(), "{} non-valid eighth-wave case(s)", failures.len());
+}
+
+/// (module, sentence) — ninth wave: residual probe gaps that were cleanly
+/// tagged but lacked a matching frame. Rising-intonation declarative questions,
+/// the semi-modal "dare", object topicalization, and gapping coordination.
+const CASES9: &[(&str, &str)] = &[
+    ("declarative_question", "You are coming?"),
+    ("declarative_question", "You are ready?"),
+    ("declarative_question", "He left already?"),
+    ("dare_semimodal", "He dare not speak."),
+    ("dare_semimodal", "She dare not move."),
+    ("dare_semimodal", "Dare we hope?"),
+    ("topicalization", "That movie, I really liked."),
+    ("topicalization", "That movie, I liked."),
+    ("gapping_ellipsis", "She ordered tea, and he coffee."),
+    ("absolute_extended", "What with the rain and the wind, we stayed home."),
+    ("alternative_question", "Are you coming or not?"),
+    ("alternative_question", "Is it red or not?"),
+    ("alternative_question", "Do you want it or not?"),
+    ("alternative_question", "Will you help or not?"),
+];
+
+#[test]
+fn report_ninth_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut valid = 0;
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+
+    for (module, sentence) in CASES9 {
+        match v.validate_simple(sentence) {
+            ValidationResult::Valid => valid += 1,
+            other => {
+                let tags = v.get_tags(sentence);
+                failures.push((module, sentence, format!("{:?}  tags={:?}", other, tags)));
+            }
+        }
+    }
+
+    println!("\n=== Ninth-wave coverage: {} cases ===", CASES9.len());
+    println!("  VALID:   {}", valid);
+    println!("  NON-VALID: {}", failures.len());
+    if !failures.is_empty() {
+        println!("\n--- Non-valid cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    println!();
+    assert!(failures.is_empty(), "{} non-valid ninth-wave case(s)", failures.len());
+}
+
+/// Advanced (src/patterns/advanced/) two-clause frames: coordination and
+/// trailing adverbial subordination across the number-neutral clause shapes.
+/// These exercise the isolated advanced module loaded last in init_patterns.
+const CASES_ADVANCED: &[&str] = &[
+    // coordination with phrasal / intransitive endings
+    "He walked in, and she sat down.",
+    "She opened the door, and he walked in.",
+    "The dog chased him, and the cat ran.",
+    "The dog was barking, and the cat was sleeping.",
+    // trailing adverbial subordination
+    "The dog slept after the cat ran.",
+    "The boy cried before the bus arrived.",
+    "The cat climbed the tree after the dog was chasing it.",
+    // three-clause polysyndetic chains ("and ... and ...")
+    "He ran and she walked and they sat.",
+    "The dog slept and the cat ran and the bird flew.",
+];
+
+#[test]
+fn report_advanced_pattern_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut failures: Vec<(&str, String)> = Vec::new();
+    for sentence in CASES_ADVANCED {
+        // Accept Valid or Warning (some carry a benign semantic warning); only a
+        // hard Error counts as a coverage failure.
+        match v.validate_simple(sentence) {
+            ValidationResult::Error => {
+                failures.push((sentence, format!("Error  tags={:?}", v.get_tags(sentence))));
+            }
+            _ => {}
+        }
+    }
+
+    println!("\n=== Advanced multi-clause coverage: {} cases ===", CASES_ADVANCED.len());
+    println!("  NON-VALID: {}", failures.len());
+    for (s, info) in &failures {
+        println!("  {:?}\n      {}", s, info);
+    }
+    println!();
+    assert!(failures.is_empty(), "{} advanced multi-clause case(s) errored", failures.len());
+}
+
 /// Known-good / known-bad sentences that must keep their verdict after lexicon
 /// resolver changes. Guards against regressions in core tagging.
 const REGRESSION: &[(&str, bool)] = &[

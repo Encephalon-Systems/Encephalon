@@ -44,6 +44,13 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("freerel_what_vsg_be_noun", vec![
         r(QuestionWord), r(VerbSg), r(VerbBe), r(NounSg),
     ], q.clone());
+    // "What VERBs OBJ is ..." ("What annoys me is noise")
+    lexicon.add_pattern_with_purpose("freerel_what_vsg_obj_be_noun", vec![
+        r(QuestionWord), r(VerbSg), r(PronounObj), r(VerbBe), r(NounSg),
+    ], q.clone());
+    lexicon.add_pattern_with_purpose("freerel_what_vsg_obj_be_adj", vec![
+        r(QuestionWord), r(VerbSg), r(PronounObj), r(VerbBe), r(Adjective),
+    ], q.clone());
     lexicon.add_pattern_with_purpose("freerel_what_vsg_adv_be_noun", vec![
         r(QuestionWord), r(VerbSg), r(Adverb), r(VerbBe), r(NounSg),
     ], q.clone());

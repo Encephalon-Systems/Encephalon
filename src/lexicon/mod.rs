@@ -482,12 +482,15 @@ impl Lexicon {
         //     a copula/auxiliary BE is a present participle, not a predicate noun
         //     ("the cat is running", "the hunter is hiding"). A determiner between
         //     BE and the word ("is a painting") keeps the immediate-prev guard from
-        //     firing, so genuine predicate nouns are untouched.
+        //     firing, so genuine predicate nouns are untouched. The can_be_verb
+        //     guard keeps pure nouns that merely end in "-ing" as predicates
+        //     ("there is something wrong", "that is everything").
         for i in 1..words.len() {
             if is_noun(&tags[i])
                 && tags[i - 1] == WordType::VerbBe
                 && words[i].len() > 4
                 && words[i].ends_with("ing")
+                && can_be_verb(&words[i])
             {
                 tags[i] = WordType::VerbIng;
             }
@@ -1114,7 +1117,16 @@ impl Lexicon {
             .filter(|p| p.is_echo_question())
             .collect()
     }
-    
+
+    /// Get the advanced multi-clause patterns (src/patterns/advanced/). These
+    /// are namespaced with an `mc_` prefix when registered (distinct from the
+    /// `adv_` prefix used for single adverbial-clause patterns).
+    pub fn get_advanced_patterns(&self) -> Vec<&Pattern> {
+        self.patterns.iter()
+            .filter(|p| p.name.starts_with("mc_"))
+            .collect()
+    }
+
     /// Public method to check if a pattern matches (for debugging)
     pub fn does_pattern_match(&self, words: &[String], pattern_name: &str) -> bool {
         if let Some(pattern) = self.patterns.iter().find(|p| p.name == pattern_name) {

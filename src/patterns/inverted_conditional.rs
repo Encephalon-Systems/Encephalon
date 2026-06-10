@@ -113,6 +113,18 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl),
         r(WordType::PronounSubj), r(WordType::Auxiliary), r(WordType::VerbPl)
     ], sentence.clone());
+
+    // "Should you need help call me." — the bare object ("help") and the
+    // imperative verb ("call") both resolve to VerbPl, so the as-resolved
+    // sequence is listed alongside the noun-object reading.
+    lexicon.add_pattern_with_purpose("inv_cond_should_subj_verb_verb_verb_obj", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::VerbPl), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], sentence.clone());
+    lexicon.add_pattern_with_purpose("inv_cond_should_subj_verb_noun_verb_obj", vec![
+        r(WordType::Auxiliary), r(WordType::PronounSubj), r(WordType::VerbPl),
+        r(WordType::NounSg), r(WordType::VerbPl), r(WordType::PronounObj)
+    ], sentence.clone());
     
     // With main clause containing "then"
     lexicon.add_pattern_with_purpose("inv_cond_had_subj_pastpart_then_subj_modal_have", vec![

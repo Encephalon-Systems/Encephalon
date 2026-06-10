@@ -57,6 +57,8 @@ fn load_thoughts(lexicon: &mut Lexicon) {
         "reason", "logic", "rationale", "justification", "explanation",
         "secret", "mystery", "puzzle", "enigma", "riddle", "conundrum",
         "truth", "fact", "reality", "certainty", "absoluteness",
+        "extent", "verge", "brink",
+        "something", "anything", "everything", "nothing",
         "lie", "falsehood", "deception", "illusion", "misconception",
     ]);
 }
@@ -183,7 +185,8 @@ fn load_business(lexicon: &mut Lexicon) {
         "office", "workspace", "headquarters", "branch", "location", "facility",
         "profit", "revenue", "income", "earnings", "gain", "return",
         "loss", "expense", "cost", "spending", "expenditure", "outlay",
-        "investment", "capital", "funds", "money", "cash", "currency",
+        "investment", "capital", "funds", "money", "cash", "currency", "budget",
+        "prize", "reward", "award",
         "contract", "agreement", "deal", "transaction", "sale", "purchase",
     ]);
 }
