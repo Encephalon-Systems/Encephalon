@@ -679,6 +679,36 @@ impl Lexicon {
             }
         }
 
+        // ── Predicate adjective after a copula → Adjective ──
+        // "the box is short", "the lamp is light": a noun/verb homograph with an
+        // adjective sense sitting right after a copular be-form is a predicate
+        // adjective. Only a word whose *primary* type is a content type (noun/
+        // adjective/verb) qualifies — this excludes function words that merely
+        // carry a marginal adjective sense ("no", "late", "on": primarily adverb/
+        // preposition), which after a copula still head a PP/NP ("is on the
+        // table", "is no use crying"). The following-noun-phrase guard catches the
+        // remaining modifier cases, and VerbPast is excluded so passives ("is
+        // broken") keep their participle reading.
+        if let Some(prev) = prev_word {
+            let content_primary = matches!(self.get_type_dynamic(word),
+                WordType::NounSg | WordType::NounPl | WordType::Adjective
+                | WordType::VerbBase | WordType::VerbPl | WordType::VerbSg);
+            let next_starts_np = next_word.map_or(false, |nw| {
+                self.has_type(nw, &WordType::Determiner)
+                    || self.has_type(nw, &WordType::NounSg)
+                    || self.has_type(nw, &WordType::NounPl)
+                    || matches!(self.get_type_dynamic(nw), WordType::NounSg | WordType::NounPl)
+            });
+            if matches!(self.get_type_dynamic(prev), WordType::VerbBe)
+                && content_primary
+                && types.iter().any(|t| *t == WordType::Adjective)
+                && !types.iter().any(|t| *t == WordType::VerbPast)
+                && !next_starts_np
+            {
+                return WordType::Adjective;
+            }
+        }
+
         // ── Determiner/Adjective before this word → prefer noun (even if verb-only) ──
         // Exclude degree adverbs that also carry an Adjective sense ("rather", "so",
         // "very", "too"): "would rather stay" — stay is a verb, not a noun.

@@ -42,6 +42,8 @@ fn load_aquatic(lexicon: &mut Lexicon) {
         "turtle", "sea turtle", "green turtle", "leatherback", "loggerhead",
         "crocodile", "alligator", "caiman", "gharial", "saltwater croc",
         "frog", "toad", "newt", "salamander", "axolotl", "mudpuppy",
+        "seahorse", "stingray", "manta ray", "barnacle", "sea urchin", "anemone",
+        "krill", "plankton", "coral", "sponge", "sea cucumber", "sand dollar",
     ]);
 }
 
@@ -66,6 +68,8 @@ fn load_birds(lexicon: &mut Lexicon) {
         "woodpecker", "pileated", "downy", "hairy", "red bellied",
         "kingfisher", "heron", "egret", "crane", "stork", "ibis", "flamingo",
         "peacock", "peafowl", "pheasant", "quail", "partridge", "grouse",
+        "pelican", "ostrich", "emu", "toucan", "puffin", "albatross",
+        "swallow", "swift", "wren", "finch", "starling", "nightingale",
         "turkey", "wild turkey", "ocellated turkey", "chicken", "rooster", "hen",
     ]);
 }
@@ -136,6 +140,8 @@ fn load_wild_mammals(lexicon: &mut Lexicon) {
         "hyena", "spotted hyena", "striped hyena", "brown hyena", "aardwolf",
         "jackal", "coyote", "dingo", "feral dog", "african wild dog",
         "meerkat", "mongoose", "civet", "genet", "fossa",
+        "armadillo", "platypus", "anteater", "sloth", "lemur", "aardvark",
+        "weasel", "stoat", "ferret", "wolverine", "pangolin", "tapir",
     ]);
 }
 

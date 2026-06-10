@@ -20,6 +20,9 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "sluggishly", "deliberately", "unhurriedly", "expeditiously",
         "hurriedly", "briskly", "cursorily", "perfunctorily",
         "expeditiously",
+        "wearily", "clumsily", "gracefully", "eagerly", "reluctantly", "anxiously",
+        "cheerfully", "bitterly", "nervously", "calmly", "boldly", "cautiously",
+        "fiercely", "recklessly", "stubbornly", "timidly", "humbly", "sincerely",
     ]);
     
     // Emotional manner adverbs

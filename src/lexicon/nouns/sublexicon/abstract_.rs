@@ -77,6 +77,11 @@ fn load_qualities(lexicon: &mut Lexicon) {
         "sound", "noise", "tone", "pitch", "volume", "resonance",
         "taste", "flavor", "savor", "tang", "relish", "zest",
         "smell", "odor", "scent", "fragrance", "aroma", "stink",
+        // Character virtues & vices
+        "honesty", "loyalty", "courage", "patience", "generosity", "humility",
+        "kindness", "compassion", "integrity", "diligence", "modesty", "sincerity",
+        "arrogance", "jealousy", "envy", "greed", "pride", "vanity",
+        "cowardice", "cruelty", "laziness", "stubbornness", "selfishness", "deceit",
     ]);
 }
 
@@ -162,6 +167,10 @@ fn load_society(lexicon: &mut Lexicon) {
         "society", "culture", "civilization", "humanity", "mankind", "people",
         "economy", "market", "industry", "commerce", "trade", "business",
         "politics", "government", "policy", "law", "regulation", "rule",
+        "democracy", "republic", "monarchy", "dictatorship", "oligarchy", "anarchy",
+        "capitalism", "socialism", "communism", "fascism", "federalism", "populism",
+        "inflation", "deflation", "recession", "depression", "surplus", "deficit",
+        "taxation", "unemployment", "globalization", "election", "campaign", "referendum",
         "education", "learning", "schooling", "training", "instruction", "class",
         "poverty", "wealth", "prosperity",
         "science", "research", "study", "investigation", "experiment", "discovery",
@@ -215,6 +224,14 @@ fn load_science(lexicon: &mut Lexicon) {
         "medicine", "health", "wellness", "healing", "treatment", "therapy",
         "psychology", "mind", "behavior", "cognition", "emotion", "thought",
         "sociology", "society", "culture", "group", "community", "population",
+        // More disciplines
+        "economics", "linguistics", "anthropology", "archaeology", "botany",
+        "zoology", "ecology", "genetics", "neuroscience", "meteorology",
+        "algebra", "geometry", "calculus", "trigonometry", "arithmetic", "statistics",
+        // Physical concepts
+        "gravity", "friction", "velocity", "momentum", "energy", "force",
+        "molecule", "atom", "electron", "proton", "neutron", "particle",
+        "voltage", "current", "frequency", "wavelength", "mass", "density",
     ]);
 }
 

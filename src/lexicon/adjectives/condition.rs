@@ -47,8 +47,9 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "distraught", "hysterical", "unhinged", "deranged", "unraveled",
         
         // Appearance-based condition
-        "tidy", "neat", "orderly", "well-kept", "well-maintained",
+        "tidy", "untidy", "neat", "orderly", "well-kept", "well-maintained",
         "messy", "cluttered", "disorganized", "chaotic", "haphazard",
+        "spotless", "immaculate", "filthy", "grimy", "soiled", "pristine",
         "shabby", "dilapidated", "run-down", "decrepit", "ramshackle",
     ]);
     

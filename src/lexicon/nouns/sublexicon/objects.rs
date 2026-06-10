@@ -61,6 +61,8 @@ fn load_kitchen(lexicon: &mut Lexicon) {
         "kettle", "teapot", "coffeemaker", "toaster", "blender", "mixer",
         "microwave", "oven", "stove", "range", "grill", "refrigerator",
         "freezer", "dishwasher", "sink", "faucet", "tap", "sponge",
+        "fridge", "colander", "strainer", "grater", "peeler", "whisk",
+        "ladle", "spatula", "tongs", "corkscrew", "rolling pin", "cutting board",
         "soap", "detergent", "towel", "napkin", "placemat", "tablecloth",
     ]);
 }
@@ -77,6 +79,8 @@ fn load_clothing(lexicon: &mut Lexicon) {
         "dress", "gown", "robe", "nightgown", "pajamas", "nightshirt",
         "pant", "trouser", "jean", "short", "skirt", "legging", "khaki",
         "tie", "bowtie", "belt", "suspenders", "scarf", "shawl", "wrap",
+        "sunglasses", "earring", "necklace", "bracelet", "handbag", "briefcase",
+        "keychain", "lanyard", "cufflink", "brooch", "anklet", "headband",
     ]);
 }
 
@@ -101,6 +105,7 @@ fn load_media(lexicon: &mut Lexicon) {
         "book", "novel", "textbook", "manual", "guide", "handbook",
         "magazine", "journal", "periodical", "newspaper", "publication",
         "report", "document", "paper", "essay", "article", "review",
+        "poem", "verse", "menu", "draft", "leaflet", "pamphlet", "brochure",
         "letter", "note", "memo", "message", "fax", "telegram",
         "photo", "picture", "image", "snapshot", "portrait", "landscape",
         "painting", "drawing", "sketch", "illustration", "cartoon", "comic",
@@ -125,6 +130,12 @@ fn load_electronics(lexicon: &mut Lexicon) {
         "sensor", "detector", "scanner", "reader", "beacon",
         "battery", "cell", "charger", "adapter", "cable", "wire", "cord",
         "plug", "socket", "outlet", "port", "connector", "jack",
+        // Software & digital
+        "software", "hardware", "browser", "database", "app", "website",
+        "spreadsheet", "firewall", "operating system", "interface", "network",
+        // Optical & measuring instruments
+        "microscope", "telescope", "binoculars", "barometer", "compass",
+        "thermometer", "satellite", "magnifier", "periscope", "spectrometer",
     ]);
 }
 

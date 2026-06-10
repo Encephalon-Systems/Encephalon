@@ -28,6 +28,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "reliable", "dependable", "trustworthy", "responsible",
         "ambitious", "driven", "motivated", "determined", "persistent",
         "organized", "neat", "tidy", "methodical", "systematic",
+        "fierce", "cautious", "diligent", "stubborn", "vain", "timid",
+        "reckless", "arrogant", "selfish", "ruthless", "gentle", "assertive",
     ]);
     
     // Neutral traits

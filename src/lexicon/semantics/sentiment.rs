@@ -55,6 +55,55 @@ static SENTIMENT_WORDS: Lazy<HashMap<&'static str, f32>> = Lazy::new(|| {
         m.insert(word, -1.0);
     }
 
+    // ── Lexicon top-up ───────────────────────────────────────────────────────
+
+    // More mildly positive.
+    for word in ["adequate", "reasonable", "tidy", "neat", "polite", "patient",
+        "loyal", "honest", "sincere", "humble", "modest", "generous", "cozy",
+        "snug", "lively", "vibrant", "promising", "favorable", "agreeable",
+        "welcome", "refreshing", "soothing", "tender", "graceful"] {
+        m.insert(word, 0.5);
+    }
+
+    // More positive.
+    for word in ["delightful", "charming", "elegant", "splendid",
+        "courageous", "thoughtful", "loving", "caring", "devoted", "triumphant",
+        "victorious", "prosperous", "thriving", "blissful", "radiant", "uplifting",
+        "heartening", "rewarding", "enchanting", "remarkable", "admirable",
+        "praiseworthy"] {
+        m.insert(word, 0.8);
+    }
+
+    // More very positive.
+    for word in ["sublime", "transcendent", "peerless", "unrivaled", "matchless",
+        "impeccable", "exquisite", "majestic", "heavenly", "miraculous"] {
+        m.insert(word, 1.0);
+    }
+
+    // More mildly negative.
+    for word in ["mediocre", "bland", "stale", "drab", "shabby", "flimsy",
+        "sloppy", "tedious", "monotonous", "forgettable", "underwhelming",
+        "inconvenient", "tiresome", "irksome", "petty", "stubborn", "gloomy",
+        "uneasy", "restless", "sour", "bleak"] {
+        m.insert(word, -0.5);
+    }
+
+    // More negative.
+    for word in ["dreary", "hostile", "vicious", "spiteful", "malicious",
+        "wretched", "pathetic", "useless", "worthless", "hopeless", "helpless",
+        "frightening", "alarming", "distressing", "heartbreaking", "shameful",
+        "disgraceful", "repulsive", "revolting", "sickening", "vile", "wicked",
+        "corrupt", "greedy", "arrogant", "obnoxious"] {
+        m.insert(word, -0.8);
+    }
+
+    // More very negative.
+    for word in ["abhorrent", "loathsome", "despicable", "heinous", "gruesome",
+        "ghastly", "nightmarish", "calamitous", "ruinous", "cataclysmic",
+        "hellish", "agonizing"] {
+        m.insert(word, -1.0);
+    }
+
     m
 });
 

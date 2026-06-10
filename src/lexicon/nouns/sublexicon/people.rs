@@ -59,7 +59,19 @@ pub fn load(lexicon: &mut Lexicon) {
         "astronaut", "carrier", "clerk",
     ];
     add_many(lexicon, &occupations);
-    
+
+    // Medical specialists, performing/visual artists, and skilled trades.
+    add_many(lexicon, &[
+        "psychiatrist", "psychologist", "pediatrician", "dermatologist",
+        "cardiologist", "neurologist", "radiologist", "anesthesiologist",
+        "optometrist", "physician", "paramedic", "midwife",
+        "violinist", "pianist", "guitarist", "drummer", "cellist", "flutist",
+        "composer", "conductor", "vocalist", "soloist", "performer", "comedian",
+        "sculptor", "novelist", "playwright", "illustrator", "animator", "curator",
+        "welder", "mason", "roofer", "locksmith", "machinist", "blacksmith",
+        "surveyor", "contractor", "landscaper", "plasterer", "glazier", "paver",
+    ]);
+
     // =====================================================
     // FAMILY RELATIONS
     // =====================================================
@@ -71,6 +83,8 @@ pub fn load(lexicon: &mut Lexicon) {
         "in law", "mother", "nephew", "niece", "parent", "relative",
         "sibling", "sister", "son", "spouse", "stepdaughter", "stepfather",
         "stepmother", "stepson", "twin", "uncle", "wife",
+        "widow", "widower", "orphan", "fiance", "fiancee", "godparent",
+        "godmother", "godfather", "godchild", "stepsister", "stepbrother", "kin",
     ]);
     
     // =====================================================
@@ -88,6 +102,8 @@ pub fn load(lexicon: &mut Lexicon) {
         "slave", "stranger", "subordinate", "superior", "supervisor",
         "teammate", "tenant", "trainer", "trustee", "visitor",
         "alien", "foreigner", "immigrant", "newcomer", "outsider",
+        "knight", "squire", "noble", "peasant", "monk", "nun",
+        "warrior", "soldier", "sailor", "scout", "ranger", "pioneer",
     ]);
 
     // =====================================================

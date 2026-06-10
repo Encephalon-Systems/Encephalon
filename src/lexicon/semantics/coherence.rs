@@ -63,11 +63,20 @@ impl CoherenceChecker {
     
     /// Tag-aware coherence check. Unlike `check`, this uses the validator's
     /// resolved POS tags to locate the real subject head noun and main (action)
-    /// verb, then applies a *conservative* selectional restriction: it flags a
-    /// claim only when an unambiguously inanimate subject is paired with a verb
-    /// that requires a sentient/animate agent (e.g. "the rock sleeps"). When no
-    /// subject+action-verb pair is present (questions, fragments, copular
-    /// "X is Y"), it returns None — there is nothing to judge.
+    /// verb, then applies *conservative* selectional restrictions. Two kinds:
+    ///
+    /// 1. **Subject animacy** — flagged only when an unambiguously inanimate
+    ///    subject is paired with a verb that requires a sentient/animate agent
+    ///    (e.g. "the rock sleeps").
+    /// 2. **Object selection** — flagged only when a verb with a clear object
+    ///    requirement (eat → edible, drink → drinkable, ride → rideable,
+    ///    marry → a person) takes a direct object whose semantic field is a
+    ///    known concrete kind outside that requirement (e.g. "the man eats a
+    ///    car"). Oblique nouns behind a preposition are never treated as the
+    ///    object, and abstract/unknown objects draw no opinion.
+    ///
+    /// When no subject+action-verb pair is present (questions, fragments,
+    /// copular "X is Y"), it returns None — there is nothing to judge.
     pub fn check_tagged(&self, words: &[String], tags: &[WordType]) -> Option<CoherenceResult> {
         let (subj_i, verb_i) = find_subject_and_verb(tags)?;
         let subject = words[subj_i].to_lowercase();
@@ -81,6 +90,21 @@ impl CoherenceChecker {
             if let Some(base) = animate_verb_base(&verb) {
                 violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
                 score -= 0.6;
+            }
+        }
+
+        // Object selectional restriction: e.g. you can eat food but not a car.
+        if let Some((base, sel)) = object_selection(&verb) {
+            if let Some(obj_i) = find_object(tags, verb_i) {
+                let object = words[obj_i].to_lowercase();
+                let obj_field = get_semantic_field(&object);
+                if is_concrete(&obj_field) && !sel.allowed.contains(&obj_field) {
+                    violations.push(format!(
+                        "can't '{}' {} '{}' — '{}' isn't {}",
+                        base, indefinite_article(&object), object, object, sel.label
+                    ));
+                    score -= 0.6;
+                }
             }
         }
 
@@ -152,8 +176,8 @@ fn animacy(field: &SemanticField) -> Animacy {
     use SemanticField::*;
     match field {
         Animal | Human | Family => Animacy::Animate,
-        Artifact | Vehicle | Building | Food | Clothing | Tool | Plant | Body
-        | Nature | Weather | Shape | Color | Sound | Thought | Time => Animacy::Inanimate,
+        Artifact | Vehicle | Building | Food | Liquid | Clothing | Tool | Plant
+        | Body | Nature | Weather | Shape | Color | Sound | Thought | Time | Text => Animacy::Inanimate,
         _ => Animacy::Unknown,
     }
 }
@@ -216,6 +240,117 @@ fn animate_verb_base(verb: &str) -> Option<&'static str> {
         .find_map(|l| ANIMATE_VERBS.get(l.as_str()).copied())
 }
 
+/// A verb that constrains the semantic kind of its direct object. `allowed`
+/// lists the object fields that make sense; `label` describes the requirement
+/// for the message (e.g. "edible").
+struct ObjSel {
+    verbs: &'static [&'static str],
+    allowed: &'static [SemanticField],
+    label: &'static str,
+}
+
+/// Verbs with a clear, hard-to-argue object requirement. Deliberately small and
+/// high-precision — each entry is a verb whose unacceptable objects are
+/// uncontroversial, so the check stays false-positive-averse. Polysemous verbs
+/// ("build", "kill", "drive", "play", "wear") are intentionally omitted because
+/// their idiomatic/metaphoric objects would trip false alarms.
+static OBJECT_SELECTION: Lazy<Vec<ObjSel>> = Lazy::new(|| {
+    use SemanticField::*;
+    vec![
+        // Ingestion — animals can be prey, so Animal counts as edible; liquids
+        // can be consumed too (eat soup / drink water share an ingestible kind).
+        ObjSel {
+            verbs: &[
+                "eat", "devour", "chew", "munch", "swallow", "gobble", "nibble",
+                "bite", "gnaw", "chomp",
+            ],
+            allowed: &[Food, Liquid, Plant, Animal, Body],
+            label: "edible",
+        },
+        // Drinking — strictly a liquid now that liquids are their own field.
+        ObjSel {
+            verbs: &["drink", "sip", "gulp", "guzzle", "swig", "slurp"],
+            allowed: &[Liquid],
+            label: "drinkable",
+        },
+        // Riding — vehicles and mountable animals.
+        ObjSel {
+            verbs: &["ride", "mount"],
+            allowed: &[Vehicle, Animal],
+            label: "rideable",
+        },
+        // Marrying — you marry a person.
+        ObjSel {
+            verbs: &["marry", "wed"],
+            allowed: &[Human, Family],
+            label: "a person",
+        },
+        // Reading / writing — the object must be something textual.
+        ObjSel {
+            verbs: &["read", "reread", "proofread", "skim"],
+            allowed: &[Text],
+            label: "readable",
+        },
+        ObjSel {
+            verbs: &["write", "rewrite", "pen", "scribble", "draft", "compose"],
+            allowed: &[Text],
+            label: "something written",
+        },
+    ]
+});
+
+/// If `verb` (in any common inflection) constrains its object, return
+/// (canonical base, restriction); otherwise None.
+fn object_selection(verb: &str) -> Option<(&'static str, &'static ObjSel)> {
+    for lemma in verb_lemmas(verb) {
+        for sel in OBJECT_SELECTION.iter() {
+            if let Some(base) = sel.verbs.iter().find(|v| **v == lemma) {
+                return Some((base, sel));
+            }
+        }
+    }
+    None
+}
+
+/// "a" or "an" for a readable message, by the leading sound (approximated by
+/// the first letter — good enough for the common nouns this check sees).
+fn indefinite_article(word: &str) -> &'static str {
+    match word.chars().next().map(|c| c.to_ascii_lowercase()) {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    }
+}
+
+/// Concrete, physically-typed fields whose membership is a reliable signal for
+/// object selection. Abstract / unknown fields are excluded so they draw no
+/// opinion (consistent with the animacy check's treatment of `Unknown`).
+fn is_concrete(field: &SemanticField) -> bool {
+    use SemanticField::*;
+    matches!(
+        field,
+        Animal | Human | Plant | Artifact | Vehicle | Building | Food | Liquid
+            | Clothing | Tool | Body | Nature | Text
+    )
+}
+
+/// Locate the head noun of the verb's *direct* object: the first noun after the
+/// verb, skipping determiners/adjectives/numerals. Returns None the moment a
+/// preposition, conjunction, or another verb intervenes — that means any noun
+/// beyond it is oblique (e.g. "eats *at the table*"), not a direct object.
+fn find_object(tags: &[WordType], verb_i: usize) -> Option<usize> {
+    use WordType::*;
+    for (offset, t) in tags[verb_i + 1..].iter().enumerate() {
+        match t {
+            NounSg | NounPl => return Some(verb_i + 1 + offset),
+            // Pre-head modifiers that can sit before the object noun.
+            Determiner | Adjective | Adverb | Number | Ordinal | Apostrophe => continue,
+            // Anything else ends the noun phrase: no clean direct object.
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// Candidate base forms for an inflected verb surface form, covering regular
 /// -s/-es/-ing/-ed plus a few common irregular past forms.
 fn verb_lemmas(word: &str) -> Vec<String> {
@@ -228,11 +363,20 @@ fn verb_lemmas(word: &str) -> Vec<String> {
         ("saw", "see"), ("heard", "hear"), ("woke", "wake"),
         ("said", "say"), ("spoke", "speak"), ("sang", "sing"),
         ("understood", "understand"), ("dreamt", "dream"), ("told", "tell"),
+        ("rode", "ride"), ("bit", "bite"), ("ate", "eat"),
     ];
     for (form, base) in IRREGULAR {
         if w == *form {
             out.push((*base).to_string());
         }
+    }
+
+    // Consonant + y inflections: marries/married -> marry, carries -> carry.
+    if let Some(s) = w.strip_suffix("ies") {
+        out.push(format!("{}y", s));
+    }
+    if let Some(s) = w.strip_suffix("ied") {
+        out.push(format!("{}y", s));
     }
 
     if let Some(s) = w.strip_suffix("ing") {
@@ -299,6 +443,120 @@ mod tests {
         // pronoun "it sleeps" -> subject field unknown -> no opinion
         let r = check(&["it", "sleeps"], vec![PronounSubj, VerbSg]).unwrap();
         assert!(r.plausible);
+    }
+
+    #[test]
+    fn edible_object_is_required_for_eat() {
+        // "the man eats a car" — a car is not edible.
+        let r = check(
+            &["the", "man", "eats", "a", "car"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations.iter().any(|v| v.contains("edible")));
+    }
+
+    #[test]
+    fn sensible_objects_pass_selectional_checks() {
+        // food, plant, and animal objects are all edible / rideable as expected
+        for (words, tags) in [
+            (vec!["the", "cow", "eats", "grass"], vec![Determiner, NounSg, VerbSg, NounSg]),
+            (vec!["the", "man", "eats", "an", "apple"], vec![Determiner, NounSg, VerbSg, Determiner, NounSg]),
+            (vec!["she", "rides", "a", "horse"], vec![PronounSubj, VerbSg, Determiner, NounSg]),
+            (vec!["the", "child", "drinks", "the", "milk"], vec![Determiner, NounSg, VerbSg, Determiner, NounSg]),
+        ] {
+            let r = check(&words, tags).unwrap();
+            assert!(r.plausible, "{:?} should be plausible: {:?}", words, r.violations);
+        }
+    }
+
+    #[test]
+    fn unrideable_and_undrinkable_objects_are_flagged() {
+        let r = check(
+            &["she", "rides", "the", "table"],
+            vec![PronounSubj, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("rideable")));
+
+        let r = check(
+            &["the", "child", "drinks", "the", "table"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("drinkable")));
+    }
+
+    #[test]
+    fn marry_requires_a_person() {
+        // present 3sg "marries" and past "married" must both lemmatize to marry
+        let r = check(
+            &["she", "marries", "a", "car"],
+            vec![PronounSubj, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("a person")));
+        let r = check(
+            &["the", "woman", "married", "a", "doctor"],
+            vec![Determiner, NounSg, VerbPast, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "marrying a doctor is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn read_and_write_require_text() {
+        // "she reads a book" — book is Text now.
+        let r = check(
+            &["she", "reads", "a", "book"],
+            vec![PronounSubj, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "reading a book is fine: {:?}", r.violations);
+        // "she reads a car" — a car is not readable.
+        let r = check(
+            &["she", "reads", "a", "car"],
+            vec![PronounSubj, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("readable")));
+        // "the author writes a letter" — letter is Text.
+        let r = check(
+            &["the", "author", "writes", "a", "letter"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "writing a letter is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn drink_now_requires_a_liquid_not_just_food() {
+        // Liquids split out of Food: solid food is no longer drinkable.
+        let r = check(
+            &["the", "child", "drinks", "an", "apple"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("drinkable")));
+        // ...but a true liquid passes, and is still edible for "eat".
+        let r = check(
+            &["the", "child", "drinks", "the", "juice"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "juice is drinkable: {:?}", r.violations);
+    }
+
+    #[test]
+    fn oblique_noun_behind_preposition_is_not_the_object() {
+        // "the man eats at the restaurant" — restaurant is oblique, not eaten.
+        let r = check(
+            &["the", "man", "eats", "at", "the", "restaurant"],
+            vec![Determiner, NounSg, VerbSg, Preposition, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "oblique object must not be flagged: {:?}", r.violations);
     }
 
     #[test]

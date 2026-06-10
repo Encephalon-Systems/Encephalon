@@ -220,6 +220,17 @@ mod dare_semimodal;
 mod topicalization;
 mod gapping_ellipsis;
 
+// Tenth wave - noun-phrase modifier coverage (PP postmodifiers, stacked
+// adjectives, fronted PPs, coordinated subjects, intensified adjectives).
+mod np_pp_postmodifier;
+mod stacked_adjectives;
+mod np_pp_transitive;
+mod fronted_pp_clause;
+mod coordinated_subjects;
+mod intensified_adjective;
+mod object_modifiers;
+mod np_modifier_extras;
+
 mod clause_coordination;
 mod clause_expansion;
 
@@ -451,6 +462,16 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     dare_semimodal::load(lexicon);
     topicalization::load(lexicon);
     gapping_ellipsis::load(lexicon);
+
+    // Tenth wave - noun-phrase modifier coverage.
+    np_pp_postmodifier::load(lexicon);
+    stacked_adjectives::load(lexicon);
+    np_pp_transitive::load(lexicon);
+    fronted_pp_clause::load(lexicon);
+    coordinated_subjects::load(lexicon);
+    intensified_adjective::load(lexicon);
+    object_modifiers::load(lexicon);
+    np_modifier_extras::load(lexicon);
 
     clause_coordination::load(lexicon);
     clause_expansion::load(lexicon);

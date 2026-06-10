@@ -17,13 +17,14 @@ mod adjectives;
 mod verbs;
 mod nouns;
 mod adverbs;
+mod concrete;
 
 use std::collections::HashMap;
 use once_cell::sync::Lazy;
 
 use super::WordType;
 use super::multi_def_speech::{WordSense, get_senses};
-use super::semantics::{WordNet, related_words};
+use super::semantics::{WordNet, related_words, get_semantic_field, SemanticField};
 
 /// A consolidated lexical entry: every known sense of a word (each with its part
 /// of speech, definition, synonyms and antonyms), plus loosely-related words drawn
@@ -33,6 +34,14 @@ pub struct LexicalEntry {
     pub word: String,
     pub senses: Vec<WordSense>,
     pub related: Vec<String>,
+    /// Broader categories this word falls under ("dog" → mammal, animal).
+    pub hypernyms: Vec<String>,
+    /// More specific kinds of this word ("animal" → dog, cat).
+    pub hyponyms: Vec<String>,
+    /// What this word is a part of ("wheel" → car, bicycle).
+    pub part_of: Vec<String>,
+    /// The constituent parts of this word ("car" → wheel, engine).
+    pub parts: Vec<String>,
 }
 
 impl LexicalEntry {
@@ -54,9 +63,14 @@ impl LexicalEntry {
             .collect()
     }
 
-    /// True when nothing useful was found (no senses and no related words).
+    /// True when nothing useful was found (no senses, relations, or related words).
     pub fn is_empty(&self) -> bool {
-        self.senses.is_empty() && self.related.is_empty()
+        self.senses.is_empty()
+            && self.related.is_empty()
+            && self.hypernyms.is_empty()
+            && self.hyponyms.is_empty()
+            && self.part_of.is_empty()
+            && self.parts.is_empty()
     }
 }
 
@@ -95,6 +109,7 @@ static THESAURUS: Lazy<HashMap<&'static str, Vec<WordSense>>> = Lazy::new(|| {
         .chain(verbs::entries())
         .chain(nouns::entries())
         .chain(adverbs::entries())
+        .chain(concrete::entries())
     {
         map.entry(word).or_default().push(sense);
     }
@@ -141,7 +156,43 @@ pub fn lookup(word: &str) -> Option<LexicalEntry> {
 
     let related = related_words(&key);
 
-    let entry = LexicalEntry { word: key, senses, related };
+    // 4. Structural relations from WordNet: broader/narrower terms and part-of.
+    let hypernyms = WORDNET.get_hypernyms(&key);
+    let hyponyms = WORDNET.get_hyponyms(&key);
+    let part_of = WORDNET.get_parts_of(&key);
+    let parts = WORDNET.get_parts(&key);
+
+    // 5. Gap closure: every word the engine reasons about should be definable.
+    //    When no authored or homograph sense carries a definition, synthesize a
+    //    gloss from the word's structural relations (hypernym → part-of → field).
+    //    Authored definitions always win because they are added first.
+    if senses.iter().all(|s| s.definition.is_none()) {
+        if let Some((pos, def)) = synthesize_definition(&key, &hypernyms, &part_of) {
+            if let Some(s) = senses
+                .iter_mut()
+                .find(|s| s.part_of_speech == pos && s.definition.is_none())
+            {
+                s.definition = Some(def);
+            } else {
+                senses.push(WordSense {
+                    part_of_speech: pos,
+                    synonyms: Vec::new(),
+                    antonyms: Vec::new(),
+                    definition: Some(def),
+                });
+            }
+        }
+    }
+
+    let entry = LexicalEntry {
+        word: key,
+        senses,
+        related,
+        hypernyms,
+        hyponyms,
+        part_of,
+        parts,
+    };
     if entry.is_empty() { None } else { Some(entry) }
 }
 
@@ -158,6 +209,109 @@ pub fn antonyms(word: &str) -> Vec<String> {
 /// Definitions for a word, each tagged with its part of speech.
 pub fn define(word: &str) -> Vec<(WordType, String)> {
     lookup(word).map(|e| e.definitions()).unwrap_or_default()
+}
+
+// ── Synthesized definitions ───────────────────────────────────────────────────
+
+/// Build a fallback gloss for a word that has no authored definition, using its
+/// structural relations. Returns the part of speech to file it under and the
+/// gloss text, or `None` for a word the engine has no semantic handle on (so the
+/// thesaurus stays silent rather than inventing meaning).
+///
+/// Preference order: a verb field yields an action gloss; otherwise the most
+/// specific hypernym ("eagle" → "a kind of bird"), then a part-of relation
+/// ("wheel" → "a part of a car"), then the bare semantic field ("zebra" → "an
+/// animal").
+fn synthesize_definition(
+    word: &str,
+    hypernyms: &[String],
+    part_of: &[String],
+) -> Option<(WordType, String)> {
+    let field = get_semantic_field(word);
+
+    // Action fields read as verbs; a "kind of"/"part of" gloss would be wrong.
+    if let Some(gloss) = verb_field_gloss(&field) {
+        return Some((WordType::VerbBase, gloss.to_string()));
+    }
+
+    let pos = noun_or_adjective(&field);
+
+    if let Some(h) = hypernyms.first() {
+        return Some((pos, format!("a kind of {}", h)));
+    }
+    if let Some(p) = part_of.first() {
+        return Some((WordType::NounSg, format!("a part of {}", with_article(p))));
+    }
+    field_gloss(&field).map(|g| (pos, g.to_string()))
+}
+
+/// Verb gloss for the action-oriented fields; `None` for everything else.
+fn verb_field_gloss(field: &SemanticField) -> Option<&'static str> {
+    use SemanticField::*;
+    match field {
+        Movement => Some("to move in a particular way"),
+        Communication => Some("to communicate or express something in words"),
+        Creation => Some("to make, build, or bring something into being"),
+        Destruction => Some("to destroy, break, or damage something"),
+        _ => None,
+    }
+}
+
+/// Whether a field's words are adjectival (emotions) or nominal (the default).
+fn noun_or_adjective(field: &SemanticField) -> WordType {
+    match field {
+        SemanticField::Emotion => WordType::Adjective,
+        _ => WordType::NounSg,
+    }
+}
+
+/// A readable noun-phrase gloss for a semantic field; `None` for `Unknown`.
+fn field_gloss(field: &SemanticField) -> Option<&'static str> {
+    use SemanticField::*;
+    Some(match field {
+        Animal => "an animal",
+        Human => "a person",
+        Plant => "a plant",
+        Artifact => "a man-made object",
+        Vehicle => "a vehicle used for transport",
+        Building => "a building or structure",
+        Food => "something eaten as food",
+        Liquid => "a drinkable liquid",
+        Text => "something written or read",
+        Clothing => "an article of clothing",
+        Tool => "a tool or implement",
+        Emotion => "feeling or showing a particular emotion",
+        Thought => "a mental concept or idea",
+        Time => "a unit or period of time",
+        Space => "a spatial position or extent",
+        Quantity => "an amount or quantity",
+        Quality => "a quality or property",
+        Weather => "a weather condition",
+        Nature => "a natural feature of the landscape",
+        Body => "a part of the body",
+        Family => "a member of a family",
+        Work => "something relating to work",
+        Education => "something relating to education",
+        Law => "something relating to law",
+        Medicine => "something relating to medicine",
+        Business => "something relating to business or finance",
+        Politics => "something relating to politics or government",
+        Religion => "something relating to religion",
+        Color => "a color",
+        Shape => "a shape or geometric form",
+        Sound => "a sound",
+        Movement | Communication | Creation | Destruction | Unknown => return None,
+    })
+}
+
+/// Prefix a noun with the appropriate indefinite article.
+fn with_article(noun: &str) -> String {
+    let first = noun.chars().next().map(|c| c.to_ascii_lowercase());
+    let article = match first {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    };
+    format!("{} {}", article, noun)
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -249,5 +403,42 @@ mod tests {
         }
         assert!(synonyms("river").iter().any(|s| s == "stream"));
         assert!(antonyms("mountain").iter().any(|s| s == "valley"));
+    }
+
+    #[test]
+    fn structural_relations_are_surfaced() {
+        // Broader/narrower terms.
+        let dog = lookup("dog").expect("dog should be known");
+        assert!(dog.hypernyms.iter().any(|h| h == "animal"));
+        let animal = lookup("animal").expect("animal should be known via hyponyms");
+        assert!(animal.hyponyms.iter().any(|h| h == "dog"));
+
+        // Part-of relations, both directions.
+        let wheel = lookup("wheel").expect("wheel should be known via meronyms");
+        assert!(wheel.part_of.iter().any(|p| p == "car"));
+        let car = lookup("car").expect("car should be known");
+        assert!(car.parts.iter().any(|p| p == "wheel"));
+    }
+
+    #[test]
+    fn authored_concrete_definitions_beat_the_fallback() {
+        // Words upgraded from a generic field stub to a real gloss in concrete.rs.
+        let zebra = define("zebra");
+        assert!(zebra.iter().any(|(_, d)| d.contains("stripes")),
+            "zebra should have its authored definition, not 'an animal'");
+        assert!(define("elbow").iter().any(|(_, d)| d.contains("joint")));
+        assert!(synonyms("father").iter().any(|s| s == "dad"));
+    }
+
+    #[test]
+    fn synthesized_gloss_closes_relation_based_gaps() {
+        // A word with only a hypernym (no authored entry) gets a "a kind of ..." gloss.
+        let salmon = define("salmon");
+        assert!(salmon.iter().any(|(_, d)| d == "a kind of fish"),
+            "salmon should fall back to a hypernym gloss, got {salmon:?}");
+        // A word with only a part-of relation gets a "a part of ..." gloss.
+        let pedal = define("pedal");
+        assert!(pedal.iter().any(|(_, d)| d.starts_with("a part of")),
+            "pedal should fall back to a part-of gloss, got {pedal:?}");
     }
 }

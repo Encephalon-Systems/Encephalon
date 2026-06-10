@@ -67,6 +67,8 @@ fn load_weather(lexicon: &mut Lexicon) {
         "fog", "mist", "haze", "smog", "cloud", "vapor",
         "hurricane", "cyclone", "typhoon", "tornado", "twister", "whirlwind",
         "drought", "flood", "wildfire", "earthquake", "tsunami", "volcano",
+        "hailstorm", "thunderstorm", "rainstorm", "snowstorm", "windstorm", "sandstorm",
+        "landslide", "mudslide", "sinkhole", "aftershock", "heatwave", "frostbite",
     ]);
 }
 

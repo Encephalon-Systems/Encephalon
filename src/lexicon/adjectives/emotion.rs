@@ -50,6 +50,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "furious", "livid", "incensed", "outraged", "indignant",
         "ecstatic", "euphoric", "blissful", "rapturous", "exultant",
         "despondent", "forlorn", "dejected", "crestfallen", "disheartened",
+        "astonished", "puzzled", "bewildered", "baffled", "perplexed", "dismayed",
+        "thrilled", "elated", "overjoyed", "petrified", "distraught", "flustered",
     ]);
     
     // Social emotions

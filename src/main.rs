@@ -704,8 +704,22 @@ fn show_thesaurus(lexicon: &Lexicon, command: &str, word: &str) {
         }
     }
 
-    if command == ":thesaurus" && !entry.related.is_empty() {
-        println!("  {} {}", "Related:".blue().bold(), entry.related.join(", "));
+    if command == ":thesaurus" {
+        if !entry.hypernyms.is_empty() {
+            println!("  {} {}", "Broader:".cyan().bold(), entry.hypernyms.join(", "));
+        }
+        if !entry.hyponyms.is_empty() {
+            println!("  {} {}", "Kinds:".cyan().bold(), entry.hyponyms.join(", "));
+        }
+        if !entry.part_of.is_empty() {
+            println!("  {} {}", "Part of:".magenta().bold(), entry.part_of.join(", "));
+        }
+        if !entry.parts.is_empty() {
+            println!("  {} {}", "Parts:".magenta().bold(), entry.parts.join(", "));
+        }
+        if !entry.related.is_empty() {
+            println!("  {} {}", "Related:".blue().bold(), entry.related.join(", "));
+        }
     }
 
     println!("{}", "════════════════════════════════════════════════════════".cyan());
@@ -763,7 +777,7 @@ fn print_help() {
     println!("  {} :test      — run validation tests", "▶".green());
     println!("  {} :batch     — validate sentences from a file", "▶".green());
     println!("  {} :suggest   — show spelling suggestions", "▶".green());
-    println!("  {} :thesaurus — define + synonyms + antonyms for a word", "▶".green());
+    println!("  {} :thesaurus — define + synonyms/antonyms + broader/parts for a word", "▶".green());
     println!("  {} :define    — dictionary definition(s) for a word", "▶".green());
     println!("  {} :syn       — synonyms for a word", "▶".green());
     println!("  {} :ant       — antonyms for a word", "▶".green());

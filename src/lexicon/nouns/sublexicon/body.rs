@@ -27,5 +27,10 @@ pub fn load(lexicon: &mut Lexicon) {
         // Internal organs & tissue
         "heart", "lung", "brain", "bone", "muscle", "nerve",
         "vein", "skin", "hair", "tooth",
+
+        // Finer features & landmarks
+        "eyelash", "earlobe", "kneecap", "forearm", "navel", "torso",
+        "knuckle", "thigh", "calf", "shin", "scalp",
+        "artery", "tendon", "ligament", "kidney", "liver", "tonsil",
     ]);
 }

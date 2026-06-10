@@ -15,8 +15,10 @@ pub enum SemanticField {
     Vehicle,
     Building,
     Food,
+    Liquid,
     Clothing,
     Tool,
+    Text,
     
     // Abstract
     Emotion,
@@ -290,6 +292,209 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
         m.insert(religion, SemanticField::Religion);
     }
 
+    // ── Vocabulary top-up ────────────────────────────────────────────────────
+
+    // More emotions (adjectives the sentiment/coherence layers reason about).
+    for emotion in ["furious", "irritated", "delighted", "miserable", "cheerful",
+        "gloomy", "hopeful", "hopeless", "jealous", "envious", "grateful",
+        "ashamed", "guilty", "embarrassed", "surprised", "shocked", "amazed",
+        "curious", "eager", "reluctant", "depressed", "ecstatic", "terrified",
+        "annoyed", "pleased", "disappointed", "satisfied"] {
+        m.insert(emotion, SemanticField::Emotion);
+    }
+
+    // More movement verbs.
+    for movement in ["dash", "sprint", "jog", "stroll", "march", "race", "rush",
+        "wander", "roam", "dart", "glide", "slide", "stagger", "limp", "hop",
+        "leap", "bounce", "tiptoe", "trudge", "scramble", "soar", "dive",
+        "plunge", "descend", "ascend", "approach", "retreat", "depart"] {
+        m.insert(movement, SemanticField::Movement);
+    }
+
+    // More communication verbs.
+    for comm in ["announce", "declare", "mention", "explain", "describe",
+        "report", "state", "claim", "insist", "suggest", "propose", "remind",
+        "warn", "promise", "threaten", "complain", "apologize", "greet",
+        "mutter", "murmur", "exclaim", "narrate", "recite", "lecture", "preach",
+        "gossip", "chat", "converse"] {
+        m.insert(comm, SemanticField::Communication);
+    }
+
+    // More thought / cognition.
+    for thought in ["understanding", "insight", "intuition", "judgment",
+        "assumption", "conclusion", "hypothesis", "perception", "awareness",
+        "consciousness", "intent", "purpose", "motive", "principle", "concept"] {
+        m.insert(thought, SemanticField::Thought);
+    }
+
+    // Sports & games (folded into Work/leisure adjacency via Artifact/Quality is
+    // wrong; give them their own pragmatic home under Movement-adjacent Sound? No
+    // — keep them as Artifact-free Quality-neutral nouns under Education-adjacent
+    // Unknown is unhelpful). Treat well-known equipment as Artifact.
+    for equipment in ["bat", "racket", "racquet", "club", "puck", "net",
+        "goal", "helmet", "glove", "skate", "ski", "paddle", "dumbbell"] {
+        m.insert(equipment, SemanticField::Artifact);
+    }
+
+    // Materials / substances (concrete, inanimate).
+    for material in ["wood", "metal", "iron", "steel", "gold", "silver",
+        "copper", "bronze", "plastic", "rubber", "glass", "stone", "clay",
+        "concrete", "cement", "leather", "cotton", "wool", "silk", "paper",
+        "cardboard", "sand", "mud", "dust", "ash", "coal", "oil", "fuel"] {
+        m.insert(material, SemanticField::Artifact);
+    }
+
+    // More body parts.
+    for body in ["throat", "chin", "cheek", "forehead", "jaw", "lip", "tongue",
+        "thumb", "wrist", "ankle", "hip", "thigh", "calf", "spine", "rib",
+        "lung", "liver", "kidney", "stomach", "nerve", "vein", "nail"] {
+        m.insert(body, SemanticField::Body);
+    }
+
+    // More tools.
+    for tool in ["spade", "trowel", "wheelbarrow", "clamp", "vice", "file",
+        "mallet", "crowbar", "tongs", "tweezers", "stapler", "scalpel",
+        "pickaxe", "sickle", "scythe"] {
+        m.insert(tool, SemanticField::Tool);
+    }
+
+    // Liquids / drinkable substances. Split out of Food (last-insert-wins) so the
+    // sense checker can require a *drinkable* object for "drink" while still
+    // treating these as ingestible by "eat". Soup/stew stay in Food (eaten).
+    for liquid in ["water", "milk", "juice", "coffee", "tea", "wine", "beer",
+        "lemonade", "soda", "cola", "cider", "whiskey", "vodka", "rum", "brandy",
+        "cocktail", "broth", "syrup", "nectar", "cream", "champagne",
+        "ale", "liquor", "punch", "smoothie"] {
+        m.insert(liquid, SemanticField::Liquid);
+    }
+
+    // Text / readable things. Split out of Artifact (last-insert-wins) so the
+    // sense checker can require a *readable* object for "read"/"write".
+    // "paper" is intentionally left as a material (Artifact) — it is ambiguous.
+    for text in ["book", "page", "map", "notebook", "letter", "novel", "poem",
+        "article", "report", "manual", "dictionary", "magazine", "newspaper",
+        "journal", "diary", "essay", "story", "message", "note", "sign", "label",
+        "document", "recipe", "menu", "script", "leaflet", "pamphlet",
+        "brochure", "memo", "headline", "paragraph", "chapter", "verse"] {
+        m.insert(text, SemanticField::Text);
+    }
+
+    // ── Vocabulary-expansion mirror ──────────────────────────────────────────
+    // The fields below mirror the ~330 nouns/adjectives added to the POS
+    // lexicon so the sense checker (animacy + object selection) and the
+    // thesaurus's related-words can reason about them. Ambiguous homographs that
+    // would risk a false animacy flag (calf, swallow, coral, noble, ...) are
+    // deliberately omitted — they stay Unknown ("no opinion").
+
+    // More animals (birds, sea life, mammals).
+    for animal in ["pelican", "ostrich", "emu", "toucan", "puffin", "albatross",
+        "wren", "finch", "starling", "nightingale", "seahorse", "stingray",
+        "barnacle", "krill", "armadillo", "platypus", "anteater", "sloth",
+        "lemur", "aardvark", "weasel", "stoat", "ferret", "wolverine",
+        "pangolin", "tapir"] {
+        m.insert(animal, SemanticField::Animal);
+    }
+
+    // More food (fish, baked goods, dishes, condiments, grains).
+    for food in ["haddock", "mackerel", "herring", "pollock", "tilapia",
+        "catfish", "beetroot", "pretzel", "flatbread", "cornbread", "focaccia",
+        "ciabatta", "baguette", "custard", "pudding", "trifle", "parfait",
+        "mousse", "sherbet", "marinade", "salsa", "pesto", "guacamole",
+        "horseradish", "wasabi", "yeast", "bran", "semolina", "couscous",
+        "quinoa", "millet"] {
+        m.insert(food, SemanticField::Food);
+    }
+
+    // More body parts / landmarks.
+    for body in ["eyelash", "earlobe", "kneecap", "forearm", "navel", "torso",
+        "knuckle", "thigh", "shin", "scalp", "artery", "tendon", "ligament",
+        "tonsil"] {
+        m.insert(body, SemanticField::Body);
+    }
+
+    // More people (medical specialists, performers, trades, roles).
+    for human in ["psychiatrist", "psychologist", "pediatrician", "dermatologist",
+        "cardiologist", "neurologist", "radiologist", "optometrist", "physician",
+        "paramedic", "midwife", "violinist", "pianist", "guitarist", "drummer",
+        "cellist", "flutist", "composer", "conductor", "vocalist", "soloist",
+        "performer", "comedian", "sculptor", "novelist", "playwright",
+        "illustrator", "animator", "curator", "welder", "mason", "roofer",
+        "locksmith", "machinist", "blacksmith", "surveyor", "contractor",
+        "landscaper", "widow", "widower", "orphan", "knight", "squire",
+        "peasant", "monk", "nun", "warrior"] {
+        m.insert(human, SemanticField::Human);
+    }
+
+    // More artifacts (kitchen utensils, accessories, digital, instruments).
+    for artifact in ["fridge", "colander", "strainer", "grater", "peeler",
+        "whisk", "ladle", "spatula", "corkscrew", "sunglasses", "earring",
+        "handbag", "briefcase", "keychain", "lanyard", "cufflink", "brooch",
+        "anklet", "headband", "software", "hardware", "browser", "database",
+        "spreadsheet", "firewall", "microscope", "telescope", "binoculars",
+        "barometer", "compass", "thermometer", "satellite", "magnifier",
+        "periscope"] {
+        m.insert(artifact, SemanticField::Artifact);
+    }
+
+    // More buildings / shops.
+    for building in ["bakery", "grocery", "pharmacy", "deli", "kiosk",
+        "newsstand", "bookstore", "warehouse"] {
+        m.insert(building, SemanticField::Building);
+    }
+
+    // More weather events.
+    for weather in ["hailstorm", "thunderstorm", "rainstorm", "snowstorm",
+        "windstorm", "sandstorm", "heatwave"] {
+        m.insert(weather, SemanticField::Weather);
+    }
+
+    // More natural events / features.
+    for nature in ["landslide", "mudslide", "sinkhole"] {
+        m.insert(nature, SemanticField::Nature);
+    }
+
+    // More ailments.
+    for medicine in ["asthma", "arthritis", "flu", "pneumonia", "sprain",
+        "concussion", "tumor", "migraine", "cramp"] {
+        m.insert(medicine, SemanticField::Medicine);
+    }
+
+    // More political systems / events.
+    for politics in ["monarchy", "dictatorship", "oligarchy", "anarchy",
+        "capitalism", "socialism", "communism", "fascism", "federalism",
+        "populism", "campaign", "referendum"] {
+        m.insert(politics, SemanticField::Politics);
+    }
+
+    // More economic / business terms.
+    for business in ["inflation", "deflation", "recession", "surplus", "deficit",
+        "taxation", "unemployment", "globalization"] {
+        m.insert(business, SemanticField::Business);
+    }
+
+    // Character virtues & vices (abstract qualities).
+    for quality in ["honesty", "loyalty", "generosity", "humility", "kindness",
+        "compassion", "integrity", "diligence", "modesty", "sincerity",
+        "arrogance", "jealousy", "envy", "greed", "vanity", "cowardice",
+        "cruelty", "laziness", "stubbornness", "selfishness", "deceit"] {
+        m.insert(quality, SemanticField::Quality);
+    }
+
+    // Academic disciplines.
+    for education in ["economics", "linguistics", "anthropology", "archaeology",
+        "botany", "zoology", "ecology", "genetics", "neuroscience", "meteorology",
+        "algebra", "geometry", "calculus", "trigonometry", "arithmetic",
+        "statistics"] {
+        m.insert(education, SemanticField::Education);
+    }
+
+    // More emotion adjectives.
+    for emotion in ["astonished", "puzzled", "bewildered", "baffled",
+        "perplexed", "dismayed", "thrilled", "elated", "overjoyed", "petrified",
+        "distraught", "flustered"] {
+        m.insert(emotion, SemanticField::Emotion);
+    }
+
     m
 });
 
@@ -318,15 +523,52 @@ pub fn related_words(word: &str) -> Vec<String> {
 
 pub fn are_compatible(field1: &SemanticField, field2: &SemanticField) -> bool {
     use SemanticField::*;
-    
-    match (field1, field2) {
-        (Animal, Movement) | (Movement, Animal) => true,
-        (Human, Movement) | (Movement, Human) => true,
-        (Human, Communication) | (Communication, Human) => true,
-        (Human, Emotion) | (Emotion, Human) => true,
-        (Vehicle, Movement) | (Movement, Vehicle) => true,
-        (Food, Creation) | (Creation, Food) => true,
-        _ if field1 == field2 => true,
-        _ => false,
+
+    // Unknown carries no information, so never call a pairing incompatible on its
+    // account — treat it as compatible with anything.
+    if matches!(field1, Unknown) || matches!(field2, Unknown) {
+        return true;
     }
+
+    // Order-independent: normalise to a canonical pair before matching.
+    let pair = (field1.clone(), field2.clone());
+    let symmetric = |a: &SemanticField, b: &SemanticField| {
+        (pair.0 == *a && pair.1 == *b) || (pair.0 == *b && pair.1 == *a)
+    };
+
+    // Agents (animate / self-propelled) paired with the actions they can perform.
+    let agent_action =
+        symmetric(&Animal, &Movement)
+        || symmetric(&Human, &Movement)
+        || symmetric(&Human, &Communication)
+        || symmetric(&Human, &Creation)
+        || symmetric(&Human, &Destruction)
+        || symmetric(&Animal, &Communication) // animals vocalise
+        || symmetric(&Vehicle, &Movement);
+
+    // Emotions/thoughts are properties of sentient beings.
+    let mental =
+        symmetric(&Human, &Emotion)
+        || symmetric(&Human, &Thought)
+        || symmetric(&Animal, &Emotion);
+
+    // Creation/destruction act on physical, makeable things.
+    let made = matches!(field2, Creation | Destruction)
+        && matches!(field1, Food | Liquid | Artifact | Building | Tool | Clothing | Vehicle | Text)
+        || matches!(field1, Creation | Destruction)
+        && matches!(field2, Food | Liquid | Artifact | Building | Tool | Clothing | Vehicle | Text);
+
+    // Descriptive properties that apply broadly to concrete nouns.
+    let concrete = matches!(
+        field1,
+        Animal | Human | Plant | Artifact | Vehicle | Building | Food | Liquid
+            | Clothing | Tool | Body | Nature | Text
+    ) && matches!(field2, Color | Shape | Quality | Quantity)
+        || matches!(
+            field2,
+            Animal | Human | Plant | Artifact | Vehicle | Building | Food | Liquid
+                | Clothing | Tool | Body | Nature | Text
+        ) && matches!(field1, Color | Shape | Quality | Quantity);
+
+    agent_action || mental || made || concrete || field1 == field2
 }

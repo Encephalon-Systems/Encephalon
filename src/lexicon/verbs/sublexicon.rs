@@ -594,7 +594,7 @@ fn load_p_verbs(lexicon: &mut Lexicon) {
         "piss", "pit", "pitch", "pith", "pity", "pivot", "placate", "place", "plague",
         "plan", "plane", "plant", "plaster", "plate", "platitude", "play", "plead", "please",
         "pledge", "plight", "plod", "plop", "plot", "plow", "pluck", "plug", "plumb",
-        "plume", "plump", "plunder", "plunge", "plunk", "pocket", "poem", "poetize", "point",
+        "plume", "plump", "plunder", "plunge", "plunk", "pocket", "poetize", "point",
         "poise", "poison", "poke", "polarize", "pole", "police", "polish", "politicize", "poll",
         "pollute", "pommel", "ponder", "pool", "poop", "pop", "pope",
         "popularize", "pore", "porn", "port", "portend", "portrait", "pose", "position", "possess",

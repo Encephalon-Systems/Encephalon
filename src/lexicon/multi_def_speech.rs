@@ -661,6 +661,38 @@ pub fn disambiguate(
         }
     }
 
+    // Rule 0b: After a copula → predicate adjective.
+    // "the lamp is light", "the box is short": a word with an adjective sense
+    // directly after a copular be-form is a predicate adjective, even when it
+    // also has noun/verb senses (a predicate *nominal* carries a determiner, so
+    // its noun head is never bare against the copula). VerbPast forms are
+    // excluded so passives ("the cup is broken") keep their participle reading.
+    // Only a word whose *primary* type is a content type (noun/adjective/verb)
+    // qualifies — this excludes function words with a marginal adjective sense
+    // ("no", "on": primarily adverb/preposition) that after a copula still head a
+    // PP/NP ("is on the table", "is no use crying"). The following-noun-phrase
+    // guard catches the remaining modifier cases; VerbPast is excluded so
+    // passives keep their participle reading.
+    if let Some(prev) = prev_word {
+        let content_primary = entry.types.first().map(|t| matches!(t,
+            WordType::NounSg | WordType::NounPl | WordType::Adjective
+            | WordType::VerbBase | WordType::VerbPl | WordType::VerbSg)).unwrap_or(false);
+        let next_starts_np = next_word.map_or(false, |nw| {
+            lexicon.has_type(nw, &WordType::Determiner)
+                || lexicon.has_type(nw, &WordType::NounSg)
+                || lexicon.has_type(nw, &WordType::NounPl)
+                || matches!(lexicon.get_type_dynamic(nw), WordType::NounSg | WordType::NounPl)
+        });
+        if matches!(lexicon.get_type_dynamic(prev), WordType::VerbBe)
+            && content_primary
+            && entry.types.contains(&WordType::Adjective)
+            && !entry.types.contains(&WordType::VerbPast)
+            && !next_starts_np
+        {
+            return Some(WordType::Adjective);
+        }
+    }
+
     // Rule 1: After a determiner → noun.
     // Guard: if the next word is itself a noun, this word is a pre-nominal adjective
     // ("a good teacher" — "good" is Adjective not NounSg; "a run" — "run" is NounSg).

@@ -55,8 +55,8 @@ fn load_conditions(lexicon: &mut Lexicon) {
     add(lexicon, &[
         "disease", "illness", "condition", "disorder", "syndrome",
         "infection", "inflammation", "allergy",
-        "diabetes", "cancer",
-        "injury", "wound", "fracture",
+        "diabetes", "cancer", "asthma", "arthritis", "flu", "pneumonia",
+        "injury", "wound", "fracture", "sprain", "concussion", "tumor",
         "bruise", "burn", "cut", "scar",
     ]);
 }
@@ -64,7 +64,8 @@ fn load_conditions(lexicon: &mut Lexicon) {
 fn load_symptoms(lexicon: &mut Lexicon) {
     add(lexicon, &[
         "symptom", "pain", "fever", "cough",
-        "headache", "nausea", "fatigue", "rash",
+        "headache", "migraine", "nausea", "fatigue", "rash", "cramp",
+        "dizziness", "swelling", "chill", "sneeze", "soreness", "blister",
         "side", "effect",   // "side effect" — each word registered individually
     ]);
 }

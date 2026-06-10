@@ -46,6 +46,7 @@ fn load_grains(lexicon: &mut Lexicon) {
         "pasta", "noodle", "spaghetti", "macaroni", "lasagna", "ravioli",
         "cereal", "granola", "muesli", "porridge", "oatmeal", "grits",
         "flour", "dough", "batter", "crust", "pastry", "dumpling",
+        "yeast", "bran", "semolina", "couscous", "quinoa", "millet",
     ]);
 }
 
@@ -70,6 +71,7 @@ fn load_baked_goods(lexicon: &mut Lexicon) {
         "donut", "doughnut", "fritter", "beignet", "churro", "zeppole",
         "waffle", "pancake", "crepe", "blintz", "french toast", "fritter",
         "scone", "shortbread", "biscotti", "gingersnap", "macaron", "meringue",
+        "pretzel", "flatbread", "cornbread", "focaccia", "ciabatta", "baguette",
     ]);
 }
 
@@ -92,6 +94,7 @@ fn load_beverages(lexicon: &mut Lexicon) {
         "wine", "red wine", "white wine", "rose", "sparkling wine", "champagne",
         "beer", "ale", "lager", "stout", "porter", "pilsner",
         "cocktail", "mixed drink", "mocktail", "smoothie", "frappe", "slushie",
+        "punch", "lemonade", "nectar", "broth", "syrup",
     ]);
 }
 
@@ -103,6 +106,7 @@ fn load_condiments(lexicon: &mut Lexicon) {
         "vinegar", "balsamic", "apple cider vinegar", "red wine vinegar", "rice vinegar",
         "sauce", "gravy", "dressing", "mayonnaise", "ketchup", "mustard",
         "jam", "jelly", "preserve", "marmalade", "chutney", "relish",
+        "marinade", "salsa", "pesto", "guacamole", "horseradish", "wasabi",
         "butter", "margarine", "cheese spread", "pate", "hummus", "tahini",
     ]);
 }
@@ -113,7 +117,7 @@ fn load_vegetables(lexicon: &mut Lexicon) {
         "potato", "sweet potato", "yam", "taro", "cassava", "parsnip",
         "tomato", "cherry tomato", "plum tomato", "heirloom tomato",
         "onion", "shallot", "scallion", "leek", "chive", "garlic",
-        "carrot", "parsnip", "radish", "turnip", "beet", "rutabaga",
+        "carrot", "parsnip", "radish", "turnip", "beet", "beetroot", "rutabaga",
         "broccoli", "cauliflower", "cabbage", "brussels sprout", "kale", "collard",
         "celery", "fennel", "asparagus", "artichoke", "okra", "rhubarb",
         "cucumber", "zucchini", "squash", "pumpkin", "acorn squash", "butternut squash",
@@ -168,6 +172,7 @@ fn load_seafood(lexicon: &mut Lexicon) {
         "squid", "calamari", "octopus", "cuttlefish", "nautilus",
         "eel", "unagi", "conger", "moray", "lamprey",
         "caviar", "roe", "fish egg", "smelt", "anchovy", "sardine",
+        "haddock", "mackerel", "herring", "pollock", "tilapia", "catfish",
     ]);
 }
 
@@ -190,5 +195,6 @@ fn load_sweets(lexicon: &mut Lexicon) {
         "marshmallow", "nougat", "praline", "truffle", "ganache", "fondant",
         "candy bar", "chocolate bar", "candy cane", "peppermint", "wintergreen",
         "gum", "chewing gum", "bubble gum", "nicotine gum", "spearmint",
+        "custard", "pudding", "trifle", "parfait", "mousse", "sherbet",
     ]);
 }

@@ -97,6 +97,7 @@ fn load_infrastructure(lexicon: &mut Lexicon) {
         "bridge", "overpass", "underpass", "viaduct", "flyover", "tunnel",
         "intersection", "crossroad", "junction", "roundabout", "traffic circle",
         "sidewalk", "footpath", "trail", "path", "bikeway", "cycle path",
+        "crosswalk", "crossing", "median", "curb", "shoulder", "guardrail",
         "parking lot", "garage", "car park", "multilevel parking",
         "airport", "airfield", "airstrip", "heliport", "helipad",
         "train station", "railway station", "depot", "terminal", "platform",
@@ -112,6 +113,8 @@ fn load_commercial(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
         "store", "shop", "boutique", "bodega", "market", "supermarket",
         "mall", "shopping center", "plaza", "arcade", "gallery",
+        "bakery", "grocery", "butcher", "deli", "pharmacy", "newsstand",
+        "florist", "hardware store", "bookstore", "pet shop", "thrift store", "kiosk",
         "restaurant", "cafe", "bistro", "diners", "eatery", "cafeteria",
         "bar", "pub", "tavern", "saloon", "brewery", "distillery",
         "hotel", "inn", "lodge", "motel", "hostel", "resort",
