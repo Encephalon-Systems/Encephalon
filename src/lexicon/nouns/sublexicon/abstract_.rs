@@ -82,6 +82,9 @@ fn load_qualities(lexicon: &mut Lexicon) {
         "kindness", "compassion", "integrity", "diligence", "modesty", "sincerity",
         "arrogance", "jealousy", "envy", "greed", "pride", "vanity",
         "cowardice", "cruelty", "laziness", "stubbornness", "selfishness", "deceit",
+        // States & abstract conditions
+        "risk", "danger", "hazard", "safety", "threat", "peril",
+        "sanity", "insanity", "madness", "separation", "division", "isolation",
     ]);
 }
 
@@ -236,6 +239,9 @@ fn load_science(lexicon: &mut Lexicon) {
         "quark", "photon", "graviton", "gluon", "boson", "fermion", "lepton",
         "hadron", "baryon", "meson", "muon", "neutrino", "positron", "antiparticle",
         "nucleus", "nucleon", "isotope", "ion", "plasma",
+        // Chemistry — compounds & substances (see src/science/chemistry)
+        "compound", "oxide", "dioxide", "monoxide", "dihydrogen", "hydroxide",
+        "acid", "base", "salt", "solution", "mixture", "reaction", "bond",
     ]);
 }
 

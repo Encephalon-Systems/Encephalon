@@ -45,8 +45,8 @@ fn load_medications(lexicon: &mut Lexicon) {
 fn load_procedures(lexicon: &mut Lexicon) {
     add(lexicon, &[
         "surgery", "operation", "therapy", "treatment",
-        "diagnosis", "test", "scan",
-        "appointment", "record",
+        "diagnosis", "diagnostics", "test", "scan", "checkup", "screening",
+        "appointment", "record", "prescription", "dose", "dosage",
         "recovery", "rehabilitation", "prevention",
     ]);
 }

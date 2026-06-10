@@ -461,6 +461,55 @@ impl Lexicon {
             }
         }
 
+        // 0b. Copular "look/seem/sound … like X". A perception/linking verb
+        //     immediately followed by "like" forms a copular comparison ("the
+        //     poodle looks like a rat"): "like" is a preposition, not a verb, and
+        //     the perception word is the clause verb — not a noun ("looks") that
+        //     would wrongly make "like" the predicate. Retag both accordingly.
+        const PERCEPTION_COPULA: [&str; 7] =
+            ["look", "looks", "seem", "seems", "sound", "sounds", "feel"];
+        const PERCEPTION_COPULA_MORE: [&str; 6] =
+            ["feels", "appear", "appears", "taste", "tastes", "smell"];
+        for i in 1..words.len() {
+            if words[i] == "like" {
+                let prev = words[i - 1].as_str();
+                let is_perception = PERCEPTION_COPULA.contains(&prev)
+                    || PERCEPTION_COPULA_MORE.contains(&prev)
+                    || prev == "smells";
+                if is_perception {
+                    tags[i] = WordType::Preposition;
+                    if is_noun(&tags[i - 1]) {
+                        tags[i - 1] = verb_form(&words[i - 1]);
+                    }
+                }
+            }
+        }
+
+        // 0c. Demonstrative pronoun. "this/that/these/those" tagged as a
+        //     determiner but NOT heading a noun phrase is really a demonstrative
+        //     pronoun: "how big is this?", "this works", "I want that". We retag
+        //     only when the next token is a finite verb or the clause ends — so a
+        //     determiner use ("that dog") and a relative/complementiser "that"
+        //     ("the book that I read") are left untouched.
+        const DEMONSTRATIVES: [&str; 4] = ["this", "that", "these", "those"];
+        for i in 0..words.len() {
+            if DEMONSTRATIVES.contains(&words[i].as_str())
+                && matches!(tags[i], WordType::Determiner)
+            {
+                let next_is_verb_or_end = match tags.get(i + 1) {
+                    None => true,
+                    Some(t) => matches!(
+                        t,
+                        WordType::VerbBe | WordType::VerbSg | WordType::VerbPl
+                            | WordType::VerbPast | WordType::Auxiliary
+                    ),
+                };
+                if next_is_verb_or_end {
+                    tags[i] = WordType::PronounSubj;
+                }
+            }
+        }
+
         // 1. Compound-noun head demotion. A verb-tagged homograph sitting directly
         //    after a noun is the head of a compound noun phrase when either a real
         //    predicate verb appears earlier (object compound: "she reads the police

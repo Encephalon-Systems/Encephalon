@@ -94,5 +94,42 @@ pub fn load(lexicon: &mut Lexicon) {
     ], s.clone());
     lexicon.add_pattern_with_purpose("thatc_tell_obj_that_subj_be_adj", vec![
         r(PronounSubj), r(VerbPast), r(PronounObj), r(Conjunction), r(PronounSubj), r(VerbBe), r(Adjective),
-    ], s);
+    ], s.clone());
+
+    // ---- copular embedded clauses (filled gap from the logs) ----
+    // The cases above only allow an *adjective* predicate and a *pronoun*
+    // embedded subject. Real sentences also embed a full-NP subject and a
+    // prepositional (locative) predicate: "The dog thinks the cat is under the
+    // shed", "I think the book is on the table". Generate matrix × embedded-tail
+    // × complementiser so both the "that" and bare (zero-complementiser) forms
+    // are covered.
+    let matrices: [(&str, &[WordType]); 5] = [
+        ("pl", &[PronounSubj, VerbPl]),        // "I think …"
+        ("sg", &[PronounSubj, VerbSg]),        // "she thinks …"
+        ("past", &[PronounSubj, VerbPast]),    // "I thought …"
+        ("npsg", &[Determiner, NounSg, VerbSg]),     // "the dog thinks …"
+        ("nppast", &[Determiner, NounSg, VerbPast]), // "the dog thought …"
+    ];
+    let tails: [(&str, &[WordType]); 3] = [
+        // "the cat is sick"
+        ("np_be_adj", &[Determiner, NounSg, VerbBe, Adjective]),
+        // "the cat is under the shed"
+        ("np_be_pp", &[Determiner, NounSg, VerbBe, Preposition, Determiner, NounSg]),
+        // "it is on the table"
+        ("pro_be_pp", &[PronounSubj, VerbBe, Preposition, Determiner, NounSg]),
+    ];
+    for (mn, mhead) in matrices {
+        for (tn, tail) in tails {
+            for (cn, comp) in [("bare", None), ("that", Some(WordType::Conjunction))] {
+                let mut types: Vec<WordType> = mhead.to_vec();
+                if let Some(c) = comp {
+                    types.push(c);
+                }
+                types.extend_from_slice(tail);
+                let slots: Vec<_> = types.into_iter().map(r).collect();
+                let name = format!("thatc_cop_{}_{}_{}", mn, cn, tn);
+                lexicon.add_pattern_with_purpose(&name, slots, s.clone());
+            }
+        }
+    }
 }
