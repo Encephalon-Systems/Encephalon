@@ -501,6 +501,18 @@ fn run(lexicon: &Lexicon) {
                             }
                         }
                     }
+                    cmd if cmd == ":particle" || cmd == ":particles"
+                        || cmd.starts_with(":particle ") || cmd.starts_with(":particles ") =>
+                    {
+                        let arg = input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+                        show_particle(&arg);
+                    }
+                    cmd if cmd == ":element" || cmd == ":elements"
+                        || cmd.starts_with(":element ") || cmd.starts_with(":elements ") =>
+                    {
+                        let arg = input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+                        show_element(&arg);
+                    }
                     ":->console" => {
                         pulse_custom("🎮 Entering console mode...", Color::Cyan, SoundType::Beep, 1);
                         let mut console = Console::new();
@@ -746,6 +758,98 @@ fn print_calc_help() {
     println!();
 }
 
+/// `:particle` — list the particle knowledge base, or describe one particle.
+fn show_particle(arg: &str) {
+    use lexicon_grammaticae::science::{particles, Family};
+
+    if arg.is_empty() {
+        println!("  {}", "Particles in the knowledge base".cyan().bold());
+        let groups = [
+            (Family::Quark, "Quarks"),
+            (Family::Lepton, "Leptons"),
+            (Family::GaugeBoson, "Gauge bosons (force carriers)"),
+            (Family::ScalarBoson, "Scalar bosons"),
+            (Family::Baryon, "Baryons (composite)"),
+            (Family::Meson, "Mesons (composite)"),
+        ];
+        for (family, title) in groups {
+            let ps = particles::by_family(family);
+            if ps.is_empty() {
+                continue;
+            }
+            println!("  {}", title.yellow());
+            for p in ps {
+                let flag = if p.is_theoretical() {
+                    "  ⚠ theoretical".yellow().to_string()
+                } else {
+                    String::new()
+                };
+                println!("    {} {}{}", p.symbol.green(), p.name, flag);
+            }
+        }
+        println!("  {} {}", "→".dimmed(), "':particle <name>' for details".dimmed());
+        return;
+    }
+
+    match particles::get(arg) {
+        Some(p) => {
+            let icon = if p.is_theoretical() { "🔭" } else { "🔬" };
+            println!("  {} {}", icon, p.describe().replace('\n', "\n  "));
+        }
+        None => {
+            message(&format!("Unknown particle: '{}'", arg)).color(Color::Yellow).send();
+            message("Type ':particle' to list them.").color(Color::Cyan).send();
+        }
+    }
+}
+
+/// `:element` — describe a chemical element, or summarise the periodic table.
+fn show_element(arg: &str) {
+    use lexicon_grammaticae::science::chemistry::{elements, Category};
+
+    if arg.is_empty() {
+        let all = elements::all();
+        println!(
+            "  {} ({} elements)",
+            "Periodic table".cyan().bold(),
+            all.len()
+        );
+        let categories = [
+            (Category::AlkaliMetal, "alkali metals"),
+            (Category::AlkalineEarthMetal, "alkaline earth metals"),
+            (Category::TransitionMetal, "transition metals"),
+            (Category::PostTransitionMetal, "post-transition metals"),
+            (Category::Metalloid, "metalloids"),
+            (Category::Nonmetal, "reactive nonmetals"),
+            (Category::Halogen, "halogens"),
+            (Category::NobleGas, "noble gases"),
+            (Category::Lanthanide, "lanthanides"),
+            (Category::Actinide, "actinides"),
+        ];
+        for (cat, title) in categories {
+            let n = elements::by_category(cat).len();
+            println!("    {:>2}  {}", n.to_string().green(), title);
+        }
+        println!(
+            "  {} {}",
+            "→".dimmed(),
+            "look up by symbol, name, or number:  :element O   :element gold   :element 26".dimmed()
+        );
+        return;
+    }
+
+    match elements::get(arg) {
+        Some(e) => {
+            let icon = if e.is_radioactive() { "☢" } else { "⚗" };
+            println!("  {} {}", icon, e.describe().replace('\n', "\n  "));
+        }
+        None => {
+            message(&format!("Unknown element: '{}'", arg)).color(Color::Yellow).send();
+            message("Type ':element' for the periodic table summary.").color(Color::Cyan).send();
+        }
+    }
+}
+
 fn print_help() {
     println!();
     println!("{}", "════════════════════════════════════════════════════════".cyan());
@@ -783,6 +887,8 @@ fn print_help() {
     println!("  {} :ant       — antonyms for a word", "▶".green());
     println!("  {} :log       — logging commands", "▶".green());
     println!("  {} :calc      — algebraic calculator + calculus (type :calc for help)", "▶".green());
+    println!("  {} :particle  — list particles, or ':particle <name>' for details", "▶".green());
+    println!("  {} :element   — periodic table; ':element <symbol|name|number>' for details", "▶".green());
     println!("  {} :->console — enter console mode", "▶".green());
     println!("  {} :quit      — exit", "▶".green());
     println!();

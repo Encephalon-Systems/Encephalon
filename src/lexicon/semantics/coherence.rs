@@ -63,49 +63,67 @@ impl CoherenceChecker {
     
     /// Tag-aware coherence check. Unlike `check`, this uses the validator's
     /// resolved POS tags to locate the real subject head noun and main (action)
-    /// verb, then applies *conservative* selectional restrictions. Two kinds:
+    /// verb, then applies *conservative* selectional restrictions. Three kinds:
     ///
     /// 1. **Subject animacy** — flagged only when an unambiguously inanimate
     ///    subject is paired with a verb that requires a sentient/animate agent
     ///    (e.g. "the rock sleeps").
     /// 2. **Object selection** — flagged only when a verb with a clear object
     ///    requirement (eat → edible, drink → drinkable, ride → rideable,
-    ///    marry → a person) takes a direct object whose semantic field is a
-    ///    known concrete kind outside that requirement (e.g. "the man eats a
-    ///    car"). Oblique nouns behind a preposition are never treated as the
-    ///    object, and abstract/unknown objects draw no opinion.
+    ///    marry → a person, cook → food) takes a direct object whose semantic
+    ///    field is a known concrete kind outside that requirement (e.g. "the man
+    ///    eats a car"). Oblique nouns behind a preposition are never treated as
+    ///    the object, and abstract/unknown objects draw no opinion.
+    /// 3. **Adjective selection** — flagged when an adjective with a hard
+    ///    requirement (delicious → edible, asleep/hungry → alive) describes a
+    ///    concrete noun outside it, whether attributive ("a delicious car") or
+    ///    predicative ("the car is hungry").
     ///
-    /// When no subject+action-verb pair is present (questions, fragments,
-    /// copular "X is Y"), it returns None — there is nothing to judge.
+    /// Returns None when there is nothing to judge (no subject+action-verb pair
+    /// and no restricted adjective applied to a concrete noun) — e.g. questions,
+    /// fragments, or a plain copular "X is heavy".
     pub fn check_tagged(&self, words: &[String], tags: &[WordType]) -> Option<CoherenceResult> {
-        let (subj_i, verb_i) = find_subject_and_verb(tags)?;
-        let subject = words[subj_i].to_lowercase();
-        let verb = words[verb_i].to_lowercase();
-
-        let subj_field = get_semantic_field(&subject);
         let mut violations = Vec::new();
         let mut score: f32 = 1.0;
+        let mut judged = false;
 
-        if animacy(&subj_field) == Animacy::Inanimate {
-            if let Some(base) = animate_verb_base(&verb) {
-                violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
-                score -= 0.6;
-            }
-        }
+        if let Some((subj_i, verb_i)) = find_subject_and_verb(tags) {
+            judged = true;
+            let subject = words[subj_i].to_lowercase();
+            let verb = words[verb_i].to_lowercase();
+            let subj_field = get_semantic_field(&subject);
 
-        // Object selectional restriction: e.g. you can eat food but not a car.
-        if let Some((base, sel)) = object_selection(&verb) {
-            if let Some(obj_i) = find_object(tags, verb_i) {
-                let object = words[obj_i].to_lowercase();
-                let obj_field = get_semantic_field(&object);
-                if is_concrete(&obj_field) && !sel.allowed.contains(&obj_field) {
-                    violations.push(format!(
-                        "can't '{}' {} '{}' — '{}' isn't {}",
-                        base, indefinite_article(&object), object, object, sel.label
-                    ));
+            if animacy(&subj_field) == Animacy::Inanimate {
+                if let Some(base) = animate_verb_base(&verb) {
+                    violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
                     score -= 0.6;
                 }
             }
+
+            // Object selectional restriction: e.g. you can eat food but not a car.
+            if let Some((base, sel)) = object_selection(&verb) {
+                if let Some(obj_i) = find_object(tags, verb_i) {
+                    let object = words[obj_i].to_lowercase();
+                    let obj_field = get_semantic_field(&object);
+                    if is_concrete(&obj_field) && !sel.allowed.contains(&obj_field) {
+                        violations.push(format!(
+                            "can't '{}' {} '{}' — '{}' isn't {}",
+                            base, indefinite_article(&object), object, object, sel.label
+                        ));
+                        score -= 0.6;
+                    }
+                }
+            }
+        }
+
+        // Adjective selectional restriction — applies independently, including to
+        // copular clauses that have no action verb ("the car is delicious").
+        if adjective_violations(words, tags, &mut violations, &mut score) {
+            judged = true;
+        }
+
+        if !judged {
+            return None;
         }
 
         let plausibility = score.clamp(0.0, 1.0);
@@ -296,6 +314,15 @@ static OBJECT_SELECTION: Lazy<Vec<ObjSel>> = Lazy::new(|| {
             allowed: &[Text],
             label: "something written",
         },
+        // Cooking — the object is food (boiling/steaming also takes liquids/produce).
+        ObjSel {
+            verbs: &[
+                "cook", "bake", "fry", "boil", "steam", "poach", "saute",
+                "sauté", "simmer", "braise",
+            ],
+            allowed: &[Food, Liquid, Plant],
+            label: "food",
+        },
     ]
 });
 
@@ -349,6 +376,109 @@ fn find_object(tags: &[WordType], verb_i: usize) -> Option<usize> {
         }
     }
     None
+}
+
+/// An adjective that constrains the semantic kind of the noun it describes.
+struct AdjSel {
+    adjs: &'static [&'static str],
+    allowed: &'static [SemanticField],
+    label: &'static str,
+}
+
+/// Adjectives with a clear, hard-to-argue requirement on what they can describe.
+/// Kept small and high-precision: words whose figurative uses are rare enough
+/// that flagging the literal mismatch stays false-positive-averse. (Polysemous
+/// ones like "dead"/"alive" — dead battery, the city is alive — are omitted.)
+static ADJECTIVE_SELECTION: Lazy<Vec<AdjSel>> = Lazy::new(|| {
+    use SemanticField::*;
+    vec![
+        // Tastes — only edible things can be delicious.
+        AdjSel {
+            adjs: &[
+                "delicious", "tasty", "yummy", "scrumptious", "delectable",
+                "edible", "mouthwatering", "appetizing", "flavorful",
+            ],
+            allowed: &[Food, Liquid, Plant, Animal],
+            label: "edible",
+        },
+        // States of life — only a living creature can be asleep or hungry.
+        AdjSel {
+            adjs: &["asleep", "awake", "hungry", "thirsty", "drowsy", "sleepy"],
+            allowed: &[Animal, Human, Family],
+            label: "alive",
+        },
+    ]
+});
+
+/// If `adj` constrains the noun it modifies, return its restriction.
+fn adjective_selection(adj: &str) -> Option<&'static AdjSel> {
+    ADJECTIVE_SELECTION
+        .iter()
+        .find(|sel| sel.adjs.contains(&adj))
+}
+
+/// The head noun an adjective at `i` describes: either the noun it sits before
+/// (attributive: "a delicious *cake*", skipping any stacked adjectives), or — if
+/// the adjective sits right after a copula — the subject of that copula
+/// (predicative: "the *car* is hungry"). None when neither is found.
+fn head_noun_for_adjective(tags: &[WordType], i: usize) -> Option<usize> {
+    use WordType::*;
+    // Attributive: scan forward through stacked adjectives to the noun head.
+    let mut j = i + 1;
+    while j < tags.len() {
+        match tags[j] {
+            NounSg | NounPl => return Some(j),
+            Adjective => j += 1,
+            _ => break,
+        }
+    }
+    // Predicative: adjective directly after a copular be-form → its subject.
+    if i > 0 && matches!(tags[i - 1], VerbBe) {
+        for k in (0..i - 1).rev() {
+            match tags[k] {
+                NounSg | NounPl | PronounSubj | PronounSg3 => return Some(k),
+                // Don't cross a clause boundary looking for the subject.
+                VerbSg | VerbPl | VerbBase | VerbPast | Conjunction => break,
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// Apply adjective selectional restrictions across the sentence, pushing any
+/// violations and docking the score. Returns true if at least one restricted
+/// adjective was evaluated against a concrete noun (so the caller knows there
+/// was something to judge).
+fn adjective_violations(
+    words: &[String],
+    tags: &[WordType],
+    violations: &mut Vec<String>,
+    score: &mut f32,
+) -> bool {
+    let mut judged = false;
+    for i in 0..tags.len() {
+        if !matches!(tags[i], WordType::Adjective) {
+            continue;
+        }
+        let adj = words[i].to_lowercase();
+        let Some(sel) = adjective_selection(&adj) else { continue };
+        let Some(noun_i) = head_noun_for_adjective(tags, i) else { continue };
+        let noun = words[noun_i].to_lowercase();
+        let field = get_semantic_field(&noun);
+        if !is_concrete(&field) {
+            continue; // abstract / unknown noun → no opinion
+        }
+        judged = true;
+        if !sel.allowed.contains(&field) {
+            violations.push(format!(
+                "'{}' can't be '{}' — '{}' isn't {}",
+                noun, adj, noun, sel.label
+            ));
+            *score -= 0.6;
+        }
+    }
+    judged
 }
 
 /// Candidate base forms for an inflected verb surface form, covering regular
@@ -568,5 +698,71 @@ mod tests {
                 .unwrap_or_else(|| panic!("{noun} produced no verdict"));
             assert!(!r.plausible, "'the {noun} thinks' should be implausible");
         }
+    }
+
+    #[test]
+    fn cooking_requires_food() {
+        // "the chef cooks a hammer" — a hammer isn't food.
+        let r = check(
+            &["the", "chef", "cooks", "a", "hammer"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("food")));
+        // "the chef bakes the bread" is fine.
+        let r = check(
+            &["the", "chef", "bakes", "the", "bread"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "baking bread is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn attributive_taste_adjective_requires_edible() {
+        // "a delicious car" — a car is not edible.
+        let r = check(
+            &["a", "delicious", "car"],
+            vec![Determiner, Adjective, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("edible")));
+        // "a delicious cake" is fine (and stacked adjectives are tolerated).
+        let r = check(
+            &["a", "delicious", "warm", "cake"],
+            vec![Determiner, Adjective, Adjective, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "a delicious warm cake is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn predicative_life_adjective_requires_a_living_thing() {
+        // "the rock is hungry" — a rock can't be hungry. No action verb here, so
+        // the verdict comes purely from the adjective check.
+        let r = check(
+            &["the", "rock", "is", "hungry"],
+            vec![Determiner, NounSg, VerbBe, Adjective],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("alive")));
+        // "the dog is hungry" is fine.
+        let r = check(
+            &["the", "dog", "is", "hungry"],
+            vec![Determiner, NounSg, VerbBe, Adjective],
+        )
+        .unwrap();
+        assert!(r.plausible, "a hungry dog is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn unrestricted_adjective_on_copula_still_draws_no_opinion() {
+        // "the rock is heavy" — "heavy" isn't a restricted adjective and there is
+        // no action verb, so there is nothing to judge.
+        assert!(check(
+            &["the", "rock", "is", "heavy"],
+            vec![Determiner, NounSg, VerbBe, Adjective],
+        )
+        .is_none());
     }
 }

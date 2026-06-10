@@ -232,6 +232,10 @@ fn load_science(lexicon: &mut Lexicon) {
         "gravity", "friction", "velocity", "momentum", "energy", "force",
         "molecule", "atom", "electron", "proton", "neutron", "particle",
         "voltage", "current", "frequency", "wavelength", "mass", "density",
+        // Subatomic particles (see src/science/particles.rs for the knowledge base)
+        "quark", "photon", "graviton", "gluon", "boson", "fermion", "lepton",
+        "hadron", "baryon", "meson", "muon", "neutrino", "positron", "antiparticle",
+        "nucleus", "nucleon", "isotope", "ion", "plasma",
     ]);
 }
 

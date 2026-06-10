@@ -53,6 +53,15 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "likely", "unlikely", "probable", "improbable", "possible",
         "impossible", "definite", "indefinite", "clear", "unclear",
     ]);
-    
+
+    count += add(lexicon, &[
+        // Scientific / physical (pair with the particle knowledge base)
+        "theoretical", "empirical", "experimental", "scientific", "subatomic",
+        "atomic", "nuclear", "molecular", "quantum", "massless", "weightless",
+        "radioactive", "electromagnetic", "magnetic", "electric", "thermal",
+        "kinetic", "elastic", "charged", "neutral", "stable", "unstable",
+        "elementary", "fundamental", "relativistic", "gravitational",
+    ]);
+
     count
 }
