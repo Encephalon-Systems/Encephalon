@@ -76,7 +76,7 @@ fn load_b_verbs(lexicon: &mut Lexicon) {
         "bail", "bait", "bake", "balance", "balk", "balloon", "ballot", "ban", "band",
         "bandage", "bang", "banish", "bank", "bankrupt", "banter", "bar", "barbecue", "bare",
         "bargain", "barge", "bark", "barrage", "barricade", "barter", "base", "bash", "bask",
-        "baste", "bat", "batch", "bathe", "battle", "bawl", "bay", "beacon", "beam",
+        "baste", "bat", "batch", "bathe", "battle", "bawl", "bay", "beam",
         "beautify", "becalm", "bedaub", "bedazzle", "bedevil", "befit", "befriend", "beg",
         "begrudge", "beguile", "behave", "behead", "belabor", "belch", "belie", "believe",
         "belittle", "bellow", "belong", "bemoan", "bemuse", "benefit", "benumb", "bequeath",
@@ -210,7 +210,7 @@ fn load_d_verbs(lexicon: &mut Lexicon) {
         "distain", "distend", "distill", "distinguish", "distort", "distract", "distress",
         "distribute", "distrust", "disturb", "disunite", "ditch", "ditto", "dive", "diverge",
         "diversify", "divert", "divest", "divide", "divine", "divorce", "divulge", "dock",
-        "doctor", "document", "dodge", "doff", "dog", "dogfight", "dogleg", "dogma", "doit", "dole",
+        "doctor", "document", "dodge", "doff", "dog", "dogfight", "dogleg", "doit", "dole",
         "doll", "dollar", "domesticate", "dominate", "domineer", "don", "donate",
         "dong", "donor", "doom", "door", "dope", "dose", "doss", "dot", "dote",
         "double", "doubt", "douse", "dovetail", "dow", "dowel", "dower", "down", "downcast",
@@ -219,7 +219,7 @@ fn load_d_verbs(lexicon: &mut Lexicon) {
         "drill", "drip", "drizzle", "droll", "drool", "droop", "drop", "dross",
         "drown", "drowse", "drudge", "drug", "drum", "dry", "dual", "dub", "dubitate", "duck",
         "duct", "dude", "due", "duel", "duet", "duff", "dug", "dulcify", "dull", "dumb",
-        "dumbfound", "dummy", "dump", "dunk", "dupe", "duplex", "duplicate", "durance", "duration", "dwarf", "dwindle", "dye", "dynamic", "dynamite",
+        "dumbfound", "dummy", "dump", "dunk", "dupe", "duplicate", "durance", "duration", "dwarf", "dwindle", "dye", "dynamic", "dynamite",
     ];
     for verb in verbs {
         add_base_verb(lexicon, verb);
@@ -230,7 +230,7 @@ fn load_e_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
         "earmark", "earn", "earth", "ease", "eavesdrop", "ebb", "ebulliate",
         "echo", "eclipse", "economize", "eddy", "edge", "edify", "edit", "educate", "eek",
-        "eerie", "efface", "effect", "effervesce", "effuse", "egg", "ego", "egress", "eject",
+        "eerie", "efface", "effect", "effervesce", "effuse", "egg", "egress", "eject",
         "eke", "elaborate", "elapse", "elate", "elbow", "elect", "electrify", "elevate", "elicit",
         "eliminate", "elope", "elucidate", "elude", "emaciate", "email", "emanate", "emancipate",
         "embalm", "embargo", "embark", "embarrass", "embattle", "embed", "embellish", "embezzle",
@@ -311,7 +311,7 @@ fn load_g_verbs(lexicon: &mut Lexicon) {
         "gaze", "gazette", "gear", "gee", "geld", "gel", "gelatinize", "geminate", "generalize",
         "generate", "genericize", "genuflect", "germinate", "gesticulate", "gesture",
         "ghost", "ghostwrite", "gibber", "gibe", "gift", "gig", "giggle", "gild", "gimp", "gin",
-        "gird", "girdle", "girl", "girth", "gist", "gizzard", "glaciate", "gladden",
+        "gird", "girdle", "girl", "glaciate", "gladden",
         "glamorize", "glance", "gland", "glare", "glaze", "gleam", "glean", "glide",
         "glimmer", "glimpse", "glint", "glissade", "glitter", "gloat", "globalize",
         "glorify", "glory", "gloss", "glower", "glow", "glue", "glum", "glut", "gluttonize",
@@ -361,8 +361,7 @@ fn load_h_verbs(lexicon: &mut Lexicon) {
 
 fn load_i_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "ice", "idealize", "identify", "idle", "idolize", "iff", "ignite", "ignore", "ilk",
-        "illuminate", "illumine", "illustrate", "image", "imagine", "imbibe", "imbrue",
+        "ice", "idealize", "identify", "idle", "idolize", "iff", "ignite", "ignore", "illuminate", "illumine", "illustrate", "image", "imagine", "imbibe", "imbrue",
         "imbue", "imitate", "immerse", "immigrate", "immolate", "immortalize", "immunize",
         "imp", "impact", "impair", "impale", "impanel", "impart", "impeach", "impede", "impel",
         "imperil", "impinge", "implant", "implement", "implicate", "implode", "implore", "imply",
@@ -399,7 +398,7 @@ fn load_i_verbs(lexicon: &mut Lexicon) {
 fn load_j_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
         "jab", "jabber", "jack", "jackknife", "jackpot", "jag", "jail", "jam", "jamb",
-        "jangle", "janitor", "jar", "jargon", "jasmine", "jaunt", "jaywalk", "jazz",
+        "jangle", "janitor", "jar", "jasmine", "jaunt", "jaywalk", "jazz",
         "jeer", "jell", "jelly", "jeopardize", "jerk", "jest", "jet", "jettison",
         "jib", "jibe", "jig", "jiggle", "jigsaw", "jilt", "jingle", "jink", "jinx", "jitter",
         "job", "jockey", "jog", "joggle", "join", "joint", "joke", "jollify", "jolly", "jolt",
@@ -417,7 +416,7 @@ fn load_k_verbs(lexicon: &mut Lexicon) {
         "kabob", "kaput", "karate", "kayak", "kazoo", "keel", "keelhaul", "keen",
         "kennel", "ketch", "kettle", "key", "keyboard", "keystone", "khaki",
         "kibitz", "kick", "kid", "kidnap", "kill", "kiln", "kilter", "kin", "kindle",
-        "king", "kink", "kiosk", "kiss", "kit", "kite", "kittle",
+        "king", "kink", "kiss", "kit", "kite", "kittle",
         "klutz", "knack", "knap", "knave", "knead", "knee", "knell", "knife", "knight", "knit",
         "knob", "knock", "knoll", "knot", "knuckle", "knurl", "kook", "kooky", "kraal",
         "kudos", "kung",
@@ -432,11 +431,11 @@ fn load_l_verbs(lexicon: &mut Lexicon) {
         "label", "labor", "lace", "lack", "lacquer", "lactate", "lad", "ladder", "lade", "laden",
         "lag", "laid", "lair", "lambaste", "lame", "lament",
         "laminate", "lamp", "lance", "land", "landscape", "language", "languish", "lap",
-        "lapse", "lard", "lark", "larrup", "larynx", "lascivious", "lash", "lass",
-        "lasso", "last", "latch", "lather", "latitude", "lattice", "laud",
+        "lapse", "lard", "lark", "larrup", "lascivious", "lash", "lass",
+        "lasso", "last", "latch", "lather", "laud",
         "laugh", "launch", "launder", "laurel", "lava", "lavish", "law", "lawn", "lawsuit",
         "lay", "layer", "laze", "leach", "leaf", "leaflet", "league", "leak", "lean",
-        "leap", "lease", "leash", "leaven", "lecture", "ledge", "leech", "leer",
+        "leap", "lease", "leash", "leaven", "lecture", "leech", "leer",
         "leg", "legacy", "legalize", "legate", "legend", "legislate", "legitimize",
         "leisure", "lend", "length", "lenient", "lens", "lent",
         "lessen", "lesson", "lethal", "lethargize", "letter", "level", "lever",
@@ -468,7 +467,7 @@ fn load_m_verbs(lexicon: &mut Lexicon) {
         "marginalize", "marinate", "mark", "market", "marry", "marshal", "marvel", "mash",
         "mask", "masquerade", "mass", "massacre", "massage", "mast", "master", "masticate",
         "masturbate", "mat", "match", "mate", "materialize", "maternalize", "matriculate",
-        "matter", "mature", "maul", "mauve", "maximize", "maze", "meadow", "meager",
+        "matter", "mature", "maul", "mauve", "maximize", "maze", "meager",
         "meander", "measure", "mechanize", "medal", "meddle", "mediate", "medicate", "medicine",
         "meditate", "mellow", "melt", "memorialize", "memorize", "menace", "mend", "menstruate",
         "mention", "mentor", "merchandise", "merge", "merit", "mesh", "mesmerize", "mess",
@@ -491,7 +490,7 @@ fn load_m_verbs(lexicon: &mut Lexicon) {
         "molder", "molt", "molten", "molest", "mollify", "mollycoddle", "moment", "monitor",
         "monkey", "monologue", "monopolize", "monster", "montage", "month", "monumentalize",
         "moo", "mood", "moon", "moonlight", "moor", "moot", "mop", "mope", "moralize", "morph",
-        "morrow", "mortar", "mortgage", "mortify", "mosaic", "mosey", "mothball", "mother",
+        "morrow", "mortar", "mortgage", "mortify", "mosey", "mothball", "mother",
         "motion", "motivate", "motor", "mottle", "mould", "mound", "mount", "mourn", "mouse",
         "mouth", "move", "movie", "mow", "muck", "muddle", "muff", "muffle", "mulch",
         "mull", "multiply", "mumble", "mummify", "mump", "munch", "murder", "murmur",
@@ -523,16 +522,16 @@ fn load_n_verbs(lexicon: &mut Lexicon) {
 
 fn load_o_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "oaf", "oar", "oath", "obdurate", "obeah", "obey", "obfuscate",
+        "oar", "oath", "obdurate", "obeah", "obey", "obfuscate",
         "object", "objurgate", "oblate", "oblige", "oblique", "obliterate", "obliviate", "oblong",
-        "obnoxiate", "observe", "obsess", "obstacle", "obstruct",
+        "obnoxiate", "observe", "obsess", "obstruct",
         "obtain", "obtrude", "obtund", "obturate", "obviate", "occident", "occlude", "occult",
         "occupy", "occur", "ochre", "octagon", "octave", "ode",
         "odor", "offend", "offer", "offload", "offset", "offshoot", "offspring", "ogle",
-        "oil", "oink", "ointment", "okay", "omen", "omit", "oncoming",
+        "oil", "oink", "ointment", "okay", "omit", "oncoming",
         "onerous", "onlook", "onscreen", "onslaught", "ooze", "opacity", "opal",
         "opalesce", "open", "operate", "opine", "oppose", "oppress", "opt", "optimize", "option",
-        "opulent", "oracle", "oral", "orate", "orbit", "orchard", "orchestrate", "order",
+        "opulent", "oracle", "oral", "orate", "orbit", "orchestrate", "order",
         "ordinate", "organize", "orient", "origami", "originate", "ornament", "ornate", "orphan",
         "oscillate", "osculate", "ossify", "ostracize", "oust", "out", "outargue", "outbalance",
         "outbid", "outbluff", "outclass",
@@ -574,8 +573,7 @@ fn load_p_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
         "pace", "pacify", "pack", "package", "paddle", "pad", "padlock", "page", "pail", "pain",
         "paint", "pair", "pal", "pale", "pall", "palm", "palpate", "palpitate", "pamper",
-        "pan", "panel", "panic", "pant", "paper", "par", "parade", "paralyze", "paramecium",
-        "paraphrase", "parasite", "parboil", "parcel", "parch", "pardon", "pare", "parent",
+        "pan", "panel", "panic", "pant", "paper", "par", "parade", "paralyze", "paraphrase", "parasite", "parboil", "parcel", "parch", "pardon", "pare", "parent",
         "park", "parley", "parody", "parole", "parrot", "parse", "part", "participate", "partition",
         "partner", "party", "pass", "paste", "pasteurize", "pasture", "pat", "patch",
         "patent", "patrol", "patronize", "patter", "pattern", "pause", "pave", "paw", "pawn",
@@ -588,7 +586,7 @@ fn load_p_verbs(lexicon: &mut Lexicon) {
         "petrify", "pettifog", "petty", "phase", "phone", "photo", "photocopy", "photograph",
         "phrase", "pick", "pickle", "picnic", "picture", "piece", "pierce", "pig", "pigeonhole",
         "piggyback", "pike", "pile", "pilfer", "pill", "pillage", "pillory", "pilot", "pin",
-        "pincher", "pine", "ping", "pinion", "pinnacle", "pioneer", "pipe", "pirate",
+        "pincher", "pine", "ping", "pinion", "pioneer", "pipe", "pirate",
         "piss", "pit", "pitch", "pith", "pity", "pivot", "placate", "place", "plague",
         "plan", "plane", "plant", "plaster", "plate", "platitude", "play", "plead", "please",
         "pledge", "plight", "plod", "plop", "plot", "plow", "pluck", "plug", "plumb",
@@ -641,7 +639,7 @@ fn load_q_verbs(lexicon: &mut Lexicon) {
 
 fn load_r_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "rabbi", "rabble", "race", "rack", "racket", "radiate", "radio",
+        "rabble", "race", "rack", "racket", "radiate", "radio",
         "raffle", "raft", "rag", "rage", "raid", "rail", "rain", "raise", "rake", "rally",
         "ram", "ramble", "ramp", "rampage", "rampant", "rampike", "ranch", "range", "rank",
         "rankle", "ransack", "ransom", "rant", "rap", "rape", "rarefy", "rasp", "rat", "ratchet",
@@ -649,15 +647,14 @@ fn load_r_verbs(lexicon: &mut Lexicon) {
         "ravel", "ravish", "ray", "raze", "razor", "reabsorb", "reaccept",
         "reaccess", "reacquaint", "reacquire", "react", "readapt", "readdress", "readjust",
         "readmit", "readopt", "readorn", "readvance", "readvertise", "readvise", "ready", "reaffirm",
-        "reafforest", "reagent", "reagin", "realize", "reallocate", "reallow", "reanalyze",
+        "reafforest", "realize", "reallocate", "reallow", "reanalyze",
         "reanimate", "reanswer", "reappear", "reapply", "reappoint", "reapportion", "reappraise",
         "reappropriate", "reapprove", "reargue", "rearm", "rearrange", "rearrest", "reascend",
         "reascertain", "reask", "reassemble", "reassert", "reassess", "reassign", "reassimilate",
         "reassist", "reassociate", "reassume", "reassure", "reattach", "reattack", "reattain",
         "reattempt", "reattend", "reaudit", "reave", "reawake", "rebalance", "reban", "rebarb",
-        "rebate", "rebathe", "rebecome", "rebegin", "rebehold", "rebel", "rebind", "rebirth",
-        "rebloom", "reboot", "rebore", "rebound", "rebreed", "rebridge", "rebrief", "rebroadcast",
-        "rebuild", "rebuke", "rebury", "rebus", "rebut", "recalculate", "recall", "recant",
+        "rebate", "rebathe", "rebecome", "rebegin", "rebehold", "rebel", "rebind", "rebloom", "reboot", "rebore", "rebound", "rebreed", "rebridge", "rebrief", "rebroadcast",
+        "rebuild", "rebuke", "rebury", "rebut", "recalculate", "recall", "recant",
         "recap", "recapitalize", "recapitulate", "recapture", "recast", "recede", "receive",
         "recenter", "recess", "rechannel", "recharge", "recheck", "rechristen", "recirculate",
         "recite", "reck", "reckon", "reclaim", "reclassify", "recline", "reclose", "reclothe",
@@ -740,7 +737,7 @@ fn load_r_verbs(lexicon: &mut Lexicon) {
         "rouge", "rough", "roughen", "round", "rouse", "rout", "route", "rove", "row", "rowel",
         "royal", "rub", "rubbish", "rubble", "rubric", "ruck", "ruckus", "rudder", "rue",
         "ruff", "ruffle", "rug", "ruin", "rule", "rumble", "ruminate", "rummage", "rumor", "rump",
-        "rune", "rung", "rupture", "rural", "ruse", "rush", "rust", "rustle",
+        "rupture", "rural", "rush", "rust", "rustle",
         "rut",
     ];
     for verb in verbs {
@@ -913,7 +910,7 @@ fn load_u_verbs(lexicon: &mut Lexicon) {
 fn load_v_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
         "vacate", "vaccinate", "vacillate", "vacuum", "vagabond", "vagrant", "vague", "vail",
-        "vainglorious", "valentine", "valet", "validate", "value", "valve", "vamoose",
+        "vainglorious", "valet", "validate", "value", "vamoose",
         "vamp", "vandalize", "vane", "vanish", "vanquish", "vantage", "vapid", "vaporize",
         "vary", "vase", "vat", "vault", "vaunt", "veer", "vegetate", "vehemence", "vehicle",
         "veil", "veldt", "vellum", "vend", "venerate", "venom",
@@ -936,9 +933,9 @@ fn load_v_verbs(lexicon: &mut Lexicon) {
 fn load_w_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
         "wabble", "wack", "wad", "waddle", "wade", "waft", "wag", "wage", "wager",
-        "waif", "wail", "wait", "waive", "wake", "waken", "walk", "wall", "wallop",
+        "wail", "wait", "waive", "wake", "waken", "walk", "wall", "wallop",
         "wallow", "waltz", "wand", "wander", "wane", "wangle", "want", "war", "ward", "ware",
-        "warm", "warn", "warp", "warrant", "warren", "warrior", "wary", "wash", "wasp", "waste",
+        "warm", "warn", "warp", "warrant", "warren", "wary", "wash", "wasp", "waste",
         "watch", "water", "waterproof", "watershed", "watermark", "waver", "wax", "way", "waylay",
         "weaken", "weal", "wealth", "wean", "weapon", "weary", "weasel", "weather", "weave",
         "web", "wed", "wedge", "wee", "weed", "weep", "weigh", "weight", "welcome",

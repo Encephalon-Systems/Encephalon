@@ -37,7 +37,8 @@ fn load_terrain(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
         "earth", "ground", "land", "soil", "dirt", "clay", "mud", "sand",
         "rock", "stone", "pebble", "gravel", "boulder", "cliff", "crag",
-        "mountain", "hill", "ridge", "peak", "summit", "plateau", "mesa",
+        "mountain", "hill", "ridge", "peak", "summit", "plateau", "mesa", "pinnacle",
+        "meadow", "orchard",
         "valley", "canyon", "ravine", "gorge", "chasm", "abyss",
         "desert", "dune", "oasis", "savanna", "prairie", "plain", "field",
         "forest", "woods", "grove", "thicket", "jungle", "rainforest",

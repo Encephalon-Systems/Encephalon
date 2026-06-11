@@ -97,6 +97,8 @@ fn load_stationery(lexicon: &mut Lexicon) {
         "sign", "symbol", "logo", "emblem", "flag", "banner",
         "gift", "present", "package", "wrapping", "ribbon", "bow",
         "toy", "doll", "action figure", "puzzle", "game", "card game",
+        // Objects formerly mistagged as verbs.
+        "valve", "ledge", "lattice", "kiosk", "beacon", "mosaic", "rune",
     ]);
 }
 

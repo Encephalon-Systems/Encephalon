@@ -32,5 +32,6 @@ pub fn load(lexicon: &mut Lexicon) {
         "eyelash", "earlobe", "kneecap", "forearm", "navel", "torso",
         "knuckle", "thigh", "calf", "shin", "scalp",
         "artery", "tendon", "ligament", "kidney", "liver", "tonsil",
+        "larynx", "gizzard", "girth",
     ]);
 }

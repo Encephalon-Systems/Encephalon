@@ -85,6 +85,8 @@ fn load_qualities(lexicon: &mut Lexicon) {
         // States & abstract conditions
         "risk", "danger", "hazard", "safety", "threat", "peril",
         "sanity", "insanity", "madness", "separation", "division", "isolation",
+        // Abstract nouns formerly mistagged as verbs.
+        "gist", "ego", "ilk", "dogma", "jargon", "omen", "ruse", "latitude", "rebirth",
     ]);
 }
 
