@@ -148,5 +148,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("mutate", verb("change in form or nature",
             &["transform", "alter", "change", "evolve"],
             &[])),
+        ("mean", verb("intend to convey; signify",
+            &["signify", "denote", "intend"],
+            &[])),
+        ("mow", verb("cut down grass or grain",
+            &["cut", "trim", "scythe"],
+            &[])),
     ]
 }

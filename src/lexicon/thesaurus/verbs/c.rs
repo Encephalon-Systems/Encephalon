@@ -361,5 +361,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("curtail", verb("reduce or cut short",
             &["shorten", "trim", "reduce", "truncate"],
             &["extend", "prolong"])),
+        ("cast", verb("throw forcefully; assign a role",
+            &["throw", "hurl", "fling"],
+            &["catch"])),
+        ("cut", verb("divide or wound with a sharp edge",
+            &["slice", "sever", "slash"],
+            &["join", "mend"])),
+        ("cost", verb("require payment of a specified amount",
+            &["amount to", "total"],
+            &[])),
+        ("clothe", verb("provide with clothes; cover",
+            &["dress", "attire", "garb"],
+            &["undress", "strip"])),
     ]
 }

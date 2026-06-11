@@ -193,5 +193,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("invoke", verb("call on for support; cite as authority",
             &["summon", "cite", "appeal to", "conjure"],
             &[])),
+        ("inlay", verb("embed decoratively in a surface",
+            &["embed", "insert", "set"],
+            &[])),
+        ("input", verb("enter data into a system",
+            &["enter", "feed in", "key in"],
+            &["output"])),
+        ("inset", verb("set in; insert",
+            &["insert", "embed", "implant"],
+            &["remove"])),
     ]
 }

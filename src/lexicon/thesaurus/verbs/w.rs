@@ -112,5 +112,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("writhe", verb("twist the body in pain or discomfort",
             &["squirm", "wriggle", "thrash", "contort"],
             &[])),
+        ("wake", verb("emerge or rouse from sleep",
+            &["awaken", "rouse", "stir"],
+            &["sleep", "doze"])),
+        ("wed", verb("marry",
+            &["marry", "espouse"],
+            &["divorce"])),
+        ("wet", verb("make damp or moist",
+            &["moisten", "dampen", "soak"],
+            &["dry"])),
+        ("wind", verb("move in a twisting course; coil",
+            &["twist", "curve", "coil"],
+            &["unwind", "straighten"])),
     ]
 }

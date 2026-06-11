@@ -22,5 +22,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("knot", verb("tie in a knot; tangle",
             &["tie", "bind", "tangle", "entangle"],
             &["untie"])),
+        ("kneel", verb("rest on one's knees",
+            &["genuflect", "stoop"],
+            &["stand", "rise"])),
     ]
 }

@@ -262,5 +262,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("purge", verb("rid of unwanted things; cleanse",
             &["cleanse", "expel", "eradicate", "clear out"],
             &[])),
+        ("pay", verb("give money in return for goods or work",
+            &["remit", "compensate", "settle"],
+            &["owe"])),
+        ("put", verb("move to or place in a position",
+            &["place", "set", "lay"],
+            &["remove", "take"])),
+        ("prove", verb("establish the truth or validity",
+            &["confirm", "substantiate", "corroborate"],
+            &["refute", "disprove"])),
     ]
 }

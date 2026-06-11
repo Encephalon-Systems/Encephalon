@@ -22,5 +22,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("quote", verb("repeat words from a source; state a price",
             &["cite", "repeat", "recite", "reference"],
             &[])),
+        ("quit", verb("leave or stop doing something",
+            &["resign", "abandon", "cease"],
+            &["continue", "stay"])),
     ]
 }

@@ -88,5 +88,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("grapple", verb("struggle or wrestle; try to deal with",
             &["wrestle", "struggle", "tackle", "grasp"],
             &[])),
+        ("gild", verb("cover with gold; embellish",
+            &["embellish", "adorn", "coat"],
+            &[])),
+        ("grind", verb("crush into small particles",
+            &["crush", "pulverize", "mill"],
+            &[])),
     ]
 }

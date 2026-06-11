@@ -160,5 +160,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("tweak", verb("adjust slightly; pinch sharply",
             &["adjust", "fine-tune", "pinch", "twist"],
             &[])),
+        ("tear", verb("pull apart or rip",
+            &["rip", "rend", "shred"],
+            &["mend", "repair"])),
+        ("tread", verb("walk or step on",
+            &["step", "walk", "trample"],
+            &[])),
+        ("typecast", verb("cast repeatedly in the same type of role",
+            &["pigeonhole", "stereotype"],
+            &[])),
     ]
 }

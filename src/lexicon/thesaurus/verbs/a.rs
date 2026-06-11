@@ -247,5 +247,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("avenge", verb("take revenge on behalf of",
             &["retaliate", "requite", "repay"],
             &["forgive"])),
+        ("alight", verb("descend and settle; get down",
+            &["land", "perch", "dismount"],
+            &["board", "ascend"])),
+        ("arise", verb("get up; come into being",
+            &["rise", "emerge", "originate"],
+            &["sit", "subside"])),
+        ("awake", verb("stop sleeping; rouse",
+            &["wake", "awaken", "rouse"],
+            &["sleep"])),
     ]
 }

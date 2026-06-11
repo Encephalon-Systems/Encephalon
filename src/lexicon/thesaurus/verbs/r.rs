@@ -274,5 +274,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("rupture", verb("break or burst suddenly",
             &["burst", "break", "split", "tear"],
             &["mend"])),
+        ("ring", verb("make a clear resonant sound",
+            &["chime", "peal", "resound"],
+            &[])),
+        ("rid", verb("make free of something unwanted",
+            &["clear", "purge", "free"],
+            &["burden"])),
+        ("rive", verb("split or tear apart",
+            &["split", "cleave", "rend"],
+            &["join"])),
     ]
 }
