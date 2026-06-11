@@ -159,6 +159,7 @@ fn load_insects(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
         "bee", "honeybee", "bumblebee", "carpenter bee", "sweat bee",
         "ant", "carpenter ant", "fire ant", "army ant", "leafcutter ant",
+        "wasp", "hornet", "yellow jacket",
         "butterfly", "monarch", "swallowtail", "painted lady", "morpho",
         "moth", "luna moth", "silk moth", "gypsy moth", "clothes moth",
         "spider", "black widow", "brown recluse", "tarantula", "wolf spider",

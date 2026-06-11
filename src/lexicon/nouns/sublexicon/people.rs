@@ -24,6 +24,8 @@ pub fn load(lexicon: &mut Lexicon) {
         "baby", "infant", "toddler", "boy", "girl", "man", "woman", "guy", "gal",
         "senior", "elder", "elderly",
         "outcast", "outsider", "oaf", "rabbi", "waif",
+        "crony", "hooligan", "vagabond", "veteran", "wizard", "zealot",
+        "soprano", "oracle", "sentinel",
     ]);
     
     // =====================================================

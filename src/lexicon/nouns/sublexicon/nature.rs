@@ -38,7 +38,7 @@ fn load_terrain(lexicon: &mut Lexicon) {
         "earth", "ground", "land", "soil", "dirt", "clay", "mud", "sand",
         "rock", "stone", "pebble", "gravel", "boulder", "cliff", "crag",
         "mountain", "hill", "ridge", "peak", "summit", "plateau", "mesa", "pinnacle",
-        "meadow", "orchard",
+        "meadow", "orchard", "knoll", "terrain",
         "valley", "canyon", "ravine", "gorge", "chasm", "abyss",
         "desert", "dune", "oasis", "savanna", "prairie", "plain", "field",
         "forest", "woods", "grove", "thicket", "jungle", "rainforest",
@@ -84,7 +84,7 @@ fn load_plants(lexicon: &mut Lexicon) {
         "fruit", "berry", "vegetable", "herb", "spice", "seasoning",
         "oak", "maple", "pine", "cedar", "birch", "willow",
         "rose", "tulip", "daisy", "lily", "orchid", "sunflower", "primrose",
-        "cactus", "succulent", "palm", "fern", "moss", "algae",
+        "cactus", "succulent", "palm", "fern", "moss", "algae", "jasmine",
     ]);
 }
 

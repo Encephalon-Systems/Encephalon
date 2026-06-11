@@ -99,6 +99,8 @@ fn load_stationery(lexicon: &mut Lexicon) {
         "toy", "doll", "action figure", "puzzle", "game", "card game",
         // Objects formerly mistagged as verbs.
         "valve", "ledge", "lattice", "kiosk", "beacon", "mosaic", "rune",
+        "fiber", "opal", "origami", "pedestal", "quill", "rudder", "trinket",
+        "trombone", "trough", "turbine", "tusk", "vessel", "octave", "ointment",
     ]);
 }
 

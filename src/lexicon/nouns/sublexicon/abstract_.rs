@@ -121,6 +121,7 @@ fn load_events(lexicon: &mut Lexicon) {
         "problem", "issue", "difficulty", "dilemma", "predicament", "obstacle", "setback",
         // Common event/outcome nouns (formerly mistagged as verbs).
         "outcome", "outbreak", "outburst", "outcry", "outing", "outlay",
+        "onslaught", "turmoil",
     ]);
 }
 
@@ -178,9 +179,10 @@ fn load_society(lexicon: &mut Lexicon) {
         "capitalism", "socialism", "communism", "fascism", "federalism", "populism",
         "inflation", "deflation", "recession", "depression", "surplus", "deficit",
         "taxation", "unemployment", "globalization", "election", "campaign", "referendum",
+        "enclave", "guild", "quorum", "refuge", "verdict",
         "education", "learning", "schooling", "training", "instruction", "class",
         "poverty", "wealth", "prosperity",
-        "science", "research", "study", "investigation", "experiment", "discovery",
+        "science", "research", "study", "investigation", "experiment", "discovery", "spectrum",
         "technology", "innovation", "invention", "device", "machine", "apparatus",
         "art", "music", "literature", "poetry", "dance", "theater",
         "religion", "faith", "belief", "spirituality", "worship", "devotion",
