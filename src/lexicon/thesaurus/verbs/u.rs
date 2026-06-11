@@ -58,5 +58,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("usurp", verb("seize a position or power wrongfully",
             &["seize", "appropriate", "commandeer", "take over"],
             &[])),
+        ("undermine", verb("weaken gradually",
+            &["weaken", "sabotage", "subvert"],
+            &["bolster", "strengthen"])),
+        ("unify", verb("make into a single unit",
+            &["unite", "combine", "consolidate"],
+            &["divide", "split"])),
     ]
 }

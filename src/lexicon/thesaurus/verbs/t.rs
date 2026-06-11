@@ -193,5 +193,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("trust", verb("believe in the reliability of",
             &["rely on", "depend on", "credit"],
             &["doubt", "distrust"])),
+        ("tabulate", verb("arrange data in a table",
+            &["list", "chart", "systematize"],
+            &[])),
+        ("tailor", verb("make or adapt for a purpose",
+            &["customize", "adapt", "fit"],
+            &[])),
+        ("taint", verb("contaminate or corrupt",
+            &["contaminate", "pollute", "sully"],
+            &["purify"])),
+        ("tantalize", verb("torment with the sight of something unattainable",
+            &["tease", "tempt", "torment"],
+            &["satisfy"])),
     ]
 }

@@ -136,5 +136,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("lower", verb("move down; reduce",
             &["drop", "decrease", "sink"],
             &["raise", "lift"])),
+        ("languish", verb("lose vitality; suffer neglect",
+            &["weaken", "wither", "decline"],
+            &["thrive", "flourish"])),
+        ("lapse", verb("gradually fail or decline; expire",
+            &["slip", "decline", "expire"],
+            &[])),
+        ("lacerate", verb("tear or deeply cut",
+            &["gash", "slash", "rip"],
+            &[])),
     ]
 }
