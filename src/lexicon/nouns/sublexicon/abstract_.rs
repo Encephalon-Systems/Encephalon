@@ -117,6 +117,8 @@ fn load_events(lexicon: &mut Lexicon) {
         "disaster", "catastrophe", "tragedy", "calamity", "mishap", "accident",
         "crisis", "emergency", "critical situation", "urgent matter",
         "problem", "issue", "difficulty", "dilemma", "predicament", "obstacle", "setback",
+        // Common event/outcome nouns (formerly mistagged as verbs).
+        "outcome", "outbreak", "outburst", "outcry", "outing", "outlay",
     ]);
 }
 

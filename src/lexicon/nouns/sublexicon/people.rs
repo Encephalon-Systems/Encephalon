@@ -23,6 +23,7 @@ pub fn load(lexicon: &mut Lexicon) {
         "adult", "teen", "teenager", "youth", "kid", "child", "children",
         "baby", "infant", "toddler", "boy", "girl", "man", "woman", "guy", "gal",
         "senior", "elder", "elderly",
+        "outcast", "outsider",
     ]);
     
     // =====================================================
