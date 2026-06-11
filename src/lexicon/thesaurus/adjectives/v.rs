@@ -5,12 +5,18 @@ use super::super::WordSense;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     vec![
+        ("vain", adj("excessively proud of oneself",
+            &["conceited", "narcissistic", "egotistical"],
+            &["modest", "humble"])),
         ("valid", adj("sound, well-founded, or legally acceptable",
             &["sound", "legitimate", "cogent"],
             &["invalid"])),
         ("valuable", adj("worth a great deal; useful or important",
             &["precious", "prized", "worthwhile"],
             &["worthless"])),
+        ("valued", adj("considered important or beneficial",
+            &["prized", "esteemed", "treasured"],
+            &["worthless", "disregarded"])),
         ("valueless", adj("having no value; worthless",
             &["worthless", "useless"],
             &["valuable"])),
@@ -43,6 +49,9 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["modern"])),
         ("vinyl", adj("made of vinyl plastic",
             &[],
+            &[])),
+        ("violet", adj("of the color violet",
+            &["purple", "mauve", "lilac"],
             &[])),
         ("virtuous", adj("having high moral standards",
             &["moral", "righteous", "upright"],

@@ -5,10 +5,16 @@ use super::super::WordSense;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     vec![
+        ("quadruple", adj("four times as much or as many",
+            &["fourfold"],
+            &[])),
         ("quaint", adj("attractively old-fashioned",
             &["charming", "picturesque", "old-fashioned"],
             &["modern", "contemporary"])),
         ("quantum", adj("relating to the smallest discrete quantities in physics",
+            &[],
+            &[])),
+        ("quarterly", adj("happening once every three months",
             &[],
             &[])),
         ("queasy", adj("feeling slightly nauseous or uneasy",
