@@ -5,15 +5,15 @@ use super::super::WordSense;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     vec![
-        ("zesty", adj("having a strong, pleasant, piquant flavor",
-            &["tangy", "piquant", "spicy"],
-            &["bland"])),
-        ("zealous", adj("showing great energy or enthusiasm for a cause",
-            &["fervent", "ardent", "passionate"],
-            &["apathetic", "indifferent"])),
         ("zany", adj("amusingly unconventional and idiosyncratic",
             &["eccentric", "wacky", "madcap"],
             &["conventional", "staid"])),
+        ("zealous", adj("showing great energy or enthusiasm for a cause",
+            &["fervent", "ardent", "passionate"],
+            &["apathetic", "indifferent"])),
+        ("zesty", adj("having a strong, pleasant, piquant flavor",
+            &["tangy", "piquant", "spicy"],
+            &["bland"])),
         ("zippy", adj("bright, fresh, or lively",
             &["lively", "spirited", "energetic"],
             &["sluggish", "dull"])),

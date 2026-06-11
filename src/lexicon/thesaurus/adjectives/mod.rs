@@ -1,9 +1,8 @@
 // src/lexicon/thesaurus/adjectives/mod.rs - Adjective dictionary/thesaurus data.
 //
 // Entries are grouped into one file per initial letter (a.rs, b.rs, ...),
-// mirroring the verbs/ layout. Within a file, entries keep their original
-// order so the earliest thematic groupings stay together and later
-// alphabetical additions follow. `entries()` concatenates every letter.
+// mirroring the verbs/ layout. Within a file, entries are sorted
+// alphabetically by word. `entries()` concatenates every letter.
 
 use super::WordSense;
 

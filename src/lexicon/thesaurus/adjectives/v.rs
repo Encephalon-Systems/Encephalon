@@ -5,15 +5,6 @@ use super::super::WordSense;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     vec![
-        ("vinous", adj("relating to or resembling wine",
-            &["winy"],
-            &[])),
-        ("vivid", adj("producing powerful, clear images in the mind; intensely bright",
-            &["bright", "brilliant", "vibrant", "striking"],
-            &["dull", "drab", "faint"])),
-        ("vibrant", adj("full of energy and life; bright",
-            &["lively", "dynamic", "vivid", "spirited"],
-            &["dull", "lifeless"])),
         ("valid", adj("sound, well-founded, or legally acceptable",
             &["sound", "legitimate", "cogent"],
             &["invalid"])),
@@ -38,9 +29,15 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("venal", adj("open to bribery; corrupt",
             &["corrupt", "bribable", "mercenary"],
             &["honest"])),
+        ("vibrant", adj("full of energy and life; bright",
+            &["lively", "dynamic", "vivid", "spirited"],
+            &["dull", "lifeless"])),
         ("vicious", adj("deliberately cruel or violent",
             &["brutal", "savage", "ferocious"],
             &["gentle", "kind"])),
+        ("vinous", adj("relating to or resembling wine",
+            &["winy"],
+            &[])),
         ("vintage", adj("from the past and of high quality; classic",
             &["classic", "retro", "old"],
             &["modern"])),
@@ -56,5 +53,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vital", adj("absolutely necessary; full of energy",
             &["essential", "crucial", "indispensable"],
             &["unimportant"])),
+        ("vivid", adj("producing powerful, clear images in the mind; intensely bright",
+            &["bright", "brilliant", "vibrant", "striking"],
+            &["dull", "drab", "faint"])),
     ]
 }
