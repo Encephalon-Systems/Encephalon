@@ -308,6 +308,12 @@ impl Lexicon {
     pub fn define(&self, word: &str) -> Vec<(WordType, String)> {
         thesaurus::define(word)
     }
+
+    /// Full lexical entry — definitions plus thesaurus relations (synonyms,
+    /// antonyms, hypernyms, hyponyms) — for `word`, or None if unknown.
+    pub fn lookup(&self, word: &str) -> Option<LexicalEntry> {
+        thesaurus::lookup(word)
+    }
     
     pub fn get_primary_type(&self, word: &str) -> Option<WordType> {
         self.words.get(word).and_then(|types| types.first().cloned())

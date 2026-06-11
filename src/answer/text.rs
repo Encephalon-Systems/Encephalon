@@ -1,6 +1,44 @@
 // answer/text.rs - String helpers shared across the answer engine: peeling
 // recognised question frames off an input and extracting the topic.
 
+use super::dictionary::Relation;
+
+/// Polite/embedding wrappers that front an embedded question and can be peeled
+/// before a frame matcher is retried ("can you tell me what a dog is").
+const EMBED_WRAPPERS: [&str; 11] = [
+    "can you please tell me",
+    "could you please tell me",
+    "can you tell me",
+    "could you tell me",
+    "please tell me",
+    "i want to know",
+    "i would like to know",
+    "i'd like to know",
+    "do you know",
+    "tell me",
+    "please",
+];
+
+/// Run `matcher` on `lower`, then on the input with up to three stacked embedding
+/// wrappers peeled off, returning the first match.
+fn with_wrapper_peeling<T>(lower: &str, matcher: impl Fn(&str) -> Option<T>) -> Option<T> {
+    if let Some(t) = matcher(lower) {
+        return Some(t);
+    }
+    let mut peeled = lower;
+    for _ in 0..3 {
+        let next = strip_prefix_any(peeled, &EMBED_WRAPPERS);
+        if next.len() == peeled.len() {
+            break;
+        }
+        peeled = next;
+        if let Some(t) = matcher(peeled) {
+            return Some(t);
+        }
+    }
+    None
+}
+
 /// If `s` begins with any of `prefixes` on a word boundary, return the trimmed
 /// remainder; otherwise return `s` unchanged. Used to strip a leading command
 /// word (e.g. "calculate 2 + 2" -> "2 + 2").
@@ -45,38 +83,55 @@ pub fn clean_target(s: &str) -> Option<String> {
 /// Strip a recognised factual/definitional question frame and return the topic
 /// being asked about, or None when `lower` isn't framed as such a question.
 pub fn query_target(lower: &str) -> Option<String> {
-    // Try the bare framing first ("tell me about the sunset" -> "sunset").
-    if let Some(t) = extract_topic(lower) {
-        return Some(t);
-    }
+    // Bare framing first ("tell me about the sunset" -> "sunset"); otherwise peel
+    // embedding wrappers and retry ("tell me what a dog is" -> ... -> "dog").
+    with_wrapper_peeling(lower, extract_topic)
+}
 
-    // Otherwise peel a polite/embedding wrapper that fronts an *embedded*
-    // question and retry ("tell me what a dog is" -> "what a dog is" -> "dog").
-    // Repeat to handle stacked wrappers ("can you please tell me what ...").
-    let mut peeled = lower;
-    for _ in 0..3 {
-        let next = strip_prefix_any(
-            peeled,
-            &[
-                "can you please tell me",
-                "could you please tell me",
-                "can you tell me",
-                "could you tell me",
-                "please tell me",
-                "i want to know",
-                "i would like to know",
-                "i'd like to know",
-                "do you know",
-                "tell me",
-                "please",
-            ],
-        );
-        if next.len() == peeled.len() {
-            break;
-        }
-        peeled = next;
-        if let Some(t) = extract_topic(peeled) {
-            return Some(t);
+/// Strip a recognised synonym/antonym question frame and return the relation
+/// being asked for and the target word, or None when `lower` isn't such a query.
+pub fn thesaurus_query(lower: &str) -> Option<(Relation, String)> {
+    with_wrapper_peeling(lower, match_relation_frame)
+}
+
+/// Match a synonym/antonym frame on `lower` (no wrapper peeling). Frames are
+/// ordered longest-first so a leading article is consumed with the frame.
+fn match_relation_frame(lower: &str) -> Option<(Relation, String)> {
+    use Relation::*;
+    const FRAMES: [(&str, Relation); 25] = [
+        // Antonyms.
+        ("what is the antonym of", Antonym),
+        ("what's the antonym of", Antonym),
+        ("what is the opposite of", Antonym),
+        ("what's the opposite of", Antonym),
+        ("whats the opposite of", Antonym),
+        ("the opposite of", Antonym),
+        ("opposite of", Antonym),
+        ("antonyms for", Antonym),
+        ("antonyms of", Antonym),
+        ("an antonym for", Antonym),
+        ("an antonym of", Antonym),
+        ("antonym for", Antonym),
+        ("antonym of", Antonym),
+        // Synonyms.
+        ("what is another word for", Synonym),
+        ("what's another word for", Synonym),
+        ("whats another word for", Synonym),
+        ("another word for", Synonym),
+        ("other words for", Synonym),
+        ("synonyms for", Synonym),
+        ("synonyms of", Synonym),
+        ("a synonym for", Synonym),
+        ("a synonym of", Synonym),
+        ("synonym for", Synonym),
+        ("synonym of", Synonym),
+        ("words like", Synonym),
+    ];
+    for (frame, rel) in FRAMES {
+        if let Some(rest) = strip_word_prefix(lower, frame) {
+            if let Some(target) = clean_target(rest) {
+                return Some((rel, target));
+            }
         }
     }
     None
@@ -143,4 +198,65 @@ fn extract_topic(lower: &str) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_synonym_frames() {
+        for q in [
+            "synonyms for happy",
+            "synonyms of happy",
+            "a synonym for happy",
+            "synonym of happy",
+            "another word for happy",
+            "what is another word for happy",
+            "other words for happy",
+            "words like happy",
+            "can you tell me a synonym for happy",
+        ] {
+            assert_eq!(
+                thesaurus_query(q),
+                Some((Relation::Synonym, "happy".to_string())),
+                "query: {q:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn recognizes_antonym_frames() {
+        for q in [
+            "antonyms for bold",
+            "antonym of bold",
+            "an antonym for bold",
+            "opposite of bold",
+            "the opposite of bold",
+            "what is the opposite of bold",
+            "what is the antonym of bold",
+        ] {
+            assert_eq!(
+                thesaurus_query(q),
+                Some((Relation::Antonym, "bold".to_string())),
+                "query: {q:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn drops_leading_article_in_target() {
+        assert_eq!(
+            thesaurus_query("the opposite of the truth"),
+            Some((Relation::Antonym, "truth".to_string()))
+        );
+    }
+
+    #[test]
+    fn non_thesaurus_queries_are_ignored() {
+        assert_eq!(thesaurus_query("what is a dog"), None);
+        assert_eq!(thesaurus_query("how are you"), None);
+        // A definitional frame must not be mistaken for a thesaurus one.
+        assert_eq!(query_target("what is a dog"), Some("dog".to_string()));
+    }
 }

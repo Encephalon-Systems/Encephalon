@@ -76,7 +76,12 @@ pub fn answer(lexicon: &Lexicon, input: &str) -> Option<String> {
         return Some(ans);
     }
 
-    // 2. Factual / definitional.
+    // 2. Synonyms / antonyms ("a synonym for happy", "the opposite of bold").
+    if let Some((rel, target)) = text::thesaurus_query(&lower) {
+        return Some(dictionary::relation_answer(lexicon, rel, &target));
+    }
+
+    // 3. Factual / definitional.
     if let Some(target) = text::query_target(&lower) {
         if let Some(ans) = science::try_science(&target) {
             return Some(ans);
