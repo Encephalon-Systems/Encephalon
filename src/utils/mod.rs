@@ -23,6 +23,103 @@ pub fn split_words(sentence: &str) -> Vec<String> {
         .collect()
 }
 
+/// Expand contracted forms into their full multi-token equivalents so that the
+/// authored patterns (which are written for the expanded forms, e.g.
+/// `Pro.subj + VerbBe + Adj` for "I'm ready", or `VerbBe + Adverb + Pro` for
+/// "isn't he") actually match. Without this step every contraction tokenises as
+/// a single Unknown atom and the whole contraction / negative-question pattern
+/// family is dead.
+///
+/// Only an explicit whitelist is expanded. Possessive/ambiguous `'s` on common
+/// nouns ("the dog's bone") is deliberately left untouched — we expand `'s` only
+/// on the closed set of pronoun/expletive hosts where it can only be is/has.
+/// Genuinely ambiguous hosts ('d = would/had, 's = is/has) are expanded to one
+/// reading; both readings share the same coarse POS shape, so grammaticality is
+/// unaffected.
+pub fn expand_contractions(words: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(words.len() + 2);
+    for w in words {
+        match expand_one(&w) {
+            Some(parts) => out.extend(parts.into_iter().map(String::from)),
+            None => out.push(w),
+        }
+    }
+    out
+}
+
+/// Returns the expansion of a single contracted token, or `None` if it is not a
+/// recognised contraction (and should pass through unchanged).
+fn expand_one(w: &str) -> Option<Vec<&'static str>> {
+    let parts: Vec<&'static str> = match w {
+        // --- n't (negation) -------------------------------------------------
+        "isn't"      => vec!["is", "not"],
+        "aren't"     => vec!["are", "not"],
+        "wasn't"     => vec!["was", "not"],
+        "weren't"    => vec!["were", "not"],
+        "don't"      => vec!["do", "not"],
+        "doesn't"    => vec!["does", "not"],
+        "didn't"     => vec!["did", "not"],
+        "haven't"    => vec!["have", "not"],
+        "hasn't"     => vec!["has", "not"],
+        "hadn't"     => vec!["had", "not"],
+        "won't"      => vec!["will", "not"],
+        "wouldn't"   => vec!["would", "not"],
+        "can't"      => vec!["can", "not"],
+        "cannot"     => vec!["can", "not"],
+        "couldn't"   => vec!["could", "not"],
+        "shouldn't"  => vec!["should", "not"],
+        "mustn't"    => vec!["must", "not"],
+        "mightn't"   => vec!["might", "not"],
+        "needn't"    => vec!["need", "not"],
+        "shan't"     => vec!["shall", "not"],
+        "daren't"    => vec!["dare", "not"],
+        "ain't"      => vec!["is", "not"],
+        // --- 'm / 're / 've / 'll / 'd / 's ---------------------------------
+        "i'm"        => vec!["i", "am"],
+        "you're"     => vec!["you", "are"],
+        "we're"      => vec!["we", "are"],
+        "they're"    => vec!["they", "are"],
+        "who're"     => vec!["who", "are"],
+        "i've"       => vec!["i", "have"],
+        "you've"     => vec!["you", "have"],
+        "we've"      => vec!["we", "have"],
+        "they've"    => vec!["they", "have"],
+        "would've"   => vec!["would", "have"],
+        "could've"   => vec!["could", "have"],
+        "should've"  => vec!["should", "have"],
+        "might've"   => vec!["might", "have"],
+        "must've"    => vec!["must", "have"],
+        "i'll"       => vec!["i", "will"],
+        "you'll"     => vec!["you", "will"],
+        "he'll"      => vec!["he", "will"],
+        "she'll"     => vec!["she", "will"],
+        "it'll"      => vec!["it", "will"],
+        "we'll"      => vec!["we", "will"],
+        "they'll"    => vec!["they", "will"],
+        "that'll"    => vec!["that", "will"],
+        "who'll"     => vec!["who", "will"],
+        "i'd"        => vec!["i", "would"],
+        "you'd"      => vec!["you", "would"],
+        "he'd"       => vec!["he", "would"],
+        "she'd"      => vec!["she", "would"],
+        "it'd"       => vec!["it", "would"],
+        "we'd"       => vec!["we", "would"],
+        "they'd"     => vec!["they", "would"],
+        // 's hosts limited to pronouns/expletives (never possessive nouns)
+        "he's"       => vec!["he", "is"],
+        "she's"      => vec!["she", "is"],
+        "it's"       => vec!["it", "is"],
+        "that's"     => vec!["that", "is"],
+        "who's"      => vec!["who", "is"],
+        "what's"     => vec!["what", "is"],
+        "there's"    => vec!["there", "is"],
+        "here's"     => vec!["here", "is"],
+        "let's"      => vec!["let", "us"],
+        _ => return None,
+    };
+    Some(parts)
+}
+
 /// Convert a string to lowercase for consistent processing
 pub fn downcase_atom(s: &str) -> String {
     s.to_lowercase()

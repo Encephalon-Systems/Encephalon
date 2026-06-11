@@ -1,7 +1,7 @@
 // src/validator.rs - Grammar validation logic with article error detection
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use crate::utils::{split_words, downcase_atom};
+use crate::utils::{split_words, downcase_atom, expand_contractions};
 use crate::lexicon::semantics::{SemanticAnalyzer, SemanticResult, CoherenceResult};
 
 pub use crate::lexicon::semantics::Sentiment;
@@ -84,8 +84,8 @@ impl<'a> Validator<'a> {
     pub fn validate(&self, sentence: &str) -> ValidationDetails {
         let start = std::time::Instant::now();
         let lower = downcase_atom(sentence);
-        let words = split_words(&lower);
-        
+        let words = expand_contractions(split_words(&lower));
+
         if words.is_empty() {
             return ValidationDetails {
                 result: ValidationResult::Error,

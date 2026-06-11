@@ -17,6 +17,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(colors());
     v.extend(shapes());
     v.extend(weather());
+    v.extend(celestial());
+    v.extend(landscape());
+    v.extend(natural_events());
+    v.extend(materials());
+    v.extend(abstractions());
+    v.extend(objects());
+    v.extend(vehicles());
+    v.extend(expression());
     v
 }
 
@@ -314,5 +322,139 @@ fn weather() -> Vec<(&'static str, WordSense)> {
         ("tornado", noun("a violently rotating column of air touching the ground", &["twister"], &[])),
         ("blizzard", noun("a severe snowstorm with strong winds", &[], &[])),
         ("sunshine", noun("the light and warmth of the sun", &[], &[])),
+    ]
+}
+
+fn celestial() -> Vec<(&'static str, WordSense)> {
+    vec![
+        ("moon", noun("the natural satellite of the earth, visible by reflected sunlight", &[], &[])),
+        ("sun", noun("the star at the center of the solar system, around which the earth orbits", &[], &[])),
+        ("star", noun("a luminous ball of gas held together by its own gravity, like the sun", &[], &[])),
+        ("planet", noun("a large round body in space that orbits a star", &[], &[])),
+        ("sky", noun("the region of atmosphere and outer space seen from the earth", &["heavens"], &[])),
+        ("galaxy", noun("a vast system of stars, gas, and dust held together by gravity", &[], &[])),
+        ("comet", noun("an icy body that releases a glowing tail of gas when near the sun", &[], &[])),
+        ("meteor", noun("a small body of matter that burns brightly as it enters the atmosphere", &["shooting star"], &[])),
+        ("universe", noun("all of space and everything in it, considered as a whole", &["cosmos"], &[])),
+        ("asteroid", noun("a small rocky body orbiting the sun", &[], &[])),
+        ("satellite", noun("a body or machine that orbits a planet or star", &[], &[])),
+        ("eclipse", noun("the obscuring of one celestial body by another passing in front of it", &[], &[])),
+        ("constellation", noun("a group of stars forming a recognizable pattern", &[], &[])),
+    ]
+}
+
+fn landscape() -> Vec<(&'static str, WordSense)> {
+    vec![
+        ("sea", noun("a large body of salt water", &["ocean"], &[])),
+        ("lake", noun("a large body of water surrounded by land", &[], &[])),
+        ("forest", noun("a large area covered chiefly with trees", &["woods", "woodland"], &[])),
+        ("tree", noun("a tall plant with a wooden trunk and branches", &[], &[])),
+        ("flower", noun("the seed-bearing part of a plant, often brightly colored", &["blossom", "bloom"], &[])),
+        ("grass", noun("a common green plant with narrow leaves, growing in lawns and fields", &[], &[])),
+        ("leaf", noun("a flat green part of a plant growing from a stem or branch", &[], &[])),
+        ("hill", noun("a naturally raised area of land, lower than a mountain", &[], &["valley"])),
+        ("valley", noun("a low area of land between hills or mountains", &[], &["hill", "mountain"])),
+        ("island", noun("a piece of land surrounded by water", &["isle"], &[])),
+        ("desert", noun("a barren area of land where little rain falls", &[], &[])),
+        ("beach", noun("a pebbly or sandy shore by the sea", &["shore", "coast"], &[])),
+        ("cave", noun("a natural underground hollow large enough to enter", &["cavern"], &[])),
+        ("waterfall", noun("a stream of water falling from a height", &[], &[])),
+        ("field", noun("an open area of land, especially one used for crops or pasture", &[], &[])),
+        ("jungle", noun("an area of dense tropical forest", &["rainforest"], &[])),
+        ("swamp", noun("an area of low, waterlogged ground", &["marsh", "bog"], &[])),
+        ("cliff", noun("a steep rock face, especially at the edge of the sea", &[], &[])),
+        ("volcano", noun("a mountain with a vent through which lava and gases erupt", &[], &[])),
+        ("stream", noun("a small, narrow river", &["brook", "creek"], &[])),
+        ("pond", noun("a small body of still water", &[], &[])),
+        ("meadow", noun("a field of grass and wildflowers", &[], &[])),
+    ]
+}
+
+fn natural_events() -> Vec<(&'static str, WordSense)> {
+    vec![
+        ("sunset", noun("the daily disappearance of the sun below the horizon", &["dusk", "sundown"], &["sunrise", "dawn"])),
+        ("sunrise", noun("the daily appearance of the sun above the horizon", &["dawn", "daybreak"], &["sunset", "dusk"])),
+        ("rainbow", noun("an arch of colors formed in the sky by light shining through rain", &[], &[])),
+        ("tide", noun("the regular rise and fall of the sea caused by the moon's gravity", &[], &[])),
+        ("flood", noun("an overflow of water onto normally dry land", &[], &[])),
+        ("earthquake", noun("a sudden shaking of the ground caused by movements in the earth's crust", &["tremor", "quake"], &[])),
+    ]
+}
+
+fn materials() -> Vec<(&'static str, WordSense)> {
+    vec![
+        ("water", noun("a clear liquid that forms the seas, lakes, rivers, and rain", &[], &[])),
+        ("ice", noun("frozen water, a brittle transparent solid", &[], &[])),
+        ("sand", noun("a loose granular material of finely worn rock, found on beaches and deserts", &[], &[])),
+        ("rock", noun("the hard mineral material of the earth's crust; a large stone", &["stone", "boulder"], &[])),
+        ("mud", noun("soft, wet earth", &["mire"], &[])),
+        ("dust", noun("fine, dry powder of tiny particles of earth or matter", &[], &[])),
+        ("smoke", noun("the visible gray or black gas given off by burning material", &[], &[])),
+        ("metal", noun("a hard, shiny material that conducts heat and electricity, such as iron or gold", &[], &[])),
+        ("wood", noun("the hard fibrous material that forms the trunk and branches of a tree", &["timber"], &[])),
+        ("glass", noun("a hard, brittle, transparent material made from melted sand", &[], &[])),
+        ("paper", noun("a thin material made from wood pulp, used for writing and printing", &[], &[])),
+        ("plastic", noun("a light synthetic material that can be molded into shape", &[], &[])),
+        ("gold", noun("a precious yellow metal used in jewelry and coinage", &[], &[])),
+        ("silver", noun("a shiny gray-white precious metal", &[], &[])),
+        ("iron", noun("a strong, common gray metal used to make steel", &[], &[])),
+        ("steel", noun("a hard, strong alloy of iron and carbon", &[], &[])),
+        ("oil", noun("a thick, slippery liquid that does not mix with water, used as fuel or lubricant", &[], &[])),
+        ("coal", noun("a hard black rock burned as fuel", &[], &[])),
+    ]
+}
+
+fn abstractions() -> Vec<(&'static str, WordSense)> {
+    vec![
+        ("time", noun("the ongoing progression of past, present, and future", &[], &[])),
+        ("space", noun("the boundless expanse in which all things exist; the region beyond the earth's atmosphere", &[], &[])),
+        ("gravity", noun("the force that attracts objects toward one another, giving them weight", &[], &[])),
+        ("sound", noun("vibrations that travel through the air and can be heard", &["noise"], &["silence"])),
+    ]
+}
+
+fn objects() -> Vec<(&'static str, WordSense)> {
+    vec![
+        ("sword", noun("a weapon with a long metal blade and a hilt", &["blade"], &[])),
+        ("shield", noun("a broad piece of armor carried to block blows", &[], &[])),
+        ("arrow", noun("a thin pointed shaft shot from a bow", &[], &[])),
+        ("castle", noun("a large fortified building of the medieval period", &["fortress", "citadel"], &[])),
+        ("bridge", noun("a structure built to span and cross a river, road, or valley", &[], &[])),
+        ("tower", noun("a tall, narrow building or structure", &[], &[])),
+        ("wall", noun("an upright structure that encloses or divides an area", &[], &[])),
+        ("door", noun("a hinged barrier used to close the entrance to a room or building", &[], &[])),
+        ("window", noun("an opening in a wall fitted with glass to admit light", &[], &[])),
+        ("roof", noun("the structure covering the top of a building", &[], &[])),
+        ("floor", noun("the lower surface of a room, on which one walks", &[], &["ceiling"])),
+        ("wheel", noun("a circular object that revolves on an axle, used to move vehicles", &[], &[])),
+        ("engine", noun("a machine that converts energy into motion", &["motor"], &[])),
+        ("mirror", noun("a surface, usually of glass, that reflects an image", &["looking glass"], &[])),
+        ("candle", noun("a stick of wax with a wick, burned to give light", &[], &[])),
+        ("lock", noun("a mechanism for fastening a door or container, opened by a key", &[], &[])),
+        ("rope", noun("a strong thick cord made of twisted strands", &["cord", "line"], &[])),
+        ("desk", noun("a table used for writing or working", &[], &[])),
+    ]
+}
+
+fn vehicles() -> Vec<(&'static str, WordSense)> {
+    vec![
+        ("ship", noun("a large vessel that travels on the sea", &["vessel"], &[])),
+        ("boat", noun("a small vessel for traveling on water", &["vessel", "craft"], &[])),
+        ("train", noun("a connected series of railroad cars pulled by an engine", &[], &[])),
+        ("plane", noun("a powered flying vehicle with wings", &["airplane", "aircraft"], &[])),
+        ("rocket", noun("a vehicle propelled by burning fuel, used for space travel", &[], &[])),
+        ("bicycle", noun("a two-wheeled vehicle propelled by pedals", &["bike"], &[])),
+        ("truck", noun("a large road vehicle for carrying goods", &["lorry"], &[])),
+        ("bus", noun("a large road vehicle that carries many passengers", &[], &[])),
+    ]
+}
+
+fn expression() -> Vec<(&'static str, WordSense)> {
+    vec![
+        ("noise", noun("a loud or unpleasant sound", &["din", "racket"], &["silence"])),
+        ("song", noun("a short piece of music with words for singing", &["tune", "melody"], &[])),
+        ("dance", noun("a series of rhythmic movements to music", &[], &[])),
+        ("poem", noun("a piece of writing in verse", &["verse"], &[])),
+        ("letter", noun("a written message sent to someone; a symbol of an alphabet", &[], &[])),
     ]
 }

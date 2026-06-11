@@ -1,0 +1,115 @@
+// answer/mod.rs - Lexi's content-answering and conversation engine.
+//
+// Lexi is primarily a grammar validator. This module gives it a second job:
+// holding a conversation. It is fully rule-based and deterministic — no model.
+//
+//   * `reply`       — the high-level entry: always returns something to say,
+//                     orchestrating chit-chat, knowledge-base answers,
+//                     reflective follow-ups, and grammar feedback.
+//   * `answer`      — just the knowledge-base lookups (math / science /
+//                     dictionary); returns None for non-queries.
+//   * `acknowledge` — a one-line reaction to a validated (non-query) sentence.
+//
+// See `examples/lexi_chat.rs` for a conversational REPL built on `reply`.
+
+mod conversation;
+mod dictionary;
+mod math;
+mod science;
+mod text;
+
+use crate::lexicon::Lexicon;
+use crate::validator::{ValidationResult, Validator};
+
+/// The full conversational turn: given a user `input`, always return Lexi's
+/// reply. Resolution order:
+///   1. social small talk (greetings, thanks, identity, ...)
+///   2. a knowledge-base answer (arithmetic, science fact, definition)
+///   3. for a grammatical first-person statement, a reflective follow-up
+///   4. otherwise, grammar feedback (acknowledge a valid sentence, or report
+///      that it didn't parse)
+pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
+    let lower = normalize(input);
+
+    if let Some(r) = conversation::respond(&lower) {
+        return r;
+    }
+    if let Some(r) = answer(lexicon, input) {
+        return r;
+    }
+
+    // Recognised as a factual/definitional question, but no knowledge-base hit:
+    // say so plainly instead of falling through to grammar feedback (which would
+    // wrongly critique the phrasing of a perfectly clear question). Restricted to
+    // single-word topics so a trailing clause doesn't masquerade as a topic.
+    if let Some(target) = text::query_target(&lower) {
+        if !target.contains(' ') {
+            return format!("I don't have an entry for \"{}\" yet.", target);
+        }
+    }
+
+    let details = validator.validate(input);
+    match details.result {
+        ValidationResult::Valid | ValidationResult::Warning => {
+            if let Some(follow_up) = conversation::reflect(&lower) {
+                return follow_up;
+            }
+            acknowledge(&details.result, input)
+                .unwrap_or_else(|| "Understood.".to_string())
+        }
+        ValidationResult::Error => {
+            "Hmm — that doesn't parse as a grammatical sentence. Try rephrasing it?".to_string()
+        }
+    }
+}
+
+/// Try to answer `input` from the knowledge bases. Returns the reply text, or
+/// None when the input isn't a recognised query this engine can answer.
+pub fn answer(lexicon: &Lexicon, input: &str) -> Option<String> {
+    let lower = normalize(input);
+    if lower.is_empty() {
+        return None;
+    }
+
+    // 1. Arithmetic / algebra.
+    if let Some(ans) = math::try_math(&lower) {
+        return Some(ans);
+    }
+
+    // 2. Factual / definitional.
+    if let Some(target) = text::query_target(&lower) {
+        if let Some(ans) = science::try_science(&target) {
+            return Some(ans);
+        }
+        if let Some(ans) = dictionary::try_definition(lexicon, &target) {
+            return Some(ans);
+        }
+    }
+    None
+}
+
+/// A short conversational acknowledgment for a validated (non-query) sentence.
+/// Returns None for errors — the validator already explains those.
+pub fn acknowledge(result: &ValidationResult, input: &str) -> Option<String> {
+    let tail = input.trim_end();
+    let is_question = tail.ends_with('?');
+    let is_exclamation = tail.ends_with('!');
+    match result {
+        ValidationResult::Valid if is_question => Some("That's a well-formed question.".to_string()),
+        ValidationResult::Valid if is_exclamation => Some("A valid exclamation!".to_string()),
+        ValidationResult::Valid => Some("Noted — a valid statement.".to_string()),
+        ValidationResult::Warning => {
+            Some("I follow, though some words are unfamiliar.".to_string())
+        }
+        ValidationResult::Error => None,
+    }
+}
+
+/// Lowercase and drop trailing sentence punctuation for matching.
+fn normalize(input: &str) -> String {
+    input
+        .trim()
+        .trim_end_matches(['?', '.', '!', ' '])
+        .trim()
+        .to_lowercase()
+}

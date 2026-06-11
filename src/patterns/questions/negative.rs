@@ -72,26 +72,87 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_slots("neg_q_wouldnt_pronoun_verb", vec![r(WordType::Auxiliary), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPl)]);
     
     // =====================================================
-    // NEGATIVE WH- QUESTIONS
+    // PERFECT-TENSE NEGATIVE QUESTIONS (have/has/had + not + ...)
+    // After contraction expansion "haven't" -> have/not, so these match
+    // VerbPl/VerbSg/VerbPast + Adverb + subject + past participle.
     // =====================================================
-    
-    lexicon.add_pattern_slots("neg_q_why_dont_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("neg_q_why_doesnt_sg3_verb", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("neg_q_why_didnt_pronoun_verb", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::VerbPl)]);
-    lexicon.add_pattern_slots("neg_q_why_isnt_sg3", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbBe), r(WordType::PronounSg3)]);
-    lexicon.add_pattern_slots("neg_q_what_dont_pronoun_like", vec![r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::Preposition)]);
-    
+
+    // Haven't you finished? / Haven't they left?
+    lexicon.add_pattern_slots("neg_q_havent_pronoun_pastpart", vec![r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPast)]);
+    lexicon.add_pattern_slots("neg_q_havent_pronoun_pastpart_noun", vec![r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::NounSg)]);
+    lexicon.add_pattern_slots("neg_q_havent_noun_pl_pastpart", vec![r(WordType::VerbPl), r(WordType::Adverb), r(WordType::NounPl), r(WordType::VerbPast)]);
+
+    // Hasn't she arrived? / Hasn't it started?
+    lexicon.add_pattern_slots("neg_q_hasnt_sg3_pastpart", vec![r(WordType::VerbSg), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPast)]);
+    lexicon.add_pattern_slots("neg_q_hasnt_sg3_pastpart_noun", vec![r(WordType::VerbSg), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::NounSg)]);
+    lexicon.add_pattern_slots("neg_q_hasnt_noun_sg_pastpart", vec![r(WordType::VerbSg), r(WordType::Adverb), r(WordType::NounSg), r(WordType::VerbPast)]);
+
+    // Hadn't you left? / Hadn't he gone?
+    lexicon.add_pattern_slots("neg_q_hadnt_pronoun_pastpart", vec![r(WordType::VerbPast), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPast)]);
+    lexicon.add_pattern_slots("neg_q_hadnt_sg3_pastpart", vec![r(WordType::VerbPast), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPast)]);
+
     // =====================================================
-    // WHY DON'T SUGGESTIONS (expanded with object)
+    // MODAL + BE NEGATIVE QUESTIONS
+    // Can't he be reasonable? / Won't she be ready?
     // =====================================================
-    
-    lexicon.add_pattern_slots("neg_q_why_dont_pronoun_verb_noun", vec![
-        r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbPl), 
-        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)
-    ]);
-    
-    lexicon.add_pattern_slots("neg_q_why_dont_we_verb", vec![
-        r(WordType::Determiner), r(WordType::Adverb), r(WordType::VerbPl), 
-        r(WordType::PronounSubj), r(WordType::VerbPl)
-    ]);
+
+    lexicon.add_pattern_slots("neg_q_modal_be_pronoun_adj", vec![r(WordType::Auxiliary), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Adjective)]);
+    lexicon.add_pattern_slots("neg_q_modal_be_sg3_adj", vec![r(WordType::Auxiliary), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::Adjective)]);
+
+    // =====================================================
+    // DEMONSTRATIVE-SUBJECT NEGATIVE QUESTIONS
+    // Isn't that great? / Wasn't that nice?
+    // The demonstrative subject tags as a Determiner standing alone, and the
+    // following predicative adjective stays an adjective. (The verbal variant
+    // "Wouldn't that help?" is not handled: after a demonstrative Det the
+    // resolver tags the verb as a noun — "that help[N.sg]" — so it can't match
+    // reliably without a tagger change.)
+    // =====================================================
+
+    lexicon.add_pattern_slots("neg_q_isnt_demo_adj", vec![r(WordType::VerbBe), r(WordType::Adverb), r(WordType::Determiner), r(WordType::Adjective)]);
+
+    // =====================================================
+    // ADVERBIAL-COMPLEMENT BE NEGATIVES
+    // Isn't he here? / Aren't they there? / Why isn't she here?
+    // (locative/temporal adverb predicate rather than an adjective)
+    // =====================================================
+
+    lexicon.add_pattern_slots("neg_q_isnt_sg3_adv", vec![r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::Adverb)]);
+    lexicon.add_pattern_slots("neg_q_arent_pronoun_adv", vec![r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::Adverb)]);
+    lexicon.add_pattern_slots("neg_q_wasnt_sg3_adv", vec![r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::Adverb)]);
+
+    // =====================================================
+    // NEGATIVE WH- QUESTIONS (corrected for QuestionWord + expansion)
+    // "why" tags as QuestionWord, and "don't" expands to do/not, so the
+    // shape is: QWord + (do/does/did/modal/be) + not + subject + verb.
+    // =====================================================
+
+    // Why don't we leave? / Why don't you call?
+    lexicon.add_pattern_slots("neg_q_why_dont_subj_verb", vec![r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPl)]);
+    lexicon.add_pattern_slots("neg_q_why_dont_subj_verb_noun", vec![r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::NounSg)]);
+
+    // Why doesn't he call?
+    lexicon.add_pattern_slots("neg_q_why_doesnt_sg3_verb", vec![r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPl)]);
+    lexicon.add_pattern_slots("neg_q_why_doesnt_sg3_verb_noun", vec![r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPl), r(WordType::NounSg)]);
+
+    // Why didn't you call? / Why didn't he go?
+    lexicon.add_pattern_slots("neg_q_why_didnt_subj_verb", vec![r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPl)]);
+    lexicon.add_pattern_slots("neg_q_why_didnt_sg3_verb", vec![r(WordType::QuestionWord), r(WordType::VerbPast), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPl)]);
+
+    // Why isn't he ready? / Why aren't they here?
+    lexicon.add_pattern_slots("neg_q_why_isnt_sg3", vec![r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSg3)]);
+    lexicon.add_pattern_slots("neg_q_why_isnt_sg3_adj", vec![r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::Adjective)]);
+    lexicon.add_pattern_slots("neg_q_why_arent_subj", vec![r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj)]);
+    lexicon.add_pattern_slots("neg_q_why_arent_subj_adj", vec![r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::Adjective)]);
+    // Why isn't he here? / Why aren't they there? (adverbial predicate)
+    lexicon.add_pattern_slots("neg_q_why_isnt_sg3_adv", vec![r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::Adverb)]);
+    lexicon.add_pattern_slots("neg_q_why_arent_subj_adv", vec![r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::Adverb)]);
+
+    // Why can't you wait? / Why won't he stay?
+    lexicon.add_pattern_slots("neg_q_why_modal_subj_verb", vec![r(WordType::QuestionWord), r(WordType::Auxiliary), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPl)]);
+    lexicon.add_pattern_slots("neg_q_why_modal_sg3_verb", vec![r(WordType::QuestionWord), r(WordType::Auxiliary), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPl)]);
+
+    // Why haven't you called? / Why hasn't she arrived?
+    lexicon.add_pattern_slots("neg_q_why_havent_subj_pastpart", vec![r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::Adverb), r(WordType::PronounSubj), r(WordType::VerbPast)]);
+    lexicon.add_pattern_slots("neg_q_why_hasnt_sg3_pastpart", vec![r(WordType::QuestionWord), r(WordType::VerbSg), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPast)]);
 }

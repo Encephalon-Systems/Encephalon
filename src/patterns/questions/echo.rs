@@ -385,7 +385,114 @@ pub fn load(lexicon: &mut Lexicon) {
     
     // Where are you going to?
     lexicon.add_pattern_with_priority("echo_q_where_be_pronoun_verb_ing_prep", vec![
-        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj), 
+        r(WordType::QuestionWord), r(WordType::VerbPl), r(WordType::PronounSubj),
         r(WordType::VerbIng), r(WordType::Preposition)
+    ], 175);
+
+    // =====================================================
+    // ECHO WITH OBJECT PRONOUN + WH- (Priority: 175)
+    // Ditransitive / object-complement echoes: the wh-word is the
+    // second object or the complement, kept in situ.
+    // =====================================================
+
+    // You called him what? / You gave him what?
+    lexicon.add_pattern_with_priority("echo_q_subj_past_obj_qword", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::PronounObj), r(WordType::QuestionWord)
+    ], 175);
+
+    // He told her what?
+    lexicon.add_pattern_with_priority("echo_q_sg3_past_obj_qword", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::PronounObj), r(WordType::QuestionWord)
+    ], 175);
+
+    // You give them what? (present)
+    lexicon.add_pattern_with_priority("echo_q_subj_pl_obj_qword", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::PronounObj), r(WordType::QuestionWord)
+    ], 175);
+
+    // =====================================================
+    // ECHO WITH WH-DETERMINER + NOUN (Priority: 175)
+    // "whose"/"which" tag as QuestionWord and head a noun phrase that
+    // stays in situ: "You saw whose dog?", "You took which book?"
+    // =====================================================
+
+    // You saw whose dog? / You took which book?
+    lexicon.add_pattern_with_priority("echo_q_subj_past_qword_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::QuestionWord), r(WordType::NounSg)
+    ], 175);
+
+    // He drove which car?
+    lexicon.add_pattern_with_priority("echo_q_sg3_past_qword_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::QuestionWord), r(WordType::NounSg)
+    ], 175);
+
+    // You want which book? (present)
+    lexicon.add_pattern_with_priority("echo_q_subj_pl_qword_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::QuestionWord), r(WordType::NounSg)
+    ], 175);
+
+    // He wants which book? (present 3sg)
+    lexicon.add_pattern_with_priority("echo_q_sg3_sg_qword_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::QuestionWord), r(WordType::NounSg)
+    ], 175);
+
+    // =====================================================
+    // PRESENT-TENSE BARE ECHO (Priority: 175)
+    // "You like what?", "He wants what?"
+    // =====================================================
+
+    // You like what?
+    lexicon.add_pattern_with_priority("echo_q_subj_pl_qword", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPl), r(WordType::QuestionWord)
+    ], 175);
+
+    // He wants what?
+    lexicon.add_pattern_with_priority("echo_q_sg3_sg_qword", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::QuestionWord)
+    ], 175);
+
+    // The boys went where? (plural noun subject)
+    lexicon.add_pattern_with_priority("echo_q_noun_pl_past_qword", vec![
+        r(WordType::NounPl), r(WordType::VerbPast), r(WordType::QuestionWord)
+    ], 175);
+
+    // The boys went where? (determiner + plural noun subject)
+    lexicon.add_pattern_with_priority("echo_q_det_noun_pl_past_qword", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPast), r(WordType::QuestionWord)
+    ], 175);
+
+    // The cat went where? (determiner + singular noun subject)
+    lexicon.add_pattern_with_priority("echo_q_det_noun_sg_past_qword", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPast), r(WordType::QuestionWord)
+    ], 175);
+
+    // The man is who? (determiner + singular noun + copula + wh)
+    lexicon.add_pattern_with_priority("echo_q_det_noun_sg_be_qword", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::QuestionWord)
+    ], 175);
+
+    // =====================================================
+    // COPULAR ECHO (Priority: 175)
+    // "It is what?", "He is how old?", "They are where?"
+    // =====================================================
+
+    // It is what? / It was who?
+    lexicon.add_pattern_with_priority("echo_q_sg3_be_qword", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::QuestionWord)
+    ], 175);
+
+    // They are where?
+    lexicon.add_pattern_with_priority("echo_q_subj_be_qword", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::QuestionWord)
+    ], 175);
+
+    // He is how old? (degree question + adjective in situ)
+    lexicon.add_pattern_with_priority("echo_q_sg3_be_qword_adj", vec![
+        r(WordType::PronounSg3), r(WordType::VerbBe), r(WordType::QuestionWord), r(WordType::Adjective)
+    ], 175);
+
+    // They are how old?
+    lexicon.add_pattern_with_priority("echo_q_subj_be_qword_adj", vec![
+        r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::QuestionWord), r(WordType::Adjective)
     ], 175);
 }

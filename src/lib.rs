@@ -11,6 +11,7 @@ pub mod decisions;
 pub mod validator;
 pub mod math;
 pub mod science;
+pub mod answer;
 
 // Re-export commonly used items for convenience
 pub use lexicon::Lexicon;

@@ -11,7 +11,7 @@ mod arith_lang;
 pub mod units;
 pub mod calc;
 
-pub use arith_lang::{check_arithmetic_truth, is_arithmetic_statement, ArithTruth};
+pub use arith_lang::{check_arithmetic_truth, is_arithmetic_statement, normalize_arithmetic, ArithTruth};
 
 pub use measurement::add_measurement_patterns;
 pub use arithmetic::add_arithmetic_patterns;
