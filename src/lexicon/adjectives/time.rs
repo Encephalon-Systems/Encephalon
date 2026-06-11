@@ -14,7 +14,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     count += add(lexicon, &[
         // Temporal qualities
-        "early", "late", "prompt", "punctual", "tardy", "delayed",
+        "early", "late", "prompt", "punctual", "tardy", "delayed", "overdue",
         "immediate", "instant", "rapid", "quick", "fast", "slow",
         "gradual", "sudden", "abrupt", "unexpected", "unforeseen",
         

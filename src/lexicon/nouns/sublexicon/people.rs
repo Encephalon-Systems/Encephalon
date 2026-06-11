@@ -25,7 +25,7 @@ pub fn load(lexicon: &mut Lexicon) {
         "senior", "elder", "elderly",
         "outcast", "outsider", "oaf", "rabbi", "waif",
         "crony", "hooligan", "vagabond", "veteran", "wizard", "zealot",
-        "soprano", "oracle", "sentinel",
+        "soprano", "oracle", "sentinel", "overlord",
     ]);
     
     // =====================================================

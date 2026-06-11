@@ -78,7 +78,7 @@ fn load_clothing(lexicon: &mut Lexicon) {
         "jacket", "coat", "blazer", "suit", "vest", "waistcoat",
         "dress", "gown", "robe", "nightgown", "pajamas", "nightshirt",
         "pant", "trouser", "jean", "short", "skirt", "legging", "khaki",
-        "tie", "bowtie", "belt", "suspenders", "scarf", "shawl", "wrap",
+        "tie", "bowtie", "belt", "suspenders", "scarf", "shawl", "wrap", "overcoat",
         "sunglasses", "earring", "necklace", "bracelet", "handbag", "briefcase",
         "keychain", "lanyard", "cufflink", "brooch", "anklet", "headband",
     ]);

@@ -24,6 +24,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "tired", "fatigued", "exhausted", "energetic", "active", "rested",
         "awake", "asleep", "conscious", "unconscious", "alert", "drowsy",
         "hungry", "thirsty", "full", "satisfied", "starving", "parched",
+        "laden", "overladen",
         "hot", "cold", "warm", "cool", "sweaty", "chilly", "freezing",
         
         // Physical qualities

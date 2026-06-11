@@ -17,6 +17,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "here", "there", "everywhere", "anywhere", "nowhere", "somewhere",
         "elsewhere", "wherever",
         "hence",
+        "overboard", "overland",
     ]);
     
     // Location adverbs (inside/outside)

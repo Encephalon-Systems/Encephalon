@@ -20,6 +20,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "thoroughly", "perfectly", "exactly", "precisely", "almost", "nearly",
         "barely", "hardly", "scarcely", "merely", "just", "only", "even",
         "too", "enough", "so", "such", "as", "more", "less", "most", "least",
+        "overmuch",
         "increasingly", "decreasingly", "significantly", "substantially",
         "moderately", "reasonably", "fairly", "somewhat",
     ]);

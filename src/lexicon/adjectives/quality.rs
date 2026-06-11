@@ -34,7 +34,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "bogus", "counterfeit", "legitimate", "valid", "invalid",
         
         // Completeness
-        "complete", "partial", "total", "whole", "entire", "full", "empty", "replete",
+        "complete", "partial", "total", "whole", "entire", "full", "empty", "replete", "devoid",
+        "overt", "covert",
         "half", "quarter", "minor", "major", "significant", "insignificant",
         
         // Excellence/Rarity
