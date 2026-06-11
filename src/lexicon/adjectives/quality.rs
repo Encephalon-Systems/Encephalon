@@ -21,7 +21,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "wonderful", "awful", "nice", "mean", "kind", "cruel", "fair",
         "beautiful", "difficult", "dangerous", "easy", "hard",
         "superior", "inferior", "superb", "mediocre", "average", "decent",
-        "splendid", "magnificent", "marvelous", "fantastic", "fabulous",
+        "splendid", "magnificent", "marvelous", "fantastic", "fabulous", "regal",
         "horrible", "dreadful", "appalling", "atrocious", "abysmal",
         
         // Quality level
@@ -34,7 +34,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "bogus", "counterfeit", "legitimate", "valid", "invalid",
         
         // Completeness
-        "complete", "partial", "total", "whole", "entire", "full", "empty",
+        "complete", "partial", "total", "whole", "entire", "full", "empty", "replete",
         "half", "quarter", "minor", "major", "significant", "insignificant",
         
         // Excellence/Rarity

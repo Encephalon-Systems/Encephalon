@@ -83,6 +83,7 @@ fn load_qualities(lexicon: &mut Lexicon) {
         "arrogance", "jealousy", "envy", "greed", "pride", "vanity",
         "cowardice", "cruelty", "laziness", "stubbornness", "selfishness", "deceit",
         "flaw", "mood", "truce", "wrath", "zeal", "fate",
+        "repercussion", "respite", "retrospect", "reproof", "reflux", "reentry", "requiem", "revue",
         // States & abstract conditions
         "risk", "danger", "hazard", "safety", "threat", "peril",
         "sanity", "insanity", "madness", "separation", "division", "isolation",

@@ -101,7 +101,7 @@ fn load_stationery(lexicon: &mut Lexicon) {
         "valve", "ledge", "lattice", "kiosk", "beacon", "mosaic", "rune",
         "fiber", "opal", "origami", "pedestal", "quill", "rudder", "trinket",
         "trombone", "trough", "turbine", "tusk", "vessel", "octave", "ointment",
-        "trolley", "vase",
+        "trolley", "vase", "replica",
     ]);
 }
 
