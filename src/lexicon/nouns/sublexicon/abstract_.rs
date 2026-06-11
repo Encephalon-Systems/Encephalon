@@ -82,6 +82,7 @@ fn load_qualities(lexicon: &mut Lexicon) {
         "kindness", "compassion", "integrity", "diligence", "modesty", "sincerity",
         "arrogance", "jealousy", "envy", "greed", "pride", "vanity",
         "cowardice", "cruelty", "laziness", "stubbornness", "selfishness", "deceit",
+        "flaw", "mood", "truce", "wrath", "zeal", "fate",
         // States & abstract conditions
         "risk", "danger", "hazard", "safety", "threat", "peril",
         "sanity", "insanity", "madness", "separation", "division", "isolation",
