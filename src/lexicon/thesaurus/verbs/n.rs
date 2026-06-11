@@ -37,5 +37,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("nullify", verb("make legally void; cancel out",
             &["invalidate", "cancel", "negate", "void"],
             &["validate", "confirm"])),
+        ("name", verb("give a name to; identify",
+            &["call", "designate", "dub"],
+            &[])),
+        ("need", verb("require because essential",
+            &["require", "want", "lack"],
+            &[])),
+        ("notice", verb("become aware of",
+            &["observe", "perceive", "spot"],
+            &["overlook", "miss"])),
     ]
 }

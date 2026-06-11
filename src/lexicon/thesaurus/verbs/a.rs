@@ -256,5 +256,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("awake", verb("stop sleeping; rouse",
             &["wake", "awaken", "rouse"],
             &["sleep"])),
+        ("add", verb("join to increase quantity or number",
+            &["combine", "append", "total"],
+            &["subtract", "remove"])),
+        ("allow", verb("permit; give permission",
+            &["permit", "let", "authorize"],
+            &["forbid", "prohibit"])),
+        ("apply", verb("make a formal request; put to use",
+            &["request", "employ", "utilize"],
+            &[])),
+        ("arrive", verb("reach a destination",
+            &["reach", "land", "appear"],
+            &["depart", "leave"])),
     ]
 }

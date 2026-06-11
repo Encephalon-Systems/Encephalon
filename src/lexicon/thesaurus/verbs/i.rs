@@ -202,5 +202,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("inset", verb("set in; insert",
             &["insert", "embed", "implant"],
             &["remove"])),
+        ("improve", verb("make or become better",
+            &["enhance", "refine", "upgrade"],
+            &["worsen", "deteriorate"])),
+        ("increase", verb("make or become greater",
+            &["raise", "boost", "augment"],
+            &["decrease", "reduce"])),
+        ("influence", verb("have an effect on",
+            &["affect", "sway", "shape"],
+            &[])),
+        ("involve", verb("include as a necessary part",
+            &["entail", "engage", "implicate"],
+            &["exclude"])),
     ]
 }

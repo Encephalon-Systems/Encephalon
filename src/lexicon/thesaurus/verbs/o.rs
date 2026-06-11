@@ -91,5 +91,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("overthrow", verb("remove forcibly from power",
             &["depose", "topple", "oust", "unseat"],
             &["uphold"])),
+        ("open", verb("move to an unfastened position",
+            &["unfasten", "unlock", "unseal"],
+            &["close", "shut"])),
+        ("order", verb("command; request goods",
+            &["command", "instruct", "request"],
+            &[])),
+        ("own", verb("have as property; possess",
+            &["possess", "hold", "have"],
+            &[])),
     ]
 }

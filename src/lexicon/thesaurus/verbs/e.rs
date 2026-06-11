@@ -259,5 +259,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("exude", verb("discharge slowly and steadily; radiate",
             &["ooze", "emanate", "emit", "radiate"],
             &[])),
+        ("ensure", verb("make certain",
+            &["guarantee", "secure", "assure"],
+            &[])),
+        ("enter", verb("come or go into",
+            &["go in", "penetrate", "access"],
+            &["exit", "leave"])),
+        ("excuse", verb("forgive; release from obligation",
+            &["pardon", "forgive", "absolve"],
+            &["blame"])),
+        ("express", verb("convey thoughts or feelings",
+            &["articulate", "voice", "communicate"],
+            &["suppress"])),
     ]
 }

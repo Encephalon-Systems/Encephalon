@@ -31,5 +31,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("jumble", verb("mix up in a confused way",
             &["muddle", "scramble", "disorder", "tangle"],
             &["sort", "order"])),
+        ("join", verb("connect or come together",
+            &["unite", "link", "merge"],
+            &["separate", "divide"])),
+        ("joke", verb("make humorous remarks",
+            &["jest", "quip", "banter"],
+            &[])),
+        ("judge", verb("form an opinion; adjudicate",
+            &["assess", "evaluate", "appraise"],
+            &[])),
     ]
 }

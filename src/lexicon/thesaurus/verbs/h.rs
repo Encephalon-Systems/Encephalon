@@ -115,5 +115,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("hew", verb("chop or cut with an axe",
             &["chop", "hack", "carve"],
             &[])),
+        ("handle", verb("manage or deal with; touch",
+            &["manage", "manipulate", "deal with"],
+            &[])),
+        ("hug", verb("hold tightly in one's arms",
+            &["embrace", "cuddle", "clasp"],
+            &[])),
+        ("hunt", verb("pursue for food or sport; search",
+            &["chase", "stalk", "seek"],
+            &[])),
     ]
 }

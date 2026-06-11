@@ -58,5 +58,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vocalize", verb("express with the voice",
             &["utter", "voice", "articulate", "verbalize"],
             &[])),
+        ("visit", verb("go to see a person or place",
+            &["call on", "tour", "frequent"],
+            &[])),
+        ("vote", verb("express a formal choice",
+            &["elect", "ballot", "poll"],
+            &[])),
     ]
 }

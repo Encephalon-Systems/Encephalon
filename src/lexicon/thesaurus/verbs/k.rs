@@ -25,5 +25,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("kneel", verb("rest on one's knees",
             &["genuflect", "stoop"],
             &["stand", "rise"])),
+        ("kick", verb("strike with the foot",
+            &["boot", "punt"],
+            &[])),
+        ("kill", verb("cause the death of",
+            &["slay", "murder", "slaughter"],
+            &["spare", "revive"])),
+        ("kiss", verb("touch with the lips affectionately",
+            &["peck", "smooch"],
+            &[])),
+        ("knock", verb("strike a surface to make a noise",
+            &["rap", "tap", "bang"],
+            &[])),
     ]
 }
