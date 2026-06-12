@@ -85,6 +85,7 @@ fn load_qualities(lexicon: &mut Lexicon) {
         "flaw", "mood", "truce", "wrath", "zeal", "fate",
         "repercussion", "respite", "retrospect", "reproof", "reflux", "reentry", "requiem", "revue",
         "oversight", "overview", "overtone", "overkill", "overtime", "disadvantage",
+        "precis", "pretext",
         // States & abstract conditions
         "risk", "danger", "hazard", "safety", "threat", "peril",
         "sanity", "insanity", "madness", "separation", "division", "isolation",

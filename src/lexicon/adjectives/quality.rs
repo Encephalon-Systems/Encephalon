@@ -20,7 +20,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "good", "bad", "great", "terrible", "excellent", "poor", "perfect",
         "wonderful", "awful", "nice", "mean", "kind", "cruel", "fair",
         "beautiful", "difficult", "dangerous", "easy", "hard",
-        "superior", "inferior", "superb", "mediocre", "average", "decent",
+        "superior", "inferior", "superb", "mediocre", "average", "decent", "premier",
         "splendid", "magnificent", "marvelous", "fantastic", "fabulous", "regal",
         "horrible", "dreadful", "appalling", "atrocious", "abysmal",
         
