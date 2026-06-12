@@ -16,6 +16,7 @@ mod g;
 mod h;
 mod i;
 mod j;
+mod k;
 mod l;
 mod m;
 mod n;
@@ -28,6 +29,8 @@ mod t;
 mod u;
 mod v;
 mod w;
+mod y;
+mod z;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = Vec::new();
@@ -41,6 +44,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(h::entries());
     v.extend(i::entries());
     v.extend(j::entries());
+    v.extend(k::entries());
     v.extend(l::entries());
     v.extend(m::entries());
     v.extend(n::entries());
@@ -53,5 +57,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(u::entries());
     v.extend(v::entries());
     v.extend(w::entries());
+    v.extend(y::entries());
+    v.extend(z::entries());
     v
 }
