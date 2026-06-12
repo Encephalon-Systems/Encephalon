@@ -1214,11 +1214,11 @@ impl Lexicon {
     }
 
     /// Get the advanced multi-clause patterns (src/patterns/advanced/). These
-    /// are namespaced with an `mc_` prefix when registered (distinct from the
-    /// `adv_` prefix used for single adverbial-clause patterns).
+    /// are namespaced with `mc_` / `mcx_` prefixes when registered (distinct
+    /// from the `adv_` prefix used for single adverbial-clause patterns).
     pub fn get_advanced_patterns(&self) -> Vec<&Pattern> {
         self.patterns.iter()
-            .filter(|p| p.name.starts_with("mc_"))
+            .filter(|p| p.name.starts_with("mc_") || p.name.starts_with("mcx_"))
             .collect()
     }
 

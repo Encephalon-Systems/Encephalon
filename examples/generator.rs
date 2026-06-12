@@ -437,11 +437,11 @@ impl SentenceGenerator {
     }
     
     /// Generate a random advanced multi-clause sentence ("X slept after Y ran.",
-    /// "He ran and she walked and they sat."). These patterns carry the `mc_`
-    /// prefix (src/patterns/advanced/).
+    /// "He ran and she walked and they sat."). These patterns carry the `mc_` /
+    /// `mcx_` prefixes (src/patterns/advanced/).
     fn generate_random_advanced_sentence(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
-            .filter(|p| p.name.starts_with("mc_"))
+            .filter(|p| p.name.starts_with("mc_") || p.name.starts_with("mcx_"))
             .map(|p| p.name.clone())
             .collect();
 
