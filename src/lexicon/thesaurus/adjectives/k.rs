@@ -5,6 +5,9 @@ use super::super::WordSense;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     vec![
+        ("kaleidoscopic", adj("having complex patterns of constantly changing colors",
+            &["multicolored", "variegated", "shifting"],
+            &["monochrome", "static"])),
         ("keen", adj("eager and enthusiastic; sharp or perceptive",
             &["eager", "enthusiastic", "astute"],
             &["indifferent", "dull"])),
@@ -35,5 +38,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("knowledgeable", adj("intelligent and well informed",
             &["informed", "learned", "erudite"],
             &["ignorant", "uninformed"])),
+        ("known", adj("recognized, familiar, or within the scope of knowledge",
+            &["familiar", "recognized", "established"],
+            &["unknown", "obscure"])),
+        ("kooky", adj("strange or eccentric",
+            &["eccentric", "quirky", "zany"],
+            &["conventional", "normal"])),
+        ("kosher", adj("conforming to dietary law; genuine and legitimate",
+            &["legitimate", "proper", "aboveboard"],
+            &["illegitimate", "improper"])),
     ]
 }
