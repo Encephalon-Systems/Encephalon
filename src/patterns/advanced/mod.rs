@@ -7,7 +7,9 @@
 use crate::lexicon::Lexicon;
 
 mod multi_clause;
+mod multi_clause_extras;
 
 pub fn load(lexicon: &mut Lexicon) {
     multi_clause::load(lexicon);
+    multi_clause_extras::load(lexicon);
 }
