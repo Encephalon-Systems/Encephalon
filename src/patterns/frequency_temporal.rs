@@ -55,6 +55,69 @@ pub fn load(lexicon: &mut Lexicon) {
     ], s.clone());
 
     // =========================================================
+    // FULL-NP SUBJECT + FREQUENCY ADVERB + VERB
+    // "The dog never barks", "the dogs rarely bark" — same shapes as
+    // above but with a det-noun (or bare-plural) subject instead of a
+    // pronoun. Number agrees within the pattern (sg+sg / pl+pl), so the
+    // agreement walk is satisfied.
+    // =========================================================
+
+    lexicon.add_pattern_with_purpose("freq_det_nounsg_adv_verbsg", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Adverb),
+        r(WordType::VerbSg),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("freq_det_nounpl_adv_verbpl", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::Adverb),
+        r(WordType::VerbPl),
+    ], s.clone());
+
+    // Bare plural: "dogs never bark"
+    lexicon.add_pattern_with_purpose("freq_nounpl_adv_verbpl", vec![
+        r(WordType::NounPl), r(WordType::Adverb), r(WordType::VerbPl),
+    ], s.clone());
+
+    // Past tense: "the dog never barked", "the dogs never barked"
+    lexicon.add_pattern_with_purpose("freq_det_nounsg_adv_verbpast", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Adverb),
+        r(WordType::VerbPast),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("freq_det_nounpl_adv_verbpast", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::Adverb),
+        r(WordType::VerbPast),
+    ], s.clone());
+
+    // Adjective in the subject NP: "the old dog never barks"
+    lexicon.add_pattern_with_purpose("freq_det_adj_nounsg_adv_verbsg", vec![
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::Adverb), r(WordType::VerbSg),
+    ], s.clone());
+
+    // Trailing manner adverb: "the dog never barks loudly"
+    lexicon.add_pattern_with_purpose("freq_det_nounsg_adv_verbsg_adv", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Adverb),
+        r(WordType::VerbSg), r(WordType::Adverb),
+    ], s.clone());
+
+    // Transitive: "the dog never chases the cat", "the dog never chased the cat"
+    lexicon.add_pattern_with_purpose("freq_det_nounsg_adv_verbsg_det_nounsg", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Adverb),
+        r(WordType::VerbSg), r(WordType::Determiner), r(WordType::NounSg),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("freq_det_nounsg_adv_verbpast_det_nounsg", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Adverb),
+        r(WordType::VerbPast), r(WordType::Determiner), r(WordType::NounSg),
+    ], s.clone());
+
+    // Plural object: "the man never eats cars"
+    lexicon.add_pattern_with_purpose("freq_det_nounsg_adv_verbsg_nounpl", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Adverb),
+        r(WordType::VerbSg), r(WordType::NounPl),
+    ], s.clone());
+
+    // =========================================================
     // FREQUENCY ADVERB WITH "BE"
     // "He is always late", "They are never on time"
     // =========================================================
