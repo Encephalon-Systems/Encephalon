@@ -63,21 +63,28 @@ impl CoherenceChecker {
     
     /// Tag-aware coherence check. Unlike `check`, this uses the validator's
     /// resolved POS tags to locate the real subject head noun and main (action)
-    /// verb, then applies *conservative* selectional restrictions. Three kinds:
+    /// verb, then applies *conservative* selectional restrictions. Four kinds:
     ///
     /// 1. **Subject animacy** — flagged only when an unambiguously inanimate
     ///    subject is paired with a verb that requires a sentient/animate agent
     ///    (e.g. "the rock sleeps").
-    /// 2. **Object selection** — flagged only when a verb with a clear object
+    /// 2. **Subject humanity** — a small tier of verbs that take specifically a
+    ///    *person* (marry, vote, read, write, ...): an animal or inanimate
+    ///    subject is flagged (e.g. "the dog votes").
+    /// 3. **Object selection** — flagged only when a verb with a clear object
     ///    requirement (eat → edible, drink → drinkable, ride → rideable,
     ///    marry → a person, cook → food) takes a direct object whose semantic
     ///    field is a known concrete kind outside that requirement (e.g. "the man
     ///    eats a car"). Oblique nouns behind a preposition are never treated as
     ///    the object, and abstract/unknown objects draw no opinion.
-    /// 3. **Adjective selection** — flagged when an adjective with a hard
+    /// 4. **Adjective selection** — flagged when an adjective with a hard
     ///    requirement (delicious → edible, asleep/hungry → alive) describes a
-    ///    concrete noun outside it, whether attributive ("a delicious car") or
-    ///    predicative ("the car is hungry").
+    ///    concrete noun outside it, whether attributive ("a delicious car"),
+    ///    predicative after be ("the car is hungry"), or after a linking verb
+    ///    ("the car seems hungry").
+    ///
+    /// A negated predication ("the rock never sleeps", "the man does not eat
+    /// cars") is exempt from 1–3: denying an implausible act is coherent.
     ///
     /// Returns None when there is nothing to judge (no subject+action-verb pair
     /// and no restricted adjective applied to a concrete noun) — e.g. questions,
@@ -93,24 +100,42 @@ impl CoherenceChecker {
             let verb = words[verb_i].to_lowercase();
             let subj_field = get_semantic_field(&subject);
 
-            if animacy(&subj_field) == Animacy::Inanimate {
-                if let Some(base) = animate_verb_base(&verb) {
-                    violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
-                    score -= 0.6;
-                }
-            }
+            // "the rock never sleeps" asserts the rock does NOT sleep — that is
+            // a coherent (indeed true) claim, so negation waives the checks.
+            let negated = words[subj_i + 1..verb_i]
+                .iter()
+                .any(|w| matches!(w.to_lowercase().as_str(), "not" | "never" | "cannot"));
 
-            // Object selectional restriction: e.g. you can eat food but not a car.
-            if let Some((base, sel)) = object_selection(&verb) {
-                if let Some(obj_i) = find_object(tags, verb_i) {
-                    let object = words[obj_i].to_lowercase();
-                    let obj_field = get_semantic_field(&object);
-                    if is_concrete(&obj_field) && !sel.allowed.contains(&obj_field) {
-                        violations.push(format!(
-                            "can't '{}' {} '{}' — '{}' isn't {}",
-                            base, indefinite_article(&object), object, object, sel.label
-                        ));
+            if !negated {
+                if (subj_field == SemanticField::Animal
+                    || animacy(&subj_field) == Animacy::Inanimate)
+                    && human_verb_base(&verb).is_some()
+                {
+                    let base = human_verb_base(&verb).unwrap();
+                    violations.push(format!(
+                        "'{}' can't '{}' — only a person can",
+                        subject, base
+                    ));
+                    score -= 0.6;
+                } else if animacy(&subj_field) == Animacy::Inanimate {
+                    if let Some(base) = animate_verb_base(&verb) {
+                        violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
                         score -= 0.6;
+                    }
+                }
+
+                // Object selectional restriction: e.g. you can eat food but not a car.
+                if let Some((base, sel)) = object_selection(&verb) {
+                    if let Some(obj_i) = find_object(tags, verb_i) {
+                        let object = words[obj_i].to_lowercase();
+                        let obj_field = get_semantic_field(&object);
+                        if is_concrete(&obj_field) && !sel.allowed.contains(&obj_field) {
+                            violations.push(format!(
+                                "can't '{}' {} '{}' — '{}' isn't {}",
+                                base, indefinite_article(&object), object, object, sel.label
+                            ));
+                            score -= 0.6;
+                        }
                     }
                 }
             }
@@ -202,13 +227,15 @@ fn animacy(field: &SemanticField) -> Animacy {
 
 /// Locate (subject-index, verb-index): the first subject noun/pronoun and the
 /// first *action* verb that follows it. A copular `be` is skipped — "the rock
-/// is heavy" ascribes a property and is perfectly coherent.
+/// is heavy" ascribes a property and is perfectly coherent. A possessor noun
+/// (one followed by an apostrophe, as in "the rock's *owner*") is not the
+/// subject head — the noun after it is.
 fn find_subject_and_verb(tags: &[WordType]) -> Option<(usize, usize)> {
-    let subj = tags.iter().position(|t| {
+    let subj = tags.iter().enumerate().position(|(i, t)| {
         matches!(
             t,
             WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3
-        )
+        ) && !matches!(tags.get(i + 1), Some(WordType::Apostrophe))
     })?;
     let verb = tags[subj + 1..].iter().position(|t| {
         matches!(
@@ -225,8 +252,9 @@ fn find_subject_and_verb(tags: &[WordType]) -> Option<(usize, usize)> {
 /// false-positive-averse.
 static ANIMATE_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     [
-        // perception / cognition
-        "see", "hear", "smell", "taste", "feel", "watch", "notice", "think",
+        // perception / cognition (excluded: smell/taste/feel/look — their
+        // linking uses take inanimate subjects: "the cake tastes delicious")
+        "see", "hear", "watch", "notice", "think",
         "believe", "know", "understand", "realize", "realise", "remember",
         "forget", "learn", "imagine", "wonder", "decide", "guess", "consider",
         "read", "study", "plan", "choose", "ponder", "recall", "doubt",
@@ -245,6 +273,11 @@ static ANIMATE_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
         "grin", "frown", "nod", "wink", "sneeze", "cough", "snore",
         // intentional acts
         "pray", "worship", "kneel", "meditate",
+        // perception / reaction (excluded: sigh/moan/groan/hum — wind sighs,
+        // metal groans, machines hum)
+        "listen", "stare", "gaze", "giggle", "chuckle", "sob", "blush",
+        "flinch", "shrug", "gasp", "panic", "rejoice", "forgive", "thank",
+        "congratulate", "envy", "pity",
     ]
     .into_iter()
     .collect()
@@ -256,6 +289,29 @@ fn animate_verb_base(verb: &str) -> Option<&'static str> {
     verb_lemmas(verb)
         .iter()
         .find_map(|l| ANIMATE_VERBS.get(l.as_str()).copied())
+}
+
+/// Verbs whose subject must be specifically a *person* — institutional or
+/// literate acts no animal performs. Stricter tier than ANIMATE_VERBS: an
+/// animal subject is flagged too ("the dog votes"). Kept small and literal;
+/// verbs with common animal/figurative subjects are omitted.
+static HUMAN_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    [
+        "marry", "wed", "divorce", "vote", "elect", "read", "write",
+        "apologize", "apologise", "promise", "negotiate", "resign", "testify",
+        "sue", "hire", "graduate", "retire", "confess", "vow", "enroll",
+        "legislate", "campaign", "donate",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// If `verb` (in any common inflection) requires a human agent, return its
+/// canonical base form; otherwise None.
+fn human_verb_base(verb: &str) -> Option<&'static str> {
+    verb_lemmas(verb)
+        .iter()
+        .find_map(|l| HUMAN_VERBS.get(l.as_str()).copied())
 }
 
 /// A verb that constrains the semantic kind of its direct object. `allowed`
@@ -417,11 +473,27 @@ fn adjective_selection(adj: &str) -> Option<&'static AdjSel> {
         .find(|sel| sel.adjs.contains(&adj))
 }
 
+/// Linking verbs (besides be) whose predicative adjective describes the
+/// subject: "the car *seems* hungry". Surface forms, since the tagger marks
+/// them as ordinary verbs.
+fn is_linking_verb(word: &str) -> bool {
+    matches!(
+        word,
+        "seem" | "seems" | "seemed" | "look" | "looks" | "looked"
+            | "feel" | "feels" | "felt" | "become" | "becomes" | "became"
+            | "remain" | "remains" | "remained" | "stay" | "stays" | "stayed"
+            | "appear" | "appears" | "appeared" | "sound" | "sounds" | "sounded"
+            | "smell" | "smells" | "smelled" | "smelt"
+            | "taste" | "tastes" | "tasted" | "grow" | "grows" | "grew"
+    )
+}
+
 /// The head noun an adjective at `i` describes: either the noun it sits before
 /// (attributive: "a delicious *cake*", skipping any stacked adjectives), or — if
-/// the adjective sits right after a copula — the subject of that copula
-/// (predicative: "the *car* is hungry"). None when neither is found.
-fn head_noun_for_adjective(tags: &[WordType], i: usize) -> Option<usize> {
+/// the adjective sits right after a copula or linking verb — the subject of
+/// that verb (predicative: "the *car* is hungry", "the *car* seems hungry").
+/// None when neither is found.
+fn head_noun_for_adjective(words: &[String], tags: &[WordType], i: usize) -> Option<usize> {
     use WordType::*;
     // Attributive: scan forward through stacked adjectives to the noun head.
     let mut j = i + 1;
@@ -432,8 +504,13 @@ fn head_noun_for_adjective(tags: &[WordType], i: usize) -> Option<usize> {
             _ => break,
         }
     }
-    // Predicative: adjective directly after a copular be-form → its subject.
-    if i > 0 && matches!(tags[i - 1], VerbBe) {
+    // Predicative: adjective directly after a copular be-form or linking verb
+    // → its subject.
+    let after_copula = i > 0
+        && (matches!(tags[i - 1], VerbBe)
+            || (matches!(tags[i - 1], VerbSg | VerbPl | VerbBase | VerbPast)
+                && is_linking_verb(&words[i - 1].to_lowercase())));
+    if after_copula {
         for k in (0..i - 1).rev() {
             match tags[k] {
                 NounSg | NounPl | PronounSubj | PronounSg3 => return Some(k),
@@ -463,7 +540,7 @@ fn adjective_violations(
         }
         let adj = words[i].to_lowercase();
         let Some(sel) = adjective_selection(&adj) else { continue };
-        let Some(noun_i) = head_noun_for_adjective(tags, i) else { continue };
+        let Some(noun_i) = head_noun_for_adjective(words, tags, i) else { continue };
         let noun = words[noun_i].to_lowercase();
         let field = get_semantic_field(&noun);
         if !is_concrete(&field) {
@@ -493,7 +570,9 @@ fn verb_lemmas(word: &str) -> Vec<String> {
         ("saw", "see"), ("heard", "hear"), ("woke", "wake"),
         ("said", "say"), ("spoke", "speak"), ("sang", "sing"),
         ("understood", "understand"), ("dreamt", "dream"), ("told", "tell"),
-        ("rode", "ride"), ("bit", "bite"), ("ate", "eat"),
+        ("rode", "ride"), ("bit", "bite"), ("wrote", "write"),
+        ("wept", "weep"), ("chose", "choose"), ("forgot", "forget"),
+        ("grew", "grow"), ("became", "become"),
     ];
     for (form, base) in IRREGULAR {
         if w == *form {
@@ -509,13 +588,24 @@ fn verb_lemmas(word: &str) -> Vec<String> {
         out.push(format!("{}y", s));
     }
 
+    // A stem ending in a doubled consonant came from gemination: swigged ->
+    // swigg -> swig, chatting -> chatt -> chat.
+    fn push_undoubled(out: &mut Vec<String>, stem: &str) {
+        let b = stem.as_bytes();
+        if b.len() >= 2 && b[b.len() - 1] == b[b.len() - 2] && !b"aeiou".contains(&b[b.len() - 1]) {
+            out.push(stem[..stem.len() - 1].to_string());
+        }
+    }
+
     if let Some(s) = w.strip_suffix("ing") {
         out.push(s.to_string());
         out.push(format!("{}e", s)); // smiling -> smile
+        push_undoubled(&mut out, s);
     }
     if let Some(s) = w.strip_suffix("ed") {
         out.push(s.to_string());
         out.push(format!("{}e", s)); // liked -> like
+        push_undoubled(&mut out, s);
     }
     if let Some(s) = w.strip_suffix("es") {
         out.push(s.to_string());
@@ -753,6 +843,72 @@ mod tests {
         )
         .unwrap();
         assert!(r.plausible, "a hungry dog is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn possessor_noun_is_not_the_subject_head() {
+        // "the rock's owner sleeps" — the owner sleeps, not the rock.
+        let r = check(
+            &["the", "rock", "'s", "owner", "sleeps"],
+            vec![Determiner, NounSg, Apostrophe, NounSg, VerbSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "possessor must not be judged: {:?}", r.violations);
+    }
+
+    #[test]
+    fn negated_predication_is_not_flagged() {
+        // "the rock never sleeps" denies the act — coherent (and true).
+        let r = check(
+            &["the", "rock", "never", "sleeps"],
+            vec![Determiner, NounSg, Adverb, VerbSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "negation must waive the check: {:?}", r.violations);
+    }
+
+    #[test]
+    fn human_only_verbs_reject_animals_and_inanimates() {
+        // "the dog votes" — voting takes a person, not just an animate.
+        let r = check(&["the", "dog", "votes"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible && r.violations[0].contains("person"));
+        // "the rock marries" — previously drew no opinion (marry wasn't an
+        // animate verb); now flagged by the human tier.
+        let r = check(&["the", "rock", "marries"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible && r.violations[0].contains("person"));
+        // "the woman votes" is fine.
+        let r = check(&["the", "woman", "votes"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible, "a woman voting is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn linking_verb_predicative_adjective_is_judged() {
+        // "the car seems hungry" — same restriction as "the car is hungry".
+        let r = check(
+            &["the", "car", "seems", "hungry"],
+            vec![Determiner, NounSg, VerbSg, Adjective],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("alive")));
+        // "the cake tastes delicious" — taste's linking use takes an inanimate
+        // subject, and cake is edible: fully plausible.
+        let r = check(
+            &["the", "cake", "tastes", "delicious"],
+            vec![Determiner, NounSg, VerbSg, Adjective],
+        )
+        .unwrap();
+        assert!(r.plausible, "a delicious-tasting cake is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn geminated_inflections_lemmatize() {
+        // "swigged" -> swig (drink class): a table is not drinkable.
+        let r = check(
+            &["he", "swigged", "the", "table"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("drinkable")));
     }
 
     #[test]
