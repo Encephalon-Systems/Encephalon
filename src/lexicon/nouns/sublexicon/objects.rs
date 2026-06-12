@@ -91,7 +91,7 @@ fn load_stationery(lexicon: &mut Lexicon) {
         "file", "folder", "binder", "envelope", "stamp", "label", "tag",
         "box", "crate", "carton", "pack", "package", "parcel",
         "key", "lock", "padlock", "chain", "ring", "clip", "binder clip",
-        "coin", "bill", "cash", "money", "currency", "check", "receipt",
+        "coin", "bill", "cash", "money", "currency", "check", "receipt", "dollar",
         "ticket", "card", "coupon", "voucher", "pass", "identification",
         "map", "chart", "diagram", "graph", "plan", "blueprint",
         "sign", "symbol", "logo", "emblem", "flag", "banner",

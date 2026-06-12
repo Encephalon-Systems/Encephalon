@@ -57,7 +57,7 @@ pub fn load(lexicon: &mut Lexicon) {
         "teacher", "technician", "therapist", "trainer", "translator", 
         "traveler", "tutor", "user", "veterinarian", "viewer", 
         "visitor", "volunteer", "voter", "waiter", "waitress", 
-        "winner", "worker", "writer",
+        "winner", "worker", "writer", "donor", "grocer",
         "mailman", "mailwoman", "postman", "postwoman", "courier",
         "astronaut", "carrier", "clerk",
     ];

@@ -16,7 +16,7 @@ pub fn load(lexicon: &mut Lexicon) {
         "jaw", "tongue", "throat",
 
         // Neck & torso
-        "neck", "shoulder", "chest", "back", "stomach", "rib", "spine", "hip",
+        "neck", "shoulder", "chest", "back", "stomach", "rib", "spine", "hip", "groin",
 
         // Upper limb
         "arm", "elbow", "wrist", "hand", "finger", "thumb", "palm",

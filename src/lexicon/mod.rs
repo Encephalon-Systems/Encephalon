@@ -446,6 +446,16 @@ impl Lexicon {
         let is_main_verb_tag = |t: &WordType| matches!(t,
             WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast);
 
+        // 0-pre. Sentence-initial plural-noun homograph. A declarative cannot
+        //    open with a finite 3rd-person-singular verb, so a first word tagged
+        //    VerbSg that also has a plural-noun reading is the subject head
+        //    ("Ducks never fly", "Horses neigh" — not the verbs duck/horse).
+        //    Perception-verb fragments ("Smells like rain") are retagged back to
+        //    verbs by rule 0b below.
+        if matches!(tags.first(), Some(WordType::VerbSg)) && can_be_noun(&words[0]) {
+            tags[0] = noun_form(&words[0]);
+        }
+
         // 0. Relative clauses. A relative pronoun (who/which/that/whom) directly
         //    after a noun introduces a clause. When the next word is (or can be) a
         //    verb it is a subject relative ("the dog that barks", "the man who

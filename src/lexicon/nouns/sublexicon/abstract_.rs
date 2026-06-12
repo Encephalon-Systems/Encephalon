@@ -125,7 +125,7 @@ fn load_events(lexicon: &mut Lexicon) {
         "problem", "issue", "difficulty", "dilemma", "predicament", "obstacle", "setback",
         // Common event/outcome nouns (formerly mistagged as verbs).
         "outcome", "outbreak", "outburst", "outcry", "outing", "outlay",
-        "onslaught", "turmoil",
+        "onslaught", "turmoil", "dogfight", "downturn",
     ]);
 }
 

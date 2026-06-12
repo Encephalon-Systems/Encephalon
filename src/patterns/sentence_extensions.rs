@@ -1106,6 +1106,37 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::NounSg),
     ], s.clone());
 
+    // Bare intransitive past with a full-NP subject ("the dog barked",
+    // "the dogs barked", "dogs barked", "the old dog barked") — until now
+    // this shape only existed as a coordination component, never standalone.
+    lexicon.add_pattern_with_purpose("intrans_det_noun_sg_verbpast", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPast),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("intrans_det_noun_pl_verbpast", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPast),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("intrans_noun_pl_verbpast", vec![
+        r(WordType::NounPl), r(WordType::VerbPast),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("intrans_det_adj_noun_sg_verbpast", vec![
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg),
+        r(WordType::VerbPast),
+    ], s.clone());
+
+    // ...and with a trailing manner adverb ("the dog barked loudly").
+    lexicon.add_pattern_with_purpose("intrans_det_noun_sg_verbpast_adv", vec![
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPast),
+        r(WordType::Adverb),
+    ], s.clone());
+
+    lexicon.add_pattern_with_purpose("intrans_det_noun_pl_verbpast_adv", vec![
+        r(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPast),
+        r(WordType::Adverb),
+    ], s.clone());
+
     // Infinitive complement with VerbBase slot (learn, know, etc. tagged VerbBase)
     // PronounSubj + VerbSg covers "he/she/it wants to learn the truth"
     lexicon.add_pattern_with_purpose("inf_pronoun_verbsg_to_verbbase_det_noun", vec![

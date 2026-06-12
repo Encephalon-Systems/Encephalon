@@ -26,7 +26,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Negative emotions
     count += add(lexicon, &[
-        "sad", "unhappy", "depressed", "gloomy", "miserable", "heartbroken", "disconsolate",
+        "sad", "unhappy", "depressed", "gloomy", "grim", "miserable", "heartbroken", "disconsolate",
         "angry", "mad", "furious", "enraged", "irate", "annoyed",
         "frustrated", "irritated", "aggravated", "exasperated",
         "anxious", "nervous", "worried", "concerned", "uneasy", "tense",
@@ -49,7 +49,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     count += add(lexicon, &[
         "furious", "livid", "incensed", "outraged", "indignant",
         "ecstatic", "euphoric", "blissful", "rapturous", "exultant",
-        "despondent", "forlorn", "dejected", "crestfallen", "disheartened",
+        "despondent", "forlorn", "dejected", "crestfallen", "disheartened", "downcast",
         "astonished", "puzzled", "bewildered", "baffled", "perplexed", "dismayed",
         "thrilled", "elated", "overjoyed", "petrified", "distraught", "flustered",
     ]);
