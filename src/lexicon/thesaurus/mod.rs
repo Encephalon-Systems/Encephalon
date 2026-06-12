@@ -437,8 +437,8 @@ mod tests {
         assert!(salmon.iter().any(|(_, d)| d == "a kind of fish"),
             "salmon should fall back to a hypernym gloss, got {salmon:?}");
         // A word with only a part-of relation gets a "a part of ..." gloss.
-        let pedal = define("pedal");
-        assert!(pedal.iter().any(|(_, d)| d.starts_with("a part of")),
-            "pedal should fall back to a part-of gloss, got {pedal:?}");
+        let handlebar = define("handlebar");
+        assert!(handlebar.iter().any(|(_, d)| d.starts_with("a part of")),
+            "handlebar should fall back to a part-of gloss, got {handlebar:?}");
     }
 }
