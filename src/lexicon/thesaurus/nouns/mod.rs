@@ -1,9 +1,22 @@
-// src/lexicon/thesaurus/nouns.rs - Dictionary/thesaurus data for nouns.
+// src/lexicon/thesaurus/nouns/mod.rs - Noun dictionary/thesaurus data.
+//
+// General high-frequency nouns live in `general()` below. More specialized
+// vocabulary is organized as a taxonomic tree of submodules (living_things,
+// inanimate) whose entries() are concatenated here.
 
-use super::noun;
-use super::WordSense;
+use crate::lexicon::thesaurus::{noun, WordSense};
+
+mod living_things;
+mod inanimate;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
+    let mut v = general();
+    v.extend(living_things::entries());
+    v.extend(inanimate::entries());
+    v
+}
+
+fn general() -> Vec<(&'static str, WordSense)> {
     vec![
         // ── People ───────────────────────────────────────────────────────────
         ("child", noun("a young human being below the age of puberty",
