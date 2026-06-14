@@ -15,6 +15,7 @@ mod time;
 mod sensory;
 mod value;
 mod relational;
+mod literary;
 
 use super::Lexicon;
 
@@ -38,6 +39,7 @@ pub fn load_adjectives(lexicon: &mut Lexicon) {
     total += sensory::load(lexicon);
     total += value::load(lexicon);
     total += relational::load(lexicon);
-    
+    total += literary::load(lexicon);
+
     println!("   ✓ Loaded {} adjectives", total);
 }

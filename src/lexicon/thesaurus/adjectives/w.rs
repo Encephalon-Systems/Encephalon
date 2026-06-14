@@ -392,5 +392,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("weathered", adj("worn or seasoned by long exposure to the weather",
             &["worn", "eroded", "seasoned", "weatherworn"],
             &["pristine", "new"])),
+        ("wayward", adj("willful and difficult to control",
+            &["willful", "unruly", "errant", "capricious"],
+            &["obedient", "compliant"])),
+        ("wheedling", adj("using flattery or coaxing to persuade",
+            &["coaxing", "cajoling", "flattering", "ingratiating"],
+            &["forthright"])),
+        ("wonted", adj("usual or customary",
+            &["customary", "habitual", "accustomed", "usual"],
+            &["unusual", "atypical"])),
     ]
 }

@@ -263,5 +263,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("neighborly", adj("characteristic of a good neighbor; friendly",
             &["friendly", "sociable", "helpful", "amiable"],
             &["unfriendly", "hostile"])),
+        ("nugatory", adj("of no value or importance; futile",
+            &["trifling", "worthless", "futile", "inconsequential"],
+            &["significant", "valuable"])),
     ]
 }

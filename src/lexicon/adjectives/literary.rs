@@ -1,0 +1,77 @@
+// lexicon/adjectives/literary.rs - Advanced, literary, and technical adjectives.
+//
+// These descriptive words are tagged as adjectives for the grammar engine and
+// mirror the thesaurus expansion in `thesaurus/adjectives/`. Kept in one file
+// (rather than scattered across the semantic-category files) because the
+// category is purely organizational for adjectives — every word here resolves
+// to WordType::Adjective regardless.
+
+use super::super::{Lexicon, WordType};
+
+fn add(lexicon: &mut Lexicon, words: &[&str]) -> usize {
+    for w in words {
+        lexicon.add_word(w, WordType::Adjective);
+    }
+    words.len()
+}
+
+pub fn load(lexicon: &mut Lexicon) -> usize {
+    add(lexicon, &[
+        "aberrant", "abject", "abortive", "abstruse", "acerbic", "acrimonious",
+        "adroit", "affected", "alacritous", "alluring", "amenable", "amicable",
+        "amorphous", "anachronistic", "anodyne", "anomalous", "antithetical",
+        "apocryphal", "apoplectic", "appurtenant", "arcane", "archetypal",
+        "arrant", "atavistic", "avaricious", "avuncular",
+        "baroque", "bawdy", "beatific", "bedraggled", "benighted", "bereft",
+        "bilious", "blasphemous", "blithe", "bovine", "bucolic", "bumptious",
+        "byzantine",
+        "cadaverous", "cagey", "calamitous", "callow", "captious", "carnal",
+        "castigatory", "catatonic", "cerebral", "chimerical", "churlish",
+        "collusive", "comestible", "commodious", "compendious", "complaisant",
+        "conciliatory", "concomitant", "condign", "conjugal", "connubial",
+        "consanguine", "contiguous", "contumacious", "coterminous", "crepuscular",
+        "cyclopean",
+        "debonair", "deciduous", "decorous", "deferential", "deleterious",
+        "demonstrative", "desiccated", "diaphanous", "dilatory", "discursive",
+        "distrait", "diurnal", "doctrinaire", "dolorous", "doughty", "dowdy",
+        "droll", "dulcet", "dyspeptic",
+        "ebullient", "edacious", "effete", "effulgent", "egregious", "elegiac",
+        "emollient", "empyreal", "epicurean", "equanimous", "erstwhile",
+        "execrable", "exigent", "expeditious", "expurgatory", "extant",
+        "extemporaneous",
+        "factious", "factitious", "fallow", "fecund", "feral", "figurative",
+        "finical", "flagitious", "foppish", "fraught", "frowzy", "fustian",
+        "gauche", "gibbous", "glabrous", "gnomic", "gossamer", "gracile",
+        "grandiloquent", "gustatory",
+        "halcyon", "heterodox", "hidebound", "hirsute", "histrionic", "hoary",
+        "homiletic", "hortatory",
+        "ignominious", "impecunious", "importunate", "improvident", "inchoate",
+        "incipient", "incommodious", "indigent", "ineluctable", "inestimable",
+        "infelicitous", "insouciant", "inveterate", "invidious",
+        "jejune", "jingoistic", "jocose", "jocund",
+        "labile", "lachrymose", "lambent", "lascivious", "laudatory", "libelous",
+        "libidinous", "lissome", "lubricious",
+        "malefic", "maudlin", "mendicant", "mettlesome", "minatory", "mincing",
+        "misanthropic", "multifarious", "munificent",
+        "nugatory",
+        "obdurate", "obeisant", "obfuscatory", "opprobrious", "ossified", "otiose",
+        "palliative", "panegyric", "parlous", "pathological", "pellucid",
+        "penurious", "peripatetic", "pertinacious", "pithy", "plangent",
+        "plenary", "portentous", "potable", "precipitate", "predacious",
+        "prehensile", "prepossessing", "preternatural", "probative", "prolix",
+        "protean", "provident", "puissant", "pulchritudinous", "purblind",
+        "putative", "putrescent",
+        "quixotic",
+        "rarefied", "recondite", "recreant", "recumbent", "refulgent", "riparian",
+        "risible", "roseate", "rubicund", "ruminative",
+        "sapient", "saturnine", "senescent", "sententious", "sentient",
+        "seraphic", "simian", "slatternly", "sodden", "somnolent", "splenetic",
+        "stentorian", "stolid", "stygian", "supine", "supplicant",
+        "tactile", "tantamount", "temerarious", "tendentious", "tenebrous",
+        "timorous", "trite", "tumescent", "tumid", "turbid",
+        "undulant",
+        "vainglorious", "variegated", "vatic", "verminous", "vertiginous",
+        "vestigial", "vitriolic", "vituperative",
+        "wayward", "wheedling", "wonted",
+    ])
+}

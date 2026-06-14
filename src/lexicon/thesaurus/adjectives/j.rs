@@ -80,5 +80,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("judgmental", adj("inclined to make moral judgments; overly critical",
             &["critical", "censorious", "disapproving", "condemnatory"],
             &["tolerant", "accepting"])),
+        ("jejune", adj("naive and simplistic; lacking substance",
+            &["naive", "insipid", "vapid", "simplistic"],
+            &["sophisticated", "substantial"])),
+        ("jingoistic", adj("marked by aggressive, chauvinistic patriotism",
+            &["chauvinistic", "nationalistic", "bellicose", "flag-waving"],
+            &["pacifist"])),
+        ("jocose", adj("playful and humorous",
+            &["jocular", "waggish", "facetious", "droll"],
+            &["solemn", "earnest"])),
+        ("jocund", adj("cheerful and lighthearted",
+            &["merry", "jovial", "blithe", "buoyant"],
+            &["morose", "gloomy"])),
     ]
 }

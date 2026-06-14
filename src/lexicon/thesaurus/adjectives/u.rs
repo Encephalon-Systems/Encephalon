@@ -926,5 +926,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("upset", adj("unhappy, disappointed, or worried",
             &["distressed", "troubled", "dismayed", "agitated"],
             &["calm", "content"])),
+        ("undulant", adj("moving or rising and falling in waves",
+            &["wavy", "undulating", "rolling", "billowing"],
+            &["flat", "still"])),
     ]
 }

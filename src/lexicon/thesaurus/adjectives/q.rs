@@ -74,5 +74,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("quotidian", adj("ordinary or everyday",
             &["everyday", "mundane", "commonplace"],
             &["extraordinary", "exceptional"])),
+        ("quixotic", adj("idealistic and impractical to an extravagant degree",
+            &["idealistic", "impractical", "romantic", "starry-eyed"],
+            &["pragmatic", "realistic"])),
     ]
 }
