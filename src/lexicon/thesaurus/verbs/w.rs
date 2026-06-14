@@ -400,5 +400,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("warble", verb("sing with trills and a quavering voice",
             &["trill", "chirp", "carol", "yodel"],
             &[])),
+        ("welter", verb("be deeply involved; roll or wallow about",
+            &["wallow", "flounder", "roll", "tumble"],
+            &[])),
+        ("winkle", verb("extract or prise out with difficulty",
+            &["extract", "pry", "prise", "dig"],
+            &[])),
     ]
 }

@@ -433,5 +433,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("liquidate", verb("wind up the affairs of; convert to cash; eliminate",
             &["dissolve", "settle", "eliminate", "sell off"],
             &[])),
+        ("laicize", verb("release from clerical status; secularize",
+            &["secularize", "deconsecrate"],
+            &[])),
+        ("lattice", verb("arrange in a crisscross pattern",
+            &["interlace", "weave", "crisscross", "network"],
+            &[])),
     ]
 }

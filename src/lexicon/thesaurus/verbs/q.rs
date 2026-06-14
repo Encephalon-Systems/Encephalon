@@ -103,5 +103,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("quiz", verb("question closely or test the knowledge of",
             &["question", "interrogate", "examine", "grill"],
             &[])),
+        ("quadrate", verb("make square; conform or correspond",
+            &["square", "conform", "agree", "match"],
+            &[])),
+        ("quantize", verb("limit a quantity to discrete values",
+            &["discretize", "digitize", "measure"],
+            &[])),
     ]
 }

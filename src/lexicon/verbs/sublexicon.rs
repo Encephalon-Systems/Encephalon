@@ -39,6 +39,8 @@ fn add_base_verb(lexicon: &mut Lexicon, base: &str) {
 
 fn load_a_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "acculturate", "actuate", "adjure", "apostrophize", "appertain",
+        "aspirate", "atomize", "attune", "auscultate",
         "accede", "acclimate", "adduce", "adulterate", "adumbrate", "aggrandize",
         "amortize", "apprise", "arrogate", "asphyxiate", "atrophy", "attenuate", "augur",
         "abandon", "abase", "abate", "abbreviate", "abdicate", "abduct", "abet", "abhor",
@@ -74,6 +76,7 @@ fn load_a_verbs(lexicon: &mut Lexicon) {
 
 fn load_b_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "bellyache", "besot", "bestir", "bloviate",
         "backpedal", "bamboozle", "bandy", "bankroll", "betoken", "bivouac",
         "blandish", "bootstrap", "bushwhack",
         "babble", "baby", "back", "backfire", "backspace", "backtrack", "baffle", "bag",
@@ -110,6 +113,9 @@ fn load_b_verbs(lexicon: &mut Lexicon) {
 
 fn load_c_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "calcify", "caparison", "careen", "castrate", "catechize", "cavort",
+        "chamfer", "channelize", "chivvy", "coarsen", "consort", "coruscate",
+        "cozen", "crenellate",
         "cauterize", "cavil", "concatenate", "conciliate", "countenance",
         "cackle", "cage", "cake", "calculate", "call", "calm", "camouflage", "camp", "cancel",
         "candle", "cane", "cannon", "canoe", "canonize", "canter", "cap",
@@ -171,6 +177,8 @@ fn load_c_verbs(lexicon: &mut Lexicon) {
 
 fn load_d_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "debauch", "debouch", "deliquesce", "demob", "depopulate",
+        "desiccate", "dewater", "disaggregate",
         "disencumber", "drub",
         "dab", "dabble", "dam", "damage", "damn", "damp", "dampen", "dance", "dangle", "dare",
         "darken", "darn", "dart", "dash", "date", "daub", "daunt", "dawdle", "dawn", "daydream",
@@ -233,6 +241,8 @@ fn load_d_verbs(lexicon: &mut Lexicon) {
 
 fn load_e_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "effloresce", "enervate", "enfeeble", "engorge", "enrobe",
+        "equilibrate", "espouse", "etiolate", "expostulate",
         "educe", "elide", "enamor", "encapsulate", "encumber", "enshrine",
         "eschew", "eviscerate", "exculpate",
         "earmark", "earn", "earth", "ease", "eavesdrop", "ebb", "ebulliate",
@@ -275,6 +285,7 @@ fn load_e_verbs(lexicon: &mut Lexicon) {
 
 fn load_f_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "factorize", "finesse", "flense", "flocculate", "foxtrot", "fulminate",
         "filibuster", "flabbergast", "fritter",
         "fable", "fabricate", "face", "facilitate", "factor", "fade", "faff", "fag", "fail",
         "faint", "fake", "falsify", "falter", "familiarize", "famish", "fan", "fancy",
@@ -312,7 +323,7 @@ fn load_f_verbs(lexicon: &mut Lexicon) {
 
 fn load_g_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "gourmandize",
+        "gourmandize", "garrote",
         "gab", "gabble", "gad", "gag", "gage", "gain", "gainsay", "gall", "galley", "gallivant",
         "galore", "galvanize", "gamble", "gambol", "game", "gang", "gape", "garbage",
         "garble", "garden", "gargle", "garland", "garner", "garnish", "garrison", "garter",
@@ -343,7 +354,7 @@ fn load_g_verbs(lexicon: &mut Lexicon) {
 
 fn load_h_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "hallow", "hypothesize",
+        "hallow", "hypothesize", "hotfoot", "hypostatize",
         "habilitate", "habit", "habituate", "hack", "hackle", "haggle", "hail", "hair", "halberd",
         "halo", "halt", "halve", "ham", "hammer", "hamper", "hand", "handcuff", "handicap",
         "handle", "handstand", "hang", "hanker", "happen", "harangue", "harass", "harbor",
@@ -370,7 +381,8 @@ fn load_h_verbs(lexicon: &mut Lexicon) {
 
 fn load_i_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "immure", "importune", "imprecate",
+        "immure", "importune", "imprecate", "incandesce", "incommode",
+        "indurate", "inhere", "insufflate",
         "ice", "idealize", "identify", "idle", "idolize", "iff", "ignite", "ignore", "illuminate", "illumine", "illustrate", "image", "imagine", "imbibe", "imbrue",
         "imbue", "imitate", "immerse", "immigrate", "immolate", "immortalize", "immunize",
         "imp", "impact", "impair", "impale", "impanel", "impart", "impeach", "impede", "impel",
@@ -437,6 +449,7 @@ fn load_k_verbs(lexicon: &mut Lexicon) {
 
 fn load_l_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "laicize", "lattice",
         "label", "labor", "lace", "lack", "lacquer", "lactate", "lad", "ladder", "lade", "laden",
         "lag", "laid", "lair", "lambaste", "lame", "lament",
         "laminate", "lamp", "lance", "land", "landscape", "languish", "lap",
@@ -468,7 +481,7 @@ fn load_l_verbs(lexicon: &mut Lexicon) {
 
 fn load_m_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "maunder", "meliorate", "mulct", "mystify",
+        "maunder", "meliorate", "mulct", "mystify", "misprize",
         "macadamize", "mace", "macerate", "machinate", "machine", "mack", "madden",
         "magic", "magnetize", "magnify", "mail", "maim", "mainline", "maintain", "major",
         "malign", "malinger", "malleate", "malt", "maltreat", "man", "manage", "manacle",
@@ -514,6 +527,7 @@ fn load_m_verbs(lexicon: &mut Lexicon) {
 
 fn load_n_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "nictitate", "nucleate",
         "nab", "nadir", "nag", "nail", "name", "nap", "narrate", "narrow", "nasalize",
         "nationalize", "natter", "naturalize", "naught", "nauseate", "navigate", "near",
         "neaten", "necessitate", "neck", "necklace", "need", "needle", "negate",
@@ -578,6 +592,8 @@ fn load_o_verbs(lexicon: &mut Lexicon) {
 
 fn load_p_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "patinate", "pauperize", "perorate", "philander", "pixelate",
+        "plasticize", "prorogue", "pullulate",
         "palliate", "pander", "parry", "peeve", "peregrinate", "pinpoint",
         "prefigure", "prevaricate", "procrastinate", "prognosticate",
         "promulgate", "propitiate", "punctuate", "purloin",
@@ -634,6 +650,7 @@ fn load_p_verbs(lexicon: &mut Lexicon) {
 
 fn load_q_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "quadrate", "quantize",
         "quack", "quadruple", "quaff", "quail", "quaint", "quake", "qualify", "qualm", "quandary",
         "quantify", "quarantine", "quarrel", "quarry", "quarter", "quarterback", "quash", "quasi",
         "quaver", "queen", "queer", "quell", "quench", "querry", "query", "quest", "question",
@@ -646,6 +663,7 @@ fn load_q_verbs(lexicon: &mut Lexicon) {
 
 fn load_r_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "regiment", "remediate", "reprobate", "reticulate", "rusticate",
         "rebuff", "reciprocate", "recuperate", "remonstrate",
         "rabble", "race", "rack", "radiate", "radio",
         "raffle", "raft", "rag", "rage", "raid", "rail", "rain", "raise", "rake", "rally",
@@ -736,6 +754,8 @@ fn load_r_verbs(lexicon: &mut Lexicon) {
 
 fn load_s_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "sensitize", "sequestrate", "shellac", "sidle", "sojourn",
+        "somersault", "spelunk", "suborn", "syncopate",
         "smatter", "sublimate", "subsume", "supplicate",
         "sabotage", "sack", "sacrifice", "sadden", "saddle", "sag", "sail", "saint", "sake",
         "salivate", "sallow", "salt", "salute", "salvage", "salve", "sample", "sanction",
@@ -829,7 +849,8 @@ fn load_s_verbs(lexicon: &mut Lexicon) {
 
 fn load_t_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "tergiversate", "traduce",
+        "tergiversate", "traduce", "tessellate", "titrate", "transmogrify",
+        "trephine", "truckle",
         "tab", "taboo", "tabulate", "tack", "tackle", "tag", "tail", "tailgate", "tailor",
         "taint", "tale", "talk", "tally", "tame", "tamp", "tamper", "tan", "tangle", "tank",
         "tap", "tape", "taper", "tar", "target", "tarnish", "tarpaulin", "tarry",
@@ -871,7 +892,7 @@ fn load_t_verbs(lexicon: &mut Lexicon) {
 
 fn load_u_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "unburden",
+        "unburden", "ulcerate",
         "ululate", "umpire",
         // Real un- verbs only (the bulk of the previous list was over-generated:
         // "unaccept", "unannoy", "unarrive" and the like are not English words).
@@ -895,7 +916,7 @@ fn load_u_verbs(lexicon: &mut Lexicon) {
 
 fn load_v_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
-        "vociferate",
+        "vociferate", "ventriloquize", "vivisect",
         "vacate", "vaccinate", "vacillate", "vacuum", "vagrant", "vague", "vail",
         "vainglorious", "valet", "validate", "value", "vamoose",
         "vamp", "vandalize", "vane", "vanish", "vanquish", "vantage", "vapid", "vaporize",
@@ -918,6 +939,7 @@ fn load_v_verbs(lexicon: &mut Lexicon) {
 
 fn load_w_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "welter", "winkle",
         "wabble", "wack", "wad", "waddle", "wade", "waft", "wag", "wage", "wager",
         "wail", "wait", "waive", "wake", "waken", "walk", "wall", "wallop",
         "wallow", "waltz", "wand", "wander", "wane", "wangle", "want", "war", "ward", "ware",

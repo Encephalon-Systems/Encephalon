@@ -697,5 +697,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("mystify", verb("utterly bewilder or perplex",
             &["baffle", "perplex", "puzzle", "confound"],
             &["enlighten", "clarify"])),
+        ("misprize", verb("fail to appreciate the value of; despise",
+            &["undervalue", "scorn", "disdain", "slight"],
+            &["esteem"])),
     ]
 }

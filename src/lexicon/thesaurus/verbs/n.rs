@@ -181,5 +181,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("nuzzle", verb("rub or push gently with the nose",
             &["nudge", "snuggle", "cuddle", "nestle"],
             &[])),
+        ("nictitate", verb("blink or wink",
+            &["blink", "wink", "flutter"],
+            &[])),
+        ("nucleate", verb("form a nucleus around which matter gathers",
+            &["cluster", "gather", "congregate"],
+            &[])),
     ]
 }

@@ -193,5 +193,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vociferate", verb("shout loudly and vehemently",
             &["shout", "clamor", "bawl", "bellow"],
             &["whisper"])),
+        ("ventriloquize", verb("speak or project the voice as a ventriloquist",
+            &["project", "throw", "mimic"],
+            &[])),
+        ("vivisect", verb("dissect a living animal; analyze ruthlessly",
+            &["dissect", "anatomize", "analyze"],
+            &[])),
     ]
 }

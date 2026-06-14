@@ -463,5 +463,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("gourmandize", verb("eat good food greedily",
             &["gorge", "feast", "devour", "guzzle"],
             &[])),
+        ("garrote", verb("strangle with a cord or wire",
+            &["strangle", "throttle", "choke"],
+            &[])),
+        ("glaciate", verb("cover with or subject to glaciers; freeze",
+            &["freeze", "glaze", "ice"],
+            &[])),
     ]
 }

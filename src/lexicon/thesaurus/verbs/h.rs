@@ -463,5 +463,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("hypothesize", verb("propose an explanation as a starting point",
             &["posit", "postulate", "theorize", "suppose"],
             &[])),
+        ("hotfoot", verb("hurry or hasten eagerly",
+            &["hurry", "hasten", "rush", "scurry"],
+            &["dawdle"])),
+        ("hypostatize", verb("treat an abstract concept as a concrete thing",
+            &["reify", "objectify", "materialize"],
+            &[])),
     ]
 }
