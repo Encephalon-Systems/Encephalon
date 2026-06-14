@@ -21,6 +21,8 @@ mod commerce;
 mod law_government;
 mod education;
 mod technology;
+mod clothing;
+mod furniture;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = general();
@@ -39,6 +41,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(law_government::entries());
     v.extend(education::entries());
     v.extend(technology::entries());
+    v.extend(clothing::entries());
+    v.extend(furniture::entries());
     v
 }
 
