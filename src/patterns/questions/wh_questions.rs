@@ -425,4 +425,102 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_priority_and_purpose("q_how_much_noun_is_there", vec![
         r(WordType::QuestionWord), r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbBe), r(WordType::Adverb)
     ], 200, PatternPurpose::Question);
+
+    // =====================================================
+    // GOING-TO FUTURE - Priority 200
+    // "What are we going to do?", "Where is she going to stay?"
+    // =====================================================
+
+    lexicon.add_pattern_with_priority_and_purpose("q_wh_be_pronoun_going_to_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj),
+        r(WordType::VerbIng), r(WordType::Preposition), r(WordType::VerbPl)
+    ], 200, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_wh_be_sg3_going_to_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSg3),
+        r(WordType::VerbIng), r(WordType::Preposition), r(WordType::VerbPl)
+    ], 200, PatternPurpose::Question);
+
+    // "When are we going to see the doctor?"
+    lexicon.add_pattern_with_priority_and_purpose("q_wh_be_pronoun_going_to_verb_det_noun", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::PronounSubj),
+        r(WordType::VerbIng), r(WordType::Preposition), r(WordType::VerbPl),
+        r(WordType::Determiner), r(WordType::NounSg)
+    ], 200, PatternPurpose::Question);
+
+    // "What is the dog going to do?"
+    lexicon.add_pattern_with_priority_and_purpose("q_wh_be_det_noun_going_to_verb", vec![
+        r(WordType::QuestionWord), r(WordType::VerbBe), r(WordType::Determiner),
+        r(WordType::NounSg), r(WordType::VerbIng), r(WordType::Preposition),
+        r(WordType::VerbPl)
+    ], 200, PatternPurpose::Question);
+
+    // =====================================================
+    // Log-discovered gaps (2026-06-14): WH-questions with do-support or a modal
+    // plus a TRAILING OBJECT ("Why did you do that?", "Why would you do that?"),
+    // and PRESENT-PERFECT WH-questions, including negated ones ("What have you
+    // done?", "Why have you done this?", "Why have you not done this?"). The
+    // existing do-support patterns stopped at the verb with no object slot, and
+    // there was no perfect-aspect family at all.
+    // =====================================================
+    {
+        use WordType::*;
+        let q = PatternPurpose::Question;
+        let mut n = 0usize;
+        let mut add = |lexicon: &mut Lexicon, tail: Vec<WordType>| {
+            let mut full = vec![QuestionWord];
+            full.extend(tail);
+            let slots: Vec<_> = full.into_iter().map(r).collect();
+            lexicon.add_pattern_with_priority_and_purpose(
+                &format!("q_log0614_{:02}", n), slots, 200, q.clone());
+            n += 1;
+        };
+
+        // Trailing direct-object realizations. "that"/"this" tag as PronounSubj,
+        // object pronouns as PronounObj.
+        let objects: [&[WordType]; 4] = [
+            &[PronounSubj], &[PronounObj], &[Determiner, NounSg], &[Determiner, NounPl],
+        ];
+
+        // (1) do-support / modal + base verb + object. Aux paired with an
+        // agreeing subject, mirroring the existing object-less patterns.
+        let do_prefixes: [&[WordType]; 6] = [
+            &[VerbPast, PronounSubj],  // did you
+            &[VerbPast, PronounSg3],   // did he
+            &[VerbPl, PronounSubj],    // do you
+            &[VerbSg, PronounSg3],     // does he
+            &[Auxiliary, PronounSubj], // would you / will you / can you
+            &[Auxiliary, PronounSg3],  // would he
+        ];
+        for pre in do_prefixes.iter() {
+            for obj in objects.iter() {
+                let mut tail = pre.to_vec();
+                tail.push(VerbPl);          // do (base verb)
+                tail.extend_from_slice(obj);
+                add(lexicon, tail);
+            }
+        }
+
+        // (2) present perfect: have/has + subject + (not)? + past participle,
+        // with an optional trailing object. "you" resolves to PronounSubj or
+        // PronounObj depending on context, so both are covered.
+        let perfect_prefixes: [&[WordType]; 3] = [
+            &[VerbPl, PronounSubj],  // have you
+            &[VerbPl, PronounObj],   // have you (alternate resolution)
+            &[VerbSg, PronounSg3],   // has he
+        ];
+        for pre in perfect_prefixes.iter() {
+            for neg in [false, true] {
+                for obj_opt in 0..=objects.len() {
+                    let mut tail = pre.to_vec();
+                    if neg { tail.push(Adverb); } // not
+                    tail.push(VerbPast);          // done (past participle)
+                    if obj_opt > 0 {
+                        tail.extend_from_slice(objects[obj_opt - 1]);
+                    }
+                    add(lexicon, tail);
+                }
+            }
+        }
+    }
 }

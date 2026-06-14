@@ -515,6 +515,41 @@ fn report_sixth_pattern_coverage() {
     assert!(failures.is_empty(), "{} non-valid sixth-wave case(s)", failures.len());
 }
 
+/// Log-discovered (2026-06-14): WH-questions with do-support/modal + a trailing
+/// object, and present-perfect WH-questions including negated ones. These were
+/// rejected in logs/2026-14-06_June.md before wh_questions.rs gained the patterns.
+const CASES_LOG_0614: &[(&str, &str)] = &[
+    ("wh_questions", "Why did you do that?"),
+    ("wh_questions", "Why would you do that?"),
+    ("wh_questions", "What have you done?"),
+    ("wh_questions", "Why have you done this?"),
+    ("wh_questions", "What have you not done?"),
+    ("wh_questions", "Why have you not done this?"),
+    ("wh_questions", "What has he done?"),
+    ("wh_questions", "Why did you say that?"),
+];
+
+#[test]
+fn report_log_0614_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+    for (module, sentence) in CASES_LOG_0614 {
+        if !matches!(v.validate_simple(sentence), ValidationResult::Valid) {
+            let tags = v.get_tags(sentence);
+            failures.push((module, sentence, format!("tags={:?}", tags)));
+        }
+    }
+    if !failures.is_empty() {
+        println!("\n--- Non-valid log-0614 cases ---");
+        for (m, s, info) in &failures {
+            println!("  [{}] {:?}\n      {}", m, s, info);
+        }
+    }
+    assert!(failures.is_empty(), "{} non-valid log-0614 case(s)", failures.len());
+}
+
 /// (module, sentence) — representative sentences for the eighth wave of grammar
 /// modules (probe-discovered gaps: retained-object passives, evidential
 /// passives, formulaic subjunctives/optatives, complex subordinators, etc.).
