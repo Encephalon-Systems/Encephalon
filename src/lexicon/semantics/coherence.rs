@@ -912,6 +912,32 @@ mod tests {
     }
 
     #[test]
+    fn batch2_vocabulary_is_now_covered() {
+        // Occupations are people: a valid sentient agent, and subject to the
+        // human-only verb tier just like any person.
+        let r = check(&["the", "carpenter", "votes"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible, "a carpenter voting is fine: {:?}", r.violations);
+
+        // Newly-mapped artifacts (instrument, tool, furniture) can't perform a
+        // sentient act, and aren't edible.
+        for noun in ["violin", "chisel", "wardrobe"] {
+            let r = check(&["the", noun, "thinks"], vec![Determiner, NounSg, VerbSg])
+                .unwrap_or_else(|| panic!("'the {noun} thinks' produced no verdict"));
+            assert!(!r.plausible, "'the {noun} thinks' should be implausible");
+        }
+        let r = check(
+            &["the", "dog", "eats", "a", "trumpet"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("edible")));
+
+        // A newly-mapped clothing item / furniture piece can't be delicious.
+        let r = check(&["a", "delicious", "tuxedo"], vec![Determiner, Adjective, NounSg]).unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("edible")));
+    }
+
+    #[test]
     fn unrestricted_adjective_on_copula_still_draws_no_opinion() {
         // "the rock is heavy" — "heavy" isn't a restricted adjective and there is
         // no action verb, so there is nothing to judge.

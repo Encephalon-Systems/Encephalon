@@ -495,6 +495,121 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
         m.insert(emotion, SemanticField::Emotion);
     }
 
+    // ── Vocabulary-expansion mirror — batch 2 ────────────────────────────────
+    // Mirrors the ~480 nouns added across the noun-thesaurus domain modules
+    // (occupations, tools, buildings, household, furniture, music, sports,
+    // commerce, law/government, education, technology, clothing) so the sense
+    // checker and related-words can reason about them. As before, polysemous
+    // homographs that would risk a false animacy/object flag are deliberately
+    // omitted (e.g. "speaker" the person vs. the device, "bill" the beak,
+    // "subject"/"program"/"organ"/"vanity"/"stand") — they stay Unknown.
+
+    // Occupations & person-roles → Human (valid sentient agents).
+    for human in ["accountant", "architect", "barber", "butcher", "carpenter",
+        "cashier", "clerk", "cobbler", "dentist", "editor", "electrician",
+        "firefighter", "fisherman", "gardener", "janitor", "jeweler",
+        "journalist", "laborer", "librarian", "mechanic", "merchant", "miner",
+        "pharmacist", "photographer", "plumber", "porter", "professor",
+        "secretary", "surgeon", "tailor", "translator", "veterinarian",
+        "waiter", "ambassador", "politician", "graduate", "pupil", "scholar",
+        "tutor"] {
+        m.insert(human, SemanticField::Human);
+    }
+
+    // More tools.
+    for tool in ["anvil", "auger", "awl", "hatchet", "hoe", "sandpaper",
+        "screw", "vise", "wedge"] {
+        m.insert(tool, SemanticField::Tool);
+    }
+
+    // More buildings / rooms / structures.
+    for building in ["apartment", "barn", "cabin", "cathedral", "chapel",
+        "factory", "fortress", "hut", "lighthouse", "mansion", "mill",
+        "monastery", "shed", "skyscraper", "stadium", "villa", "windmill",
+        "attic", "basement", "cellar", "corridor", "foyer", "hallway", "lobby",
+        "pantry", "porch", "staircase", "balcony", "ceiling", "chimney",
+        "gutter", "rafter", "scaffold", "threshold", "prison", "embassy",
+        "campus", "classroom", "gymnasium"] {
+        m.insert(building, SemanticField::Building);
+    }
+
+    // More artifacts — furniture, kitchenware, instruments, devices, gear.
+    for artifact in [
+        // furniture & household goods
+        "armchair", "bookshelf", "bureau", "cradle", "cupboard", "dresser",
+        "mattress", "wardrobe", "cauldron", "cutlery", "saucepan", "sieve",
+        "skillet", "teapot", "tray", "doormat", "quilt", "rug",
+        "chaise", "highchair", "ottoman", "pew", "recliner", "settee", "throne",
+        "berth", "bunk", "cot", "crib", "hammock", "headboard", "countertop",
+        "credenza", "lectern", "pedestal", "sideboard", "workbench", "bookcase",
+        "closet", "commode", "locker", "chandelier", "mantelpiece", "partition",
+        "sconce", "furnishing", "furniture",
+        // musical instruments
+        "accordion", "banjo", "bagpipes", "cello", "clarinet", "cymbal",
+        "flute", "guitar", "harmonica", "harp", "oboe", "piano", "saxophone",
+        "tambourine", "trombone", "trumpet", "tuba", "ukulele", "viola",
+        "violin", "xylophone",
+        // technology / devices
+        "antenna", "circuit", "cursor", "disk", "gadget", "microchip", "modem",
+        "printer", "processor", "robot", "router", "transistor", "firmware",
+        "internet",
+        // sports equipment
+        "javelin", "hurdle", "treadmill", "trophy",
+    ] {
+        m.insert(artifact, SemanticField::Artifact);
+    }
+
+    // More clothing — garments, footwear, accessories, and parts.
+    for clothing in ["apparel", "apron", "attire", "blazer", "blouse",
+        "bonnet", "cardigan", "cloak", "costume", "garb", "garment", "gown",
+        "hood", "hoodie", "jersey", "kilt", "mitten", "nightgown", "overalls",
+        "overcoat", "pajamas", "parka", "poncho", "pullover", "raincoat",
+        "robe", "sari", "shawl", "shorts", "stocking", "sweatshirt", "swimsuit",
+        "tracksuit", "tunic", "tuxedo", "undershirt", "vest", "waistcoat",
+        "clog", "moccasin", "sandal", "slipper", "sneaker", "buckle", "collar",
+        "cuff", "hem", "lapel", "mitt", "sash", "seam", "sleeve", "turban",
+        "veil", "zipper"] {
+        m.insert(clothing, SemanticField::Clothing);
+    }
+
+    // Musical terms → Sound.
+    for sound in ["anthem", "ballad", "chord", "chorus", "harmony", "hymn",
+        "lullaby", "octave", "symphony", "tempo"] {
+        m.insert(sound, SemanticField::Sound);
+    }
+
+    // A computing concept → Thought; a website is readable → Text.
+    m.insert("algorithm", SemanticField::Thought);
+    m.insert("website", SemanticField::Text);
+    m.insert("byte", SemanticField::Quantity);
+
+    // More commerce / finance terms → Business.
+    for business in ["capital", "cash", "currency", "dividend", "interest",
+        "loan", "mortgage", "savings", "wealth", "bargain", "commerce",
+        "commodity", "discount", "enterprise", "export", "import", "invoice",
+        "merchandise", "receipt", "refund", "retail", "transaction", "warranty",
+        "wholesale", "fortune", "supply"] {
+        m.insert(business, SemanticField::Business);
+    }
+
+    // More law terms → Law.
+    for law in ["alibi", "bail", "defendant", "felony", "lawsuit", "offense",
+        "penalty", "plaintiff", "testimony", "warrant"] {
+        m.insert(law, SemanticField::Law);
+    }
+
+    // More government / politics terms → Politics.
+    for politics in ["ballot", "constitution", "empire", "policy", "regime",
+        "senate"] {
+        m.insert(politics, SemanticField::Politics);
+    }
+
+    // More education terms → Education.
+    for education in ["alphabet", "assignment", "curriculum", "scholarship",
+        "seminar", "syllabus", "tuition"] {
+        m.insert(education, SemanticField::Education);
+    }
+
     m
 });
 
