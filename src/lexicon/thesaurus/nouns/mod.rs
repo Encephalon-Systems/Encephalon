@@ -8,11 +8,17 @@ use crate::lexicon::thesaurus::{noun, WordSense};
 
 mod living_things;
 mod inanimate;
+mod health;
+mod body;
+mod transport;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = general();
     v.extend(living_things::entries());
     v.extend(inanimate::entries());
+    v.extend(health::entries());
+    v.extend(body::entries());
+    v.extend(transport::entries());
     v
 }
 
