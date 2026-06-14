@@ -482,5 +482,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("exultant", adj("triumphantly happy",
             &["jubilant", "elated", "triumphant"],
             &["despondent"])),
+        ("economic", adj("relating to economics or the economy",
+            &["financial", "monetary", "commercial", "fiscal"],
+            &[])),
+        ("enviable", adj("arousing envy; highly desirable",
+            &["desirable", "covetable", "sought-after", "advantageous"],
+            &["undesirable", "unenviable"])),
     ]
 }

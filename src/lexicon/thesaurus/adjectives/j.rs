@@ -74,5 +74,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("juvenile", adj("relating to young people; childish",
             &["immature", "childish", "puerile"],
             &["mature", "adult"])),
+        ("jolly", adj("happy and cheerful",
+            &["cheerful", "merry", "jovial", "gleeful"],
+            &["gloomy", "miserable"])),
+        ("judgmental", adj("inclined to make moral judgments; overly critical",
+            &["critical", "censorious", "disapproving", "condemnatory"],
+            &["tolerant", "accepting"])),
     ]
 }

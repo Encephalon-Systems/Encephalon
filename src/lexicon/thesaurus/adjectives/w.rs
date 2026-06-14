@@ -386,5 +386,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("wry", adj("using dry, mocking humor",
             &["sardonic", "ironic", "droll"],
             &["earnest", "sincere"])),
+        ("warped", adj("twisted out of shape; distorted",
+            &["twisted", "bent", "contorted", "distorted"],
+            &["straight", "flat"])),
+        ("weathered", adj("worn or seasoned by long exposure to the weather",
+            &["worn", "eroded", "seasoned", "weatherworn"],
+            &["pristine", "new"])),
     ]
 }

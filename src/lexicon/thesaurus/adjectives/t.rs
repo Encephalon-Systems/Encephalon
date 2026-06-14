@@ -518,5 +518,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("tyrannical", adj("exercising power in a cruel, oppressive way",
             &["despotic", "oppressive", "autocratic"],
             &["lenient", "benevolent"])),
+        ("toasty", adj("pleasantly warm and cozy",
+            &["warm", "cozy", "snug", "balmy"],
+            &["chilly", "cold"])),
+        ("trembling", adj("shaking involuntarily, as from fear or cold",
+            &["shaking", "quivering", "shivering", "quaking"],
+            &["steady", "still"])),
+        ("troubled", adj("beset by problems or anxiety",
+            &["worried", "distressed", "anxious", "uneasy"],
+            &["calm", "untroubled"])),
+        ("trusty", adj("reliable and dependable",
+            &["reliable", "dependable", "faithful", "trustworthy"],
+            &["unreliable", "untrustworthy"])),
     ]
 }

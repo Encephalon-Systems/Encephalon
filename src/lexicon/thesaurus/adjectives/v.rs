@@ -221,5 +221,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vulnerable", adj("exposed to harm or attack",
             &["exposed", "defenseless", "susceptible"],
             &["protected", "invulnerable"])),
+        ("vexed", adj("annoyed, frustrated, or worried",
+            &["annoyed", "irritated", "exasperated", "perturbed"],
+            &["pleased", "calm"])),
     ]
 }

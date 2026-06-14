@@ -608,5 +608,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("dysfunctional", adj("not operating normally or properly",
             &["malfunctioning", "impaired", "broken"],
             &["functional", "healthy"])),
+        ("deserted", adj("empty of people; abandoned",
+            &["abandoned", "forsaken", "desolate", "vacant"],
+            &["crowded", "populated"])),
+        ("desperate", adj("feeling or showing hopeless urgency",
+            &["frantic", "hopeless", "reckless", "dire"],
+            &["hopeful", "composed"])),
+        ("disloyal", adj("failing to be faithful; treacherous",
+            &["unfaithful", "treacherous", "faithless", "traitorous"],
+            &["loyal", "faithful"])),
     ]
 }

@@ -611,5 +611,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("fuzzy", adj("having a soft, fluffy texture; blurred",
             &["fluffy", "downy", "blurred", "indistinct"],
             &["clear", "sharp"])),
+        ("feisty", adj("lively, determined, and spirited",
+            &["spirited", "spunky", "plucky", "scrappy"],
+            &["meek", "timid"])),
+        ("flaky", adj("tending to break into flakes; unreliable",
+            &["crumbly", "unreliable", "erratic", "undependable"],
+            &["reliable", "dependable"])),
+        ("fond", adj("having affection or liking for",
+            &["affectionate", "devoted", "loving", "doting"],
+            &["hostile", "indifferent"])),
     ]
 }

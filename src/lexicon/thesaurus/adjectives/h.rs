@@ -365,5 +365,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("hysterical", adj("wildly emotional or uncontrolled; very funny",
             &["frantic", "frenzied", "uncontrollable"],
             &["calm"])),
+        ("halfhearted", adj("showing little enthusiasm or effort",
+            &["lukewarm", "indifferent", "apathetic", "perfunctory"],
+            &["enthusiastic", "wholehearted"])),
+        ("hidden", adj("kept out of sight; concealed",
+            &["concealed", "secret", "obscured", "covert"],
+            &["visible", "exposed"])),
     ]
 }

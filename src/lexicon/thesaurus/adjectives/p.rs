@@ -857,5 +857,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("pyramidal", adj("shaped like a pyramid",
             &[],
             &[])),
+        ("pesky", adj("causing annoyance; troublesome",
+            &["annoying", "irritating", "troublesome", "bothersome"],
+            &["pleasant"])),
+        ("prim", adj("stiffly formal and proper",
+            &["prudish", "prissy", "demure", "proper"],
+            &["relaxed", "informal"])),
     ]
 }

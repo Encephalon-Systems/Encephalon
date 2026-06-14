@@ -260,5 +260,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("nylon", adj("made of synthetic nylon",
             &[],
             &[])),
+        ("neighborly", adj("characteristic of a good neighbor; friendly",
+            &["friendly", "sociable", "helpful", "amiable"],
+            &["unfriendly", "hostile"])),
     ]
 }

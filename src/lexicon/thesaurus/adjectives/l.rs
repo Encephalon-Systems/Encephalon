@@ -395,5 +395,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("lycra", adj("made of stretchy lycra fabric",
             &[],
             &[])),
+        ("lame", adj("unable to walk normally; weak or unconvincing",
+            &["limping", "crippled", "feeble", "unconvincing"],
+            &["sound", "convincing"])),
+        ("leaky", adj("allowing liquid or gas to escape through a hole",
+            &["dripping", "porous", "seeping", "punctured"],
+            &["watertight", "sealed"])),
     ]
 }

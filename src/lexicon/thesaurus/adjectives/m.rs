@@ -647,5 +647,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("mythical", adj("existing only in myth; imaginary",
             &["legendary", "fabled", "fictitious"],
             &["real", "actual"])),
+        ("maneuverable", adj("able to be steered or directed easily",
+            &["agile", "nimble", "navigable", "handy"],
+            &["unwieldy", "cumbersome"])),
+        ("manly", adj("having qualities traditionally associated with men",
+            &["masculine", "virile", "robust", "manful"],
+            &["effeminate", "feeble"])),
+        ("misty", adj("full of or covered with mist; hazy",
+            &["hazy", "foggy", "cloudy", "murky"],
+            &["clear"])),
     ]
 }

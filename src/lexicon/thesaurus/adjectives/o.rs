@@ -308,5 +308,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("overzealous", adj("too enthusiastic or eager",
             &["fanatical", "excessive", "rabid"],
             &["apathetic", "indifferent"])),
+        ("oncoming", adj("approaching from the front; imminent",
+            &["approaching", "advancing", "imminent", "looming"],
+            &["retreating", "receding"])),
+        ("overcrowded", adj("filled with too many people or things",
+            &["packed", "congested", "jammed", "overpopulated"],
+            &["empty", "deserted"])),
+        ("overprotective", adj("excessively protective",
+            &["smothering", "overcautious", "controlling", "possessive"],
+            &["neglectful", "permissive"])),
+        ("overwhelmed", adj("overcome by an excess of something; overpowered",
+            &["swamped", "inundated", "overcome", "engulfed"],
+            &["unfazed", "composed"])),
     ]
 }

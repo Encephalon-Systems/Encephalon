@@ -590,5 +590,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("ruthless", adj("having no pity; merciless",
             &["merciless", "pitiless", "cruel", "relentless"],
             &["merciful", "compassionate"])),
+        ("rickety", adj("poorly made and likely to collapse; shaky",
+            &["shaky", "unstable", "ramshackle", "flimsy"],
+            &["sturdy", "stable"])),
+        ("ruined", adj("destroyed, spoiled, or reduced to wreckage",
+            &["destroyed", "wrecked", "devastated", "demolished"],
+            &["intact", "restored"])),
     ]
 }
