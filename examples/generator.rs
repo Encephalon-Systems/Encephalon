@@ -1379,6 +1379,35 @@ fn main() {
 
     println!();
 
+    // Thesaurus: the noun thesaurus spans a taxonomic tree plus authored domain
+    // modules (occupations, tools, buildings, household, music, sports, commerce,
+    // law, education, technology, clothing, furniture). Look a few of those words
+    // up the way the :define REPL command does — definition, synonyms, antonyms.
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+    println!("{}", " THESAURUS (:define — definition · synonyms · antonyms)".white().bold());
+    println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
+
+    const DICT_WORDS: &[&str] = &["carpenter", "violin", "tuxedo", "cathedral", "treaty", "wardrobe"];
+    for (i, w) in DICT_WORDS.iter().enumerate() {
+        match lexicon_grammaticae::thesaurus::lookup(w) {
+            Some(entry) => {
+                let def = entry.definitions().first().map(|(_, d)| d.clone())
+                    .unwrap_or_else(|| "—".to_string());
+                let syn = entry.synonyms();
+                let ant = entry.antonyms();
+                let mut extra = String::new();
+                if !syn.is_empty() { extra.push_str(&format!("  ~ {}", syn.join(", "))); }
+                if !ant.is_empty() { extra.push_str(&format!("  ≠ {}", ant.join(", "))); }
+                println!("{:>2}. {} — {}{}",
+                    format!("{}", i + 1).green().bold(), w.cyan().bold(), def, extra.dimmed());
+            }
+            None => println!("{:>2}. {} — (not found)",
+                format!("{}", i + 1).green().bold(), w.cyan().bold()),
+        }
+    }
+
+    println!();
+
     // Semantic sense: generate "the <noun> <verb>" with animate and inanimate
     // subjects, then let the validator's tag-aware sense stage judge each. Build
     // the sentences first (mutable rng), then validate (immutable lexicon).
@@ -1386,9 +1415,14 @@ fn main() {
     println!("{}", " SEMANTIC SENSE (grammatical, but does it mean anything?)".white().bold());
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
 
-    const ANIMATE_NOUNS: &[&str] = &["cat", "dog", "man", "woman", "child", "bird", "horse"];
-    const INANIMATE_NOUNS: &[&str] = &["rock", "table", "car", "tree", "cloud", "river"];
-    const SENSE_VERBS: &[&str] = &["sleeps", "thinks", "eats", "dreams", "speaks", "laughs"];
+    // Animate pool now includes occupation nouns and the inanimate pool the
+    // newly-mapped instruments / tools / furniture / clothing / buildings, so
+    // this exercises the batch-2 semantic-field coverage.
+    const ANIMATE_NOUNS: &[&str] = &["cat", "dog", "man", "woman", "child", "horse",
+        "carpenter", "surgeon", "pilot", "gardener"];
+    const INANIMATE_NOUNS: &[&str] = &["rock", "table", "car", "river",
+        "violin", "guitar", "wardrobe", "cathedral", "robe"];
+    const SENSE_VERBS: &[&str] = &["sleeps", "thinks", "dreams", "speaks", "laughs"];
 
     let mut sense_sentences: Vec<String> = Vec::new();
     for _ in 0..6 {
@@ -1399,7 +1433,7 @@ fn main() {
     }
 
     let validator = Validator::new(&generator.lexicon);
-    for (i, s) in sense_sentences.iter().enumerate() {
+    let show_sense = |i: usize, s: &str| {
         let details = validator.validate(s);
         let verdict = match &details.sense {
             Some(c) if c.plausible => "✓ plausible".green(),
@@ -1408,7 +1442,18 @@ fn main() {
                 .yellow(),
             None => "—".dimmed(),
         };
-        println!("{:>2}. {:<22} {}", format!("{}", i + 1).green().bold(), s, verdict);
+        println!("{:>2}. {:<26} {}", format!("{}", i + 1).green().bold(), s, verdict);
+    };
+    for (i, s) in sense_sentences.iter().enumerate() {
+        show_sense(i, s);
+    }
+
+    // Fixed object-selection cases over the newly-mapped vocabulary: a verb with
+    // a hard object requirement (eat → edible) paired with a sensible and a
+    // nonsensical object.
+    for (i, s) in ["The carpenter eats an apple", "The man eats a trumpet",
+        "The chef bakes the bread"].iter().enumerate() {
+        show_sense(sense_sentences.len() + i, s);
     }
 
     println!();
@@ -1449,6 +1494,7 @@ fn main() {
     println!("{}", "✓ Arabic <-> Roman numeral conversion".cyan());
     println!("{}", "✓ Arithmetic statements with gated truth checking".cyan());
     println!("{}", "✓ Symbolic algebra & calculus (diff/integrate/solve/lim/taylor)".cyan());
+    println!("{}", "✓ Thesaurus lookup (definitions, synonyms, antonyms across domains)".cyan());
     println!("{}", "✓ Tag-aware semantic sense checking (inanimate-subject anomalies)".cyan());
     println!("{}", "✓ Compositional sentences (sub-pattern slots → many sentences)".cyan());
     println!();
