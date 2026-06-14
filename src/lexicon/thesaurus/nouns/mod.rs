@@ -11,6 +11,16 @@ mod inanimate;
 mod health;
 mod body;
 mod transport;
+mod occupations;
+mod tools;
+mod buildings;
+mod household;
+mod music;
+mod sports;
+mod commerce;
+mod law_government;
+mod education;
+mod technology;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = general();
@@ -19,6 +29,16 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(health::entries());
     v.extend(body::entries());
     v.extend(transport::entries());
+    v.extend(occupations::entries());
+    v.extend(tools::entries());
+    v.extend(buildings::entries());
+    v.extend(household::entries());
+    v.extend(music::entries());
+    v.extend(sports::entries());
+    v.extend(commerce::entries());
+    v.extend(law_government::entries());
+    v.extend(education::entries());
+    v.extend(technology::entries());
     v
 }
 
