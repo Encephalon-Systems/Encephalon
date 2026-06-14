@@ -685,5 +685,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("miss", verb("fail to hit, reach, or make contact with",
             &["overlook", "skip", "lose", "forfeit"],
             &["hit", "catch"])),
+        ("maunder", verb("talk or move in a rambling, aimless way",
+            &["ramble", "meander", "wander", "prattle"],
+            &[])),
+        ("meliorate", verb("make or become better",
+            &["improve", "ameliorate", "better", "enhance"],
+            &["worsen"])),
+        ("mulct", verb("extract money from by fine or fraud",
+            &["fine", "fleece", "swindle", "defraud"],
+            &[])),
+        ("mystify", verb("utterly bewilder or perplex",
+            &["baffle", "perplex", "puzzle", "confound"],
+            &["enlighten", "clarify"])),
     ]
 }

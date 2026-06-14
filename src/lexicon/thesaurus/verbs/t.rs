@@ -742,5 +742,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("trundle", verb("move heavily and slowly, especially on wheels",
             &["roll", "wheel", "lumber", "rumble"],
             &[])),
+        ("tergiversate", verb("make conflicting statements; be evasive",
+            &["equivocate", "prevaricate", "hedge", "waffle"],
+            &[])),
+        ("traduce", verb("speak maliciously and falsely of",
+            &["defame", "malign", "slander", "vilify"],
+            &["praise"])),
     ]
 }

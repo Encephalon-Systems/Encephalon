@@ -190,5 +190,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("varnish", verb("apply a protective glossy coating to",
             &["lacquer", "glaze", "coat", "polish"],
             &[])),
+        ("vociferate", verb("shout loudly and vehemently",
+            &["shout", "clamor", "bawl", "bellow"],
+            &["whisper"])),
     ]
 }

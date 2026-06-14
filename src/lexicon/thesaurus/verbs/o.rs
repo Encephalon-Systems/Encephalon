@@ -562,5 +562,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("outweigh", verb("be heavier, greater, or more significant than",
             &["exceed", "surpass", "override", "eclipse"],
             &[])),
+        ("objectify", verb("treat as a mere object rather than a person",
+            &["dehumanize", "depersonalize"],
+            &[])),
+        ("objectify", verb("treat as a mere object rather than a person",
+            &["dehumanize", "depersonalize"],
+            &[])),
     ]
 }

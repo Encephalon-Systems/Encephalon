@@ -619,5 +619,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("infatuate", verb("inspire with intense but short-lived passion",
             &["captivate", "enamor", "bewitch", "beguile"],
             &[])),
+        ("immure", verb("enclose or confine within walls",
+            &["confine", "imprison", "incarcerate", "cloister"],
+            &["free", "release"])),
+        ("importune", verb("ask persistently and urgently",
+            &["beg", "entreat", "press", "badger"],
+            &[])),
+        ("imprecate", verb("invoke evil upon; utter a curse",
+            &["curse", "damn", "anathematize"],
+            &["bless"])),
     ]
 }

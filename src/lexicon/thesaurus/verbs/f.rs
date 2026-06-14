@@ -676,5 +676,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("forestall", verb("prevent or obstruct by taking action in advance",
             &["preempt", "avert", "thwart", "prevent"],
             &[])),
+        ("filibuster", verb("obstruct legislation with prolonged speech",
+            &["obstruct", "stall", "delay", "stonewall"],
+            &[])),
+        ("flabbergast", verb("astonish or astound greatly",
+            &["astound", "astonish", "amaze", "stun"],
+            &[])),
+        ("fritter", verb("waste time, money, or energy on trifles",
+            &["squander", "waste", "dissipate", "misspend"],
+            &["save", "conserve"])),
     ]
 }

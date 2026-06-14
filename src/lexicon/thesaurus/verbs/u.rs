@@ -322,5 +322,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("unnerve", verb("deprive of courage, confidence, or composure",
             &["unsettle", "rattle", "daunt", "fluster"],
             &["reassure", "calm"])),
+        ("unburden", verb("free from a worry, load, or trouble",
+            &["relieve", "disburden", "unload", "free"],
+            &["burden"])),
     ]
 }

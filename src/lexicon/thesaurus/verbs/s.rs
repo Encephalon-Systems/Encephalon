@@ -2026,5 +2026,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("synthesize", verb("combine separate elements into a coherent whole",
             &["combine", "integrate", "fuse", "blend"],
             &["separate", "analyze"])),
+        ("smatter", verb("talk superficially or with scant knowledge",
+            &["dabble", "prattle"],
+            &[])),
+        ("sublimate", verb("redirect an impulse into a higher activity",
+            &["redirect", "channel", "refine", "purify"],
+            &[])),
+        ("subsume", verb("include or absorb under a broader category",
+            &["incorporate", "encompass", "absorb", "include"],
+            &["exclude"])),
+        ("supplicate", verb("ask humbly and earnestly for something",
+            &["beseech", "entreat", "implore", "beg"],
+            &[])),
     ]
 }

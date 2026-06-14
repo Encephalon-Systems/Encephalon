@@ -457,5 +457,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("homogenize", verb("make uniform or similar throughout",
             &["blend", "standardize", "normalize", "unify"],
             &["diversify", "separate"])),
+        ("hallow", verb("make holy or honor as sacred",
+            &["consecrate", "sanctify", "bless", "revere"],
+            &["desecrate"])),
+        ("hypothesize", verb("propose an explanation as a starting point",
+            &["posit", "postulate", "theorize", "suppose"],
+            &[])),
     ]
 }

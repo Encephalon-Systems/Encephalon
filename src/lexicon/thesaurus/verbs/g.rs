@@ -460,5 +460,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("grovel", verb("act obsequiously to gain favor or forgiveness",
             &["cringe", "fawn", "crawl", "kowtow"],
             &[])),
+        ("gourmandize", verb("eat good food greedily",
+            &["gorge", "feast", "devour", "guzzle"],
+            &[])),
     ]
 }
