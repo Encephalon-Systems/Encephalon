@@ -673,5 +673,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("mythologize", verb("convert into or treat as myth; idealize",
             &["romanticize", "idealize", "glorify", "fictionalize"],
             &[])),
+        ("manhandle", verb("move roughly by force; treat roughly",
+            &["maul", "mishandle", "shove", "jostle"],
+            &[])),
+        ("martyr", verb("kill for adherence to a belief; torment",
+            &["sacrifice", "persecute", "torment", "immolate"],
+            &[])),
+        ("militate", verb("be a powerful factor in preventing or favoring",
+            &["counter", "weigh", "discourage", "work against"],
+            &[])),
+        ("miss", verb("fail to hit, reach, or make contact with",
+            &["overlook", "skip", "lose", "forfeit"],
+            &["hit", "catch"])),
     ]
 }

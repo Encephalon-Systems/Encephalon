@@ -451,5 +451,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("gyrate", verb("move in a circle or spiral",
             &["rotate", "spin", "whirl", "revolve"],
             &[])),
+        ("gallop", verb("run fast, as a horse at full speed",
+            &["race", "sprint", "dash", "bolt"],
+            &["amble", "plod"])),
+        ("glisten", verb("shine with a sparkling, wet light",
+            &["sparkle", "glitter", "shimmer", "gleam"],
+            &[])),
+        ("grovel", verb("act obsequiously to gain favor or forgiveness",
+            &["cringe", "fawn", "crawl", "kowtow"],
+            &[])),
     ]
 }

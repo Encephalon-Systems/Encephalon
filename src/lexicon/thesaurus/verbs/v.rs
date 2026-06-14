@@ -187,5 +187,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vulgarize", verb("make less refined or more common",
             &["coarsen", "cheapen", "debase", "popularize"],
             &["refine"])),
+        ("varnish", verb("apply a protective glossy coating to",
+            &["lacquer", "glaze", "coat", "polish"],
+            &[])),
     ]
 }

@@ -1045,5 +1045,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("dye", verb("add color to by soaking in a solution",
             &["color", "tint", "stain"],
             &["bleach"])),
+        ("downsize", verb("reduce in size, especially by cutting staff",
+            &["reduce", "cut", "trim", "shrink"],
+            &["expand", "grow"])),
     ]
 }

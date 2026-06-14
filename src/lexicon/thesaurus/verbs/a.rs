@@ -514,5 +514,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("award", verb("give as an official prize or payment",
             &["grant", "bestow", "confer"],
             &["withhold", "deny"])),
+        ("account", verb("give a satisfactory record or explanation of",
+            &["explain", "justify", "reckon", "answer"],
+            &[])),
+        ("appeal", verb("make a serious or urgent request",
+            &["plead", "beg", "entreat", "implore"],
+            &[])),
+        ("apportion", verb("divide and allocate in shares",
+            &["allocate", "distribute", "divide", "allot"],
+            &["withhold"])),
+        ("assault", verb("make a violent physical attack on",
+            &["attack", "assail", "storm", "charge"],
+            &["defend", "protect"])),
     ]
 }

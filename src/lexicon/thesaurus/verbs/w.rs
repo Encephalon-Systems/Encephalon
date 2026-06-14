@@ -397,5 +397,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("wrong", verb("treat unjustly or unfairly",
             &["harm", "injure", "abuse", "mistreat"],
             &[])),
+        ("warble", verb("sing with trills and a quavering voice",
+            &["trill", "chirp", "carol", "yodel"],
+            &[])),
     ]
 }

@@ -1084,5 +1084,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("customize", verb("modify to suit a particular need",
             &["tailor", "adapt", "personalize"],
             &["standardize"])),
+        ("campaign", verb("work in an organized and active way toward a goal",
+            &["crusade", "fight", "lobby", "agitate"],
+            &[])),
+        ("canvass", verb("solicit votes or opinions from",
+            &["poll", "survey", "solicit", "sound out"],
+            &[])),
+        ("choreograph", verb("compose the sequence of steps and moves for a performance",
+            &["arrange", "design", "plan", "stage"],
+            &[])),
+        ("codify", verb("arrange into a systematic code or system",
+            &["systematize", "organize", "classify", "catalog"],
+            &[])),
     ]
 }
