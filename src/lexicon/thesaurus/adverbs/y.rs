@@ -14,5 +14,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("yesterday", adv("on the day before today",
             &["recently"],
             &["tomorrow", "today"])),
+        ("yet", adv("up until now; even so",
+            &["still", "nonetheless", "hitherto"],
+            &[])),
     ]
 }

@@ -95,5 +95,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("overwhelmingly", adv("to an overpowering degree",
             &["decisively", "overpoweringly", "predominantly"],
             &["marginally", "slightly"])),
+        ("offhand", adv("without prior thought; casually",
+            &["casually", "impromptu", "brusquely"],
+            &[])),
+        ("once", adv("on one occasion; formerly",
+            &["formerly", "previously"],
+            &[])),
+        ("onwards", adv("in a continuing forward direction",
+            &["forward", "ahead", "onward"],
+            &["backward"])),
+        ("overnight", adv("for or during the night; very suddenly",
+            &["suddenly", "abruptly"],
+            &["gradually"])),
     ]
 }

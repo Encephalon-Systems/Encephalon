@@ -56,5 +56,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("gruffly", adv("in a rough and brusque manner",
             &["brusquely", "curtly", "roughly", "abruptly"],
             &["gently", "warmly"])),
+        ("gallantly", adv("in a brave or chivalrous way",
+            &["bravely", "valiantly", "chivalrously"],
+            &["cravenly"])),
     ]
 }

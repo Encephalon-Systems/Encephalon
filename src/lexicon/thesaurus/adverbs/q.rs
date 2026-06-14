@@ -26,5 +26,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("quizzically", adv("in a puzzled or questioning manner",
             &["questioningly", "inquiringly", "perplexedly", "curiously"],
             &["knowingly", "indifferently"])),
+        ("quite", adv("to a fairly or completely high degree",
+            &["fairly", "rather", "completely"],
+            &[])),
     ]
 }

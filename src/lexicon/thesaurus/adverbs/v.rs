@@ -74,5 +74,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("voraciously", adv("with greedy eagerness; ravenously",
             &["ravenously", "hungrily", "greedily", "insatiably"],
             &["sparingly", "moderately"])),
+        ("visually", adv("with regard to sight or appearance",
+            &["optically"],
+            &[])),
+        ("vulnerably", adv("in an exposed and unprotected way",
+            &["defenselessly", "exposedly"],
+            &["securely"])),
     ]
 }
