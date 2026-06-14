@@ -36,3 +36,37 @@ pub fn validate_verbs(_lexicon: &Lexicon) {
     println!("✓ Irregular verbs handled separately");
     println!("========================================\n");
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::lexicon::{Lexicon, WordType};
+
+    /// Pure nouns scrubbed from the verb sublexicon. They must tag as nouns, not
+    /// verbs — a regression lock so the pollution doesn't creep back.
+    const SCRUBBED_NON_VERBS: &[&str] = &[
+        "bush", "carpenter", "chord", "cuckoo", "fever", "goal", "guitar", "hut",
+        "janitor", "joy", "karate", "language", "law", "lawsuit", "lesson", "life",
+        "locker", "lullaby", "medicine", "peace", "racket", "rose", "rug", "science",
+        "shawl", "sofa", "story", "symptom", "therapy", "throne", "tissue", "truth",
+        "tuition", "turban", "turkey", "tuxedo", "violin", "virus", "vise", "wealth",
+        "wellness", "xylophone",
+    ];
+
+    #[test]
+    fn scrubbed_words_are_nouns_not_verbs() {
+        let mut lex = Lexicon::new();
+        lex.load_all();
+        for &w in SCRUBBED_NON_VERBS {
+            assert!(
+                !lex.has_type(w, &WordType::VerbBase) && !lex.has_type(w, &WordType::VerbPl),
+                "'{}' is a noun but is still in the verb list",
+                w
+            );
+            assert!(
+                lex.has_type(w, &WordType::NounSg) || lex.has_type(w, &WordType::NounPl),
+                "'{}' should remain taggable as a noun after scrubbing",
+                w
+            );
+        }
+    }
+}
