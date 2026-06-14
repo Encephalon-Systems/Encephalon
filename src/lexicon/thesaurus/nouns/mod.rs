@@ -46,6 +46,48 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v
 }
 
+/// The taxonomic category of a noun-thesaurus domain module. This is the
+/// thesaurus's own vocabulary; `semantics` translates it into a `SemanticField`.
+/// It exists so the semantic-field map can be *derived* from the thesaurus tree
+/// instead of hand-mirrored, which is what keeps the two from drifting apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NounCategory {
+    Animal,
+    Plant,
+    Human,
+    Tool,
+    Building,
+    Artifact,
+    Clothing,
+    Body,
+}
+
+/// Every noun that lives in a *single-category* domain module, paired with that
+/// category. Heterogeneous modules (general, transport, music, commerce, law,
+/// education, technology, sports, health, chemistry, geology) are intentionally
+/// excluded — their entries mix fields, so they stay in the hand-curated map.
+///
+/// Because this is computed from the same `entries()` the dictionary serves, a
+/// noun added to any of these modules is classified automatically: there is no
+/// second list to update.
+pub(crate) fn categorized_nouns() -> Vec<(&'static str, NounCategory)> {
+    use NounCategory::*;
+    let mut v: Vec<(&'static str, NounCategory)> = Vec::new();
+    let mut push = |entries: Vec<(&'static str, WordSense)>, cat: NounCategory| {
+        v.extend(entries.into_iter().map(|(w, _)| (w, cat)));
+    };
+    push(occupations::entries(), Human);
+    push(tools::entries(), Tool);
+    push(buildings::entries(), Building);
+    push(household::entries(), Artifact);
+    push(furniture::entries(), Artifact);
+    push(clothing::entries(), Clothing);
+    push(body::entries(), Body);
+    drop(push);
+    v.extend(living_things::categorized_nouns());
+    v
+}
+
 fn general() -> Vec<(&'static str, WordSense)> {
     vec![
         // ── People ───────────────────────────────────────────────────────────

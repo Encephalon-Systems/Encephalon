@@ -19,6 +19,10 @@ mod nouns;
 mod adverbs;
 mod concrete;
 
+// Re-exported so `semantics` can derive its noun semantic-field map from the
+// thesaurus taxonomy instead of hand-mirroring it (keeps the two in sync).
+pub(crate) use nouns::{NounCategory, categorized_nouns};
+
 use std::collections::HashMap;
 use once_cell::sync::Lazy;
 

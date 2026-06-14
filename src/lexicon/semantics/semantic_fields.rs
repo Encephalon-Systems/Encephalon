@@ -3,6 +3,36 @@
 use std::collections::HashMap;
 use once_cell::sync::Lazy;
 
+use crate::lexicon::thesaurus::{categorized_nouns, NounCategory};
+
+/// Translate a thesaurus taxonomy category into a semantic field.
+fn category_field(c: NounCategory) -> SemanticField {
+    match c {
+        NounCategory::Animal => SemanticField::Animal,
+        NounCategory::Plant => SemanticField::Plant,
+        NounCategory::Human => SemanticField::Human,
+        NounCategory::Tool => SemanticField::Tool,
+        NounCategory::Building => SemanticField::Building,
+        NounCategory::Artifact => SemanticField::Artifact,
+        NounCategory::Clothing => SemanticField::Clothing,
+        NounCategory::Body => SemanticField::Body,
+    }
+}
+
+/// Words that live in a single-category thesaurus module but whose dominant
+/// real-world sense is animate, abstract, or a verb — so the derived field would
+/// be wrong often enough to cause a false sense-check verdict. They are forced
+/// back to `Unknown` ("no opinion"). Small and stable by design.
+const FIELD_EXCLUDE: &[&str] = &[
+    "rocker",     // a person (musician), not just a chair
+    "vanity",     // the vice far more often than the dressing table
+    "stand",      // overwhelmingly a verb / abstract ("a stand against")
+    "level",      // tool sense is rare next to the adjective/abstract senses
+    "foundation", // an organization or basis, not only a building's footing
+    "column",     // a body of troops or a newspaper column, not only a pillar
+    "vault",      // a verb (and the gymnastic move) as often as the room
+];
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SemanticField {
     // Living things
@@ -59,7 +89,17 @@ pub enum SemanticField {
 
 static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
     let mut m = HashMap::new();
-    
+
+    // ── Derived from the thesaurus taxonomy ──────────────────────────────────
+    // Single-category domain modules (occupations, tools, buildings, household,
+    // furniture, clothing, body, animals, plants) classify themselves here, so a
+    // noun added to any of them is covered automatically. Hand-curated entries
+    // below run afterwards and override these where a word needs a finer field;
+    // FIELD_EXCLUDE (applied last) forces troublesome homographs back to Unknown.
+    for (word, cat) in categorized_nouns() {
+        m.insert(word, category_field(cat));
+    }
+
     // Animals
     for animal in ["dog", "cat", "bird", "fish", "horse", "cow", "pig", "sheep", "lion", "tiger", "elephant", "mouse", "rat", "rabbit", "fox", "wolf", "bear", "deer", "whale", "dolphin", "shark", "snake", "frog"] {
         m.insert(animal, SemanticField::Animal);
@@ -495,81 +535,28 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
         m.insert(emotion, SemanticField::Emotion);
     }
 
-    // ── Vocabulary-expansion mirror — batch 2 ────────────────────────────────
-    // Mirrors the ~480 nouns added across the noun-thesaurus domain modules
-    // (occupations, tools, buildings, household, furniture, music, sports,
-    // commerce, law/government, education, technology, clothing) so the sense
-    // checker and related-words can reason about them. As before, polysemous
-    // homographs that would risk a false animacy/object flag are deliberately
-    // omitted (e.g. "speaker" the person vs. the device, "bill" the beak,
-    // "subject"/"program"/"organ"/"vanity"/"stand") — they stay Unknown.
+    // ── Hand-curated fields for heterogeneous thesaurus modules ──────────────
+    // Occupations, tools, buildings, household, furniture, clothing, body, and
+    // the animal/plant trees are now *derived* from the thesaurus taxonomy at
+    // the top of this map, so they are no longer listed by hand. What remains
+    // below are the modules whose entries mix fields (music, technology, sports,
+    // commerce, law, politics, education) — those still need explicit fields.
 
-    // Occupations & person-roles → Human (valid sentient agents).
-    for human in ["accountant", "architect", "barber", "butcher", "carpenter",
-        "cashier", "clerk", "cobbler", "dentist", "editor", "electrician",
-        "firefighter", "fisherman", "gardener", "janitor", "jeweler",
-        "journalist", "laborer", "librarian", "mechanic", "merchant", "miner",
-        "pharmacist", "photographer", "plumber", "porter", "professor",
-        "secretary", "surgeon", "tailor", "translator", "veterinarian",
-        "waiter", "ambassador", "politician", "graduate", "pupil", "scholar",
-        "tutor"] {
-        m.insert(human, SemanticField::Human);
-    }
-
-    // More tools.
-    for tool in ["anvil", "auger", "awl", "hatchet", "hoe", "sandpaper",
-        "screw", "vise", "wedge"] {
-        m.insert(tool, SemanticField::Tool);
-    }
-
-    // More buildings / rooms / structures.
-    for building in ["apartment", "barn", "cabin", "cathedral", "chapel",
-        "factory", "fortress", "hut", "lighthouse", "mansion", "mill",
-        "monastery", "shed", "skyscraper", "stadium", "villa", "windmill",
-        "attic", "basement", "cellar", "corridor", "foyer", "hallway", "lobby",
-        "pantry", "porch", "staircase", "balcony", "ceiling", "chimney",
-        "gutter", "rafter", "scaffold", "threshold", "prison", "embassy",
-        "campus", "classroom", "gymnasium"] {
-        m.insert(building, SemanticField::Building);
-    }
-
-    // More artifacts — furniture, kitchenware, instruments, devices, gear.
+    // Artifacts from mixed modules — instruments, devices, sports gear.
     for artifact in [
-        // furniture & household goods
-        "armchair", "bookshelf", "bureau", "cradle", "cupboard", "dresser",
-        "mattress", "wardrobe", "cauldron", "cutlery", "saucepan", "sieve",
-        "skillet", "teapot", "tray", "doormat", "quilt", "rug",
-        "chaise", "highchair", "ottoman", "pew", "recliner", "settee", "throne",
-        "berth", "bunk", "cot", "crib", "hammock", "headboard", "countertop",
-        "credenza", "lectern", "pedestal", "sideboard", "workbench", "bookcase",
-        "closet", "commode", "locker", "chandelier", "mantelpiece", "partition",
-        "sconce", "furnishing", "furniture",
-        // musical instruments
+        // musical instruments (music module also holds Sound terms)
         "accordion", "banjo", "bagpipes", "cello", "clarinet", "cymbal",
         "flute", "guitar", "harmonica", "harp", "oboe", "piano", "saxophone",
         "tambourine", "trombone", "trumpet", "tuba", "ukulele", "viola",
         "violin", "xylophone",
-        // technology / devices
+        // technology / devices (technology module also holds abstract terms)
         "antenna", "circuit", "cursor", "disk", "gadget", "microchip", "modem",
         "printer", "processor", "robot", "router", "transistor", "firmware",
         "internet",
-        // sports equipment
+        // sports equipment (sports module also holds activities and people)
         "javelin", "hurdle", "treadmill", "trophy",
     ] {
         m.insert(artifact, SemanticField::Artifact);
-    }
-
-    // More clothing — garments, footwear, accessories, and parts.
-    for clothing in ["apparel", "apron", "attire", "blazer", "blouse",
-        "bonnet", "cardigan", "cloak", "costume", "garb", "garment", "gown",
-        "hood", "hoodie", "jersey", "kilt", "mitten", "nightgown", "overalls",
-        "overcoat", "pajamas", "parka", "poncho", "pullover", "raincoat",
-        "robe", "sari", "shawl", "shorts", "stocking", "sweatshirt", "swimsuit",
-        "tracksuit", "tunic", "tuxedo", "undershirt", "vest", "waistcoat",
-        "clog", "moccasin", "sandal", "slipper", "sneaker", "buckle", "collar",
-        "cuff", "hem", "lapel", "mitt", "sash", "seam", "sleeve", "turban",
-        "veil", "zipper"] {
-        m.insert(clothing, SemanticField::Clothing);
     }
 
     // Musical terms → Sound.
@@ -608,6 +595,12 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
     for education in ["alphabet", "assignment", "curriculum", "scholarship",
         "seminar", "syllabus", "tuition"] {
         m.insert(education, SemanticField::Education);
+    }
+
+    // Force homograph exclusions back to "no opinion". Applied last so it wins
+    // over both the derived and the hand-curated layers.
+    for w in FIELD_EXCLUDE {
+        m.remove(w);
     }
 
     m
@@ -686,4 +679,50 @@ pub fn are_compatible(field1: &SemanticField, field2: &SemanticField) -> bool {
         ) && matches!(field1, Color | Shape | Quality | Quantity);
 
     agent_action || mental || made || concrete || field1 == field2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn derived_fields_come_from_the_thesaurus() {
+        // Words from each single-category domain module resolve to the right
+        // field purely by derivation — none of these are hand-listed any more.
+        assert_eq!(get_semantic_field("plumber"), SemanticField::Human);
+        assert_eq!(get_semantic_field("anvil"), SemanticField::Tool);
+        assert_eq!(get_semantic_field("monastery"), SemanticField::Building);
+        assert_eq!(get_semantic_field("ottoman"), SemanticField::Artifact); // furniture
+        assert_eq!(get_semantic_field("teapot"), SemanticField::Artifact);  // household
+        assert_eq!(get_semantic_field("sandal"), SemanticField::Clothing);
+        assert_eq!(get_semantic_field("knuckle"), SemanticField::Body);
+    }
+
+    #[test]
+    fn self_sync_every_categorized_noun_is_classified() {
+        // The drift guard: every noun the thesaurus places in a single-category
+        // module must resolve to a non-Unknown field, unless it is a documented
+        // homograph exclusion. A new thesaurus noun therefore can't silently fall
+        // through to "no opinion" — this test fails until it is handled.
+        for (word, _cat) in categorized_nouns() {
+            if FIELD_EXCLUDE.contains(&word) {
+                assert_eq!(get_semantic_field(word), SemanticField::Unknown,
+                    "excluded word '{}' should stay Unknown", word);
+            } else {
+                assert_ne!(get_semantic_field(word), SemanticField::Unknown,
+                    "thesaurus noun '{}' has no semantic field (drift!)", word);
+            }
+        }
+    }
+
+    #[test]
+    fn homograph_exclusions_stay_unknown() {
+        // These live in single-category modules but must not be classified, or
+        // the sense checker would mis-flag their dominant (animate/abstract/verb)
+        // sense.
+        for w in ["rocker", "vanity", "stand", "level", "foundation", "column", "vault"] {
+            assert_eq!(get_semantic_field(w), SemanticField::Unknown,
+                "'{}' should be excluded from the field map", w);
+        }
+    }
 }
