@@ -1358,21 +1358,76 @@ fn main() {
     println!("{}", " CALCULUS ENGINE (:calc — diff / integrate / solve / lim)".white().bold());
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
 
-    const CALC_DEMOS: &[&str] = &[
-        "diff x*sin(x)",
-        "d/dx exp(x^2)",
-        "integrate x*sin(x)",
-        "integrate x^2*exp(x)",
-        "integrate ln(x)",
-        "solve x^2 - 5x + 6 = 0",
-        "lim x->0 sin(x)/x",
-        "taylor exp(x) order 4",
-    ];
-    for (i, src) in CALC_DEMOS.iter().enumerate() {
-        match math::calc::evaluate(src) {
-            Ok(out) => println!("{:>2}. {:<24} {} {}",
+    // Each row is freshly randomized across the five operations, with randomized
+    // coefficients, exponents, functions, points, and orders. The candidate
+    // forms are all within the CAS engine's capabilities, so every row evaluates.
+    for i in 0..8 {
+        let a = generator.rng.gen_range(2..=5);
+        let n = generator.rng.gen_range(2..=4);
+        let src: String = match generator.rng.gen_range(0..5) {
+            // Differentiation.
+            0 => {
+                let forms = [
+                    format!("diff x^{}", n),
+                    format!("d/dx sin({}*x)", a),
+                    format!("d/dx exp({}*x)", a),
+                    "diff x*sin(x)".to_string(),
+                    "d/dx exp(x^2)".to_string(),
+                    format!("diff cos({}*x)", a),
+                    "diff ln(x)".to_string(),
+                ];
+                forms[generator.rng.gen_range(0..forms.len())].clone()
+            }
+            // Integration (curated integrable forms).
+            1 => {
+                let forms = [
+                    format!("integrate x^{}", n),
+                    format!("integrate {}*x^{} + x", a, n),
+                    "integrate x*sin(x)".to_string(),
+                    "integrate x*exp(x)".to_string(),
+                    "integrate x^2*exp(x)".to_string(),
+                    "integrate ln(x)".to_string(),
+                    format!("integrate sin({}*x)", a),
+                    "integrate cos(x)".to_string(),
+                ];
+                forms[generator.rng.gen_range(0..forms.len())].clone()
+            }
+            // Solve a quadratic with integer roots (clean output).
+            2 => {
+                let r1: i32 = generator.rng.gen_range(-5..=5);
+                let mut r2: i32 = generator.rng.gen_range(-5..=5);
+                if r1 == 0 && r2 == 0 { r2 = 1; }
+                let b = -(r1 + r2);
+                let c = r1 * r2;
+                let mut e = String::from("x^2");
+                if b != 0 { e += &format!(" {} {}*x", if b > 0 { "+" } else { "-" }, b.abs()); }
+                if c != 0 { e += &format!(" {} {}", if c > 0 { "+" } else { "-" }, c.abs()); }
+                format!("solve {} = 0", e)
+            }
+            // Limits (substitution-safe or classic special limits).
+            3 => {
+                let p = generator.rng.gen_range(1..=4);
+                let forms = [
+                    "lim x->0 sin(x)/x".to_string(),
+                    "lim x->0 tan(x)/x".to_string(),
+                    format!("lim x->0 sin({}*x)/x", a),
+                    format!("lim x->{} x^2", p),
+                    format!("lim x->{} x^2 + {}*x", p, a),
+                ];
+                forms[generator.rng.gen_range(0..forms.len())].clone()
+            }
+            // Taylor series.
+            _ => {
+                let funcs = ["exp(x)", "sin(x)", "cos(x)", "ln(1+x)"];
+                let f = funcs[generator.rng.gen_range(0..funcs.len())];
+                let order = generator.rng.gen_range(3..=6);
+                format!("taylor {} order {}", f, order)
+            }
+        };
+        match math::calc::evaluate(&src) {
+            Ok(out) => println!("{:>2}. {:<28} {} {}",
                 format!("{}", i + 1).green().bold(), src, "→".dimmed(), out.cyan()),
-            Err(e) => println!("{:>2}. {:<24} {} {}",
+            Err(e) => println!("{:>2}. {:<28} {} {}",
                 format!("{}", i + 1).green().bold(), src, "!".red(), e.red()),
         }
     }
