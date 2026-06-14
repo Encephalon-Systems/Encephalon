@@ -23,6 +23,10 @@ mod concrete;
 // thesaurus taxonomy instead of hand-mirroring it (keeps the two in sync).
 pub(crate) use nouns::{NounCategory, categorized_nouns};
 
+// Re-exported so the POS noun loader can fill tagging gaps from the dictionary
+// rather than a parallel hand-maintained word list.
+pub(crate) use nouns::headwords as noun_headwords;
+
 use std::collections::HashMap;
 use once_cell::sync::Lazy;
 

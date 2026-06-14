@@ -46,6 +46,13 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v
 }
 
+/// Every headword in the noun thesaurus, in load order. Used by the POS noun
+/// loader to fill tagging gaps: a noun the dictionary defines should also be
+/// taggable as a noun, with no second word list to maintain.
+pub(crate) fn headwords() -> Vec<&'static str> {
+    entries().into_iter().map(|(w, _)| w).collect()
+}
+
 /// The taxonomic category of a noun-thesaurus domain module. This is the
 /// thesaurus's own vocabulary; `semantics` translates it into a `SemanticField`.
 /// It exists so the semantic-field map can be *derived* from the thesaurus tree
