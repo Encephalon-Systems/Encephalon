@@ -797,6 +797,19 @@ impl Lexicon {
                 if next_continues_np && types.iter().any(|t| *t == WordType::Adjective) {
                     return WordType::Adjective;
                 }
+                // Inverted question: a modal homograph right after a question
+                // word, followed by a subject pronoun, is the auxiliary — "what
+                // can you do?" is not about a tin can. Restricted to a primarily-
+                // question-word prev so "the can you bought" stays a noun.
+                if types.iter().any(|t| *t == WordType::Auxiliary)
+                    && matches!(self.get_type_dynamic(prev), WordType::QuestionWord)
+                    && next_word.map_or(false, |nw| {
+                        self.has_type(nw, &WordType::PronounSubj)
+                            || self.has_type(nw, &WordType::PronounSg3)
+                    })
+                {
+                    return WordType::Auxiliary;
+                }
                 if has_noun {
                     if let Some(nt) = types.iter().find(|t| matches!(t, WordType::NounSg | WordType::NounPl)).cloned() {
                         return nt;
@@ -890,9 +903,14 @@ impl Lexicon {
             && types.iter().any(|t| *t == WordType::PronounObj)
         {
             if let Some(prev) = prev_word {
+                // A modal ("can/will you …") is not a content verb: "you" after
+                // it is the inverted-question subject, not an object. Same for
+                // do-support/perfect operators ("did/had you …?").
                 let prev_is_content_verb = (self.has_type(prev, &WordType::VerbPl)
-                    || self.has_type(prev, &WordType::VerbSg))
-                    && !matches!(prev, "do" | "does");
+                    || self.has_type(prev, &WordType::VerbSg)
+                    || self.has_type(prev, &WordType::VerbPast))
+                    && !matches!(prev, "do" | "does" | "did" | "had")
+                    && !self.has_type(prev, &WordType::Auxiliary);
                 // Object of a preposition is always objective case ("depend on you").
                 if prev_is_content_verb || self.has_type(prev, &WordType::Preposition) {
                     return WordType::PronounObj;
