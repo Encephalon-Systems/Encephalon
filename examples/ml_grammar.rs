@@ -49,7 +49,7 @@ fn main() {
         &dataset.train,
         &dataset.val,
         dataset.feature_dim,
-        40,
+        80,
         1e-3,
         |r| {
             println!(

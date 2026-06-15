@@ -19,6 +19,11 @@ pub type TrainBackend = Autodiff<NdArray>;
 /// Plain inference backend (what gets saved).
 pub type InferBackend = NdArray;
 
+/// Hidden-layer width. Defined once so `train` (which builds the net) and `load`
+/// (which must reconstruct the identical architecture before reading weights)
+/// can never drift apart.
+pub const HIDDEN: usize = 96;
+
 /// Per-epoch metrics, surfaced so the example can print progress live.
 pub struct EpochReport {
     pub epoch: usize,
@@ -71,7 +76,7 @@ where
 {
     // Device type is inferred from the first backend-typed use below.
     let device = Default::default();
-    let mut model = GrammarNet::<TrainBackend>::new(&device, dim, 64, 2);
+    let mut model = GrammarNet::<TrainBackend>::new(&device, dim, HIDDEN, 2);
     let mut optim = AdamConfig::new().init();
 
     let x_train = feature_tensor::<TrainBackend>(train, dim, &device);
@@ -128,10 +133,10 @@ pub fn predict(model: &GrammarNet<InferBackend>, rows: &[Vec<f32>], dim: usize) 
 
 /// Load previously-trained weights from `path` (the recorder appends `.bin`).
 /// Returns `None` if no weights file exists yet. The architecture must match
-/// what `train` produced (input `dim`, hidden 64, 2 classes).
+/// what `train` produced (input `dim`, hidden `HIDDEN`, 2 classes).
 pub fn load(path: &str, dim: usize) -> Option<GrammarNet<InferBackend>> {
     let device = Default::default();
-    let model = GrammarNet::<InferBackend>::new(&device, dim, 64, 2);
+    let model = GrammarNet::<InferBackend>::new(&device, dim, HIDDEN, 2);
     let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
     let record = recorder.load(path.into(), &device).ok()?;
     Some(model.load_record(record))
