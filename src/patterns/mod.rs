@@ -235,6 +235,7 @@ mod clause_coordination;
 mod clause_expansion;
 mod extended_clause_frames;
 mod clause_frames_extended2;
+mod clause_frames_extended3;
 
 // Advanced, higher-complexity patterns - isolated tree, loaded additively last.
 mod advanced;
@@ -486,6 +487,11 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // Twelfth wave - second systematic generator: more subjects/predicates, an
     // optional fronted adverb, and trailing PP adjuncts.
     clause_frames_extended2::load(lexicon);
+
+    // Thirteenth wave - post-verbal gap shapes (trailing adverb after object,
+    // modifier-bearing / plural prepositional phrases, numeral+adjective
+    // objects) the eleventh/twelfth waves never enumerated.
+    clause_frames_extended3::load(lexicon);
 
     // Advanced multi-clause frames, additive on top of the core catalogue.
     advanced::load(lexicon);
