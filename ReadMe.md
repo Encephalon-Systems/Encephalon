@@ -2,7 +2,7 @@
 
 **A real-time English grammar validation library and interactive shell with dynamic lexicon loading and audio-visual feedback.**
 
-Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 4,250+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback.
+Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 14,500+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback. Two optional, quarantined neural models built on it let Lexi also *judge* grammaticality (a confidence-scoring classifier) and *generate* fresh, grammatical sentences.
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexicon_grammaticae_example.mp4" controls width="100%"></video>
 
@@ -10,7 +10,7 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 
 ## Features
 
-- **4,250+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more.
+- **14,500+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more. The catalogue includes hand-authored constructions plus *systematic frame generators* (`extended_clause_frames`, `clause_frames_extended2`) that cross-product subjects, predicates, and adjuncts into thousands of guaranteed-grammatical skeletons.
 - **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, with ~18,000 generated verb forms and 6,800 noun forms.
 - **Context-Aware Disambiguation**: Resolves words with multiple parts of speech based on surrounding context. Rules cover Auxiliary preference after subject pronouns, VerbIng/NounSg after VerbBe, pre-nominal Adjective detection, and more than a dozen other context patterns.
 - **Multi-Definition Words**: A dedicated disambiguation engine handles 60+ high-frequency ambiguous words (`run`, `fast`, `good`, `light`, `that`, WH-words, etc.) with context-sensitive rule cascades.
@@ -21,7 +21,10 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 - **Grammar-Aware Chatbot** (`chatbot`): A conversational assistant that validates grammar as you chat, remembers your name and topics, and optionally speaks responses via `espeak`.
 - **Sentence Generator** (`examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
 - **Audio-Visual Feedback**: Synchronized visual pulses and optional audio beeps — green for valid, yellow for warnings, red for errors.
-- **Optional Learning Model** (`ml` feature): A quarantined, off-by-default [Burn](https://burn.dev/) neural network that *learns* grammaticality from the engine. It reads the validator's verdicts to train a small classifier and never modifies the engine — see [Machine Learning](#machine-learning-optional).
+- **Optional Learning Models** (`ml` feature): Two quarantined, off-by-default [Burn](https://burn.dev/) neural networks that *learn from* the engine and never modify it — see [Machine Learning](#machine-learning-optional):
+  - a **grammaticality classifier** that learns from the validator's verdicts and scores how confident it is that a sentence is well-formed, and
+  - a **sentence generator** that learns the engine's POS-tag skeletons and composes fresh, validator-certified sentences.
+  Both can speak up live in the `lexi_chat` REPL.
 
 ---
 
@@ -181,27 +184,29 @@ DISCOURSE MARKERS (All things considered, ...)
 
 ## Machine Learning (Optional)
 
-A **quarantined**, opt-in machine-learning module trains a small [Burn](https://burn.dev/)
-neural network to judge whether a sentence is grammatical. It is a strictly
-read-only *observer* of the grammar engine:
+Two **quarantined**, opt-in [Burn](https://burn.dev/) models are built *on top of*
+the grammar engine — one that judges grammaticality, one that generates sentences.
+Both obey the same strict contract:
 
 - **Off by default.** Burn is an optional dependency behind the `ml` Cargo
-  feature. A plain `cargo build` / `cargo test` never compiles it, so the engine
-  is completely unaffected.
-- **Never modifies the engine.** The model lives in `src/ml/` (adjacent to
-  `lib.rs`/`main.rs`) and is pulled into the examples via `#[path]`, so the
-  library and binary are never touched. It only *reads* the `Validator`'s
-  verdicts and POS tags; its sole output is its own learned weights in
-  `src/ml/model/grammar.bin`.
-- **CPU only.** Uses Burn's `ndarray` backend — no GPU or driver dependencies.
+  feature. A plain `cargo build` / `cargo test` never compiles either model, so
+  the engine is completely unaffected.
+- **Never modify the engine.** They live in `src/ml/` and `src/textgen/` and are
+  pulled into the examples via `#[path]`, so the library and binary are never
+  touched. They only *read* the public engine API (the `Validator`'s verdicts and
+  POS tags, the pattern catalogue, the lexicon); their sole output is their own
+  learned weights under `src/ml/model/` and `src/textgen/model/`.
+- **CPU only.** Use Burn's `ndarray` backend — no GPU or driver dependencies.
 
-**What it learns.** A grammaticality classifier. The trainer synthesizes
-sentences (template fills, word-order corruptions, random bags), asks the
-existing `Validator` whether each is grammatical, encodes each as order-aware
-part-of-speech features (POS unigrams + bigrams), and trains a 3-layer MLP. It
-runs automatically and reports loss/accuracy each epoch.
+### 1. Grammaticality classifier (`src/ml/`)
 
-### Train it (runs automatically as it learns)
+The trainer synthesizes sentences (template fills, word-order corruptions, random
+bags) with vocabulary drawn live from the lexicon, asks the `Validator` whether
+each is grammatical, encodes each as **order-aware POS features** — unigrams +
+bigrams + length + first/last-tag one-hots + 20 hand-built syntactic scalars
+(subject/verb presence, subject-precedes-verb order, well-formed PP/NP rates,
+dangling boundaries, …) — and trains a 3-layer MLP. It reaches **~94 % validation
+accuracy** and exposes a confidence score (`predict_proba`).
 
 ```bash
 cargo run --release --example ml_grammar --features ml
@@ -209,9 +214,9 @@ cargo run --release --example ml_grammar --features ml
 
 ```text
 Training:
-  epoch  1  loss 0.6929  train_acc 0.502  val_acc 0.492
-  epoch 20  loss 0.6660  train_acc 0.866  val_acc 0.868
-  epoch 40  loss 0.5877  train_acc 0.899  val_acc 0.880
+  epoch 20  loss 0.5579  train_acc 0.830  val_acc 0.815
+  epoch 60  loss 0.2313  train_acc 0.924  val_acc 0.924
+  epoch 80  loss 0.1705  train_acc 0.949  val_acc 0.944
 
 Learned judgments:
   ✓ model: grammatical    (validator: true)   "the dog barked"
@@ -219,16 +224,46 @@ Learned judgments:
 Saved weights to src/ml/model/grammar.bin
 ```
 
-### Use it in the chat REPL
+### 2. Sentence generator (`src/textgen/`)
 
-Once trained, `lexi_chat` can load the model and annotate each turn with its
-verdict (still off unless you ask for it):
+A *hybrid* generative model. A small Burn MLP — a **neural n-gram over POS tags** —
+learns sentence *skeletons* from the engine's own declarative patterns (10,000+
+distinct). To generate, it samples a skeleton, *realizes* it by filling content
+slots with random lexicon words (function slots chosen number-/context-aware), and
+keeps only candidates the `Validator` certifies grammatical. The result is novel,
+guaranteed-grammatical sentences (semantics are not modeled — the words are random).
+
+```bash
+cargo run --release --example textgen --features ml
+```
+
+```text
+Learned from 10339 distinct sentence skeletons.
+  epoch 200  loss 1.1797  next-tag acc 0.538
+
+Generated sentences (sampled -> realized -> validated):
+  • The fossil crept.
+  • They were blissful.
+  • My blithe identity will circumscribe hamlets by that scan.
+Saved skeleton model to src/textgen/model/skeleton.bin
+```
+
+### Use them in the chat REPL
+
+With `--features ml`, `lexi_chat` loads both models:
 
 ```bash
 cargo run --example lexi_chat --features ml
 ```
 
-Without `--features ml`, `lexi_chat` behaves exactly as before — the ML code is
+- The **classifier becomes an active voice**: instead of canned grammar feedback,
+  Lexi reacts to how well-formed your sentence is *and how confident it is*, and
+  speaks up when its trained ear disagrees with the rule engine (quoting its
+  confidence). Knowledge answers and small talk pass through untouched.
+- The **generator** is on tap via the `:gen` command — Lexi composes and speaks a
+  fresh, validated sentence.
+
+Without `--features ml`, `lexi_chat` behaves exactly as before — both models are
 compiled out entirely.
 
 ---
@@ -310,13 +345,20 @@ src/
 │   ├── prepositions/       # 776 prepositions (simple, compound, spatial, temporal, etc.)
 │   ├── numbers/            # Cardinal, ordinal, fractional number forms
 │   └── semantics/          # Semantic analysis, coherence scoring, sentiment
-├── ml/                     # Quarantined Burn ML module (off by default; `ml` feature)
+├── ml/                     # Quarantined Burn classifier (off by default; `ml` feature)
 │   ├── mod.rs              # Quarantine contract + module wiring
-│   ├── features.rs         # POS unigram/bigram sentence encoding
-│   ├── data.rs             # Builds a labeled dataset from Validator verdicts
+│   ├── features.rs         # POS encoding: unigrams/bigrams + boundary + syntactic scalars
+│   ├── data.rs             # Labeled dataset from Validator verdicts (lexicon-drawn vocab)
 │   ├── model.rs            # Burn MLP definition
-│   ├── train.rs            # Training loop, save/load, prediction
+│   ├── train.rs            # Training loop, save/load, predict + predict_proba
 │   └── model/grammar.bin   # Trained weights (the module's only output)
+├── textgen/                # Quarantined Burn sentence generator (off by default; `ml`)
+│   ├── mod.rs              # Quarantine contract + POS-tag token vocabulary
+│   ├── corpus.rs           # POS-tag skeletons read from the pattern catalogue
+│   ├── model.rs            # Burn MLP (neural n-gram over POS tags)
+│   ├── train.rs            # Training loop, save/load, temperature sampling
+│   ├── realize.rs          # Fill a skeleton with lexicon words (agreement-aware)
+│   └── model/skeleton.bin  # Trained weights (the module's only output)
 ├── patterns/
 │   ├── mod.rs              # Pattern coordinator (loads all modules, prints count)
 │   ├── [160+ pattern modules — see Pattern Coverage table above]
@@ -326,10 +368,11 @@ src/
 │   ├── subject_selector.rs # Subject word selection
 │   └── determiner_selector.rs # Article selection (a/an/the)
 └── examples/
-    ├── generator.rs        # Random valid sentence generator
+    ├── generator.rs        # Random valid sentence generator (rule-based)
     ├── chatbot.rs          # Grammar-aware conversational chatbot (Lexi)
-    ├── lexi_chat.rs        # Chat REPL (optionally loads the ML model via `--features ml`)
-    ├── ml_grammar.rs       # ML trainer for the grammaticality classifier (`--features ml`)
+    ├── lexi_chat.rs        # Chat REPL (optionally loads both ML models via `--features ml`)
+    ├── ml_grammar.rs       # Trainer for the grammaticality classifier (`--features ml`)
+    ├── textgen.rs          # Trainer for the neural sentence generator (`--features ml`)
     ├── diagnose_patterns.rs
     └── lexi.rs
 ```
