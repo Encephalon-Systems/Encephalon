@@ -30,7 +30,7 @@ fn main() {
     // 2. Build a labeled dataset by asking the Validator about synthesized
     //    sentences (template fills + order corruptions + random bags).
     println!("Building dataset from Validator verdicts...");
-    let dataset = data::build(&validator, 6000, 0.2);
+    let dataset = data::build(&validator, &lexicon, 6000, 0.2);
     println!(
         "  {} train / {} val examples, {} features each\n",
         dataset.train.len(),

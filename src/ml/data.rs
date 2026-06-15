@@ -5,7 +5,7 @@
 // ask the Validator whether each is grammatical, and encode it with the POS
 // features in `features.rs`. Nothing here mutates engine state.
 
-use lexicon_grammaticae::Validator;
+use lexicon_grammaticae::{Lexicon, Validator, WordType};
 use rand::seq::SliceRandom;
 use rand::Rng;
 
@@ -25,8 +25,11 @@ pub struct Dataset {
     pub feature_dim: usize,
 }
 
-// Seed vocabulary — small, common words that are reliably in the lexicon. The
-// combinatorics over the templates produce thousands of distinct sentences.
+// Fallback seed vocabulary — small, common words that are reliably in the
+// lexicon. These are only used if the lexicon yields no words for a category
+// (which never happens in practice); the live pools below are drawn from the
+// whole lexicon so that every thesaurus/lexicon expansion automatically widens
+// the training distribution and the model learns fresh weights each run.
 const DET: &[&str] = &["the", "a"];
 const ADJ: &[&str] = &["big", "small", "red", "happy", "old"];
 const NOUN_SG: &[&str] = &["dog", "cat", "man", "house", "boy"];
@@ -55,21 +58,85 @@ enum Cat {
     PronSubj,
 }
 
-fn pick<R: Rng>(cat: Cat, rng: &mut R) -> &'static str {
-    let pool: &[&str] = match cat {
-        Cat::Det => DET,
-        Cat::Adj => ADJ,
-        Cat::NounSg => NOUN_SG,
-        Cat::NounPl => NOUN_PL,
-        Cat::VerbPast => VERB_PAST,
-        Cat::VerbSg => VERB_SG,
-        Cat::VerbPl => VERB_PL,
-        Cat::BeSg => BE_SG,
-        Cat::Adv => ADV,
-        Cat::Prep => PREP,
-        Cat::PronSubj => PRON_SUBJ,
-    };
-    pool.choose(rng).copied().unwrap()
+/// Live word pools, one per category, sampled from the whole lexicon at build
+/// time. Because these are sourced from `Lexicon::list_words_by_type`, any words
+/// added to the lexicon/thesaurus are automatically eligible — so the synthesized
+/// sentences (and therefore the learned weights) change as the vocabulary grows.
+pub struct Vocab {
+    det: Vec<String>,
+    adj: Vec<String>,
+    noun_sg: Vec<String>,
+    noun_pl: Vec<String>,
+    verb_past: Vec<String>,
+    verb_sg: Vec<String>,
+    verb_pl: Vec<String>,
+    be_sg: Vec<String>,
+    adv: Vec<String>,
+    prep: Vec<String>,
+    pron_subj: Vec<String>,
+}
+
+impl Vocab {
+    /// Cap per category so no single huge pool dominates and so the *subset* of
+    /// words used differs from run to run (the sample is reshuffled each build).
+    const POOL_CAP: usize = 400;
+
+    pub fn from_lexicon<R: Rng>(lex: &Lexicon, rng: &mut R) -> Self {
+        // Draw a clean, capped, randomized sample of single-token words for a
+        // part of speech, falling back to the seed list if the lexicon is empty.
+        let draw = |t: WordType, fallback: &[&str], rng: &mut R| -> Vec<String> {
+            let mut v: Vec<String> = lex
+                .list_words_by_type(&t)
+                .into_iter()
+                .filter(|w| {
+                    let n = w.chars().count();
+                    (2..=14).contains(&n) && w.chars().all(|c| c.is_ascii_lowercase())
+                })
+                .collect();
+            if v.is_empty() {
+                return fallback.iter().map(|s| s.to_string()).collect();
+            }
+            v.shuffle(rng);
+            v.truncate(Self::POOL_CAP);
+            v
+        };
+
+        Vocab {
+            det: draw(WordType::Determiner, DET, rng),
+            adj: draw(WordType::Adjective, ADJ, rng),
+            noun_sg: draw(WordType::NounSg, NOUN_SG, rng),
+            noun_pl: draw(WordType::NounPl, NOUN_PL, rng),
+            verb_past: draw(WordType::VerbPast, VERB_PAST, rng),
+            verb_sg: draw(WordType::VerbSg, VERB_SG, rng),
+            verb_pl: draw(WordType::VerbPl, VERB_PL, rng),
+            // Copular be-forms are a tiny closed class; the seed set keeps the
+            // singular-agreement templates meaningful.
+            be_sg: BE_SG.iter().map(|s| s.to_string()).collect(),
+            adv: draw(WordType::Adverb, ADV, rng),
+            prep: draw(WordType::Preposition, PREP, rng),
+            pron_subj: draw(WordType::PronounSubj, PRON_SUBJ, rng),
+        }
+    }
+
+    fn pool(&self, cat: Cat) -> &[String] {
+        match cat {
+            Cat::Det => &self.det,
+            Cat::Adj => &self.adj,
+            Cat::NounSg => &self.noun_sg,
+            Cat::NounPl => &self.noun_pl,
+            Cat::VerbPast => &self.verb_past,
+            Cat::VerbSg => &self.verb_sg,
+            Cat::VerbPl => &self.verb_pl,
+            Cat::BeSg => &self.be_sg,
+            Cat::Adv => &self.adv,
+            Cat::Prep => &self.prep,
+            Cat::PronSubj => &self.pron_subj,
+        }
+    }
+}
+
+fn pick<'a, R: Rng>(cat: Cat, vocab: &'a Vocab, rng: &mut R) -> &'a str {
+    vocab.pool(cat).choose(rng).unwrap().as_str()
 }
 
 // Templates spanning common clause shapes. Many fills are grammatical; agreement
@@ -86,10 +153,10 @@ const TEMPLATES: &[&[Cat]] = &[
     &[Cat::Det, Cat::Adj, Cat::NounSg, Cat::VerbSg, Cat::Adv],
 ];
 
-fn fill<R: Rng>(template: &[Cat], rng: &mut R) -> String {
+fn fill<R: Rng>(template: &[Cat], vocab: &Vocab, rng: &mut R) -> String {
     template
         .iter()
-        .map(|c| pick(*c, rng))
+        .map(|c| pick(*c, vocab, rng))
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -102,25 +169,28 @@ fn shuffle_words<R: Rng>(sentence: &str, rng: &mut R) -> String {
 }
 
 /// A bag of random seed words (almost always ungrammatical).
-fn random_bag<R: Rng>(rng: &mut R) -> String {
-    const ALL: &[&[&str]] = &[
-        DET, ADJ, NOUN_SG, NOUN_PL, VERB_PAST, VERB_SG, VERB_PL, BE_SG, ADV, PREP,
-        PRON_SUBJ,
+fn random_bag<R: Rng>(vocab: &Vocab, rng: &mut R) -> String {
+    const CATS: &[Cat] = &[
+        Cat::Det, Cat::Adj, Cat::NounSg, Cat::NounPl, Cat::VerbPast, Cat::VerbSg,
+        Cat::VerbPl, Cat::BeSg, Cat::Adv, Cat::Prep, Cat::PronSubj,
     ];
     let len = rng.gen_range(3..=6);
     (0..len)
-        .map(|_| {
-            let pool = ALL.choose(rng).unwrap();
-            *pool.choose(rng).unwrap()
-        })
+        .map(|_| pick(*CATS.choose(rng).unwrap(), vocab, rng))
         .collect::<Vec<_>>()
         .join(" ")
 }
 
 /// Build a balanced, encoded dataset by querying the Validator. `rounds` scales
 /// how many candidate sentences are synthesized.
-pub fn build(validator: &Validator, rounds: usize, val_fraction: f64) -> Dataset {
+pub fn build(
+    validator: &Validator,
+    lexicon: &Lexicon,
+    rounds: usize,
+    val_fraction: f64,
+) -> Dataset {
     let mut rng = rand::thread_rng();
+    let vocab = Vocab::from_lexicon(lexicon, &mut rng);
     let mut seen = std::collections::HashSet::new();
     let mut valids: Vec<Sample> = Vec::new();
     let mut invalids: Vec<Sample> = Vec::new();
@@ -149,12 +219,12 @@ pub fn build(validator: &Validator, rounds: usize, val_fraction: f64) -> Dataset
 
     for _ in 0..rounds {
         let template = TEMPLATES.choose(&mut rng).unwrap();
-        let sentence = fill(template, &mut rng);
+        let sentence = fill(template, &vocab, &mut rng);
         consider(sentence.clone(), &mut seen, &mut valids, &mut invalids);
         // Order-corruption negative.
         consider(shuffle_words(&sentence, &mut rng), &mut seen, &mut valids, &mut invalids);
         // Random-bag negative.
-        consider(random_bag(&mut rng), &mut seen, &mut valids, &mut invalids);
+        consider(random_bag(&vocab, &mut rng), &mut seen, &mut valids, &mut invalids);
     }
 
     // Balance the two classes by downsampling the larger.
