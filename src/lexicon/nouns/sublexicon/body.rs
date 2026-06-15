@@ -5,6 +5,7 @@ use super::super::super::{Lexicon, WordType};
 fn add(lexicon: &mut Lexicon, words: &[&str]) {
     for w in words {
         lexicon.add_word(w, WordType::NounSg);
+        super::super::animacy::tag(w, super::super::animacy::Animacy::Inanimate);
     }
 }
 

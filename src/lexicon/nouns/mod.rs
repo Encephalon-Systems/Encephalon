@@ -1,5 +1,6 @@
 // lexicon/nouns/mod.rs - Noun module
 
+pub mod animacy;
 mod rules;
 mod sublexicon;
 
@@ -28,7 +29,9 @@ pub fn load_nouns(lexicon: &mut Lexicon) {
 
     let sg_count = lexicon.list_words_by_type(&WordType::NounSg).len();
     let pl_count = lexicon.list_words_by_type(&WordType::NounPl).len();
+    let (animate, inanimate) = animacy::counts();
     println!("✓ Nouns loaded ({} sg, {} pl)", sg_count, pl_count);
+    println!("   ✓ Animacy tags: {} animate, {} inanimate", animate, inanimate);
 }
 
 /// Register a `NounSg` for every noun-thesaurus headword that has no noun

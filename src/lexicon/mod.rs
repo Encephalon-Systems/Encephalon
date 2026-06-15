@@ -20,6 +20,7 @@ pub use multi_def_speech::{
     get_possible_types, export_for_ml, MULTI_DEF_WORDS,
     get_synonyms, get_antonyms, get_senses, WordSense,
 };
+pub use nouns::animacy;
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
 pub use verbs::get_base_verbs_for_debug;

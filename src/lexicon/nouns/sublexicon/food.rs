@@ -4,6 +4,7 @@ use super::super::super::{Lexicon, WordType};
 
 fn add_food(lexicon: &mut Lexicon, word: &str) {
     lexicon.add_word(word, WordType::NounSg);
+    super::super::animacy::tag(word, super::super::animacy::Animacy::Inanimate);
 }
 
 fn add_many(lexicon: &mut Lexicon, words: &[&str]) {

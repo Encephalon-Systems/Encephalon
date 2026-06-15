@@ -1,6 +1,7 @@
 // lexicon/nouns/rules.rs - Noun plural detection and suffix rules with multi-type support
 
 use super::super::{Lexicon, WordType};
+use super::animacy;
 use std::collections::HashSet;
 use once_cell::sync::Lazy;
 use std::sync::Mutex;
@@ -68,6 +69,10 @@ pub fn load_irregular_plurals(lexicon: &mut Lexicon) {
         if !lexicon.has_type(singular, &WordType::NounSg) {
             lexicon.add_word(singular, WordType::NounSg);
         }
+        // The plural shares the singular's animacy ("men" is animate like "man").
+        if let Some(a) = animacy::lookup(singular) {
+            animacy::tag(plural, a);
+        }
     }
 }
 
@@ -80,6 +85,11 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
         if !lexicon.has_type(&plural, &WordType::NounPl) {
             lexicon.add_word(&plural, WordType::NounPl);
             generated += 1;
+        }
+        // Carry the singular's animacy onto its plural so plural subjects
+        // ("the dogs bark", "the rocks fall") get the same reasoning.
+        if let Some(a) = animacy::lookup(sg) {
+            animacy::tag(&plural, a);
         }
     }
 

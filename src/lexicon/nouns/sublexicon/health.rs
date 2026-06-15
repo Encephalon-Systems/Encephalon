@@ -5,6 +5,16 @@ use super::super::super::{Lexicon, WordType};
 fn add(lexicon: &mut Lexicon, words: &[&str]) {
     for w in words {
         lexicon.add_word(w, WordType::NounSg);
+        super::super::animacy::tag(w, super::super::animacy::Animacy::Inanimate);
+    }
+}
+
+// Health *personnel* (doctor, nurse, patient) are people — animate — unlike the
+// facilities / medications / conditions the rest of this module loads.
+fn add_animate(lexicon: &mut Lexicon, words: &[&str]) {
+    for w in words {
+        lexicon.add_word(w, WordType::NounSg);
+        super::super::animacy::tag(w, super::super::animacy::Animacy::Animate);
     }
 }
 
@@ -21,7 +31,7 @@ pub fn load(lexicon: &mut Lexicon) {
 }
 
 fn load_personnel(lexicon: &mut Lexicon) {
-    add(lexicon, &[
+    add_animate(lexicon, &[
         "doctor", "nurse", "patient",
     ]);
 }

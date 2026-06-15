@@ -107,8 +107,9 @@ impl CoherenceChecker {
                 .any(|w| matches!(w.to_lowercase().as_str(), "not" | "never" | "cannot"));
 
             if !negated {
+                let subj_animacy = resolved_animacy(&subject, &subj_field);
                 if (subj_field == SemanticField::Animal
-                    || animacy(&subj_field) == Animacy::Inanimate)
+                    || subj_animacy == Animacy::Inanimate)
                     && human_verb_base(&verb).is_some()
                 {
                     let base = human_verb_base(&verb).unwrap();
@@ -117,7 +118,7 @@ impl CoherenceChecker {
                         subject, base
                     ));
                     score -= 0.6;
-                } else if animacy(&subj_field) == Animacy::Inanimate {
+                } else if subj_animacy == Animacy::Inanimate {
                     if let Some(base) = animate_verb_base(&verb) {
                         violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
                         score -= 0.6;
@@ -222,6 +223,23 @@ fn animacy(field: &SemanticField) -> Animacy {
         Artifact | Vehicle | Building | Food | Liquid | Clothing | Tool | Plant
         | Body | Nature | Weather | Shape | Color | Sound | Thought | Time | Text => Animacy::Inanimate,
         _ => Animacy::Unknown,
+    }
+}
+
+/// Resolve a subject noun's animacy, preferring the authoritative per-noun tag
+/// attached at lexicon-load time (`lexicon::nouns::animacy`) and falling back to
+/// the older `SemanticField`-derived heuristic when the word was never tagged
+/// (e.g. it is not a sublexicon noun, or the lexicon was not loaded in this
+/// process). The tag both *adds* coverage — an inanimate noun the field map
+/// never classified now gets `Inanimate` instead of `Unknown` — and *removes*
+/// false positives — a homograph-risky animal (e.g. "seal", "swallow") is
+/// reliably `Animate`.
+fn resolved_animacy(subject: &str, field: &SemanticField) -> Animacy {
+    use crate::lexicon::nouns::animacy::{lookup, Animacy as NounAnimacy};
+    match lookup(subject) {
+        Some(NounAnimacy::Animate) => Animacy::Animate,
+        Some(NounAnimacy::Inanimate) => Animacy::Inanimate,
+        None => animacy(field),
     }
 }
 
@@ -643,6 +661,23 @@ mod tests {
         // past-tense irregular: "the rock slept"
         let r = check(&["the", "rock", "slept"], vec![Determiner, NounSg, VerbPast]).unwrap();
         assert!(!r.plausible);
+    }
+
+    #[test]
+    fn noun_animacy_tag_flags_field_unknown_inanimate() {
+        // "stool" is an inanimate sublexicon noun the SemanticField map never
+        // classifies (returns Unknown). Before per-noun animacy tags this got
+        // "no opinion" and slipped through; now the load-time tag marks it
+        // Inanimate, so a sentience verb is correctly flagged.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all(); // populates the animacy registry consulted below
+        assert_eq!(
+            crate::lexicon::animacy::lookup("stool"),
+            Some(crate::lexicon::animacy::Animacy::Inanimate)
+        );
+        let r = check(&["the", "stool", "thinks"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible, "an inanimate stool can't think");
+        assert!(r.violations[0].contains("stool"));
     }
 
     #[test]
