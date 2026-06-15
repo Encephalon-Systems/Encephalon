@@ -18,6 +18,8 @@ use super::model::GrammarNet;
 pub type TrainBackend = Autodiff<NdArray>;
 /// Plain inference backend (what gets saved).
 pub type InferBackend = NdArray;
+/// The trained model in inference form — what `load` returns and callers hold.
+pub type InferModel = GrammarNet<InferBackend>;
 
 /// Hidden-layer width. Defined once so `train` (which builds the net) and `load`
 /// (which must reconstruct the identical architecture before reading weights)
@@ -129,6 +131,23 @@ pub fn predict(model: &GrammarNet<InferBackend>, rows: &[Vec<f32>], dim: usize) 
         .into_data()
         .to_vec::<i64>()
         .unwrap()
+}
+
+/// Like `predict`, but returns the model's confidence that each row is
+/// grammatical — the softmax probability of the positive class, in `0.0..=1.0`.
+/// Lets callers distinguish a hesitant judgment from a confident one.
+pub fn predict_proba(model: &GrammarNet<InferBackend>, rows: &[Vec<f32>], dim: usize) -> Vec<f32> {
+    let device = Default::default();
+    let n = rows.len();
+    let mut flat = Vec::with_capacity(n * dim);
+    for r in rows {
+        flat.extend_from_slice(r);
+    }
+    let x = Tensor::<InferBackend, 2>::from_data(TensorData::new(flat, [n, dim]), &device);
+    let probs = burn::tensor::activation::softmax(model.forward(x), 1);
+    let data = probs.into_data().to_vec::<f32>().unwrap();
+    // Two classes per row: [P(invalid), P(valid)]. Return the positive class.
+    (0..n).map(|i| data[i * 2 + 1]).collect()
 }
 
 /// Load previously-trained weights from `path` (the recorder appends `.bin`).
