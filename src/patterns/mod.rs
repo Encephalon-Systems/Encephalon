@@ -234,6 +234,7 @@ mod np_modifier_extras;
 mod clause_coordination;
 mod clause_expansion;
 mod extended_clause_frames;
+mod clause_frames_extended2;
 
 // Advanced, higher-complexity patterns - isolated tree, loaded additively last.
 mod advanced;
@@ -480,6 +481,10 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // Eleventh wave - systematic past-tense / pronoun-subject / possessive /
     // numeral-subject clause frames, distinct from the clx_* set.
     extended_clause_frames::load(lexicon);
+
+    // Twelfth wave - second systematic generator: more subjects/predicates, an
+    // optional fronted adverb, and trailing PP adjuncts.
+    clause_frames_extended2::load(lexicon);
 
     // Advanced multi-clause frames, additive on top of the core catalogue.
     advanced::load(lexicon);
