@@ -35,6 +35,13 @@ use once_cell::sync::Lazy;
 
 static WORD_TYPE_CACHE: Lazy<Mutex<HashMap<String, WordType>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
+thread_local! {
+    /// Reusable scratch buffer for building the `WORD_TYPE_CACHE` lookup key, so
+    /// the per-word tagging hot path doesn't heap-allocate a fresh key string on
+    /// every cache probe (only when an entry is actually inserted).
+    static KEY_BUF: RefCell<String> = RefCell::new(String::with_capacity(48));
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WordType {
     Determiner,
@@ -358,36 +365,49 @@ impl Lexicon {
         prev_word: Option<&str>,
         next_word: Option<&str>,
     ) -> WordType {
-        let cache_key = if prev_word.is_some() || next_word.is_some() {
-            format!("{}|{:?}|{:?}", word, prev_word, next_word)
-        } else {
-            word.to_string()
-        };
-        
-        if let Ok(cache) = WORD_TYPE_CACHE.lock() {
-            if let Some(word_type) = cache.get(&cache_key) {
-                return word_type.clone();
+        // Memoise by the (word, prev, next) trigram: even across distinct sentences
+        // these local trigrams repeat heavily (Zipf), so the hit rate is high and a
+        // hit skips the disambiguation/context recompute below.
+        //
+        // The key is built into a reusable thread-local buffer instead of a fresh
+        // `format!` String, so the hot *hit* path allocates nothing — we only pay an
+        // allocation when actually inserting a new entry. A bare word (no context)
+        // keys to just the word, matching `get_type_dynamic`'s entries; with context
+        // we append `|prev|next`. Tokens never contain '|', so the two key shapes
+        // cannot collide.
+        KEY_BUF.with(|buf| {
+            let mut key = buf.borrow_mut();
+            key.clear();
+            key.push_str(word);
+            if prev_word.is_some() || next_word.is_some() {
+                key.push('|');
+                if let Some(p) = prev_word { key.push_str(p); }
+                key.push('|');
+                if let Some(n) = next_word { key.push_str(n); }
             }
-        }
-        
-        let result = if is_multi_def(word) {
-            if let Some(t) = disambiguate(self, word, prev_word, next_word) {
-                t
+
+            if let Ok(cache) = WORD_TYPE_CACHE.lock() {
+                if let Some(word_type) = cache.get(key.as_str()) {
+                    return word_type.clone();
+                }
+            }
+
+            let result = if is_multi_def(word) {
+                disambiguate(self, word, prev_word, next_word)
+                    .unwrap_or_else(|| self.get_type_dynamic(word))
             } else {
-                self.get_type_dynamic(word)
+                // Context override: if a word has both verb and noun types in the
+                // static dictionary, use surrounding syntax to pick the right one.
+                let base = self.get_type_dynamic(word);
+                self.resolve_with_context(word, base, prev_word, next_word)
+            };
+
+            if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
+                cache.insert(key.clone(), result.clone());
             }
-        } else {
-            let base = self.get_type_dynamic(word);
-            // Context override: if a word has both verb and noun types in the static
-            // dictionary, use surrounding syntax to pick the right one.
-            self.resolve_with_context(word, base, prev_word, next_word)
-        };
-        
-        if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
-            cache.insert(cache_key, result.clone());
-        }
-        
-        result
+
+            result
+        })
     }
 
     /// Resolve the part of speech of every word in a sentence with a second,

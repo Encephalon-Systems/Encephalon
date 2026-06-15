@@ -452,6 +452,18 @@ pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
             vec!["non-medical", "surgical"]),
 ]);
 
+/// Word → entry index over `MULTI_DEF_WORDS`. The tagger consults the multi-def
+/// table once per word (via `is_multi_def` + `disambiguate`), so the previous
+/// `MULTI_DEF_WORDS.iter().find(...)` linear scans cost O(entries) per word.
+/// Building this map once turns every lookup into O(1).
+static MULTI_DEF_INDEX: Lazy<std::collections::HashMap<&'static str, &'static MultiDefWord>> =
+    Lazy::new(|| MULTI_DEF_WORDS.iter().map(|e| (e.word, e)).collect());
+
+/// O(1) lookup of a multi-def entry by word, replacing the linear scans.
+fn lookup_multi_def(word: &str) -> Option<&'static MultiDefWord> {
+    MULTI_DEF_INDEX.get(word).copied()
+}
+
 /// Get a feature vector for ML training for a specific word in context
 pub fn get_feature_vector(
     word: &str,
@@ -461,7 +473,7 @@ pub fn get_feature_vector(
 ) -> Vec<f32> {
     let mut features = Vec::new();
     
-    if let Some(entry) = MULTI_DEF_WORDS.iter().find(|e| e.word == word) {
+    if let Some(entry) = lookup_multi_def(word) {
         // Feature 1: Ambiguity score (0-1)
         features.push(entry.ambiguity_score);
         
@@ -515,12 +527,12 @@ pub fn load_multi_def_words(lexicon: &mut Lexicon) {
 
 /// Get the full enriched entry for ML training
 pub fn get_enriched_entry(word: &str) -> Option<&'static MultiDefWord> {
-    MULTI_DEF_WORDS.iter().find(|e| e.word == word)
+    lookup_multi_def(word)
 }
 
 /// Get synonyms for a word in a specific part of speech
 pub fn get_synonyms(word: &str, part_of_speech: Option<&WordType>) -> Vec<String> {
-    if let Some(entry) = MULTI_DEF_WORDS.iter().find(|e| e.word == word) {
+    if let Some(entry) = lookup_multi_def(word) {
         for sense in &entry.senses {
             if let Some(pos) = part_of_speech {
                 if &sense.part_of_speech == pos {
@@ -539,7 +551,7 @@ pub fn get_synonyms(word: &str, part_of_speech: Option<&WordType>) -> Vec<String
 
 /// Get antonyms for a word in a specific part of speech
 pub fn get_antonyms(word: &str, part_of_speech: Option<&WordType>) -> Vec<String> {
-    if let Some(entry) = MULTI_DEF_WORDS.iter().find(|e| e.word == word) {
+    if let Some(entry) = lookup_multi_def(word) {
         for sense in &entry.senses {
             if let Some(pos) = part_of_speech {
                 if &sense.part_of_speech == pos {
@@ -573,7 +585,7 @@ pub fn disambiguate(
     prev_word: Option<&str>,
     next_word: Option<&str>,
 ) -> Option<WordType> {
-    let entry = MULTI_DEF_WORDS.iter().find(|e| e.word == word)?;
+    let entry = lookup_multi_def(word)?;
 
     // Special handling for "that" as a conjunction/relative pronoun
     if word == "that" {
@@ -808,7 +820,7 @@ pub fn get_possible_types(word: &str) -> Vec<WordType> {
 
 /// Check if a word has multiple possible parts of speech.
 pub fn is_multi_def(word: &str) -> bool {
-    MULTI_DEF_WORDS.iter().any(|e| e.word == word)
+    lookup_multi_def(word).is_some()
 }
 
 /// Export all multi-def words with their features for ML training (JSON format)
