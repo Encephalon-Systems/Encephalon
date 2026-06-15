@@ -1,0 +1,2 @@
+# Trained Burn weights (grammar.bin) are written here by examples/ml_grammar.rs.
+# This folder is the ML model's only output; the engine never reads it.

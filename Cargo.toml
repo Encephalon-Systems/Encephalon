@@ -23,6 +23,19 @@ chrono = "0.4"
 # Additional dependencies for better error handling
 cfg-if = "1.0"
 
+# Quarantined machine-learning stack (Burn). OPTIONAL and OFF by default — a
+# plain `cargo build` / `cargo test` never compiles it, so the grammar engine is
+# completely unaffected. Activate only for the ML example via `--features ml`.
+[dependencies.burn]
+version = "0.21"
+optional = true
+default-features = false
+features = ["std", "ndarray", "autodiff"]
+
+[features]
+# Turns on the Burn dependency. Used only by the ml_grammar example.
+ml = ["dep:burn"]
+
 [[example]]
 name = "lexi"
 path = "examples/lexi.rs"
@@ -30,3 +43,12 @@ path = "examples/lexi.rs"
 [[example]]
 name = "generator"
 path = "examples/generator.rs"
+
+# The dedicated ML trainer. `required-features` keeps it out of the default
+# build/test entirely — it only compiles under `cargo run --example ml_grammar
+# --features ml`. The model code lives in src/ml/ and is pulled in via #[path],
+# so the library (src/lib.rs) and binary (src/main.rs) are never modified.
+[[example]]
+name = "ml_grammar"
+path = "examples/ml_grammar.rs"
+required-features = ["ml"]

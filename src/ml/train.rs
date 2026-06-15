@@ -1,0 +1,149 @@
+// src/ml/train.rs - Manual training loop (full-batch Adam + cross-entropy).
+//
+// We deliberately use a hand-written loop over the autodiff backend rather than
+// Burn's `Learner` infrastructure: it keeps the dependency surface small and the
+// "watch it learn" output explicit. CPU `ndarray` backend, so no GPU/driver deps.
+
+use burn::backend::{Autodiff, NdArray};
+use burn::module::{AutodiffModule, Module};
+use burn::nn::loss::CrossEntropyLossConfig;
+use burn::optim::{AdamConfig, GradientsParams, Optimizer};
+use burn::record::{BinFileRecorder, FullPrecisionSettings, Recorder};
+use burn::tensor::{backend::Backend, Int, Tensor, TensorData};
+
+use super::data::Sample;
+use super::model::GrammarNet;
+
+/// Autodiff-wrapped CPU backend used for training.
+pub type TrainBackend = Autodiff<NdArray>;
+/// Plain inference backend (what gets saved).
+pub type InferBackend = NdArray;
+
+/// Per-epoch metrics, surfaced so the example can print progress live.
+pub struct EpochReport {
+    pub epoch: usize,
+    pub loss: f32,
+    pub train_acc: f32,
+    pub val_acc: f32,
+}
+
+fn feature_tensor<B: Backend>(rows: &[Sample], dim: usize, device: &B::Device) -> Tensor<B, 2> {
+    let n = rows.len();
+    let mut flat = Vec::with_capacity(n * dim);
+    for s in rows {
+        flat.extend_from_slice(&s.x);
+    }
+    Tensor::<B, 2>::from_data(TensorData::new(flat, [n, dim]), device)
+}
+
+fn label_tensor<B: Backend>(rows: &[Sample], device: &B::Device) -> Tensor<B, 1, Int> {
+    let ys: Vec<i64> = rows.iter().map(|s| s.y).collect();
+    Tensor::<B, 1, Int>::from_data(TensorData::new(ys, [rows.len()]), device)
+}
+
+fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
+    let preds: Vec<i64> = logits
+        .clone()
+        .argmax(1)
+        .into_data()
+        .to_vec::<i64>()
+        .unwrap();
+    let correct = preds
+        .iter()
+        .zip(rows.iter())
+        .filter(|(p, s)| **p == s.y)
+        .count();
+    correct as f32 / rows.len().max(1) as f32
+}
+
+/// Train the classifier, invoking `on_epoch` after each epoch so callers can
+/// display live progress. Returns the trained inference model.
+pub fn train<F>(
+    train: &[Sample],
+    val: &[Sample],
+    dim: usize,
+    epochs: usize,
+    lr: f64,
+    mut on_epoch: F,
+) -> GrammarNet<InferBackend>
+where
+    F: FnMut(EpochReport),
+{
+    // Device type is inferred from the first backend-typed use below.
+    let device = Default::default();
+    let mut model = GrammarNet::<TrainBackend>::new(&device, dim, 64, 2);
+    let mut optim = AdamConfig::new().init();
+
+    let x_train = feature_tensor::<TrainBackend>(train, dim, &device);
+    let y_train = label_tensor::<TrainBackend>(train, &device);
+    let x_val = feature_tensor::<TrainBackend>(val, dim, &device);
+
+    for epoch in 1..=epochs {
+        let logits = model.forward(x_train.clone());
+        let loss = CrossEntropyLossConfig::new()
+            .init(&device)
+            .forward(logits.clone(), y_train.clone());
+        let loss_value = loss.clone().into_scalar();
+
+        let grads = loss.backward();
+        let grads = GradientsParams::from_grads(grads, &model);
+        model = optim.step(lr, model, grads);
+
+        // Evaluate (gradients not needed, but the train backend is fine here).
+        let train_acc = accuracy(&model.forward(x_train.clone()), train);
+        let val_acc = if val.is_empty() {
+            f32::NAN
+        } else {
+            accuracy(&model.forward(x_val.clone()), val)
+        };
+
+        on_epoch(EpochReport {
+            epoch,
+            loss: loss_value,
+            train_acc,
+            val_acc,
+        });
+    }
+
+    model.valid()
+}
+
+/// Run the trained model over a batch of encoded feature vectors, returning the
+/// predicted class per row (1 = grammatical).
+pub fn predict(model: &GrammarNet<InferBackend>, rows: &[Vec<f32>], dim: usize) -> Vec<i64> {
+    let device = Default::default();
+    let n = rows.len();
+    let mut flat = Vec::with_capacity(n * dim);
+    for r in rows {
+        flat.extend_from_slice(r);
+    }
+    let x = Tensor::<InferBackend, 2>::from_data(TensorData::new(flat, [n, dim]), &device);
+    model
+        .forward(x)
+        .argmax(1)
+        .into_data()
+        .to_vec::<i64>()
+        .unwrap()
+}
+
+/// Load previously-trained weights from `path` (the recorder appends `.bin`).
+/// Returns `None` if no weights file exists yet. The architecture must match
+/// what `train` produced (input `dim`, hidden 64, 2 classes).
+pub fn load(path: &str, dim: usize) -> Option<GrammarNet<InferBackend>> {
+    let device = Default::default();
+    let model = GrammarNet::<InferBackend>::new(&device, dim, 64, 2);
+    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let record = recorder.load(path.into(), &device).ok()?;
+    Some(model.load_record(record))
+}
+
+/// Persist the trained weights to `path` (`.bin` is appended by the recorder).
+pub fn save(model: GrammarNet<InferBackend>, path: &str) -> std::io::Result<()> {
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    model
+        .save_file(path, &recorder)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+}

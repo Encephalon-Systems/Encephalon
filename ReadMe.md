@@ -21,6 +21,7 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 - **Grammar-Aware Chatbot** (`chatbot`): A conversational assistant that validates grammar as you chat, remembers your name and topics, and optionally speaks responses via `espeak`.
 - **Sentence Generator** (`examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
 - **Audio-Visual Feedback**: Synchronized visual pulses and optional audio beeps — green for valid, yellow for warnings, red for errors.
+- **Optional Learning Model** (`ml` feature): A quarantined, off-by-default [Burn](https://burn.dev/) neural network that *learns* grammaticality from the engine. It reads the validator's verdicts to train a small classifier and never modifies the engine — see [Machine Learning](#machine-learning-optional).
 
 ---
 
@@ -178,6 +179,60 @@ DISCOURSE MARKERS (All things considered, ...)
 
 ---
 
+## Machine Learning (Optional)
+
+A **quarantined**, opt-in machine-learning module trains a small [Burn](https://burn.dev/)
+neural network to judge whether a sentence is grammatical. It is a strictly
+read-only *observer* of the grammar engine:
+
+- **Off by default.** Burn is an optional dependency behind the `ml` Cargo
+  feature. A plain `cargo build` / `cargo test` never compiles it, so the engine
+  is completely unaffected.
+- **Never modifies the engine.** The model lives in `src/ml/` (adjacent to
+  `lib.rs`/`main.rs`) and is pulled into the examples via `#[path]`, so the
+  library and binary are never touched. It only *reads* the `Validator`'s
+  verdicts and POS tags; its sole output is its own learned weights in
+  `src/ml/model/grammar.bin`.
+- **CPU only.** Uses Burn's `ndarray` backend — no GPU or driver dependencies.
+
+**What it learns.** A grammaticality classifier. The trainer synthesizes
+sentences (template fills, word-order corruptions, random bags), asks the
+existing `Validator` whether each is grammatical, encodes each as order-aware
+part-of-speech features (POS unigrams + bigrams), and trains a 3-layer MLP. It
+runs automatically and reports loss/accuracy each epoch.
+
+### Train it (runs automatically as it learns)
+
+```bash
+cargo run --release --example ml_grammar --features ml
+```
+
+```text
+Training:
+  epoch  1  loss 0.6929  train_acc 0.502  val_acc 0.492
+  epoch 20  loss 0.6660  train_acc 0.866  val_acc 0.868
+  epoch 40  loss 0.5877  train_acc 0.899  val_acc 0.880
+
+Learned judgments:
+  ✓ model: grammatical    (validator: true)   "the dog barked"
+  ✓ model: ungrammatical  (validator: false)  "big is dog the"
+Saved weights to src/ml/model/grammar.bin
+```
+
+### Use it in the chat REPL
+
+Once trained, `lexi_chat` can load the model and annotate each turn with its
+verdict (still off unless you ask for it):
+
+```bash
+cargo run --example lexi_chat --features ml
+```
+
+Without `--features ml`, `lexi_chat` behaves exactly as before — the ML code is
+compiled out entirely.
+
+---
+
 ## Pattern Coverage
 
 Patterns are organized into modules under `src/patterns/`. Each module targets a specific grammatical domain:
@@ -255,6 +310,13 @@ src/
 │   ├── prepositions/       # 776 prepositions (simple, compound, spatial, temporal, etc.)
 │   ├── numbers/            # Cardinal, ordinal, fractional number forms
 │   └── semantics/          # Semantic analysis, coherence scoring, sentiment
+├── ml/                     # Quarantined Burn ML module (off by default; `ml` feature)
+│   ├── mod.rs              # Quarantine contract + module wiring
+│   ├── features.rs         # POS unigram/bigram sentence encoding
+│   ├── data.rs             # Builds a labeled dataset from Validator verdicts
+│   ├── model.rs            # Burn MLP definition
+│   ├── train.rs            # Training loop, save/load, prediction
+│   └── model/grammar.bin   # Trained weights (the module's only output)
 ├── patterns/
 │   ├── mod.rs              # Pattern coordinator (loads all modules, prints count)
 │   ├── [160+ pattern modules — see Pattern Coverage table above]
@@ -266,6 +328,8 @@ src/
 └── examples/
     ├── generator.rs        # Random valid sentence generator
     ├── chatbot.rs          # Grammar-aware conversational chatbot (Lexi)
+    ├── lexi_chat.rs        # Chat REPL (optionally loads the ML model via `--features ml`)
+    ├── ml_grammar.rs       # ML trainer for the grammaticality classifier (`--features ml`)
     ├── diagnose_patterns.rs
     └── lexi.rs
 ```
@@ -291,6 +355,7 @@ src/
 | [`messagio`](https://codeberg.org/VulpesPhantasma/messagio) | Enhanced messaging and audio-visual effects (pulsing, spinners, sound). |
 | [`rand`](https://crates.io/crates/rand) | Random number generation for the sentence generator and chatbot. |
 | `cfg-if` | Conditional compilation macros for cross-platform compatibility. |
+| [`burn`](https://crates.io/crates/burn) *(optional, `ml` feature)* | Deep-learning framework for the quarantined grammaticality model. Not compiled unless `--features ml` is passed. |
 
 ---
 
