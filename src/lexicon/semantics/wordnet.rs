@@ -294,6 +294,336 @@ impl WordNet {
         hyp("stare", &["look", "perceive"]);
         hyp("glance", &["look", "perceive"]);
 
+        // ── Expanded hypernyms ───────────────────────────────────────────────
+        // More mammals
+        hyp("cow", &["mammal", "animal"]);
+        hyp("pig", &["mammal", "animal"]);
+        hyp("sheep", &["mammal", "animal"]);
+        hyp("goat", &["mammal", "animal"]);
+        hyp("deer", &["mammal", "animal"]);
+        hyp("fox", &["mammal", "animal"]);
+        hyp("rabbit", &["mammal", "animal"]);
+        hyp("mouse", &["rodent", "mammal", "animal"]);
+        hyp("rat", &["rodent", "mammal", "animal"]);
+        hyp("squirrel", &["rodent", "mammal", "animal"]);
+        hyp("monkey", &["primate", "mammal", "animal"]);
+        hyp("gorilla", &["primate", "mammal", "animal"]);
+        hyp("chimpanzee", &["primate", "mammal", "animal"]);
+        hyp("giraffe", &["mammal", "animal"]);
+        hyp("zebra", &["mammal", "animal"]);
+        hyp("kangaroo", &["mammal", "animal"]);
+        hyp("hippopotamus", &["mammal", "animal"]);
+        hyp("rhinoceros", &["mammal", "animal"]);
+        hyp("leopard", &["mammal", "animal"]);
+        hyp("cheetah", &["mammal", "animal"]);
+        hyp("panda", &["mammal", "animal"]);
+        hyp("koala", &["mammal", "animal"]);
+        hyp("bat", &["mammal", "animal"]);
+        hyp("otter", &["mammal", "animal"]);
+        hyp("seal", &["mammal", "animal"]);
+        hyp("camel", &["mammal", "animal"]);
+        hyp("donkey", &["mammal", "animal"]);
+        hyp("bull", &["mammal", "animal"]);
+        // More birds
+        hyp("hawk", &["bird", "animal"]);
+        hyp("falcon", &["bird", "animal"]);
+        hyp("robin", &["bird", "animal"]);
+        hyp("crow", &["bird", "animal"]);
+        hyp("raven", &["bird", "animal"]);
+        hyp("swan", &["bird", "animal"]);
+        hyp("goose", &["bird", "animal"]);
+        hyp("chicken", &["bird", "animal"]);
+        hyp("rooster", &["bird", "animal"]);
+        hyp("turkey", &["bird", "animal"]);
+        hyp("parrot", &["bird", "animal"]);
+        hyp("peacock", &["bird", "animal"]);
+        hyp("pigeon", &["bird", "animal"]);
+        hyp("dove", &["bird", "animal"]);
+        hyp("woodpecker", &["bird", "animal"]);
+        hyp("flamingo", &["bird", "animal"]);
+        hyp("ostrich", &["bird", "animal"]);
+        // More fish & aquatic
+        hyp("trout", &["fish", "animal"]);
+        hyp("tuna", &["fish", "animal"]);
+        hyp("cod", &["fish", "animal"]);
+        hyp("goldfish", &["fish", "animal"]);
+        hyp("catfish", &["fish", "animal"]);
+        hyp("bass", &["fish", "animal"]);
+        hyp("crab", &["crustacean", "animal"]);
+        hyp("lobster", &["crustacean", "animal"]);
+        hyp("shrimp", &["crustacean", "animal"]);
+        hyp("octopus", &["mollusk", "animal"]);
+        hyp("snail", &["mollusk", "animal"]);
+        hyp("jellyfish", &["animal"]);
+        // More reptiles
+        hyp("gecko", &["reptile", "animal"]);
+        hyp("iguana", &["reptile", "animal"]);
+        hyp("chameleon", &["reptile", "animal"]);
+        hyp("tortoise", &["reptile", "animal"]);
+        hyp("alligator", &["reptile", "animal"]);
+        hyp("python", &["snake", "reptile", "animal"]);
+        hyp("cobra", &["snake", "reptile", "animal"]);
+        hyp("viper", &["snake", "reptile", "animal"]);
+        hyp("frog", &["amphibian", "animal"]);
+        hyp("toad", &["amphibian", "animal"]);
+        // More insects & bugs
+        hyp("wasp", &["insect", "animal"]);
+        hyp("mosquito", &["insect", "animal"]);
+        hyp("grasshopper", &["insect", "animal"]);
+        hyp("cricket", &["insect", "animal"]);
+        hyp("ladybug", &["insect", "animal"]);
+        hyp("dragonfly", &["insect", "animal"]);
+        hyp("moth", &["insect", "animal"]);
+        hyp("cockroach", &["insect", "animal"]);
+        hyp("termite", &["insect", "animal"]);
+        hyp("caterpillar", &["insect", "animal"]);
+        hyp("spider", &["arachnid", "animal"]);
+        hyp("scorpion", &["arachnid", "animal"]);
+        hyp("worm", &["animal"]);
+        // More vehicles
+        hyp("van", &["vehicle"]);
+        hyp("jeep", &["vehicle"]);
+        hyp("taxi", &["vehicle"]);
+        hyp("tractor", &["vehicle"]);
+        hyp("scooter", &["vehicle"]);
+        hyp("ambulance", &["vehicle"]);
+        hyp("submarine", &["vessel", "vehicle"]);
+        hyp("canoe", &["vessel", "vehicle"]);
+        hyp("kayak", &["vessel", "vehicle"]);
+        hyp("yacht", &["vessel", "vehicle"]);
+        hyp("ferry", &["vessel", "vehicle"]);
+        hyp("jet", &["aircraft", "vehicle"]);
+        hyp("glider", &["aircraft", "vehicle"]);
+        hyp("rocket", &["spacecraft", "vehicle"]);
+        // More fruit
+        hyp("pear", &["fruit", "food"]);
+        hyp("peach", &["fruit", "food"]);
+        hyp("plum", &["fruit", "food"]);
+        hyp("cherry", &["fruit", "food"]);
+        hyp("strawberry", &["fruit", "food"]);
+        hyp("blueberry", &["fruit", "food"]);
+        hyp("raspberry", &["fruit", "food"]);
+        hyp("mango", &["fruit", "food"]);
+        hyp("pineapple", &["fruit", "food"]);
+        hyp("watermelon", &["fruit", "food"]);
+        hyp("melon", &["fruit", "food"]);
+        hyp("kiwi", &["fruit", "food"]);
+        hyp("apricot", &["fruit", "food"]);
+        hyp("fig", &["fruit", "food"]);
+        hyp("coconut", &["fruit", "food"]);
+        hyp("lime", &["fruit", "food"]);
+        // More vegetables
+        hyp("tomato", &["vegetable", "food"]);
+        hyp("cucumber", &["vegetable", "food"]);
+        hyp("lettuce", &["vegetable", "food"]);
+        hyp("cabbage", &["vegetable", "food"]);
+        hyp("broccoli", &["vegetable", "food"]);
+        hyp("spinach", &["vegetable", "food"]);
+        hyp("pepper", &["vegetable", "food"]);
+        hyp("pea", &["vegetable", "food"]);
+        hyp("bean", &["vegetable", "food"]);
+        hyp("corn", &["vegetable", "grain", "food"]);
+        hyp("celery", &["vegetable", "food"]);
+        hyp("pumpkin", &["vegetable", "food"]);
+        hyp("garlic", &["vegetable", "food"]);
+        hyp("mushroom", &["vegetable", "food"]);
+        // More prepared food
+        hyp("pasta", &["food"]);
+        hyp("soup", &["food"]);
+        hyp("cake", &["dessert", "food"]);
+        hyp("pie", &["dessert", "food"]);
+        hyp("cookie", &["dessert", "food"]);
+        hyp("butter", &["food"]);
+        hyp("egg", &["food"]);
+        hyp("meat", &["food"]);
+        hyp("sugar", &["food"]);
+        // More trees
+        hyp("birch", &["tree", "plant"]);
+        hyp("willow", &["tree", "plant"]);
+        hyp("cedar", &["tree", "plant"]);
+        hyp("spruce", &["tree", "plant"]);
+        hyp("elm", &["tree", "plant"]);
+        hyp("palm", &["tree", "plant"]);
+        hyp("redwood", &["tree", "plant"]);
+        hyp("beech", &["tree", "plant"]);
+        // More flowers
+        hyp("lily", &["flower", "plant"]);
+        hyp("sunflower", &["flower", "plant"]);
+        hyp("orchid", &["flower", "plant"]);
+        hyp("daffodil", &["flower", "plant"]);
+        hyp("violet", &["flower", "plant"]);
+        hyp("poppy", &["flower", "plant"]);
+        hyp("marigold", &["flower", "plant"]);
+        hyp("lavender", &["flower", "plant"]);
+        // More people / roles
+        hyp("scientist", &["person", "human"]);
+        hyp("writer", &["person", "human"]);
+        hyp("painter", &["person", "human"]);
+        hyp("musician", &["person", "human"]);
+        hyp("singer", &["person", "human"]);
+        hyp("dancer", &["person", "human"]);
+        hyp("actor", &["person", "human"]);
+        hyp("chef", &["person", "human"]);
+        hyp("baker", &["person", "human"]);
+        hyp("soldier", &["person", "human"]);
+        hyp("sailor", &["person", "human"]);
+        hyp("pilot", &["person", "human"]);
+        hyp("driver", &["person", "human"]);
+        hyp("judge", &["person", "human"]);
+        hyp("student", &["person", "human"]);
+        hyp("professor", &["person", "human"]);
+        hyp("plumber", &["person", "human"]);
+        hyp("carpenter", &["person", "human"]);
+        hyp("mechanic", &["person", "human"]);
+        hyp("dentist", &["person", "human"]);
+        hyp("priest", &["person", "human"]);
+        hyp("president", &["leader", "person", "human"]);
+        // More furniture
+        hyp("stool", &["furniture", "artifact"]);
+        hyp("bench", &["furniture", "artifact"]);
+        hyp("shelf", &["furniture", "artifact"]);
+        hyp("cabinet", &["furniture", "artifact"]);
+        hyp("dresser", &["furniture", "artifact"]);
+        hyp("wardrobe", &["furniture", "artifact"]);
+        hyp("couch", &["furniture", "artifact"]);
+        hyp("bookcase", &["furniture", "artifact"]);
+        // More tools
+        hyp("screwdriver", &["tool", "artifact"]);
+        hyp("wrench", &["tool", "artifact"]);
+        hyp("drill", &["tool", "artifact"]);
+        hyp("axe", &["tool", "artifact"]);
+        hyp("shovel", &["tool", "artifact"]);
+        hyp("rake", &["tool", "artifact"]);
+        hyp("pliers", &["tool", "artifact"]);
+        hyp("chisel", &["tool", "artifact"]);
+        hyp("scissors", &["tool", "artifact"]);
+        hyp("spade", &["tool", "artifact"]);
+        // More devices / machines
+        hyp("laptop", &["computer", "machine", "artifact"]);
+        hyp("tablet", &["computer", "device", "artifact"]);
+        hyp("printer", &["device", "machine", "artifact"]);
+        hyp("camera", &["device", "artifact"]);
+        hyp("television", &["device", "artifact"]);
+        hyp("radio", &["device", "artifact"]);
+        hyp("refrigerator", &["appliance", "machine", "artifact"]);
+        hyp("microwave", &["appliance", "machine", "artifact"]);
+        hyp("oven", &["appliance", "machine", "artifact"]);
+        hyp("toaster", &["appliance", "machine", "artifact"]);
+        hyp("robot", &["machine", "artifact"]);
+        // More buildings
+        hyp("library", &["building", "structure"]);
+        hyp("museum", &["building", "structure"]);
+        hyp("factory", &["building", "structure"]);
+        hyp("castle", &["building", "structure"]);
+        hyp("barn", &["building", "structure"]);
+        hyp("tower", &["building", "structure"]);
+        hyp("stadium", &["building", "structure"]);
+        hyp("theater", &["building", "structure"]);
+        hyp("restaurant", &["building", "structure"]);
+        hyp("hotel", &["building", "structure"]);
+        hyp("bank", &["building", "structure"]);
+        hyp("prison", &["building", "structure"]);
+        hyp("cottage", &["building", "structure"]);
+        hyp("mansion", &["building", "structure"]);
+        hyp("cabin", &["building", "structure"]);
+        // More natural features
+        hyp("hill", &["landform", "nature"]);
+        hyp("valley", &["landform", "nature"]);
+        hyp("cliff", &["landform", "nature"]);
+        hyp("cave", &["landform", "nature"]);
+        hyp("desert", &["landform", "nature"]);
+        hyp("forest", &["landform", "nature"]);
+        hyp("island", &["landform", "nature"]);
+        hyp("beach", &["landform", "nature"]);
+        hyp("waterfall", &["waterway", "nature"]);
+        hyp("volcano", &["landform", "nature"]);
+        hyp("glacier", &["landform", "nature"]);
+        hyp("canyon", &["landform", "nature"]);
+        hyp("stream", &["waterway", "nature"]);
+        hyp("pond", &["body of water", "nature"]);
+        hyp("sea", &["body of water", "nature"]);
+        hyp("swamp", &["landform", "nature"]);
+        hyp("meadow", &["landform", "nature"]);
+        // Clothing
+        hyp("shirt", &["garment", "clothing"]);
+        hyp("pants", &["garment", "clothing"]);
+        hyp("dress", &["garment", "clothing"]);
+        hyp("skirt", &["garment", "clothing"]);
+        hyp("coat", &["garment", "clothing"]);
+        hyp("jacket", &["garment", "clothing"]);
+        hyp("hat", &["garment", "clothing"]);
+        hyp("shoe", &["footwear", "clothing"]);
+        hyp("sock", &["garment", "clothing"]);
+        hyp("glove", &["garment", "clothing"]);
+        hyp("scarf", &["garment", "clothing"]);
+        hyp("sweater", &["garment", "clothing"]);
+        hyp("suit", &["garment", "clothing"]);
+        hyp("boot", &["footwear", "clothing"]);
+        hyp("sandal", &["footwear", "clothing"]);
+        // Musical instruments
+        hyp("guitar", &["instrument", "artifact"]);
+        hyp("piano", &["instrument", "artifact"]);
+        hyp("violin", &["instrument", "artifact"]);
+        hyp("drum", &["instrument", "artifact"]);
+        hyp("flute", &["instrument", "artifact"]);
+        hyp("trumpet", &["instrument", "artifact"]);
+        hyp("saxophone", &["instrument", "artifact"]);
+        hyp("cello", &["instrument", "artifact"]);
+        hyp("harp", &["instrument", "artifact"]);
+        hyp("clarinet", &["instrument", "artifact"]);
+        // Weapons
+        hyp("sword", &["weapon", "artifact"]);
+        hyp("gun", &["weapon", "artifact"]);
+        hyp("rifle", &["gun", "weapon", "artifact"]);
+        hyp("pistol", &["gun", "weapon", "artifact"]);
+        hyp("spear", &["weapon", "artifact"]);
+        hyp("dagger", &["weapon", "artifact"]);
+        hyp("cannon", &["weapon", "artifact"]);
+        // More verbs of motion
+        hyp("crawl", &["move"]);
+        hyp("climb", &["move"]);
+        hyp("leap", &["jump", "move"]);
+        hyp("jump", &["move"]);
+        hyp("hop", &["jump", "move"]);
+        hyp("skip", &["move"]);
+        hyp("march", &["walk", "move"]);
+        hyp("dash", &["run", "move"]);
+        hyp("gallop", &["run", "move"]);
+        hyp("slither", &["move"]);
+        hyp("stroll", &["walk", "move"]);
+        // More verbs of communication
+        hyp("murmur", &["speak", "communicate"]);
+        hyp("mumble", &["speak", "communicate"]);
+        hyp("scream", &["shout", "communicate"]);
+        hyp("announce", &["speak", "communicate"]);
+        hyp("declare", &["speak", "communicate"]);
+        // More verbs of perception
+        hyp("watch", &["look", "perceive"]);
+        hyp("observe", &["look", "perceive"]);
+        hyp("glimpse", &["look", "perceive"]);
+        hyp("listen", &["hear", "perceive"]);
+        hyp("smell", &["perceive"]);
+        hyp("taste", &["perceive"]);
+        // More verbs of creation / destruction / impact
+        hyp("build", &["create", "make"]);
+        hyp("construct", &["create", "make"]);
+        hyp("paint", &["create", "make"]);
+        hyp("draw", &["create", "make"]);
+        hyp("bake", &["cook", "create"]);
+        hyp("smash", &["destroy", "break"]);
+        hyp("shatter", &["destroy", "break"]);
+        hyp("demolish", &["destroy"]);
+        hyp("strike", &["hit"]);
+        hyp("punch", &["hit"]);
+        hyp("slap", &["hit"]);
+        hyp("kick", &["hit"]);
+        // More verbs of consumption
+        hyp("devour", &["eat", "consume"]);
+        hyp("nibble", &["eat", "consume"]);
+        hyp("chew", &["eat", "consume"]);
+        hyp("sip", &["drink", "consume"]);
+        hyp("gulp", &["drink", "consume"]);
+
         // ── Meronyms: X is a part of [holonyms] ──────────────────────────────
         let mut mer = |w: &str, list: &[&str]| {
             self.meronyms.insert(w.to_string(), list.iter().map(|s| s.to_string()).collect());
@@ -345,6 +675,123 @@ impl WordNet {
         mer("button", &["machine", "shirt"]);
         mer("blade", &["knife", "saw"]);
         mer("handle", &["door", "knife", "cup"]);
+
+        // ── Expanded meronyms ────────────────────────────────────────────────
+        // More body parts
+        mer("knee", &["leg", "body"]);
+        mer("elbow", &["arm", "body"]);
+        mer("shoulder", &["arm", "body"]);
+        mer("neck", &["body"]);
+        mer("chest", &["body"]);
+        mer("back", &["body"]);
+        mer("stomach", &["body"]);
+        mer("lung", &["chest", "body"]);
+        mer("liver", &["body"]);
+        mer("kidney", &["body"]);
+        mer("bone", &["body"]);
+        mer("skin", &["body"]);
+        mer("blood", &["body"]);
+        mer("muscle", &["body"]);
+        mer("lip", &["mouth", "face"]);
+        mer("tongue", &["mouth"]);
+        mer("jaw", &["face", "head"]);
+        mer("cheek", &["face"]);
+        mer("chin", &["face"]);
+        mer("forehead", &["face", "head"]);
+        mer("eyebrow", &["face"]);
+        mer("eyelash", &["eye"]);
+        mer("nail", &["finger"]);
+        mer("thumb", &["hand"]);
+        mer("wrist", &["arm"]);
+        mer("ankle", &["foot", "leg"]);
+        mer("heel", &["foot"]);
+        mer("palm", &["hand"]);
+        mer("skull", &["head"]);
+        mer("rib", &["chest", "body"]);
+        mer("spine", &["body"]);
+        // Animal parts
+        mer("beak", &["bird"]);
+        mer("feather", &["bird"]);
+        mer("claw", &["bird", "cat"]);
+        mer("fin", &["fish"]);
+        mer("scale", &["fish", "snake"]);
+        mer("shell", &["turtle", "snail"]);
+        mer("horn", &["bull", "goat"]);
+        mer("hoof", &["horse"]);
+        mer("mane", &["lion", "horse"]);
+        mer("paw", &["dog", "cat"]);
+        mer("whisker", &["cat"]);
+        mer("fur", &["animal"]);
+        mer("wool", &["sheep"]);
+        mer("fang", &["snake"]);
+        mer("antler", &["deer"]);
+        mer("wing", &["bird", "plane"]);
+        mer("tail", &["animal", "plane"]);
+        // More plant parts
+        mer("stem", &["plant", "flower"]);
+        mer("bark", &["tree"]);
+        mer("twig", &["branch"]);
+        mer("blossom", &["tree"]);
+        mer("thorn", &["stem", "rose"]);
+        mer("bud", &["plant"]);
+        // More vehicle parts
+        mer("brake", &["car", "bicycle"]);
+        mer("gear", &["car", "bicycle"]);
+        mer("mirror", &["car"]);
+        mer("bumper", &["car"]);
+        mer("hood", &["car"]);
+        mer("seat", &["car"]);
+        mer("headlight", &["car"]);
+        mer("wiper", &["car"]);
+        mer("exhaust", &["car"]);
+        mer("axle", &["car"]);
+        mer("sail", &["ship", "boat"]);
+        mer("mast", &["ship"]);
+        mer("deck", &["ship"]);
+        mer("anchor", &["ship"]);
+        mer("propeller", &["plane", "boat"]);
+        mer("cockpit", &["plane"]);
+        mer("rudder", &["boat", "plane"]);
+        // More building parts
+        mer("stair", &["house", "building"]);
+        mer("attic", &["house"]);
+        mer("basement", &["house"]);
+        mer("cellar", &["house"]);
+        mer("balcony", &["building"]);
+        mer("porch", &["house"]);
+        mer("garage", &["house"]);
+        mer("hallway", &["house"]);
+        mer("bathroom", &["house"]);
+        mer("bedroom", &["house"]);
+        mer("gutter", &["roof"]);
+        mer("beam", &["building"]);
+        mer("foundation", &["building"]);
+        mer("fireplace", &["house"]);
+        mer("pillar", &["building"]);
+        mer("column", &["building"]);
+        // More device / object parts
+        mer("monitor", &["computer"]);
+        mer("processor", &["computer"]);
+        mer("battery", &["phone", "laptop"]);
+        mer("charger", &["phone"]);
+        mer("speaker", &["computer", "phone"]);
+        mer("title", &["book"]);
+        mer("index", &["book"]);
+        mer("paragraph", &["page"]);
+        mer("sentence", &["paragraph"]);
+        mer("line", &["page"]);
+        // Clothing parts
+        mer("sleeve", &["shirt", "coat"]);
+        mer("collar", &["shirt"]);
+        mer("pocket", &["shirt", "pants"]);
+        mer("zipper", &["jacket"]);
+        mer("lace", &["shoe"]);
+        mer("sole", &["shoe"]);
+        mer("cuff", &["shirt"]);
+        // Instrument parts
+        mer("string", &["guitar", "violin"]);
+        mer("fret", &["guitar"]);
+        mer("drumstick", &["drum"]);
     }
     
     pub fn get_synonyms(&self, word: &str) -> Vec<String> {
@@ -430,5 +877,27 @@ mod tests {
         let parts = wn.get_parts("car");
         assert!(parts.contains(&"wheel".to_string()));
         assert!(parts.contains(&"engine".to_string()));
+    }
+
+    #[test]
+    fn expanded_hypernyms_and_chains() {
+        let wn = WordNet::new();
+        // Intermediate categories chain up to the top level.
+        assert_eq!(wn.get_hypernyms("monkey"), vec!["primate", "mammal", "animal"]);
+        assert_eq!(wn.get_hypernyms("spider"), vec!["arachnid", "animal"]);
+        // New members surface as hyponyms of their (new) intermediate categories.
+        assert!(wn.get_hyponyms("primate").contains(&"gorilla".to_string()));
+        assert!(wn.get_hyponyms("instrument").contains(&"violin".to_string()));
+        assert!(wn.get_hyponyms("clothing").contains(&"jacket".to_string()));
+    }
+
+    #[test]
+    fn expanded_meronyms_both_directions() {
+        let wn = WordNet::new();
+        assert!(wn.get_parts_of("feather").contains(&"bird".to_string()));
+        // A bird's recorded parts include the new ones.
+        let bird_parts = wn.get_parts("bird");
+        assert!(bird_parts.contains(&"beak".to_string()));
+        assert!(bird_parts.contains(&"wing".to_string()));
     }
 }
