@@ -58,5 +58,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("yowl", verb("make a loud wailing cry",
             &["howl", "wail", "caterwaul", "screech"],
             &[])),
+        ("yean", verb("give birth, as a ewe or goat",
+            &["lamb", "bear", "birth"],
+            &[])),
     ]
 }

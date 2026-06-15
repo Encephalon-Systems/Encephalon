@@ -34,5 +34,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("zoom", verb("move or rise very rapidly",
             &["speed", "race", "rocket", "whiz"],
             &[])),
+        ("zincify", verb("coat or impregnate with zinc",
+            &["galvanize", "coat", "plate"],
+            &[])),
+        ("zonk", verb("stun, stupefy, or strike heavily",
+            &["stun", "stupefy", "knock", "daze"],
+            &[])),
     ]
 }

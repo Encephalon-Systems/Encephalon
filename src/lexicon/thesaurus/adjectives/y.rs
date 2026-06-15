@@ -5,6 +5,9 @@ use super::super::WordSense;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     vec![
+        ("yare", adj("quick, agile, and responsive in handling",
+            &["nimble", "agile", "lively", "ready"],
+            &["sluggish", "unwieldy"])),
         ("yawning", adj("very wide and deep; gaping",
             &["gaping", "cavernous", "vast"],
             &["narrow", "shallow"])),
@@ -17,6 +20,9 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("yeasty", adj("resembling or tasting of yeast",
             &[],
             &[])),
+        ("yeomanly", adj("sturdy, dependable, and workmanlike",
+            &["steadfast", "dependable", "stalwart"],
+            &["unreliable", "feckless"])),
         ("yellow", adj("of the color yellow",
             &["golden", "amber", "lemon"],
             &[])),
@@ -29,6 +35,12 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("yielding", adj("giving way under pressure; submissive",
             &["pliant", "flexible", "compliant"],
             &["rigid", "unyielding"])),
+        ("yon", adj("being at a distance within view; yonder",
+            &["yonder", "distant", "faraway"],
+            &["near", "close"])),
+        ("yonder", adj("situated at a distance but within sight",
+            &["distant", "faraway", "remote"],
+            &["near", "nearby"])),
         ("young", adj("having lived for only a short time",
             &["youthful", "juvenile", "immature", "adolescent"],
             &["old", "aged", "elderly"])),

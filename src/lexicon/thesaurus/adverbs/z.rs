@@ -11,5 +11,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("zestfully", adv("with hearty enjoyment and energy",
             &["enthusiastically", "energetically", "heartily", "eagerly"],
             &["listlessly", "apathetically"])),
+        ("zanily", adv("in an amusingly unconventional manner",
+            &["wackily", "madcap", "comically"],
+            &["soberly", "conventionally"])),
+        ("zippily", adv("in a bright, brisk, and lively manner",
+            &["briskly", "snappily", "energetically"],
+            &["sluggishly", "languidly"])),
     ]
 }

@@ -109,5 +109,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("quantize", verb("limit a quantity to discrete values",
             &["discretize", "digitize", "measure"],
             &[])),
+        ("quadruplicate", verb("make four identical copies of",
+            &["quadruple", "copy", "reproduce"],
+            &[])),
+        ("quadrisect", verb("divide into four equal parts",
+            &["quarter", "divide", "partition"],
+            &[])),
+        ("quaternize", verb("convert into a quaternary chemical compound",
+            &["alkylate", "convert"],
+            &[])),
     ]
 }

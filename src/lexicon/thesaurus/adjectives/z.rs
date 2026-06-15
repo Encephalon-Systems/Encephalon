@@ -5,6 +5,9 @@ use super::super::WordSense;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     vec![
+        ("zaftig", adj("having a full, rounded, pleasingly curvaceous figure",
+            &["curvaceous", "buxom", "full-figured"],
+            &["slender", "gaunt"])),
         ("zany", adj("amusingly unconventional and idiosyncratic",
             &["eccentric", "wacky", "madcap"],
             &["conventional", "staid"])),
@@ -26,11 +29,23 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("zippy", adj("bright, fresh, or lively",
             &["lively", "spirited", "energetic"],
             &["sluggish", "dull"])),
+        ("zodiacal", adj("relating to the zodiac or the celestial belt",
+            &["astrological", "celestial"],
+            &[])),
         ("zonal", adj("relating to or divided into zones",
             &["regional", "sectional"],
             &[])),
         ("zoological", adj("relating to animals or the study of animals",
             &["faunal", "animal"],
             &[])),
+        ("zoomorphic", adj("having or representing an animal form",
+            &["animal-shaped", "theriomorphic"],
+            &["anthropomorphic"])),
+        ("zygomatic", adj("relating to the cheekbone region of the skull",
+            &["malar", "cheek"],
+            &[])),
+        ("zymotic", adj("relating to or caused by fermentation or infection",
+            &["fermentative", "infectious"],
+            &["aseptic"])),
     ]
 }

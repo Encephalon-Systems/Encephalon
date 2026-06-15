@@ -29,5 +29,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("quite", adv("to a fairly or completely high degree",
             &["fairly", "rather", "completely"],
             &[])),
+        ("quaveringly", adv("in a tremulous, unsteady voice",
+            &["tremulously", "shakily", "falteringly"],
+            &["steadily", "firmly"])),
+        ("quixotically", adv("in an idealistic and impractical manner",
+            &["idealistically", "romantically", "impractically"],
+            &["pragmatically", "realistically"])),
+        ("quirkily", adv("in an idiosyncratic or peculiar manner",
+            &["idiosyncratically", "peculiarly", "eccentrically"],
+            &["conventionally", "ordinarily"])),
     ]
 }

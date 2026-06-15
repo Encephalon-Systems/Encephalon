@@ -103,5 +103,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("knurl", verb("make a series of ridges on a surface",
             &["ridge", "mill", "groove", "roughen"],
             &[])),
+        ("ken", verb("know, perceive, or recognize",
+            &["know", "perceive", "discern", "recognize"],
+            &[])),
+        ("kibosh", verb("put a decisive end or check to something",
+            &["quash", "veto", "scotch", "thwart"],
+            &["approve", "permit"])),
+        ("kowtow", verb("act in an obsequiously deferential manner",
+            &["grovel", "fawn", "truckle", "bow"],
+            &["defy", "resist"])),
+        ("kvetch", verb("complain habitually and querulously",
+            &["complain", "grumble", "carp", "whine"],
+            &["praise"])),
     ]
 }

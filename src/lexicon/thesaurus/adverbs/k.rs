@@ -14,5 +14,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("knowingly", adv("in a deliberate and aware manner",
             &["deliberately", "consciously", "wittingly", "intentionally"],
             &["unknowingly", "unwittingly"])),
+        ("kaleidoscopically", adv("in a constantly and brilliantly changing manner",
+            &["variably", "shiftingly", "multifariously"],
+            &["uniformly", "monotonously"])),
+        ("kinetically", adv("in a way relating to or producing motion",
+            &["dynamically", "energetically", "actively"],
+            &["statically", "inertly"])),
+        ("knavishly", adv("in a dishonest or roguish manner",
+            &["roguishly", "deceitfully", "slyly"],
+            &["honestly", "uprightly"])),
+        ("knottily", adv("in an intricate or perplexing manner",
+            &["intricately", "perplexingly", "tortuously"],
+            &["simply", "plainly"])),
     ]
 }

@@ -169,5 +169,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("juxtapose", verb("place side by side for contrast",
             &["compare", "contrast", "appose", "align"],
             &[])),
+        ("jade", verb("make or become weary or dull through overuse",
+            &["weary", "tire", "exhaust", "fatigue"],
+            &["refresh", "invigorate"])),
+        ("japan", verb("coat with a hard black lacquer or varnish",
+            &["lacquer", "varnish", "glaze"],
+            &[])),
+        ("jape", verb("say or do something in jest; mock",
+            &["joke", "quip", "jest", "mock"],
+            &[])),
+        ("jawbone", verb("pressure or persuade through forceful talk",
+            &["pressure", "cajole", "browbeat", "lobby"],
+            &[])),
     ]
 }
