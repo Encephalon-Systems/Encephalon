@@ -238,6 +238,7 @@ mod clause_frames_extended2;
 
 // Advanced, higher-complexity patterns - isolated tree, loaded additively last.
 mod advanced;
+mod log_gaps;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -488,6 +489,9 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
 
     // Advanced multi-clause frames, additive on top of the core catalogue.
     advanced::load(lexicon);
+
+    // Gaps recovered from validation logs (real sentences the engine rejected).
+    log_gaps::load(lexicon);
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }

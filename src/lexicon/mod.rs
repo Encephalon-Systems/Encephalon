@@ -532,16 +532,54 @@ impl Lexicon {
             if DEMONSTRATIVES.contains(&words[i].as_str())
                 && matches!(tags[i], WordType::Determiner)
             {
-                let next_is_verb_or_end = match tags.get(i + 1) {
-                    None => true,
+                let next_is_verb = match tags.get(i + 1) {
                     Some(t) => matches!(
                         t,
                         WordType::VerbBe | WordType::VerbSg | WordType::VerbPl
                             | WordType::VerbPast | WordType::Auxiliary
                     ),
+                    None => false,
                 };
-                if next_is_verb_or_end {
+                if next_is_verb {
+                    // Subject of the following verb: "this works", "that is mine".
                     tags[i] = WordType::PronounSubj;
+                } else if i + 1 == words.len() {
+                    // Clause-final demonstrative pronoun. Right after a content
+                    // verb or a preposition it is the object ("I want that",
+                    // "all of this", "do this"); otherwise it heads its own
+                    // clause as the subject.
+                    let prev_is_obj_context = i > 0
+                        && matches!(
+                            tags[i - 1],
+                            WordType::VerbPl | WordType::VerbSg | WordType::VerbPast
+                                | WordType::VerbBase | WordType::Preposition
+                        );
+                    tags[i] = if prev_is_obj_context {
+                        WordType::PronounObj
+                    } else {
+                        WordType::PronounSubj
+                    };
+                }
+            }
+        }
+
+        // 0d. Subject-form pronoun "it" in clause-final object position. "it"
+        //     has no distinct object form, so the lexicon only registers it as a
+        //     subject pronoun. A clause-final "it" sitting directly after a
+        //     content verb or a preposition is really the object ("I will not do
+        //     it", "all of it", "look at it").
+        for i in 1..words.len() {
+            if i + 1 == words.len()
+                && words[i] == "it"
+                && matches!(tags[i], WordType::PronounSubj | WordType::PronounSg3)
+            {
+                let prev_is_obj_context = matches!(
+                    tags[i - 1],
+                    WordType::VerbPl | WordType::VerbSg | WordType::VerbPast
+                        | WordType::VerbBase | WordType::Preposition
+                );
+                if prev_is_obj_context {
+                    tags[i] = WordType::PronounObj;
                 }
             }
         }
@@ -600,12 +638,25 @@ impl Lexicon {
         //     follows the subject ("Did the dog bark?", "Does the wolf hunt?").
         //     When a leading do-operator precedes the subject and no lexical verb
         //     follows it, promote the first post-subject noun homograph to a verb.
-        let lead_is_do_support = matches!(
-            words.first().map(|w| w.to_lowercase()).as_deref(),
-            Some("do") | Some("does") | Some("did")
-        );
-        if lead_is_do_support {
-            if let Some(subj) = tags.iter().position(|t| is_subject(t)) {
+        //     The operator either opens the clause ("Did the dog bark?") or
+        //     follows a fronted wh-word ("Why do dogs bark?", "Where does she
+        //     work?").
+        let is_do_op = |w: &str| matches!(w, "do" | "does" | "did");
+        let do_op_pos = if words.first().map_or(false, |w| is_do_op(w)) {
+            Some(0)
+        } else if words.len() > 1
+            && tags[0] == WordType::QuestionWord
+            && is_do_op(&words[1])
+        {
+            Some(1)
+        } else {
+            None
+        };
+        if let Some(op) = do_op_pos {
+            // Look for the subject after the operator so a noun inside a fronted
+            // wh-phrase can't be mistaken for it.
+            if let Some(rel) = tags[(op + 1)..].iter().position(|t| is_subject(t)) {
+                let subj = op + 1 + rel;
                 let has_main_verb_after = tags[(subj + 1)..].iter().any(|t| is_main_verb_tag(t));
                 if !has_main_verb_after {
                     for i in (subj + 1)..words.len() {

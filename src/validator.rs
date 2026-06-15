@@ -248,6 +248,46 @@ impl<'a> Validator<'a> {
             }
         }
 
+        // Sentence-initial coordinating conjunction ("But it is what it is.",
+        // "And then we left.", "So we waited."). The conjunction links the
+        // sentence to prior discourse; the remainder must stand alone as a valid
+        // clause. Only applied when nothing else matched, so it can only accept.
+        if !has_match && !has_unknowns && words.len() >= 2 {
+            if matches!(words[0].as_str(), "and" | "but" | "or" | "so" | "yet") {
+                let tail = &words[1..];
+                if self.clause_is_valid(tail)
+                    || !self.lexicon.match_question_pattern(tail).is_empty()
+                {
+                    pattern_matches.push("leading_conjunction".to_string());
+                    has_match = true;
+                }
+            }
+        }
+
+        // Trailing adverbial subordination ("There is no need, because that is
+        // what it is.", "I left when it rained."). A main clause followed by a
+        // subordinator + clause. We split at the first subordinator after the
+        // first word; both the head (main clause) and the tail (subordinate
+        // clause body) must stand alone as valid clauses. Only applied when
+        // nothing else matched, so it can only accept.
+        if !has_match && !is_question && !has_unknowns && words.len() >= 4 {
+            const SUBORDINATORS: [&str; 11] = [
+                "because", "since", "although", "though", "while", "when",
+                "if", "unless", "whereas", "as", "before",
+            ];
+            for split in 1..(words.len() - 1) {
+                if SUBORDINATORS.contains(&words[split].as_str()) {
+                    let head = &words[..split];
+                    let tail = &words[(split + 1)..];
+                    if self.clause_is_valid(head) && self.clause_is_valid(tail) {
+                        pattern_matches.push("trailing_subordination".to_string());
+                        has_match = true;
+                    }
+                    break;
+                }
+            }
+        }
+
         // Check article correctness
         let article_errors = Self::check_article_errors(sentence);
 
