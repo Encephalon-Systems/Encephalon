@@ -202,7 +202,7 @@ impl WordNet {
         hyp("bear", &["mammal", "animal"]);
         hyp("whale", &["mammal", "animal"]);
         hyp("dolphin", &["mammal", "animal"]);
-        hyp("bird", &["animal"]);
+        hyp("bird", &["vertebrate", "animal"]);
         hyp("eagle", &["bird", "animal"]);
         hyp("owl", &["bird", "animal"]);
         hyp("sparrow", &["bird", "animal"]);
@@ -624,6 +624,55 @@ impl WordNet {
         hyp("sip", &["drink", "consume"]);
         hyp("gulp", &["drink", "consume"]);
 
+        // ── Category nodes: give the intermediate tiers their own parents so
+        //    every chain reaches a root (organism / artifact / substance). This
+        //    is what lets get_all_hypernyms / is_a walk to the top. ───────────
+        hyp("mammal", &["vertebrate", "animal"]);
+        hyp("fish", &["vertebrate", "animal"]);
+        hyp("reptile", &["vertebrate", "animal"]);
+        hyp("amphibian", &["vertebrate", "animal"]);
+        hyp("vertebrate", &["animal", "organism"]);
+        hyp("invertebrate", &["animal", "organism"]);
+        hyp("insect", &["invertebrate", "animal"]);
+        hyp("arachnid", &["invertebrate", "animal"]);
+        hyp("crustacean", &["invertebrate", "animal"]);
+        hyp("mollusk", &["invertebrate", "animal"]);
+        hyp("rodent", &["mammal", "animal"]);
+        hyp("primate", &["mammal", "animal"]);
+        hyp("animal", &["organism"]);
+        hyp("plant", &["organism"]);
+        hyp("tree", &["plant", "organism"]);
+        hyp("flower", &["plant", "organism"]);
+        hyp("human", &["primate", "mammal", "animal"]);
+        hyp("person", &["human"]);
+        // Artifacts
+        hyp("vehicle", &["artifact"]);
+        hyp("aircraft", &["vehicle", "artifact"]);
+        hyp("vessel", &["vehicle", "artifact"]);
+        hyp("spacecraft", &["vehicle", "artifact"]);
+        hyp("furniture", &["artifact"]);
+        hyp("tool", &["artifact"]);
+        hyp("device", &["artifact"]);
+        hyp("machine", &["device", "artifact"]);
+        hyp("appliance", &["machine", "artifact"]);
+        hyp("instrument", &["artifact"]);
+        hyp("weapon", &["artifact"]);
+        hyp("structure", &["artifact"]);
+        hyp("building", &["structure", "artifact"]);
+        hyp("garment", &["clothing", "artifact"]);
+        hyp("footwear", &["clothing", "artifact"]);
+        hyp("clothing", &["artifact"]);
+        // Substances / food
+        hyp("food", &["substance"]);
+        hyp("fruit", &["food", "substance"]);
+        hyp("vegetable", &["food", "substance"]);
+        hyp("grain", &["food", "substance"]);
+        hyp("dessert", &["food", "substance"]);
+        // Nature
+        hyp("landform", &["nature"]);
+        hyp("waterway", &["nature"]);
+        hyp("body of water", &["nature"]);
+
         // ── Meronyms: X is a part of [holonyms] ──────────────────────────────
         let mut mer = |w: &str, list: &[&str]| {
             self.meronyms.insert(w.to_string(), list.iter().map(|s| s.to_string()).collect());
@@ -819,6 +868,49 @@ impl WordNet {
         out
     }
 
+    /// All ancestors of `word`, following hypernym links transitively
+    /// (breadth-first, de-duplicated, nearest-first). E.g. "monkey" → primate,
+    /// mammal, animal, organism. This is the transitive closure the single-level
+    /// `get_hypernyms` can't give you, and the basis for `is_a`.
+    pub fn get_all_hypernyms(&self, word: &str) -> Vec<String> {
+        use std::collections::VecDeque;
+        let mut out: Vec<String> = Vec::new();
+        let mut queue: VecDeque<String> = self
+            .hypernyms
+            .get(word)
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect();
+        while let Some(w) = queue.pop_front() {
+            if out.iter().any(|x| x == &w) {
+                continue; // already recorded; also breaks any accidental cycle
+            }
+            out.push(w.clone());
+            if let Some(parents) = self.hypernyms.get(&w) {
+                queue.extend(parents.iter().cloned());
+            }
+        }
+        out
+    }
+
+    /// Taxonomic "is-a": true if `category` is `word` itself or any of its
+    /// (transitive) hypernyms. So `is_a("sparrow", "animal")` is true.
+    pub fn is_a(&self, word: &str, category: &str) -> bool {
+        word == category || self.get_all_hypernyms(word).iter().any(|a| a == category)
+    }
+
+    /// The lowest (most specific) hypernym shared by `a` and `b`, or None if they
+    /// have no common ancestor. A cheap semantic-relatedness signal: "dog"/"cat"
+    /// → "mammal", "dog"/"eagle" → "animal", "dog"/"car" → None.
+    pub fn lowest_common_hypernym(&self, a: &str, b: &str) -> Option<String> {
+        let mut chain_a = vec![a.to_string()];
+        chain_a.extend(self.get_all_hypernyms(a));
+        let mut anc_b = vec![b.to_string()];
+        anc_b.extend(self.get_all_hypernyms(b));
+        chain_a.into_iter().find(|x| anc_b.contains(x))
+    }
+
     /// Meronyms read as "what `word` is a part of" (its holonyms), e.g.
     /// "wheel" → car, bicycle. Empty when the word has no recorded part relation.
     pub fn get_parts_of(&self, word: &str) -> Vec<String> {
@@ -899,5 +991,39 @@ mod tests {
         let bird_parts = wn.get_parts("bird");
         assert!(bird_parts.contains(&"beak".to_string()));
         assert!(bird_parts.contains(&"wing".to_string()));
+    }
+
+    #[test]
+    fn transitive_hypernyms_reach_root() {
+        let wn = WordNet::new();
+        let anc = wn.get_all_hypernyms("monkey");
+        // primate (direct) all the way up to organism (root).
+        assert!(anc.contains(&"primate".to_string()));
+        assert!(anc.contains(&"mammal".to_string()));
+        assert!(anc.contains(&"animal".to_string()));
+        assert!(anc.contains(&"organism".to_string()));
+        // Nearest-first ordering: primate precedes organism.
+        let i_primate = anc.iter().position(|x| x == "primate").unwrap();
+        let i_org = anc.iter().position(|x| x == "organism").unwrap();
+        assert!(i_primate < i_org);
+    }
+
+    #[test]
+    fn is_a_walks_the_taxonomy() {
+        let wn = WordNet::new();
+        assert!(wn.is_a("sparrow", "animal"));
+        assert!(wn.is_a("sparrow", "organism"));
+        assert!(wn.is_a("sparrow", "bird"));
+        assert!(wn.is_a("sparrow", "sparrow")); // reflexive
+        assert!(!wn.is_a("sparrow", "plant"));
+        assert!(wn.is_a("guitar", "artifact"));
+    }
+
+    #[test]
+    fn lowest_common_hypernym_signals_relatedness() {
+        let wn = WordNet::new();
+        assert_eq!(wn.lowest_common_hypernym("dog", "cat"), Some("mammal".to_string()));
+        assert_eq!(wn.lowest_common_hypernym("dog", "eagle"), Some("animal".to_string()));
+        assert_eq!(wn.lowest_common_hypernym("dog", "car"), None);
     }
 }
