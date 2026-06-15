@@ -1,0 +1,183 @@
+// src/textgen/train.rs - Train / sample the POS-skeleton language model.
+//
+// Hand-written full-batch Adam loop over Burn's autodiff CPU backend, mirroring
+// src/ml/train.rs. Training maximises next-tag likelihood; sampling walks the
+// model autoregressively with temperature to draw fresh skeletons.
+
+use burn::backend::{Autodiff, NdArray};
+use burn::module::{AutodiffModule, Module};
+use burn::nn::loss::CrossEntropyLossConfig;
+use burn::optim::{AdamConfig, GradientsParams, Optimizer};
+use burn::record::{BinFileRecorder, FullPrecisionSettings, Recorder};
+use burn::tensor::{backend::Backend, Int, Tensor, TensorData};
+use rand::Rng;
+
+use super::model::SkeletonNet;
+use super::{id_tag, CONTEXT, END, START, VOCAB};
+use lexicon_grammaticae::WordType;
+
+/// Autodiff CPU backend used for training.
+pub type TrainBackend = Autodiff<NdArray>;
+/// Plain inference backend (what gets saved / sampled).
+pub type InferBackend = NdArray;
+/// The trained model in inference form.
+pub type InferModel = SkeletonNet<InferBackend>;
+
+/// Flattened context-window width fed to the net.
+pub const INPUT_DIM: usize = CONTEXT * VOCAB;
+/// Hidden-layer width, shared by `train` and `load` so they can't drift.
+pub const HIDDEN: usize = 128;
+
+/// Per-epoch metrics for live progress.
+pub struct EpochReport {
+    pub epoch: usize,
+    pub loss: f32,
+    pub acc: f32,
+}
+
+/// One-hot a context window of `CONTEXT` token ids into an `INPUT_DIM` row.
+fn encode_ctx(ctx: &[usize; CONTEXT]) -> Vec<f32> {
+    let mut v = vec![0.0f32; INPUT_DIM];
+    for (i, &tok) in ctx.iter().enumerate() {
+        v[i * VOCAB + tok] = 1.0;
+    }
+    v
+}
+
+/// Turn skeletons into (context -> next-tag) training pairs. Each sequence is
+/// left-padded with START and terminated with END so the model learns both how
+/// sentences begin and when to stop.
+fn make_pairs(skeletons: &[Vec<usize>]) -> (Vec<f32>, Vec<i64>) {
+    let mut xs: Vec<f32> = Vec::new();
+    let mut ys: Vec<i64> = Vec::new();
+    for seq in skeletons {
+        let mut ctx = [START; CONTEXT];
+        for &tok in seq.iter().chain(std::iter::once(&END)) {
+            xs.extend_from_slice(&encode_ctx(&ctx));
+            ys.push(tok as i64);
+            // slide the window
+            ctx.rotate_left(1);
+            ctx[CONTEXT - 1] = tok;
+        }
+    }
+    (xs, ys)
+}
+
+fn accuracy<B: Backend>(logits: &Tensor<B, 2>, targets: &[i64]) -> f32 {
+    let pred = logits.clone().argmax(1).into_data().to_vec::<i64>().unwrap();
+    let correct = pred.iter().zip(targets).filter(|(a, b)| a == b).count();
+    correct as f32 / targets.len().max(1) as f32
+}
+
+/// Train a skeleton model on `skeletons`, reporting each epoch.
+pub fn train<F>(skeletons: &[Vec<usize>], epochs: usize, lr: f64, mut on_epoch: F) -> InferModel
+where
+    F: FnMut(EpochReport),
+{
+    let device = Default::default();
+    let mut model = SkeletonNet::<TrainBackend>::new(&device, INPUT_DIM, HIDDEN, VOCAB);
+    let mut optim = AdamConfig::new().init();
+
+    let (xs, ys) = make_pairs(skeletons);
+    let n = ys.len();
+    let x = Tensor::<TrainBackend, 2>::from_data(TensorData::new(xs, [n, INPUT_DIM]), &device);
+    let y = Tensor::<TrainBackend, 1, Int>::from_data(TensorData::new(ys.clone(), [n]), &device);
+
+    for epoch in 1..=epochs {
+        let logits = model.forward(x.clone());
+        let loss = CrossEntropyLossConfig::new()
+            .init(&device)
+            .forward(logits.clone(), y.clone());
+        let loss_value = loss.clone().into_scalar();
+
+        let grads = loss.backward();
+        let grads = GradientsParams::from_grads(grads, &model);
+        model = optim.step(lr, model, grads);
+
+        let acc = accuracy(&model.forward(x.clone()), &ys);
+        on_epoch(EpochReport { epoch, loss: loss_value, acc });
+    }
+
+    model.valid()
+}
+
+/// Softmax a logits row in-place-ish, returning probabilities.
+fn softmax(logits: &[f32], temperature: f32) -> Vec<f32> {
+    let t = temperature.max(1e-3);
+    let max = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    let exps: Vec<f32> = logits.iter().map(|l| ((l - max) / t).exp()).collect();
+    let sum: f32 = exps.iter().sum();
+    exps.iter().map(|e| e / sum).collect()
+}
+
+/// Sample one token id from a probability vector.
+fn sample_from<R: Rng>(probs: &[f32], rng: &mut R) -> usize {
+    let r: f32 = rng.gen::<f32>();
+    let mut acc = 0.0;
+    for (i, &p) in probs.iter().enumerate() {
+        acc += p;
+        if r <= acc {
+            return i;
+        }
+    }
+    probs.len() - 1
+}
+
+/// Autoregressively sample a fresh skeleton (sequence of `WordType`s). Stops at
+/// END or `max_len`. `temperature` > 1 diversifies, < 1 sharpens.
+pub fn sample<R: Rng>(
+    model: &InferModel,
+    rng: &mut R,
+    temperature: f32,
+    max_len: usize,
+) -> Vec<WordType> {
+    let device = Default::default();
+    let mut ctx = [START; CONTEXT];
+    let mut out: Vec<WordType> = Vec::new();
+
+    for _ in 0..max_len {
+        let row = encode_ctx(&ctx);
+        let x = Tensor::<InferBackend, 2>::from_data(
+            TensorData::new(row, [1, INPUT_DIM]),
+            &device,
+        );
+        let logits = model.forward(x).into_data().to_vec::<f32>().unwrap();
+        let probs = softmax(&logits, temperature);
+        let tok = sample_from(&probs, rng);
+
+        if tok == END {
+            break;
+        }
+        if tok == START {
+            continue; // never emit START mid-sequence
+        }
+        match id_tag(tok) {
+            Some(t) => out.push(t),
+            None => break,
+        }
+        ctx.rotate_left(1);
+        ctx[CONTEXT - 1] = tok;
+    }
+    out
+}
+
+/// Load previously-trained weights (the recorder appends `.bin`). `None` if no
+/// file exists. Architecture must match `train` (INPUT_DIM, HIDDEN, VOCAB).
+pub fn load(path: &str) -> Option<InferModel> {
+    let device = Default::default();
+    let model = SkeletonNet::<InferBackend>::new(&device, INPUT_DIM, HIDDEN, VOCAB);
+    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let record = recorder.load(path.into(), &device).ok()?;
+    Some(model.load_record(record))
+}
+
+/// Persist the trained weights to `path` (`.bin` is appended by the recorder).
+pub fn save(model: InferModel, path: &str) -> std::io::Result<()> {
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    model
+        .save_file(path, &recorder)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+}

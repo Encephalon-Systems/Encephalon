@@ -52,3 +52,10 @@ path = "examples/generator.rs"
 name = "ml_grammar"
 path = "examples/ml_grammar.rs"
 required-features = ["ml"]
+
+# The neural sentence-skeleton generator, quarantined the same way (src/textgen/,
+# pulled in via #[path], compiled only under the `ml` feature).
+[[example]]
+name = "textgen"
+path = "examples/textgen.rs"
+required-features = ["ml"]

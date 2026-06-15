@@ -35,6 +35,11 @@ use lexicon_grammaticae::{answer, init_patterns, Lexicon, Validator};
 #[path = "../src/ml/mod.rs"]
 mod ml;
 
+// The neural sentence-skeleton generator (separate quarantined model).
+#[cfg(feature = "ml")]
+#[path = "../src/textgen/mod.rs"]
+mod textgen;
+
 fn main() {
     // Build the lexicon and grammar, then a validator over them.
     let mut lexicon = Lexicon::new();
@@ -54,6 +59,21 @@ fn main() {
         }
         model
     };
+
+    // Load the neural text generator (skeleton model + lexicon realizer).
+    #[cfg(feature = "ml")]
+    let textgen = {
+        let model = textgen::train::load(textgen::MODEL_PATH);
+        match &model {
+            Some(_) => println!("(text generator loaded — type :gen for a fresh sentence)\n"),
+            None => println!(
+                "(no text generator yet — run: cargo run --example textgen --features ml)\n"
+            ),
+        }
+        model.map(|m| (m, textgen::realize::Realizer::from_lexicon(&lexicon)))
+    };
+    #[cfg(feature = "ml")]
+    let mut rng = rand::thread_rng();
 
     println!("┌────────────────────────────────────────────────────┐");
     println!("│  Lexi — conversational grammar engine              │");
@@ -83,6 +103,24 @@ fn main() {
         if matches!(input.to_lowercase().as_str(), "quit" | "exit" | ":quit" | ":q") {
             println!("{} {}", "lexi >".magenta().bold(), "Goodbye!".cyan().bold());
             break;
+        }
+
+        // `:gen` — have Lexi compose and speak a fresh, validated sentence.
+        if matches!(input.to_lowercase().as_str(), ":gen" | "gen") {
+            #[cfg(feature = "ml")]
+            {
+                let line = match textgen.as_ref() {
+                    Some((model, realizer)) => match generate(model, realizer, &validator, &mut rng) {
+                        Some(s) => format!("Here's one I composed: {s}"),
+                        None => "I couldn't compose a clean one just now — ask again?".to_string(),
+                    },
+                    None => "I don't have a text-generation model loaded.".to_string(),
+                };
+                print_reply(&line);
+            }
+            #[cfg(not(feature = "ml"))]
+            print_reply("Text generation needs the ml build: cargo run --example lexi_chat --features ml");
+            continue;
         }
         turn += 1;
 
@@ -215,6 +253,50 @@ fn grammar_voice(rule_valid: bool, conf: f32, turn: usize) -> String {
         (false, true) => format!(
             "Strictly it doesn't parse for me, yet it sounds plausible — my trained ear is {p} on it being well-formed. Maybe it's a construction my rules don't cover. Rephrase and I'll look again?"
         ),
+    }
+}
+
+/// Compose a fresh sentence: sample a clause skeleton, realize it with lexicon
+/// words, and keep the first the Validator certifies grammatical.
+#[cfg(feature = "ml")]
+fn generate<R: rand::Rng>(
+    model: &textgen::train::InferModel,
+    realizer: &textgen::realize::Realizer,
+    validator: &Validator,
+    rng: &mut R,
+) -> Option<String> {
+    for _ in 0..400 {
+        let skel = textgen::train::sample(model, rng, 1.0, 14);
+        if !is_clause(&skel) {
+            continue;
+        }
+        for _ in 0..6 {
+            let words = realizer.realize(&skel, rng);
+            let sentence = words.join(" ");
+            if validator.is_valid(&sentence) {
+                return Some(capitalize(&sentence));
+            }
+        }
+    }
+    None
+}
+
+/// A clause has a subject before a finite verb.
+#[cfg(feature = "ml")]
+fn is_clause(skel: &[lexicon_grammaticae::WordType]) -> bool {
+    use lexicon_grammaticae::WordType::*;
+    let subj = skel.iter().position(|t| matches!(t, NounSg | NounPl | PronounSubj | PronounSg3));
+    let verb = skel.iter().position(|t| matches!(t, VerbSg | VerbPl | VerbPast | VerbBe));
+    matches!((subj, verb), (Some(s), Some(v)) if s < v)
+}
+
+/// Capitalize the first letter and add a period.
+#[cfg(feature = "ml")]
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str() + ".",
+        None => s.to_string(),
     }
 }
 
