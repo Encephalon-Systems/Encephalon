@@ -726,6 +726,31 @@ impl WordNet {
                    "football", "rugby", "volleyball", "boxing"] {
             hyp(sp, &["sport", "game"]);
         }
+        // Celestial bodies
+        for c in ["sun", "moon", "star", "comet", "asteroid"] {
+            hyp(c, &["celestial body"]);
+        }
+        hyp("planet", &["celestial body"]);
+        for p in ["earth", "mars", "venus", "jupiter", "saturn", "neptune"] {
+            hyp(p, &["planet", "celestial body"]);
+        }
+        // Weather phenomena → nature
+        for w in ["rain", "snow", "storm", "wind", "fog", "hail", "thunder",
+                  "lightning", "cloud"] {
+            hyp(w, &["weather", "nature"]);
+        }
+        // Containers → artifact
+        for c in ["bottle", "cup", "jar", "box", "bucket", "basket", "bowl",
+                  "plate", "barrel", "bag"] {
+            hyp(c, &["container", "artifact"]);
+        }
+        hyp("container", &["artifact"]);
+        // Publications → document → artifact
+        hyp("document", &["artifact"]);
+        for pub_ in ["magazine", "newspaper", "journal", "dictionary"] {
+            hyp(pub_, &["publication", "document", "artifact"]);
+        }
+        hyp("publication", &["document", "artifact"]);
 
         // ── Meronyms: X is a part of [holonyms] ──────────────────────────────
         let mut mer = |w: &str, list: &[&str]| {
