@@ -2,7 +2,7 @@
 
 **A real-time English grammar validation library and interactive shell with dynamic lexicon loading and audio-visual feedback.**
 
-Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 14,500+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback. Two optional, quarantined neural models built on it let Lexi also *judge* grammaticality (a confidence-scoring classifier) and *generate* fresh, grammatical sentences.
+Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 20,500+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback. Three optional, quarantined neural models built on it let Lexi also *judge* grammaticality (a confidence-scoring classifier), *generate* fresh, grammatical sentences, and *understand* a conversation's intent (a dialogue-act classifier).
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexicon_grammaticae_example.mp4" controls width="100%"></video>
 
@@ -10,7 +10,7 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 
 ## Features
 
-- **14,500+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more. The catalogue includes hand-authored constructions plus *systematic frame generators* (`extended_clause_frames`, `clause_frames_extended2`) that cross-product subjects, predicates, and adjuncts into thousands of guaranteed-grammatical skeletons.
+- **20,500+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more. The catalogue includes hand-authored constructions plus *systematic frame generators* (`extended_clause_frames`, `clause_frames_extended2`) that cross-product subjects, predicates, and adjuncts into thousands of guaranteed-grammatical skeletons.
 - **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, with ~18,000 generated verb forms and 6,800 noun forms.
 - **Context-Aware Disambiguation**: Resolves words with multiple parts of speech based on surrounding context. Rules cover Auxiliary preference after subject pronouns, VerbIng/NounSg after VerbBe, pre-nominal Adjective detection, and more than a dozen other context patterns.
 - **Multi-Definition Words**: A dedicated disambiguation engine handles 60+ high-frequency ambiguous words (`run`, `fast`, `good`, `light`, `that`, WH-words, etc.) with context-sensitive rule cascades.
@@ -21,10 +21,11 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 - **Grammar-Aware Chatbot** (`chatbot`): A conversational assistant that validates grammar as you chat, remembers your name and topics, and optionally speaks responses via `espeak`.
 - **Sentence Generator** (`examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
 - **Audio-Visual Feedback**: Synchronized visual pulses and optional audio beeps — green for valid, yellow for warnings, red for errors.
-- **Optional Learning Models** (`ml` feature): Two quarantined, off-by-default [Burn](https://burn.dev/) neural networks that *learn from* the engine and never modify it — see [Machine Learning](#machine-learning-optional):
-  - a **grammaticality classifier** that learns from the validator's verdicts and scores how confident it is that a sentence is well-formed, and
-  - a **sentence generator** that learns the engine's POS-tag skeletons and composes fresh, validator-certified sentences.
-  Both can speak up live in the `lexi_chat` REPL.
+- **Optional Learning Models** (`ml` feature): Three quarantined, off-by-default [Burn](https://burn.dev/) neural networks that *learn from* the engine and never modify it — see [Machine Learning](#machine-learning-optional):
+  - a **grammaticality classifier** that learns from the validator's verdicts and scores how confident it is that a sentence is well-formed,
+  - a **sentence generator** that learns the engine's POS-tag skeletons and composes fresh, validator-certified sentences, and
+  - a **conversational-understanding model** that classifies each turn's *dialogue act* (greeting, question, statement, thanks, affirm, negate, …) with a confidence/abstention guard.
+  All three speak up live in the `lexi_chat` REPL. The quarantine itself is enforced by `tests/quarantine.rs`, which fails the build if any model leaks into the engine.
 
 ---
 
@@ -184,19 +185,24 @@ DISCOURSE MARKERS (All things considered, ...)
 
 ## Machine Learning (Optional)
 
-Two **quarantined**, opt-in [Burn](https://burn.dev/) models are built *on top of*
-the grammar engine — one that judges grammaticality, one that generates sentences.
-Both obey the same strict contract:
+Three **quarantined**, opt-in [Burn](https://burn.dev/) models are built *on top
+of* the grammar engine — one that judges grammaticality, one that generates
+sentences, and one that understands a conversation. All three obey the same
+strict contract:
 
 - **Off by default.** Burn is an optional dependency behind the `ml` Cargo
-  feature. A plain `cargo build` / `cargo test` never compiles either model, so
-  the engine is completely unaffected.
-- **Never modify the engine.** They live in `src/ml/` and `src/textgen/` and are
-  pulled into the examples via `#[path]`, so the library and binary are never
-  touched. They only *read* the public engine API (the `Validator`'s verdicts and
-  POS tags, the pattern catalogue, the lexicon); their sole output is their own
-  learned weights under `src/ml/model/` and `src/textgen/model/`.
+  feature. A plain `cargo build` / `cargo test` never compiles any model, so the
+  engine is completely unaffected.
+- **Never modify the engine.** They live in `src/ml/`, `src/textgen/`, and
+  `src/convo/` and are pulled into the examples via `#[path]`, so the library and
+  binary are never touched. They only *read* the public engine API (the
+  `Validator`'s verdicts and POS tags, the pattern catalogue, the lexicon); their
+  sole output is their own learned weights under each module's `model/` folder.
 - **CPU only.** Use Burn's `ndarray` backend — no GPU or driver dependencies.
+- **Enforced, not just promised.** `tests/quarantine.rs` (a plain `cargo test`,
+  no Burn) fails if any model is declared in `lib.rs`/`main.rs`, links Burn
+  outside the quarantine, takes a mutable borrow of engine state, writes outside
+  its own `model/` folder, or drops its required `ml`-feature gate.
 
 ### 1. Grammaticality classifier (`src/ml/`)
 
@@ -248,14 +254,44 @@ Generated sentences (sampled -> realized -> validated):
 Saved skeleton model to src/textgen/model/skeleton.bin
 ```
 
+### 3. Conversational understanding (`src/convo/`)
+
+A **dialogue-act classifier**: where the other two judge and produce single
+sentences, this one *comprehends* a conversational turn, labelling its
+communicative intent across ten acts — greeting, farewell, thanks, well-being,
+identity, capability, affirm, negate, question, statement (mirroring the
+rule-based moves Lexi already recognises, but learned). The trainer synthesises
+utterances from per-act templates (content words drawn live from the lexicon),
+encodes each as a **hashed lexical bag + first-word hash + coarse POS + cue
+scalars**, and trains a 3-layer MLP to **~98 % validation accuracy**. A guardrail
+layer (`src/convo/guard.rs`) wraps inference so the model abstains — returning
+`Uncertain`/`Empty` instead of a confident wrong guess — on empty,
+out-of-distribution, or low-confidence/near-tie input.
+
+```bash
+cargo run --release --example convo --features ml
+```
+
+```text
+Understood dialogue acts:
+  greeting     ( 96.3%)  "good evening everyone"
+  question     ( 99.1%)  "what is a mountain"
+  statement    ( 99.8%)  "the small cat slept"
+Saved weights to src/convo/model/intent.bin
+```
+
 ### Use them in the chat REPL
 
-With `--features ml`, `lexi_chat` loads both models:
+With `--features ml`, `lexi_chat` loads all three models:
 
 ```bash
 cargo run --example lexi_chat --features ml
 ```
 
+- The **understanding model** reads each turn's dialogue act (shown as a dim
+  `· understood as …` aside). When the rules don't recognise a turn but it
+  confidently reads a social move, it answers that move — and a confident
+  *negate* overrides the rule backbone (so "no thanks" is declined, not thanked).
 - The **classifier becomes an active voice**: instead of canned grammar feedback,
   Lexi reacts to how well-formed your sentence is *and how confident it is*, and
   speaks up when its trained ear disagrees with the rule engine (quoting its
@@ -263,8 +299,8 @@ cargo run --example lexi_chat --features ml
 - The **generator** is on tap via the `:gen` command — Lexi composes and speaks a
   fresh, validated sentence.
 
-Without `--features ml`, `lexi_chat` behaves exactly as before — both models are
-compiled out entirely.
+Without `--features ml`, `lexi_chat` behaves exactly as before — all three models
+are compiled out entirely.
 
 ---
 
@@ -340,8 +376,8 @@ src/
 │   │   ├── rules.rs        # Plural detection heuristics
 │   │   └── sublexicon/     # Abstract, animals, body, food, health, nature, objects,
 │   │                       # people, places, transport
-│   ├── adjectives/         # 1,700+ adjectives (age, color, emotion, quality, etc.)
-│   ├── adverbs/            # 1,300+ adverbs (manner, time, place, degree, frequency, etc.)
+│   ├── adjectives/         # 2,100+ adjectives (age, color, emotion, quality, etc.)
+│   ├── adverbs/            # 1,350+ adverbs (manner, time, place, degree, frequency, etc.)
 │   ├── prepositions/       # 776 prepositions (simple, compound, spatial, temporal, etc.)
 │   ├── numbers/            # Cardinal, ordinal, fractional number forms
 │   └── semantics/          # Semantic analysis, coherence scoring, sentiment
@@ -359,6 +395,14 @@ src/
 │   ├── train.rs            # Training loop, save/load, temperature sampling
 │   ├── realize.rs          # Fill a skeleton with lexicon words (agreement-aware)
 │   └── model/skeleton.bin  # Trained weights (the module's only output)
+├── convo/                  # Quarantined Burn dialogue-act classifier (off by default; `ml`)
+│   ├── mod.rs              # Quarantine contract + dialogue-act taxonomy
+│   ├── features.rs         # Hashed lexical bag + first-word hash + POS + cue scalars
+│   ├── data.rs             # Per-act templates, template-grounded labels (lexicon vocab)
+│   ├── model.rs            # Burn MLP (multi-class)
+│   ├── train.rs            # Training loop, save/load, predict + distribution
+│   ├── guard.rs            # Inference guardrails (confidence/margin/length abstention)
+│   └── model/intent.bin    # Trained weights (the module's only output)
 ├── patterns/
 │   ├── mod.rs              # Pattern coordinator (loads all modules, prints count)
 │   ├── [160+ pattern modules — see Pattern Coverage table above]
@@ -370,11 +414,14 @@ src/
 └── examples/
     ├── generator.rs        # Random valid sentence generator (rule-based)
     ├── chatbot.rs          # Grammar-aware conversational chatbot (Lexi)
-    ├── lexi_chat.rs        # Chat REPL (optionally loads both ML models via `--features ml`)
+    ├── lexi_chat.rs        # Chat REPL (optionally loads all three ML models via `--features ml`)
     ├── ml_grammar.rs       # Trainer for the grammaticality classifier (`--features ml`)
     ├── textgen.rs          # Trainer for the neural sentence generator (`--features ml`)
+    ├── convo.rs            # Trainer for the dialogue-act classifier (`--features ml`)
     ├── diagnose_patterns.rs
     └── lexi.rs
+
+tests/quarantine.rs        # Executable guardrails enforcing the ML quarantine
 ```
 
 ### Key Components
@@ -398,7 +445,7 @@ src/
 | [`messagio`](https://codeberg.org/VulpesPhantasma/messagio) | Enhanced messaging and audio-visual effects (pulsing, spinners, sound). |
 | [`rand`](https://crates.io/crates/rand) | Random number generation for the sentence generator and chatbot. |
 | `cfg-if` | Conditional compilation macros for cross-platform compatibility. |
-| [`burn`](https://crates.io/crates/burn) *(optional, `ml` feature)* | Deep-learning framework for the quarantined grammaticality model. Not compiled unless `--features ml` is passed. |
+| [`burn`](https://crates.io/crates/burn) *(optional, `ml` feature)* | Deep-learning framework for the three quarantined models (grammaticality, sentence generation, conversational understanding). Not compiled unless `--features ml` is passed. |
 
 ---
 
