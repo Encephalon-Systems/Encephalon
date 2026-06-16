@@ -192,8 +192,11 @@ fn print_reply(reply: &str) {
 // ===========================================================================
 
 /// Decide the turn's reply, blending the three models around the rule backbone:
+///   0. A confident `Negate` overrides the rule reply outright — the rules'
+///      substring matching misfires on negations (e.g. "no thanks" trips the
+///      "thanks" branch and replies "You're welcome!"), so convo's read wins.
 ///   1. If the rules fell back to canned grammar feedback but convo confidently
-///      reads a *social* act, answer that act (convo extends small-talk cover).
+///      reads any other *social* act, answer that act (extends small-talk cover).
 ///   2. Otherwise hand off to ml's grammar voice (which itself keeps real content
 ///      and only reshapes grammar-feedback turns).
 #[cfg(feature = "ml")]
@@ -205,6 +208,13 @@ fn compose_reply(
     rule_reply: String,
     turn: usize,
 ) -> String {
+    // Step 0: a confident negation overrides the rule backbone, whatever it said.
+    if let Some(Understanding::Act { act: convo::Act::Negate, .. }) = understanding {
+        if let Some(spoken) = social_response(convo::Act::Negate) {
+            return spoken.to_string();
+        }
+    }
+
     // Step 1: convo takeover for un-recognised social turns.
     if RULE_GRAMMAR_FEEDBACK.iter().any(|c| *c == rule_reply) {
         if let Some(Understanding::Act { act, .. }) = understanding {
