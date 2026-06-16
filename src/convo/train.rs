@@ -146,6 +146,17 @@ pub fn predict_top(
         .collect()
 }
 
+/// Full per-act softmax distribution for each utterance (one inner Vec of length
+/// NUM_ACTS per row). Lets the guardrail layer inspect confidence AND margin.
+pub fn distribution(model: &ConvoNet<InferBackend>, rows: &[Vec<f32>], dim: usize) -> Vec<Vec<f32>> {
+    let Some(x) = tensor_of(rows, dim) else {
+        return Vec::new();
+    };
+    let probs = softmax(model.forward(x), 1);
+    let data = probs.into_data().to_vec::<f32>().unwrap();
+    data.chunks(NUM_ACTS).map(|c| c.to_vec()).collect()
+}
+
 fn tensor_of(rows: &[Vec<f32>], dim: usize) -> Option<Tensor<InferBackend, 2>> {
     if rows.is_empty() {
         return None;

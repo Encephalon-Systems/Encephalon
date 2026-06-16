@@ -38,6 +38,7 @@
 
 pub mod data;
 pub mod features;
+pub mod guard;
 pub mod model;
 pub mod train;
 

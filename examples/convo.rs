@@ -18,7 +18,7 @@ use lexicon_grammaticae::lexicon::Lexicon;
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::Validator;
 
-use convo::{act_name, data, id_act, features, train};
+use convo::{act_name, data, guard, id_act, features, train};
 
 fn main() {
     println!("== Conversational understanding: dialogue-act classifier (Burn, quarantined) ==\n");
@@ -93,6 +93,24 @@ fn main() {
     {
         let name = id_act(cls).map(act_name).unwrap_or("?");
         println!("  {:<12} ({:>4.1}%)  \"{}\"", name, conf * 100.0, s);
+    }
+
+    // 4b. Guardrails: abstain instead of confidently mislabelling. Edge cases
+    //     the raw classifier would otherwise force into some class.
+    println!("\nGuarded understanding (abstains when unsure):");
+    let long_turn = "well anyway ".repeat(40); // far longer than any training turn
+    let edge: [&str; 6] = [
+        "good evening everyone",      // confident greeting
+        "",                           // empty -> Empty
+        "asdf qwerty zxcv plover",    // gibberish -> uncertain
+        "maybe perhaps possibly",     // vague -> low confidence
+        long_turn.trim(),             // out-of-distribution length
+        "the small cat slept",        // confident statement
+    ];
+    for s in edge {
+        let u = guard::understand(&model, &validator, s);
+        let shown = if s.len() > 32 { format!("{}…", &s[..32]) } else { s.to_string() };
+        println!("  {}  \"{}\"", guard::describe(u), shown);
     }
 
     // 5. Persist the learned weights (the model's only output).
