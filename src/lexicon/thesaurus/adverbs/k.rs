@@ -26,5 +26,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("knottily", adv("in an intricate or perplexing manner",
             &["intricately", "perplexingly", "tortuously"],
             &["simply", "plainly"])),
+        ("knowledgeably", adv("in a way that shows great knowledge or understanding",
+            &["expertly", "authoritatively", "competently"],
+            &["ignorantly", "cluelessly"])),
+        ("kiddingly", adv("in a teasing, joking manner",
+            &["teasingly", "jokingly", "playfully"],
+            &["seriously", "earnestly"])),
+        ("kindheartedly", adv("in a kind and sympathetic way",
+            &["compassionately", "benevolently", "tenderly"],
+            &["callously", "cruelly"])),
     ]
 }

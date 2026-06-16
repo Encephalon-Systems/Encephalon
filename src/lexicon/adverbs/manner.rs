@@ -101,6 +101,24 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "diligently", "conscientiously", "meticulously", "thoroughly",
         "earnestly", "zealously", "fervently", "passionately",
     ]);
-    
+
+    // Additional manner adverbs (expansion).
+    count += add(lexicon, &[
+        "gorgeously", "graciously", "grandly", "graphically", "grotesquely",
+        "grumpily", "gauchely", "gloriously", "gluttonously", "girlishly",
+        "jokingly", "jaggedly", "joltingly", "jocularly", "jumpily",
+        "knowledgeably", "kiddingly", "kindheartedly",
+        "questionably", "quarrelsomely", "quizzingly", "quakingly",
+        "verbosely", "vapidly", "vexatiously", "vindictively", "viscerally",
+        "vivaciously", "variably",
+        "watchfully", "waveringly", "weightily", "wholesomely", "wondrously",
+        "woodenly", "wordlessly", "wretchedly", "winningly", "witheringly",
+        "abrasively", "brusquely", "curtly", "tactfully", "tactlessly",
+        "sullenly", "wistfully", "ruefully", "smugly", "sheepishly",
+        "candidly", "bluntly", "tersely", "succinctly", "eloquently",
+        "incoherently", "haltingly", "breathlessly", "wheezily",
+        "decisively", "tentatively", "gingerly", "deftly", "clumsily",
+    ]);
+
     count
 }
