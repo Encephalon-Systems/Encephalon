@@ -31,6 +31,17 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "reddish", "bluish", "greenish", "yellowish", "purplish",
         "brownish", "grayish", "whitish", "blackish",
     ]);
-    
+
+    // Additional shades and named colors (expansion).
+    count += add(lexicon, &[
+        "scarlet", "crimson", "ruby", "burgundy", "claret", "rose", "blush",
+        "fuchsia", "amber", "saffron", "mustard", "ochre", "sepia", "umber",
+        "russet", "rust", "chestnut", "auburn", "ginger", "hazel", "emerald",
+        "jade", "sage", "chartreuse", "azure", "cerulean", "cobalt", "sapphire",
+        "periwinkle", "aquamarine", "mauve", "lilac", "plum", "amethyst",
+        "charcoal", "slate", "ash", "pewter", "platinum", "ebony", "jet",
+        "khaki", "taupe", "apricot", "tangerine", "vermilion", "wine",
+    ]);
+
     count
 }

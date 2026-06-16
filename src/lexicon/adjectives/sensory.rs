@@ -80,6 +80,17 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "blurry", "fuzzy", "out-of-focus", "sharp", "crisp", "vivid",
         "colorful", "monochrome", "faded", "washed-out", "vibrant",
     ]);
-    
+
+    // Additional textures, tastes, smells, and sounds (expansion).
+    count += add(lexicon, &[
+        "lukewarm", "tepid", "icy", "frosty", "balmy", "muggy", "humid", "arid",
+        "clammy", "leathery", "rubbery", "doughy", "flaky", "crumbly", "stringy",
+        "sinewy", "brittle", "supple", "pliable", "coarse", "abrasive", "glassy",
+        "feathery", "downy", "plush", "umami", "peppery", "vinegary", "syrupy",
+        "sugary", "tart", "bittersweet", "fizzy", "tinkling", "jingling",
+        "clanging", "gurgling", "whirring", "droning", "warbling", "chirping",
+        "murmuring", "rustling", "sizzling", "crackly", "booming", "tinny",
+    ]);
+
     count
 }

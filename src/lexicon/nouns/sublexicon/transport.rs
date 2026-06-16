@@ -53,4 +53,14 @@ fn load_infrastructure(lexicon: &mut Lexicon) {
         "runway", "terminal", "platform",
         "track", "lane", "intersection",
     ]);
+
+    // Additional vehicles and craft (expansion).
+    add(lexicon, &[
+        "airliner", "glider", "blimp", "airship", "zeppelin", "canoe", "kayak",
+        "raft", "barge", "tanker", "freighter", "submarine", "trolley",
+        "monorail", "locomotive", "ambulance", "tractor", "bulldozer",
+        "forklift", "limousine", "sedan", "hatchback", "minivan", "rickshaw",
+        "moped", "unicycle", "tricycle", "gondola", "dinghy", "schooner",
+        "hovercraft", "snowmobile", "sleigh", "trailer", "caravan",
+    ]);
 }

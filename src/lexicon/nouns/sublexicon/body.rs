@@ -35,4 +35,14 @@ pub fn load(lexicon: &mut Lexicon) {
         "artery", "tendon", "ligament", "kidney", "liver", "tonsil",
         "larynx", "gizzard", "girth",
     ]);
+
+    // Additional anatomy (expansion).
+    add(lexicon, &[
+        "abdomen", "waist", "buttock", "spleen", "pancreas", "intestine",
+        "bladder", "gland", "cartilage", "marrow", "follicle", "iris", "pupil",
+        "retina", "cornea", "molar", "incisor", "collarbone", "femur", "tibia",
+        "pelvis", "skull", "vertebra", "esophagus", "trachea", "diaphragm",
+        "appendix", "colon", "womb", "uterus", "ovary", "fingernail", "toenail",
+        "cuticle", "dimple", "freckle", "callus", "eardrum", "sinus", "biceps",
+    ]);
 }

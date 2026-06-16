@@ -53,6 +53,16 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "spotless", "immaculate", "filthy", "grimy", "soiled", "pristine",
         "shabby", "dilapidated", "run-down", "decrepit", "ramshackle",
     ]);
-    
+
+    // Additional health/condition adjectives (expansion).
+    count += add(lexicon, &[
+        "bedridden", "comatose", "convalescent", "recovering", "ailing",
+        "queasy", "woozy", "groggy", "lethargic", "sluggish", "spry", "hale",
+        "hearty", "vigorous", "infirm", "rickety", "gaunt", "emaciated",
+        "malnourished", "dehydrated", "bloated", "puffy", "winded", "breathless",
+        "wheezy", "limping", "bandaged", "concussed", "scabbed", "blistered",
+        "sunburned", "frostbitten", "convulsing", "trembling", "shivering",
+    ]);
+
     count
 }

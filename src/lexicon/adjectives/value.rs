@@ -41,6 +41,17 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "disposable", "reusable", "recyclable", "biodegradable",
         "sustainable", "renewable", "finite", "infinite", "limitless",
     ]);
-    
+
+    // Additional value/worth adjectives (expansion).
+    count += add(lexicon, &[
+        "cost-effective", "economical", "thrifty", "worthwhile", "lucrative",
+        "gainful", "rewarding", "fruitful", "fruitless", "futile", "pointless",
+        "meaningful", "meaningless", "negligible", "marginal", "nominal",
+        "paramount", "pivotal", "dispensable", "redundant", "superfluous",
+        "surplus", "obsolete", "outdated", "cutting-edge", "state-of-the-art",
+        "top-notch", "first-rate", "second-rate", "world-class", "overrated",
+        "underrated", "unbeatable", "matchless", "peerless", "unrivaled",
+    ]);
+
     count
 }
