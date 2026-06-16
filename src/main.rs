@@ -720,6 +720,15 @@ fn show_thesaurus(lexicon: &Lexicon, command: &str, word: &str) {
         if !entry.hypernyms.is_empty() {
             println!("  {} {}", "Broader:".cyan().bold(), entry.hypernyms.join(", "));
         }
+        // Full ancestor chain to the taxonomy root, shown when it goes deeper
+        // than the immediate parents (e.g. dog → mammal → animal → organism).
+        if entry.ancestors.len() > entry.hypernyms.len() {
+            let chain = std::iter::once(entry.word.clone())
+                .chain(entry.ancestors.iter().cloned())
+                .collect::<Vec<_>>()
+                .join(" → ");
+            println!("  {} {}", "Ancestry:".cyan().bold(), chain);
+        }
         if !entry.hyponyms.is_empty() {
             println!("  {} {}", "Kinds:".cyan().bold(), entry.hyponyms.join(", "));
         }

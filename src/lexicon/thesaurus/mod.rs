@@ -42,8 +42,12 @@ pub struct LexicalEntry {
     pub word: String,
     pub senses: Vec<WordSense>,
     pub related: Vec<String>,
-    /// Broader categories this word falls under ("dog" → mammal, animal).
+    /// Broader categories this word falls under, *immediate* parents only
+    /// ("dog" → mammal, animal).
     pub hypernyms: Vec<String>,
+    /// The full transitive ancestor chain to the taxonomy root, nearest-first
+    /// ("dog" → mammal, animal, vertebrate, organism). A superset of `hypernyms`.
+    pub ancestors: Vec<String>,
     /// More specific kinds of this word ("animal" → dog, cat).
     pub hyponyms: Vec<String>,
     /// What this word is a part of ("wheel" → car, bicycle).
@@ -166,6 +170,7 @@ pub fn lookup(word: &str) -> Option<LexicalEntry> {
 
     // 4. Structural relations from WordNet: broader/narrower terms and part-of.
     let hypernyms = WORDNET.get_hypernyms(&key);
+    let ancestors = WORDNET.get_all_hypernyms(&key);
     let hyponyms = WORDNET.get_hyponyms(&key);
     let part_of = WORDNET.get_parts_of(&key);
     let parts = WORDNET.get_parts(&key);
@@ -197,6 +202,7 @@ pub fn lookup(word: &str) -> Option<LexicalEntry> {
         senses,
         related,
         hypernyms,
+        ancestors,
         hyponyms,
         part_of,
         parts,
@@ -418,6 +424,10 @@ mod tests {
         // Broader/narrower terms.
         let dog = lookup("dog").expect("dog should be known");
         assert!(dog.hypernyms.iter().any(|h| h == "animal"));
+        // The full ancestor chain reaches the root and is a superset of the
+        // immediate hypernyms.
+        assert!(dog.ancestors.iter().any(|a| a == "organism"));
+        assert!(dog.ancestors.len() > dog.hypernyms.len());
         let animal = lookup("animal").expect("animal should be known via hyponyms");
         assert!(animal.hyponyms.iter().any(|h| h == "dog"));
 
