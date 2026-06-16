@@ -59,3 +59,10 @@ required-features = ["ml"]
 name = "textgen"
 path = "examples/textgen.rs"
 required-features = ["ml"]
+
+# The conversational-understanding model (dialogue-act classifier), quarantined
+# the same way (src/convo/, pulled in via #[path], compiled only under `ml`).
+[[example]]
+name = "convo"
+path = "examples/convo.rs"
+required-features = ["ml"]

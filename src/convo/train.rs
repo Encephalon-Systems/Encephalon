@@ -1,0 +1,184 @@
+// src/convo/train.rs - Manual training loop (full-batch Adam + cross-entropy).
+//
+// Mirrors src/ml/train.rs but for the multi-class dialogue-act net: same hand-
+// written loop over the CPU autodiff backend, printing accuracy each epoch.
+
+use burn::backend::{Autodiff, NdArray};
+use burn::module::{AutodiffModule, Module};
+use burn::nn::loss::CrossEntropyLossConfig;
+use burn::optim::{AdamConfig, GradientsParams, Optimizer};
+use burn::record::{BinFileRecorder, FullPrecisionSettings, Recorder};
+use burn::tensor::{activation::softmax, backend::Backend, Int, Tensor, TensorData};
+
+use super::data::Sample;
+use super::model::ConvoNet;
+use super::NUM_ACTS;
+
+/// Autodiff-wrapped CPU backend used for training.
+pub type TrainBackend = Autodiff<NdArray>;
+/// Plain inference backend (what gets saved).
+pub type InferBackend = NdArray;
+/// The trained model in inference form.
+pub type InferModel = ConvoNet<InferBackend>;
+
+/// Hidden-layer width. Defined once so `train` and `load` reconstruct the same
+/// architecture before reading weights.
+pub const HIDDEN: usize = 128;
+
+/// Per-epoch metrics, surfaced so the example can print progress live.
+pub struct EpochReport {
+    pub epoch: usize,
+    pub loss: f32,
+    pub train_acc: f32,
+    pub val_acc: f32,
+}
+
+fn feature_tensor<B: Backend>(rows: &[Sample], dim: usize, device: &B::Device) -> Tensor<B, 2> {
+    let n = rows.len();
+    let mut flat = Vec::with_capacity(n * dim);
+    for s in rows {
+        flat.extend_from_slice(&s.x);
+    }
+    Tensor::<B, 2>::from_data(TensorData::new(flat, [n, dim]), device)
+}
+
+fn label_tensor<B: Backend>(rows: &[Sample], device: &B::Device) -> Tensor<B, 1, Int> {
+    let ys: Vec<i64> = rows.iter().map(|s| s.y).collect();
+    Tensor::<B, 1, Int>::from_data(TensorData::new(ys, [rows.len()]), device)
+}
+
+fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
+    let preds: Vec<i64> = logits.clone().argmax(1).into_data().to_vec::<i64>().unwrap();
+    let correct = preds
+        .iter()
+        .zip(rows.iter())
+        .filter(|(p, s)| **p == s.y)
+        .count();
+    correct as f32 / rows.len().max(1) as f32
+}
+
+/// Train the dialogue-act classifier, invoking `on_epoch` after each epoch.
+pub fn train<F>(
+    train: &[Sample],
+    val: &[Sample],
+    dim: usize,
+    epochs: usize,
+    lr: f64,
+    mut on_epoch: F,
+) -> ConvoNet<InferBackend>
+where
+    F: FnMut(EpochReport),
+{
+    let device = Default::default();
+    let mut model = ConvoNet::<TrainBackend>::new(&device, dim, HIDDEN, NUM_ACTS);
+    let mut optim = AdamConfig::new().init();
+
+    let x_train = feature_tensor::<TrainBackend>(train, dim, &device);
+    let y_train = label_tensor::<TrainBackend>(train, &device);
+
+    for epoch in 1..=epochs {
+        let logits = model.forward(x_train.clone());
+        let loss = CrossEntropyLossConfig::new()
+            .init(&device)
+            .forward(logits.clone(), y_train.clone());
+        let loss_value = loss.clone().into_scalar();
+
+        let grads = loss.backward();
+        let grads = GradientsParams::from_grads(grads, &model);
+        model = optim.step(lr, model, grads);
+
+        // Evaluate with the inference view so dropout is disabled.
+        let eval = model.valid();
+        let train_acc = accuracy(&eval.forward(infer_x(train, dim)), train);
+        let val_acc = if val.is_empty() {
+            f32::NAN
+        } else {
+            accuracy(&eval.forward(infer_x(val, dim)), val)
+        };
+
+        on_epoch(EpochReport {
+            epoch,
+            loss: loss_value,
+            train_acc,
+            val_acc,
+        });
+    }
+
+    model.valid()
+}
+
+/// Build an inference-backend feature tensor from samples.
+fn infer_x(rows: &[Sample], dim: usize) -> Tensor<InferBackend, 2> {
+    let device = Default::default();
+    feature_tensor::<InferBackend>(rows, dim, &device)
+}
+
+/// Predict the dialogue-act class id for each encoded utterance.
+pub fn predict(model: &ConvoNet<InferBackend>, rows: &[Vec<f32>], dim: usize) -> Vec<i64> {
+    tensor_of(rows, dim)
+        .map(|x| model.forward(x).argmax(1).into_data().to_vec::<i64>().unwrap())
+        .unwrap_or_default()
+}
+
+/// Predict the class id AND its softmax confidence for each utterance.
+pub fn predict_top(
+    model: &ConvoNet<InferBackend>,
+    rows: &[Vec<f32>],
+    dim: usize,
+) -> Vec<(usize, f32)> {
+    let n = rows.len();
+    let Some(x) = tensor_of(rows, dim) else {
+        return Vec::new();
+    };
+    let probs = softmax(model.forward(x), 1);
+    let data = probs.into_data().to_vec::<f32>().unwrap();
+    (0..n)
+        .map(|i| {
+            let row = &data[i * NUM_ACTS..(i + 1) * NUM_ACTS];
+            let mut best = 0;
+            for c in 1..NUM_ACTS {
+                if row[c] > row[best] {
+                    best = c;
+                }
+            }
+            (best, row[best])
+        })
+        .collect()
+}
+
+fn tensor_of(rows: &[Vec<f32>], dim: usize) -> Option<Tensor<InferBackend, 2>> {
+    if rows.is_empty() {
+        return None;
+    }
+    let device = Default::default();
+    let n = rows.len();
+    let mut flat = Vec::with_capacity(n * dim);
+    for r in rows {
+        flat.extend_from_slice(r);
+    }
+    Some(Tensor::<InferBackend, 2>::from_data(
+        TensorData::new(flat, [n, dim]),
+        &device,
+    ))
+}
+
+/// Load previously-trained weights from `path` (the recorder appends `.bin`).
+/// The architecture must match what `train` produced.
+pub fn load(path: &str, dim: usize) -> Option<ConvoNet<InferBackend>> {
+    let device = Default::default();
+    let model = ConvoNet::<InferBackend>::new(&device, dim, HIDDEN, NUM_ACTS);
+    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let record = recorder.load(path.into(), &device).ok()?;
+    Some(model.load_record(record))
+}
+
+/// Persist the trained weights to `path` (`.bin` is appended by the recorder).
+pub fn save(model: ConvoNet<InferBackend>, path: &str) -> std::io::Result<()> {
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    model
+        .save_file(path, &recorder)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+}
