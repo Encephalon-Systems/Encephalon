@@ -584,5 +584,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("evocative", adj("bringing strong images, memories, or feelings to mind",
             &["suggestive", "reminiscent", "haunting", "vivid"],
             &["bland", "unmemorable"])),
+        ("economical", adj("giving good value or service in relation to cost; thrifty",
+            &["thrifty", "frugal", "cost-effective", "sparing"],
+            &["wasteful", "extravagant"])),
     ]
 }

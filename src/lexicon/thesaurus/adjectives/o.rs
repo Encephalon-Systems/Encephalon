@@ -374,5 +374,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("outermost", adj("furthest from the center",
             &["farthest", "outlying", "peripheral", "extreme"],
             &["innermost", "central"])),
+        ("ochre", adj("of a pale brownish-yellow color",
+            &["yellow-brown", "amber", "mustard", "tawny"],
+            &[])),
+        ("overeager", adj("excessively keen or impatient",
+            &["overzealous", "overenthusiastic", "impatient"],
+            &["indifferent", "reluctant"])),
+        ("overladen", adj("loaded with too great a burden",
+            &["overloaded", "overburdened", "weighed-down"],
+            &["unladen", "empty"])),
     ]
 }

@@ -740,5 +740,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("mummified", adj("preserved like a mummy; dried and shriveled",
             &["preserved", "desiccated", "embalmed", "shriveled"],
             &["fresh", "decayed"])),
+        ("mauve", adj("of a pale purple color",
+            &["lilac", "violet", "lavender"],
+            &[])),
+        ("murmuring", adj("making a low, continuous, indistinct sound",
+            &["muttering", "rumbling", "whispering", "burbling"],
+            &["silent", "blaring"])),
+        ("mustard", adj("of a dull yellow color",
+            &["yellow", "ochre", "amber"],
+            &[])),
     ]
 }

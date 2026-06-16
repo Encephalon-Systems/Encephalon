@@ -89,5 +89,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("keen-eyed", adj("quick to notice things; sharp-sighted",
             &["observant", "sharp-eyed", "perceptive", "eagle-eyed"],
             &["unobservant", "oblivious"])),
+        ("khaki", adj("of a dull yellowish-brown color",
+            &["tan", "drab", "olive", "sandy"],
+            &[])),
     ]
 }

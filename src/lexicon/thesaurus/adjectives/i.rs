@@ -1100,5 +1100,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("intravenous", adj("administered into or within a vein",
             &["injected", "infused"],
             &["oral", "topical"])),
+        ("infirm", adj("physically weak, especially from age or illness",
+            &["frail", "feeble", "debilitated", "ailing"],
+            &["robust", "hale"])),
     ]
 }

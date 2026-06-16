@@ -428,5 +428,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("gilt", adj("covered thinly with gold; superficially attractive",
             &["gilded", "golden", "gold-plated"],
             &["plain", "tarnished"])),
+        ("ginger", adj("of a reddish or sandy-brown color, especially of hair",
+            &["reddish", "sandy", "auburn", "russet"],
+            &[])),
+        ("gurgling", adj("making a bubbling, flowing sound",
+            &["bubbling", "babbling", "burbling"],
+            &["silent", "still"])),
     ]
 }

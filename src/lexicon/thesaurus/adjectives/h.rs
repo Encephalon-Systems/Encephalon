@@ -431,5 +431,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("huffy", adj("easily offended; irritable and sulky",
             &["touchy", "petulant", "peevish", "sulky"],
             &["good-humored", "easygoing"])),
+        ("hale", adj("strong and healthy, especially in old age",
+            &["robust", "hearty", "sound", "vigorous"],
+            &["frail", "infirm"])),
+        ("hazel", adj("of a light reddish-brown color, especially of eyes",
+            &["light-brown", "amber", "golden-brown"],
+            &[])),
     ]
 }

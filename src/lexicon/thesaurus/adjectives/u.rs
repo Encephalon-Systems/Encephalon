@@ -989,5 +989,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("unscheduled", adj("not arranged or planned in advance",
             &["unplanned", "impromptu", "spontaneous", "unexpected"],
             &["scheduled", "planned"])),
+        ("umami", adj("having a savory, brothy taste; the fifth basic taste",
+            &["savory", "brothy", "meaty"],
+            &["bland"])),
+        ("umber", adj("of a brownish color, from yellowish to dark brown",
+            &["brown", "sepia", "earthy", "tawny"],
+            &[])),
     ]
 }

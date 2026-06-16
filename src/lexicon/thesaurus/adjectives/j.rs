@@ -137,5 +137,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("jobless", adj("without paid employment",
             &["unemployed", "out-of-work", "idle"],
             &["employed", "working"])),
+        ("jet", adj("of a glossy deep-black color",
+            &["jet-black", "ebony", "pitch-black", "inky"],
+            &["white", "pale"])),
+        ("jingling", adj("making a light, ringing metallic sound",
+            &["tinkling", "chinking", "ringing"],
+            &["silent", "muffled"])),
     ]
 }

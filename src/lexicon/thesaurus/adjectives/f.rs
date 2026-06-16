@@ -710,5 +710,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("furrowed", adj("marked with deep wrinkles or grooves",
             &["wrinkled", "creased", "grooved", "lined"],
             &["smooth", "unlined"])),
+        ("fizzy", adj("producing bubbles of gas; effervescent",
+            &["effervescent", "bubbly", "carbonated", "sparkling"],
+            &["flat", "still"])),
+        ("frostbitten", adj("injured by extreme cold; nipped by frost",
+            &["frozen", "nipped", "chilblained"],
+            &["thawed", "warmed"])),
+        ("fuchsia", adj("of a vivid purplish-pink color",
+            &["magenta", "pink", "cerise"],
+            &[])),
     ]
 }

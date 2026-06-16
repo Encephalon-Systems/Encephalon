@@ -686,5 +686,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("russet", adj("of a reddish-brown color",
             &["reddish-brown", "auburn", "rust-colored", "tawny"],
             &[])),
+        ("recovering", adj("returning to health or a normal state",
+            &["convalescent", "recuperating", "mending", "healing"],
+            &["worsening", "relapsing"])),
+        ("rose", adj("of a warm pink color",
+            &["pink", "blush", "rosy"],
+            &[])),
+        ("rust", adj("of a reddish-brown color, like rust",
+            &["reddish-brown", "russet", "auburn", "copper"],
+            &[])),
+        ("rustling", adj("making a soft, light crackling sound",
+            &["whispering", "swishing", "susurrant"],
+            &["silent", "still"])),
     ]
 }

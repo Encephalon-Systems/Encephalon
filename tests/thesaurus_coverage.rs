@@ -1,0 +1,159 @@
+// tests/thesaurus_coverage.rs - Ensure the thesaurus reflects the lexicon.
+//
+// The engine's word lists (src/lexicon/<pos>/) and the authored thesaurus
+// (src/lexicon/thesaurus/<pos>/) are separate datasets that drift apart as words
+// are added to one but not the other. This test makes "the thesaurus reflects
+// the lexicon" measurable and — for adjectives — enforced: every adjective the
+// engine knows must have a thesaurus entry, except a small allowlist of tokens
+// that live in the adjective word-lists but are not dictionary adjectives
+// (determiners, quantifiers, intensifier adverbs, a few nouns).
+//
+// Adverb and noun coverage is reported (run with `--nocapture`) but not yet hard-
+// enforced — those backlogs are larger and closed incrementally.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// Every `.rs` file directly inside `rel` (one level; not recursive).
+fn files_in(rel: &str) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = fs::read_dir(root().join(rel))
+        .unwrap_or_else(|e| panic!("cannot read {rel}: {e}"))
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().map_or(false, |x| x == "rs"))
+        .collect();
+    v.sort();
+    v
+}
+
+/// All double-quoted, all-lowercase (`[a-z]` + `-`) tokens of length >= 2 in a
+/// file — i.e. the word-list entries in a lexicon sublexicon file.
+fn quoted_words(path: &Path, out: &mut BTreeSet<String>) {
+    let src = fs::read_to_string(path).unwrap();
+    let bytes = src.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            let start = i + 1;
+            let mut j = start;
+            while j < bytes.len() && bytes[j] != b'"' {
+                j += 1;
+            }
+            let tok = &src[start..j];
+            if tok.len() >= 2 && tok.bytes().all(|c| c.is_ascii_lowercase() || c == b'-') {
+                out.insert(tok.to_string());
+            }
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+}
+
+/// All thesaurus entry keys (`("word",` at the start of an entry line) under a
+/// thesaurus POS directory.
+fn thesaurus_keys(rel: &str) -> BTreeSet<String> {
+    let mut keys = BTreeSet::new();
+    for path in files_in(rel) {
+        // Only the per-letter data files (mod.rs has no entries).
+        if path.file_name().and_then(|n| n.to_str()) == Some("mod.rs") {
+            continue;
+        }
+        for line in fs::read_to_string(&path).unwrap().lines() {
+            let t = line.trim_start();
+            if let Some(rest) = t.strip_prefix("(\"") {
+                if let Some(end) = rest.find('"') {
+                    let key = &rest[..end];
+                    if !key.is_empty() {
+                        keys.insert(key.to_string());
+                    }
+                }
+            }
+        }
+    }
+    keys
+}
+
+/// Union of all quoted words across the lexicon sublexicon files under `rel`.
+fn lexicon_words(rel: &str) -> BTreeSet<String> {
+    let mut words = BTreeSet::new();
+    for path in files_in(rel) {
+        if path.file_name().and_then(|n| n.to_str()) == Some("mod.rs") {
+            continue;
+        }
+        quoted_words(&path, &mut words);
+    }
+    words
+}
+
+/// Tokens that live in the adjective word-lists but are not dictionary
+/// adjectives, so they are exempt from thesaurus coverage: determiners /
+/// quantifiers, intensifier adverbs, and a few nouns.
+const ADJ_NON_DICTIONARY: &[&str] = &[
+    // intensifier / degree adverbs
+    "absolutely", "completely", "extremely", "incredibly", "moderately", "quite",
+    "rather", "slightly", "somewhat", "totally", "unbelievably", "utterly", "very",
+    // determiners / quantifiers
+    "all", "any", "both", "each", "either", "enough", "every", "neither", "no",
+    "none", "own", "some",
+    // nouns that ended up in adjective lists
+    "quarter", "runner", "sale",
+];
+
+#[test]
+fn thesaurus_reflects_every_lexicon_adjective() {
+    let lex = lexicon_words("src/lexicon/adjectives");
+    let thes = thesaurus_keys("src/lexicon/thesaurus/adjectives");
+    let allow: BTreeSet<String> = ADJ_NON_DICTIONARY.iter().map(|s| s.to_string()).collect();
+
+    let missing: Vec<String> = lex
+        .difference(&thes)
+        .filter(|w| !allow.contains(*w))
+        .cloned()
+        .collect();
+
+    assert!(
+        missing.is_empty(),
+        "{} lexicon adjective(s) have no thesaurus entry (add them under \
+         src/lexicon/thesaurus/adjectives/, or, if not a real adjective, to \
+         ADJ_NON_DICTIONARY): {:?}",
+        missing.len(),
+        missing
+    );
+
+    // Guard the allowlist against rot: every exemption must still be a lexicon
+    // adjective that genuinely lacks a thesaurus entry.
+    let stale: Vec<&str> = ADJ_NON_DICTIONARY
+        .iter()
+        .filter(|w| !lex.contains(**w) || thes.contains(**w))
+        .copied()
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "stale ADJ_NON_DICTIONARY exemptions (no longer needed): {stale:?}"
+    );
+}
+
+#[test]
+fn report_thesaurus_coverage() {
+    for (pos, lex_dir, thes_dir) in [
+        ("adjectives", "src/lexicon/adjectives", "src/lexicon/thesaurus/adjectives"),
+        ("adverbs", "src/lexicon/adverbs", "src/lexicon/thesaurus/adverbs"),
+        ("nouns", "src/lexicon/nouns/sublexicon", "src/lexicon/thesaurus/nouns"),
+    ] {
+        let lex = lexicon_words(lex_dir);
+        let thes = thesaurus_keys(thes_dir);
+        let covered = lex.iter().filter(|w| thes.contains(*w)).count();
+        let gap = lex.len() - covered;
+        let pct = if lex.is_empty() { 100.0 } else { covered as f64 * 100.0 / lex.len() as f64 };
+        println!(
+            "coverage: {pos:<10} {covered}/{} lexicon words reflected ({pct:.1}%), {gap} missing",
+            lex.len()
+        );
+    }
+}

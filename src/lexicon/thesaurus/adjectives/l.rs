@@ -467,5 +467,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("low-key", adj("modest and restrained; not showy",
             &["understated", "subdued", "muted", "restrained"],
             &["flamboyant", "ostentatious"])),
+        ("laden", adj("heavily loaded or weighed down",
+            &["loaded", "burdened", "weighted", "encumbered"],
+            &["unladen", "empty"])),
+        ("leathery", adj("having a tough, hard texture like leather",
+            &["tough", "wrinkled", "weathered", "coriaceous"],
+            &["tender", "soft"])),
+        ("lilac", adj("of a pale pinkish-purple color",
+            &["mauve", "violet", "lavender"],
+            &[])),
+        ("limping", adj("walking with difficulty due to an injured leg",
+            &["hobbling", "lame", "halting"],
+            &["striding"])),
     ]
 }

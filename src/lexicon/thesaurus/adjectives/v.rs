@@ -287,5 +287,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("voluntary", adj("done, given, or acting of one's own free will",
             &["willing", "elective", "discretionary", "unforced"],
             &["compulsory", "mandatory"])),
+        ("vermilion", adj("of a brilliant red or scarlet color",
+            &["scarlet", "crimson", "cinnabar"],
+            &[])),
     ]
 }
