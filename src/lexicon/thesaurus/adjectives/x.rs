@@ -41,5 +41,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("xyloid", adj("resembling wood in texture or substance",
             &["woody", "ligneous"],
             &[])),
+        ("xerophytic", adj("adapted to surviving in very dry conditions",
+            &["drought-resistant", "desert-adapted", "arid-tolerant"],
+            &["hydrophytic", "moisture-loving"])),
+        ("xanthochroic", adj("having a yellowish or fair complexion",
+            &["fair", "yellowish", "blond"],
+            &["dark", "swarthy"])),
+        ("xylophagous", adj("feeding on or boring into wood",
+            &["wood-eating", "wood-boring"],
+            &[])),
+        ("xenodochial", adj("friendly and hospitable to strangers",
+            &["hospitable", "welcoming", "gracious"],
+            &["inhospitable", "unwelcoming"])),
     ]
 }

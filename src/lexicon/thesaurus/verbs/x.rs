@@ -13,5 +13,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("xerocopy", verb("reproduce by xerographic copying",
             &["photocopy", "copy", "duplicate"],
             &[])),
+        ("xeriscape", verb("landscape using drought-resistant plants to save water",
+            &["landscape", "plant", "cultivate"],
+            &[])),
+        ("xylograph", verb("engrave a design on or print from a wood block",
+            &["engrave", "carve", "incise", "etch"],
+            &[])),
     ]
 }

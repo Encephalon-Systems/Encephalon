@@ -118,5 +118,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("quaternize", verb("convert into a quaternary chemical compound",
             &["alkylate", "convert"],
             &[])),
+        ("quirt", verb("strike with a short riding whip",
+            &["whip", "lash", "flog", "switch"],
+            &["pat", "stroke"])),
+        ("quadrille", verb("perform a square dance for four couples",
+            &["dance", "step", "promenade"],
+            &[])),
+        ("quoin", verb("secure or wedge firmly in place",
+            &["wedge", "brace", "fix", "fasten"],
+            &["loosen", "free"])),
     ]
 }

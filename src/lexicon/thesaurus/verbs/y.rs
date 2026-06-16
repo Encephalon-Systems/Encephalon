@@ -61,5 +61,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("yean", verb("give birth, as a ewe or goat",
             &["lamb", "bear", "birth"],
             &[])),
+        ("yatter", verb("talk rapidly and at length about trivial matters",
+            &["chatter", "prattle", "babble", "natter"],
+            &["hush", "quiet"])),
+        ("yomp", verb("march laboriously while carrying heavy equipment",
+            &["trek", "tramp", "slog", "march"],
+            &["stroll", "saunter"])),
+        ("yump", verb("leave the ground when driving over a rise or bump",
+            &["jump", "leap", "vault"],
+            &[])),
     ]
 }

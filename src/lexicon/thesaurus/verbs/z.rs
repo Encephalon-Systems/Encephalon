@@ -40,5 +40,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("zonk", verb("stun, stupefy, or strike heavily",
             &["stun", "stupefy", "knock", "daze"],
             &[])),
+        ("zhuzh", verb("make more lively, stylish, or appealing",
+            &["spruce", "primp", "jazz", "enliven"],
+            &["dull", "drab"])),
+        ("zizz", verb("take a short sleep; nap",
+            &["nap", "doze", "snooze", "slumber"],
+            &["wake", "rouse"])),
     ]
 }
