@@ -673,6 +673,60 @@ impl WordNet {
         hyp("waterway", &["nature"]);
         hyp("body of water", &["nature"]);
 
+        // ── More abstract / domain taxonomies ────────────────────────────────
+        // Colors
+        for c in ["red", "yellow", "green", "blue", "purple", "pink", "brown",
+                  "black", "white", "gray"] {
+            hyp(c, &["color"]);
+        }
+        // Shapes
+        for s in ["circle", "square", "triangle", "rectangle", "oval", "sphere",
+                  "cube", "cylinder", "cone", "pyramid"] {
+            hyp(s, &["shape"]);
+        }
+        // Metals → metal → material → substance
+        hyp("metal", &["material", "substance"]);
+        hyp("material", &["substance"]);
+        for m in ["gold", "silver", "iron", "copper", "steel", "bronze",
+                  "aluminum", "tin", "brass"] {
+            hyp(m, &["metal", "material", "substance"]);
+        }
+        // Other materials
+        for m in ["wood", "plastic", "glass", "paper", "cotton", "leather",
+                  "rubber", "concrete", "clay"] {
+            hyp(m, &["material", "substance"]);
+        }
+        // Beverages → substance
+        hyp("beverage", &["substance"]);
+        for d in ["water", "milk", "juice", "coffee", "tea", "wine", "beer",
+                  "soda", "lemonade"] {
+            hyp(d, &["beverage", "substance"]);
+        }
+        // Emotions
+        for e in ["joy", "anger", "fear", "love", "hate", "sadness", "jealousy",
+                  "pride", "hope", "grief", "disgust"] {
+            hyp(e, &["emotion", "feeling"]);
+        }
+        // Seasons / months / days
+        for s in ["spring", "summer", "autumn", "winter"] {
+            hyp(s, &["season"]);
+        }
+        // ("march" is intentionally omitted: it already maps to the verb
+        //  troponym march→walk, and a flat key map can't hold both senses.)
+        for mo in ["january", "february", "april", "may", "june", "july",
+                   "august", "september", "october", "november", "december"] {
+            hyp(mo, &["month"]);
+        }
+        for day in ["monday", "tuesday", "wednesday", "thursday", "friday",
+                    "saturday", "sunday"] {
+            hyp(day, &["day"]);
+        }
+        // Sports
+        for sp in ["soccer", "tennis", "golf", "baseball", "basketball", "hockey",
+                   "football", "rugby", "volleyball", "boxing"] {
+            hyp(sp, &["sport", "game"]);
+        }
+
         // ── Meronyms: X is a part of [holonyms] ──────────────────────────────
         let mut mer = |w: &str, list: &[&str]| {
             self.meronyms.insert(w.to_string(), list.iter().map(|s| s.to_string()).collect());
@@ -1025,5 +1079,18 @@ mod tests {
         assert_eq!(wn.lowest_common_hypernym("dog", "cat"), Some("mammal".to_string()));
         assert_eq!(wn.lowest_common_hypernym("dog", "eagle"), Some("animal".to_string()));
         assert_eq!(wn.lowest_common_hypernym("dog", "car"), None);
+    }
+
+    #[test]
+    fn abstract_domain_taxonomies() {
+        let wn = WordNet::new();
+        assert!(wn.is_a("gold", "metal"));
+        assert!(wn.is_a("gold", "substance"));
+        assert!(wn.is_a("soccer", "sport"));
+        assert!(wn.is_a("joy", "emotion"));
+        assert!(wn.get_hyponyms("color").contains(&"red".to_string()));
+        // The march homograph kept its verb sense, not a month sense.
+        assert!(wn.get_hypernyms("march").contains(&"walk".to_string()));
+        assert!(wn.get_hypernyms("march").iter().all(|h| h != "month"));
     }
 }
