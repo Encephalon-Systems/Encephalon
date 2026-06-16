@@ -565,8 +565,5 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("objectify", verb("treat as a mere object rather than a person",
             &["dehumanize", "depersonalize"],
             &[])),
-        ("objectify", verb("treat as a mere object rather than a person",
-            &["dehumanize", "depersonalize"],
-            &[])),
     ]
 }
