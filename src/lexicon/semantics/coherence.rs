@@ -1,9 +1,17 @@
 // src/lexicon/semantics/coherence.rs - Semantic coherence checking
 
 use super::semantic_fields::{get_semantic_field, are_compatible, SemanticField};
+use super::wordnet::WordNet;
 use crate::lexicon::WordType;
 use once_cell::sync::Lazy;
 use std::collections::HashSet;
+
+/// Shared, read-only WordNet taxonomy. Built once; consulted as a *fallback* when
+/// the `SemanticField` map and the per-noun animacy registry have no opinion on a
+/// word. Its `is_a` closure lets a specific noun the field map never classified
+/// (e.g. "wrench", "chimpanzee", "sedan") inherit a verdict from its category
+/// ("wrench" → tool → artifact → inanimate).
+static WORDNET: Lazy<WordNet> = Lazy::new(WordNet::new);
 
 #[derive(Debug, Clone)]
 pub struct CoherenceResult {
@@ -109,7 +117,8 @@ impl CoherenceChecker {
             if !negated {
                 let subj_animacy = resolved_animacy(&subject, &subj_field);
                 if (subj_field == SemanticField::Animal
-                    || subj_animacy == Animacy::Inanimate)
+                    || subj_animacy == Animacy::Inanimate
+                    || is_nonhuman_animal(&subject))
                     && human_verb_base(&verb).is_some()
                 {
                     let base = human_verb_base(&verb).unwrap();
@@ -130,7 +139,15 @@ impl CoherenceChecker {
                     if let Some(obj_i) = find_object(tags, verb_i) {
                         let object = words[obj_i].to_lowercase();
                         let obj_field = get_semantic_field(&object);
-                        if is_concrete(&obj_field) && !sel.allowed.contains(&obj_field) {
+                        // The object passes if either signal vouches for it, and
+                        // is judgeable if either calls it concrete. The taxonomy
+                        // both rescues sensible objects the field map missed
+                        // (eat → "venison" is-a food) and flags bad ones it never
+                        // classified (eat → "wrench" is-a artifact).
+                        let allowed = sel.allowed.contains(&obj_field)
+                            || taxonomy_allows(&object, sel.allowed);
+                        let concrete = is_concrete(&obj_field) || taxonomy_concrete(&object);
+                        if concrete && !allowed {
                             violations.push(format!(
                                 "can't '{}' {} '{}' — '{}' isn't {}",
                                 base, indefinite_article(&object), object, object, sel.label
@@ -239,8 +256,100 @@ fn resolved_animacy(subject: &str, field: &SemanticField) -> Animacy {
     match lookup(subject) {
         Some(NounAnimacy::Animate) => Animacy::Animate,
         Some(NounAnimacy::Inanimate) => Animacy::Inanimate,
-        None => animacy(field),
+        // Neither the per-noun tag nor the field map classified it: ask the
+        // WordNet taxonomy before giving up ("no opinion").
+        None => match animacy(field) {
+            Animacy::Unknown => taxonomy_animacy(subject),
+            decided => decided,
+        },
     }
+}
+
+/// Singular candidates for a noun surface form, so taxonomy lookups (keyed on the
+/// singular lemma) still hit on plurals: "wrenches" → wrench, "puppies" → puppy,
+/// "cars" → car. Always includes the original word first.
+fn noun_singular_candidates(word: &str) -> Vec<String> {
+    let w = word.to_lowercase();
+    let mut out = vec![w.clone()];
+    if let Some(s) = w.strip_suffix("ies") {
+        out.push(format!("{}y", s));
+    } else if let Some(s) = w.strip_suffix("es") {
+        out.push(s.to_string());
+    }
+    if let Some(s) = w.strip_suffix("s") {
+        out.push(s.to_string());
+    }
+    out
+}
+
+/// True if `word` (or a singularized form) is-a `category` in the taxonomy.
+fn wn_is_a(word: &str, category: &str) -> bool {
+    noun_singular_candidates(word)
+        .iter()
+        .any(|w| WORDNET.is_a(w, category))
+}
+
+/// Animacy inferred purely from the taxonomy: an animal (humans included, since
+/// "human" sits under "animal") is animate; anything rooted in artifact /
+/// substance / nature / plant is inanimate; everything else stays Unknown.
+fn taxonomy_animacy(word: &str) -> Animacy {
+    if wn_is_a(word, "animal") {
+        Animacy::Animate
+    } else if wn_is_a(word, "artifact")
+        || wn_is_a(word, "substance")
+        || wn_is_a(word, "nature")
+        || wn_is_a(word, "plant")
+    {
+        Animacy::Inanimate
+    } else {
+        Animacy::Unknown
+    }
+}
+
+/// A non-human animal per the taxonomy — the signal the human-only verb tier
+/// needs to flag "the chimpanzee votes" even when the field map never tagged
+/// "chimpanzee" as Animal.
+fn is_nonhuman_animal(word: &str) -> bool {
+    wn_is_a(word, "animal") && !wn_is_a(word, "human")
+}
+
+/// Whether the taxonomy considers `word` a concrete physical kind — the gate that
+/// turns "no opinion" into a judgeable object/noun for selectional checks.
+fn taxonomy_concrete(word: &str) -> bool {
+    const CONCRETE_ROOTS: &[&str] =
+        &["animal", "plant", "artifact", "substance", "nature", "food"];
+    CONCRETE_ROOTS.iter().any(|root| wn_is_a(word, root))
+}
+
+/// Taxonomy categories that stand in for each selectional `SemanticField`, used
+/// to decide via `is_a` whether a word satisfies an `allowed` requirement.
+fn field_taxonomy_categories(field: &SemanticField) -> &'static [&'static str] {
+    use SemanticField::*;
+    match field {
+        Food => &["food"],
+        Liquid => &["beverage"],
+        Plant => &["plant"],
+        Animal => &["animal"],
+        Human | Family => &["human"],
+        Vehicle => &["vehicle"],
+        Text => &["document", "publication"],
+        Building => &["building", "structure"],
+        Tool => &["tool"],
+        Clothing => &["clothing", "garment"],
+        Artifact => &["artifact"],
+        Nature => &["nature"],
+        _ => &[],
+    }
+}
+
+/// True if `word` satisfies any of the `allowed` selectional fields by taxonomy
+/// (e.g. "eat" allows Animal, and "chimpanzee" is-a animal).
+fn taxonomy_allows(word: &str, allowed: &[SemanticField]) -> bool {
+    allowed.iter().any(|f| {
+        field_taxonomy_categories(f)
+            .iter()
+            .any(|cat| wn_is_a(word, cat))
+    })
 }
 
 /// Locate (subject-index, verb-index): the first subject noun/pronoun and the
@@ -561,11 +670,12 @@ fn adjective_violations(
         let Some(noun_i) = head_noun_for_adjective(words, tags, i) else { continue };
         let noun = words[noun_i].to_lowercase();
         let field = get_semantic_field(&noun);
-        if !is_concrete(&field) {
+        if !is_concrete(&field) && !taxonomy_concrete(&noun) {
             continue; // abstract / unknown noun → no opinion
         }
         judged = true;
-        if !sel.allowed.contains(&field) {
+        let allowed = sel.allowed.contains(&field) || taxonomy_allows(&noun, sel.allowed);
+        if !allowed {
             violations.push(format!(
                 "'{}' can't be '{}' — '{}' isn't {}",
                 noun, adj, noun, sel.label
@@ -969,6 +1079,64 @@ mod tests {
 
         // A newly-mapped clothing item / furniture piece can't be delicious.
         let r = check(&["a", "delicious", "tuxedo"], vec![Determiner, Adjective, NounSg]).unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("edible")));
+    }
+
+    #[test]
+    fn taxonomy_flags_inanimate_subject_the_field_map_missed() {
+        // "wrench" isn't in the SemanticField map nor (necessarily) the animacy
+        // registry, but the taxonomy knows wrench → tool → artifact → inanimate,
+        // so a sentience verb is now flagged.
+        let r = check(&["the", "wrench", "thinks"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible, "an inanimate wrench can't think: {:?}", r.violations);
+        // ...while a taxonomy-known animal stays plausible (no false positive).
+        let r = check(&["the", "chimpanzee", "sleeps"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible, "a chimpanzee sleeping is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn taxonomy_extends_human_only_verb_tier_to_unmapped_animals() {
+        // "chimpanzee" need not be in the Animal field for the human-only tier to
+        // reject it: is_a(chimpanzee, animal) && !is_a(_, human) drives the flag.
+        let r = check(&["the", "chimpanzee", "votes"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible && r.violations[0].contains("person"));
+    }
+
+    #[test]
+    fn taxonomy_flags_inedible_object_the_field_map_missed() {
+        // "wrench" → tool → artifact: concrete and not edible, so flagged even
+        // though the field map has no entry for it.
+        let r = check(
+            &["the", "man", "eats", "a", "wrench"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("edible")));
+        // Plural objects singularize for the lookup too: "wrenches" → wrench.
+        let r = check(
+            &["the", "man", "eats", "wrenches"],
+            vec![Determiner, NounSg, VerbSg, NounPl],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("edible")));
+    }
+
+    #[test]
+    fn taxonomy_rescues_sensible_object_the_field_map_missed() {
+        // "trout" is-a fish is-a animal → edible; should NOT be flagged for "eat"
+        // even if the field map never classified it.
+        let r = check(
+            &["the", "bear", "eats", "a", "trout"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "a bear eating a trout is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn taxonomy_flags_inedible_adjective_target() {
+        // "a delicious wrench" — wrench is-a artifact, not edible.
+        let r = check(&["a", "delicious", "wrench"], vec![Determiner, Adjective, NounSg]).unwrap();
         assert!(!r.plausible && r.violations.iter().any(|v| v.contains("edible")));
     }
 
