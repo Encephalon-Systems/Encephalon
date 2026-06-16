@@ -1,28 +1,28 @@
-//! Lexi, conversational.
+//! Lexi, conversational — wired to all three quarantined models.
 //!
-//! A small chat REPL built on the `lexicon_grammaticae` library. It drives
-//! Lexi's rule-based AI (`answer::reply`) over a real input loop: every line
-//! becomes a turn, and Lexi answers questions, makes small talk, reflects
-//! statements back, or critiques grammar.
+//! A chat REPL on top of the `lexicon_grammaticae` library. Lexi's rule-based AI
+//! (`answer::reply`) is always the backbone — it answers questions, makes small
+//! talk, reflects statements, and critiques grammar. With `--features ml`, the
+//! three sealed Burn models join the conversation, each in its natural role:
 //!
-//! Run it with:
+//!   * convo   (src/convo/)   — UNDERSTANDS each turn, classifying its dialogue
+//!                              act. When the rules don't recognise a turn but
+//!                              convo confidently reads a social move (a greeting,
+//!                              thanks, a farewell, ...), Lexi answers that move
+//!                              instead of falling back to canned grammar
+//!                              feedback. Its read is shown as a dim aside.
+//!   * ml      (src/ml/)      — JUDGES grammaticality, and becomes Lexi's grammar
+//!                              voice: confidence- and agreement-aware feedback.
+//!   * textgen (src/textgen/) — GENERATES a fresh, validated sentence on `:gen`.
 //!
-//! ```text
-//! cargo run --example lexi_chat
-//! ```
+//! Run rule-only:        cargo run --example lexi_chat
+//! Run with the models:  cargo run --example lexi_chat --features ml
+//!   (train them first:  cargo run --example convo      --features ml
+//!                       cargo run --example ml_grammar --features ml
+//!                       cargo run --example textgen    --features ml)
 //!
-//! With the quarantined Burn grammaticality model loaded (train it first with
-//! `cargo run --example ml_grammar --features ml`):
-//!
-//! ```text
-//! cargo run --example lexi_chat --features ml
-//! ```
-//!
-//! With `--features ml`, the learned model becomes an active conversational
-//! voice: instead of Lexi's canned grammar feedback, it reacts to how well-formed
-//! your sentence is *and how confident it is*, and it speaks up when its trained
-//! ear disagrees with the rule engine. Without the feature, this example and Lexi
-//! behave exactly as before — the ML code is compiled out entirely.
+//! Without the feature the ML code is compiled out entirely and Lexi behaves
+//! exactly as the rule engine alone.
 
 use std::io::{self, BufRead, Write};
 
@@ -30,15 +30,19 @@ use colored::*;
 use lexicon_grammaticae::{answer, init_patterns, Lexicon, Validator};
 
 // Pull in the sealed model code only when the `ml` feature is active; src/lib.rs
-// is never touched. See src/ml/mod.rs for the quarantine contract.
+// is never touched. See each module's mod.rs for the quarantine contract.
 #[cfg(feature = "ml")]
 #[path = "../src/ml/mod.rs"]
 mod ml;
-
-// The neural sentence-skeleton generator (separate quarantined model).
 #[cfg(feature = "ml")]
 #[path = "../src/textgen/mod.rs"]
 mod textgen;
+#[cfg(feature = "ml")]
+#[path = "../src/convo/mod.rs"]
+mod convo;
+
+#[cfg(feature = "ml")]
+use convo::guard::Understanding;
 
 fn main() {
     // Build the lexicon and grammar, then a validator over them.
@@ -47,27 +51,42 @@ fn main() {
     init_patterns(&mut lexicon);
     let validator = Validator::new(&lexicon);
 
-    // Load the trained grammaticality model if present (ml feature only).
+    // ---- load the three trained models (ml feature only) ----
+
+    // convo: the conversational-understanding (dialogue-act) classifier.
     #[cfg(feature = "ml")]
-    let grammar_model = {
-        let model = ml::train::load(ml::MODEL_PATH, ml::features::FEATURE_DIM);
+    let convo_model = {
+        let model = convo::train::load(convo::MODEL_PATH, convo::features::FEATURE_DIM);
         match &model {
-            Some(_) => println!("(grammar model loaded — it'll weigh in as we talk)\n"),
+            Some(_) => println!("(understanding model loaded — I'll read each turn's intent)"),
             None => println!(
-                "(no grammar model yet — run: cargo run --example ml_grammar --features ml)\n"
+                "(no understanding model yet — run: cargo run --example convo --features ml)"
             ),
         }
         model
     };
 
-    // Load the neural text generator (skeleton model + lexicon realizer).
+    // ml: the grammaticality classifier (Lexi's grammar voice).
+    #[cfg(feature = "ml")]
+    let grammar_model = {
+        let model = ml::train::load(ml::MODEL_PATH, ml::features::FEATURE_DIM);
+        match &model {
+            Some(_) => println!("(grammar model loaded — it'll weigh in as we talk)"),
+            None => println!(
+                "(no grammar model yet — run: cargo run --example ml_grammar --features ml)"
+            ),
+        }
+        model
+    };
+
+    // textgen: the neural sentence generator (skeleton model + lexicon realizer).
     #[cfg(feature = "ml")]
     let textgen = {
         let model = textgen::train::load(textgen::MODEL_PATH);
         match &model {
-            Some(_) => println!("(text generator loaded — type :gen for a fresh sentence)\n"),
+            Some(_) => println!("(text generator loaded — type :gen for a fresh sentence)"),
             None => println!(
-                "(no text generator yet — run: cargo run --example textgen --features ml)\n"
+                "(no text generator yet — run: cargo run --example textgen --features ml)"
             ),
         }
         model.map(|m| (m, textgen::realize::Realizer::from_lexicon(&lexicon)))
@@ -75,15 +94,17 @@ fn main() {
     #[cfg(feature = "ml")]
     let mut rng = rand::thread_rng();
 
+    println!();
     println!("┌────────────────────────────────────────────────────┐");
     println!("│  Lexi — conversational grammar engine              │");
     println!("│  Ask a question, make small talk, or test a clause │");
-    println!("│  Type 'quit' or Ctrl-D to leave.                   │");
+    println!("│  :gen for a generated sentence · quit to leave     │");
     println!("└────────────────────────────────────────────────────┘");
     println!();
 
     let stdin = io::stdin();
     let mut stdout = io::stdout();
+    #[cfg(feature = "ml")]
     let mut turn: usize = 0;
 
     loop {
@@ -122,19 +143,32 @@ fn main() {
             print_reply("Text generation needs the ml build: cargo run --example lexi_chat --features ml");
             continue;
         }
-        turn += 1;
+        // The rule-based conversational reply is always the backbone of the turn.
+        let rule_reply = answer::reply(&lexicon, &validator, input);
 
-        // The rule-based conversational reply (small talk / knowledge / reflection
-        // / grammar feedback) is always the backbone of the turn.
-        let reply = answer::reply(&lexicon, &validator, input);
-
-        // With the model loaded, let it take over the grammar-feedback voice and
-        // chime in on disagreements; otherwise the rule reply stands alone.
+        // With models loaded, convo understands the turn (and may answer social
+        // moves the rules missed) and ml supplies the grammar voice. The dim
+        // "understood:" aside makes convo's read visible.
         #[cfg(feature = "ml")]
-        let reply = match grammar_model.as_ref() {
-            Some(model) => model_voice(&validator, model, input, reply, turn),
-            None => reply,
+        let reply = {
+            turn += 1;
+            let understanding =
+                convo_model.as_ref().map(|m| convo::guard::understand(m, &validator, input));
+            let reply = compose_reply(
+                &validator,
+                grammar_model.as_ref(),
+                understanding,
+                input,
+                rule_reply,
+                turn,
+            );
+            if let Some(u) = understanding {
+                print_understanding(u);
+            }
+            reply
         };
+        #[cfg(not(feature = "ml"))]
+        let reply = rule_reply;
 
         print_reply(&reply);
     }
@@ -154,12 +188,79 @@ fn print_reply(reply: &str) {
 }
 
 // ===========================================================================
-// Model-as-conversational-voice (ml feature only)
+// Three-model turn composition (ml feature only)
 // ===========================================================================
+
+/// Decide the turn's reply, blending the three models around the rule backbone:
+///   1. If the rules fell back to canned grammar feedback but convo confidently
+///      reads a *social* act, answer that act (convo extends small-talk cover).
+///   2. Otherwise hand off to ml's grammar voice (which itself keeps real content
+///      and only reshapes grammar-feedback turns).
+#[cfg(feature = "ml")]
+fn compose_reply(
+    validator: &Validator,
+    grammar_model: Option<&ml::train::InferModel>,
+    understanding: Option<Understanding>,
+    input: &str,
+    rule_reply: String,
+    turn: usize,
+) -> String {
+    // Step 1: convo takeover for un-recognised social turns.
+    if RULE_GRAMMAR_FEEDBACK.iter().any(|c| *c == rule_reply) {
+        if let Some(Understanding::Act { act, .. }) = understanding {
+            if let Some(spoken) = social_response(act) {
+                return spoken.to_string();
+            }
+        }
+    }
+
+    // Step 2: ml grammar voice (or the bare rule reply without the model).
+    match grammar_model {
+        Some(model) => model_voice(validator, model, input, rule_reply, turn),
+        None => rule_reply,
+    }
+}
+
+/// A ready-made reply for a social dialogue act convo recognised but the rules
+/// did not. `None` for content acts (question/statement), which ml/the rules
+/// handle better.
+#[cfg(feature = "ml")]
+fn social_response(act: convo::Act) -> Option<&'static str> {
+    use convo::Act::*;
+    Some(match act {
+        Greeting => "Hello! Good to see you. What can I do for you?",
+        Farewell => "Goodbye — take care!",
+        Thanks => "You're very welcome.",
+        Wellbeing => "I'm running well, thanks for asking. How are you?",
+        Identity => "I'm Lexi — a grammar engine that can chat, answer questions, and define words.",
+        Capability => {
+            "I can check grammar, answer arithmetic and science questions, define words, \
+             generate a sentence (:gen), and make small talk."
+        }
+        Affirm => "Glad to hear it.",
+        Negate => "Understood — no problem.",
+        Question | Statement => return None,
+    })
+}
+
+/// Show convo's read of the turn as a dim aside above the reply.
+#[cfg(feature = "ml")]
+fn print_understanding(u: Understanding) {
+    let line = match u {
+        Understanding::Act { act, confidence } => {
+            format!("· understood as {} ({})", convo::act_name(act), pct(confidence))
+        }
+        Understanding::Uncertain { best, confidence } => {
+            format!("· read as {} but unsure ({})", convo::act_name(best), pct(confidence))
+        }
+        Understanding::Empty => return,
+    };
+    println!("       {}", line.dimmed());
+}
 
 /// The canned grammar-feedback lines `answer::reply` falls back to when the turn
 /// is neither small talk nor a knowledge query. When the rule engine produces one
-/// of these, the model speaks in its place; anything else (a fact, a greeting, a
+/// of these, the models speak in its place; anything else (a fact, a greeting, a
 /// reflection) is real content we keep and only lightly annotate.
 #[cfg(feature = "ml")]
 const RULE_GRAMMAR_FEEDBACK: &[&str] = &[
@@ -171,7 +272,7 @@ const RULE_GRAMMAR_FEEDBACK: &[&str] = &[
     "Hmm — that doesn't parse as a grammatical sentence. Try rephrasing it?",
 ];
 
-/// Blend the model into the turn: replace canned grammar feedback with a
+/// Blend the ml model into the turn: replace canned grammar feedback with a
 /// confidence- and agreement-aware line, and append a brief aside to genuine
 /// content when the model strongly disagrees with the rule verdict.
 #[cfg(feature = "ml")]
@@ -187,11 +288,8 @@ fn model_voice(
     let rule_valid = validator.is_valid(input);
 
     if RULE_GRAMMAR_FEEDBACK.iter().any(|c| *c == rule_reply) {
-        // A grammar-feedback turn: let the model carry the response.
         grammar_voice(rule_valid, conf, turn)
     } else {
-        // Real content (fact / small talk / reflection). Keep it, but let the
-        // model murmur if its read of the sentence's form clashes with the rules.
         match aside(rule_valid, conf, input) {
             Some(note) => format!("{rule_reply}\n{note}"),
             None => rule_reply,
@@ -205,22 +303,20 @@ fn pct(conf: f32) -> String {
     format!("{:.0}%", (conf * 100.0).round())
 }
 
-/// Pick one of `opts` deterministically but with turn-to-turn variety, so
-/// repeated verdicts don't read like a stuck record.
+/// Pick one of `opts` deterministically but with turn-to-turn variety.
 #[cfg(feature = "ml")]
 fn rotate<'a>(opts: &[&'a str], turn: usize) -> &'a str {
     opts[turn % opts.len()]
 }
 
-/// The model's spoken grammar verdict, shaped by whether it agrees with the rule
-/// engine and how confident it is. Always ends with an opening to keep talking.
+/// The ml model's spoken grammar verdict, shaped by whether it agrees with the
+/// rule engine and how confident it is.
 #[cfg(feature = "ml")]
 fn grammar_voice(rule_valid: bool, conf: f32, turn: usize) -> String {
     let model_valid = conf >= 0.5;
     let p = pct(conf);
 
     match (rule_valid, model_valid) {
-        // Both agree it's grammatical.
         (true, true) if conf >= 0.85 => rotate(
             &[
                 "That scans cleanly — well-formed and natural. What else is on your mind?",
@@ -233,8 +329,6 @@ fn grammar_voice(rule_valid: bool, conf: f32, turn: usize) -> String {
         (true, true) => format!(
             "That works as a sentence, though it's a touch unusual to my ear ({p} sure it's well-formed). Care to expand on it?"
         ),
-
-        // Both agree it's not grammatical.
         (false, false) => rotate(
             &[
                 "That doesn't quite hold together as a sentence, and my trained ear agrees. Want to rephrase it?",
@@ -243,13 +337,9 @@ fn grammar_voice(rule_valid: bool, conf: f32, turn: usize) -> String {
             turn,
         )
         .to_string(),
-
-        // Rules accept it; the model is unconvinced.
         (true, false) => format!(
             "The rules accept that, but my trained ear hesitates — only {p} sure it's grammatical. It's phrased unusually; did you mean it that way?"
         ),
-
-        // Rules reject it; the model thinks it sounds fine.
         (false, true) => format!(
             "Strictly it doesn't parse for me, yet it sounds plausible — my trained ear is {p} on it being well-formed. Maybe it's a construction my rules don't cover. Rephrase and I'll look again?"
         ),
@@ -300,9 +390,8 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-/// A short dimmed aside for content turns, only when the model's read of the
-/// form strongly contradicts the rule verdict (and the input is a real clause,
-/// not a one-word greeting). Returns None to stay quiet.
+/// A short dimmed aside for content turns, only when the ml model's read of the
+/// form strongly contradicts the rule verdict (and the input is a real clause).
 #[cfg(feature = "ml")]
 fn aside(rule_valid: bool, conf: f32, input: &str) -> Option<String> {
     if input.split_whitespace().count() < 3 {
