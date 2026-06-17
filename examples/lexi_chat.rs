@@ -28,6 +28,8 @@ use std::io::{self, BufRead, Write};
 
 use colored::*;
 use lexicon_grammaticae::{answer, init_patterns, Lexicon, Validator};
+#[cfg(feature = "ml")]
+use lexicon_grammaticae::lexicon::semantics::CoherenceChecker;
 
 // Pull in the sealed model code only when the `ml` feature is active; src/lib.rs
 // is never touched. See each module's mod.rs for the quarantine contract.
@@ -365,6 +367,11 @@ fn generate<R: rand::Rng>(
     validator: &Validator,
     rng: &mut R,
 ) -> Option<String> {
+    // The semantic sense checker: a generated sentence must be not only
+    // grammatical but plausible. The skeleton tags align 1:1 with the realized
+    // words, so we can run the tag-aware coherence check directly and reject
+    // implausible compositions ("a gaur is puking the orchard").
+    let coherence = CoherenceChecker::new();
     for _ in 0..400 {
         let skel = textgen::train::sample(model, rng, 1.0, 14);
         if !is_clause(&skel) {
@@ -373,9 +380,17 @@ fn generate<R: rand::Rng>(
         for _ in 0..6 {
             let words = realizer.realize(&skel, rng);
             let sentence = words.join(" ");
-            if validator.is_valid(&sentence) {
-                return Some(capitalize(&sentence));
+            if !validator.is_valid(&sentence) {
+                continue;
             }
+            // Reject sentences the sense checker finds implausible; None means it
+            // had no opinion, which we treat as acceptable.
+            if let Some(res) = coherence.check_tagged(&words, &skel) {
+                if !res.plausible {
+                    continue;
+                }
+            }
+            return Some(capitalize(&sentence));
         }
     }
     None

@@ -308,6 +308,20 @@ impl<'a> Validator<'a> {
             None
         };
 
+        // Detect a modal followed by a finite verb ("could were ready") and a
+        // subject pronoun used as an object ("chased they"). Same accept-only-
+        // never guard as the checks above.
+        let modal_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_modal_agreement(&words, &tagged)
+        } else {
+            None
+        };
+        let pronoun_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_pronoun_case(&words, &tagged)
+        } else {
+            None
+        };
+
         // Collect grammar issues
         let mut grammar_issues = Vec::new();
         for err in &article_errors {
@@ -325,12 +339,25 @@ impl<'a> Validator<'a> {
                 grammar_issues.push(format!("Did you mean: \"{}\"?", s));
             }
         }
-        
+        for opt in [&modal_issue, &pronoun_issue] {
+            if let Some((issue, suggestion)) = opt {
+                grammar_issues.push(issue.clone());
+                if let Some(s) = suggestion {
+                    grammar_issues.push(format!("Did you mean: \"{}\"?", s));
+                }
+            }
+        }
+
         // Determine the grammar verdict first. The semantic "sense" stage is
         // gated behind it: only a grammatically valid sentence is worth judging
         // for meaning, and semantic findings never bleed into grammar_issues.
         let grammar_result = if !has_unknowns && has_match {
-            if !article_errors.is_empty() || intransitive_issue.is_some() || existential_issue.is_some() {
+            if !article_errors.is_empty()
+                || intransitive_issue.is_some()
+                || existential_issue.is_some()
+                || modal_issue.is_some()
+                || pronoun_issue.is_some()
+            {
                 ValidationResult::Error
             } else {
                 ValidationResult::Valid
@@ -505,6 +532,129 @@ impl<'a> Validator<'a> {
             });
         }
         None
+    }
+
+    /// Detect a modal auxiliary followed by a finite verb instead of the required
+    /// base form, e.g. "the system could were ready" / "they can are running"
+    /// (should be "could be" / "can be"). Only the high-precision cases are
+    /// flagged — a finite be-form (is/am/are/was/were) or a 3rd-person -s verb
+    /// after the modal — because those are never valid after a modal. Bare past
+    /// forms are deliberately excluded: many base forms coincide with a past form
+    /// ("could read", "could cut", "could put"), so flagging them would misfire.
+    ///
+    /// Returns `(issue, suggestion)`; only inspects sentences that otherwise
+    /// matched a pattern, so it can only reject — never accept.
+    fn check_modal_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        const MODALS: &[&str] = &[
+            "will", "would", "shall", "should", "can", "could", "may", "might", "must",
+        ];
+        for i in 0..words.len() {
+            if tags[i] != Auxiliary || !MODALS.contains(&words[i].to_lowercase().as_str()) {
+                continue;
+            }
+            // The first verb after the modal, skipping adverbs and negators
+            // ("could not be", "would never run").
+            let mut j = i + 1;
+            while j < tags.len()
+                && (tags[j] == Adverb || matches!(words[j].to_lowercase().as_str(), "not" | "never"))
+            {
+                j += 1;
+            }
+            if j >= tags.len() {
+                continue;
+            }
+            let w = words[j].to_lowercase();
+            let finite_be = matches!(w.as_str(), "am" | "is" | "are" | "was" | "were");
+            if !finite_be && tags[j] != VerbSg {
+                continue;
+            }
+            let base = if finite_be { "be".to_string() } else { Self::base_of_3sg(&w) };
+            let mut fixed = words.to_vec();
+            fixed[j] = base;
+            return Some((
+                format!(
+                    "a modal ('{}') must be followed by the base form of the verb, not '{}'",
+                    words[i].to_lowercase(),
+                    w
+                ),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// Best-effort base form of a 3rd-person-singular verb, for a readable
+    /// suggestion ("eats" → "eat", "tries" → "try", "watches" → "watch").
+    fn base_of_3sg(w: &str) -> String {
+        if let Some(stem) = w.strip_suffix("ies") {
+            return format!("{stem}y");
+        }
+        for suf in ["sses", "shes", "ches", "xes", "zes", "oes"] {
+            if let Some(stem) = w.strip_suffix(suf) {
+                // keep the consonant cluster, drop only the "es"
+                return format!("{stem}{}", &suf[..suf.len() - 2]);
+            }
+        }
+        w.strip_suffix('s').unwrap_or(w).to_string()
+    }
+
+    /// Detect a subject-form pronoun used as a verb's object, e.g.
+    /// "the dog chased they" / "she saw he" (should be "them" / "him"). Only
+    /// flagged when the pronoun is the final word, so a subject pronoun that
+    /// heads a complement clause ("I think they left", "she knows he is tall") is
+    /// never touched, and the copular "it is I" (VerbBe, not a lexical verb) is
+    /// likewise exempt.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_pronoun_case(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        if words.len() < 2 {
+            return None;
+        }
+        let last = words.len() - 1;
+        let prev = last - 1;
+        let lexical_verb = matches!(tags[prev], VerbSg | VerbPl | VerbBase | VerbPast);
+        if !lexical_verb {
+            return None;
+        }
+        // Require a subject earlier in the same clause, so this is genuinely SVO
+        // with the pronoun in object position. A trailing subject pronoun after a
+        // verb with no preceding subject is subject-auxiliary inversion ("So do
+        // I", "Neither do they"), where the pronoun is correctly the subject.
+        let mut has_clause_subject = false;
+        for k in (0..prev).rev() {
+            if tags[k] == Conjunction
+                || matches!(words[k].to_lowercase().as_str(), "so" | "neither" | "nor")
+            {
+                break; // clause boundary — stop before the previous clause / inverter
+            }
+            if matches!(tags[k], NounSg | NounPl | PronounSubj | PronounSg3) {
+                has_clause_subject = true;
+                break;
+            }
+        }
+        if !has_clause_subject {
+            return None;
+        }
+        let obj = match words[last].to_lowercase().as_str() {
+            "i" => "me",
+            "he" => "him",
+            "she" => "her",
+            "we" => "us",
+            "they" => "them",
+            _ => return None, // "it"/"you" are case-ambiguous; object pronouns are fine
+        };
+        let mut fixed = words.to_vec();
+        fixed[last] = obj.to_string();
+        Some((
+            format!(
+                "'{}' is a subject pronoun used as an object — use '{}'",
+                words[last].to_lowercase(),
+                obj
+            ),
+            Some(Self::recapitalize(&fixed)),
+        ))
     }
 
     /// Whether the noun phrase beginning at `start` is headed by a time/measure
