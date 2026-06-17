@@ -46,6 +46,10 @@ fn subject_pronoun_as_object_is_rejected() {
     // The object form is accepted.
     assert!(v.is_valid("the dog barked but the cat chased them"));
     assert!(v.is_valid("the cat chased them"));
+
+    // A present participle is transitive too ("chasing they" -> them).
+    assert!(!v.is_valid("the boy is chasing they"));
+    assert!(v.is_valid("the boy is chasing them"));
 }
 
 #[test]

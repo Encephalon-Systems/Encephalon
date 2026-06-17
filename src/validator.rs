@@ -620,7 +620,10 @@ impl<'a> Validator<'a> {
         }
         let last = words.len() - 1;
         let prev = last - 1;
-        let lexical_verb = matches!(tags[prev], VerbSg | VerbPl | VerbBase | VerbPast);
+        // A transitive verb in any non-copular form takes an object — including a
+        // present participle ("chasing they" -> them). VerbBe is excluded so the
+        // prescriptive copular "it is I" / "this is he" stays valid.
+        let lexical_verb = matches!(tags[prev], VerbSg | VerbPl | VerbBase | VerbPast | VerbIng);
         if !lexical_verb {
             return None;
         }
