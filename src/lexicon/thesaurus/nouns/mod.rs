@@ -71,6 +71,7 @@ pub(crate) enum NounCategory {
     Artifact,
     Clothing,
     Body,
+    Food,
 }
 
 /// Every noun that lives in a *single-category* domain module, paired with that
@@ -94,6 +95,11 @@ pub(crate) fn categorized_nouns() -> Vec<(&'static str, NounCategory)> {
     push(furniture::entries(), Artifact);
     push(clothing::entries(), Clothing);
     push(body::entries(), Body);
+    // food.rs is a single-domain module: every entry is a food or drink. The
+    // beverages within it are re-classified to SemanticField::Liquid by the
+    // hand-curated override layer in `semantics`, so "drink" can require a
+    // liquid while "eat" accepts both.
+    push(food::entries(), Food);
     drop(push);
     v.extend(living_things::categorized_nouns());
     v

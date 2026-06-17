@@ -16,6 +16,7 @@ fn category_field(c: NounCategory) -> SemanticField {
         NounCategory::Artifact => SemanticField::Artifact,
         NounCategory::Clothing => SemanticField::Clothing,
         NounCategory::Body => SemanticField::Body,
+        NounCategory::Food => SemanticField::Food,
     }
 }
 
@@ -404,7 +405,13 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
     for liquid in ["water", "milk", "juice", "coffee", "tea", "wine", "beer",
         "lemonade", "soda", "cola", "cider", "whiskey", "vodka", "rum", "brandy",
         "cocktail", "broth", "syrup", "nectar", "cream", "champagne",
-        "ale", "liquor", "punch", "smoothie"] {
+        "ale", "liquor", "punch", "smoothie",
+        // Beverages from the derived food.rs domain: reclassified Food → Liquid
+        // so "drink" accepts them and "eat" still does (Liquid is edible too).
+        // Soups (bisque, chowder) and sauces (gravy) stay Food — they are eaten.
+        "americano", "cappuccino", "latte", "espresso", "mocha", "lager",
+        "stout", "pilsner", "chai", "oolong", "frappe", "milkshake", "shake",
+        "slushie", "seltzer", "tonic", "mocktail", "pop"] {
         m.insert(liquid, SemanticField::Liquid);
     }
 

@@ -1141,6 +1141,51 @@ mod tests {
     }
 
     #[test]
+    fn derived_food_domain_feeds_selectional_checks() {
+        // The thesaurus food domain is now derived into SemanticField::Food, so
+        // foods that were Unknown before (croissant, mango, ...) drive the
+        // object/adjective selectional checks. These cases all relied on "no
+        // opinion" before the derivation and now produce real verdicts.
+
+        // "eats a croissant" — croissant is edible: fine.
+        let r = check(
+            &["the", "man", "eats", "a", "croissant"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "eating a croissant is fine: {:?}", r.violations);
+
+        // "drinks a croissant" — a croissant is solid food, not a liquid.
+        let r = check(
+            &["the", "man", "drinks", "a", "croissant"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("drinkable")));
+
+        // A derived beverage (latte) is reclassified Food → Liquid, so drinking
+        // it is fine.
+        let r = check(
+            &["she", "drinks", "a", "latte"],
+            vec![PronounSubj, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "drinking a latte is fine: {:?}", r.violations);
+
+        // A taste adjective confirms an edible mango.
+        let r = check(&["a", "delicious", "mango"], vec![Determiner, Adjective, NounSg]).unwrap();
+        assert!(r.plausible, "a delicious mango is fine: {:?}", r.violations);
+
+        // ...and rejects a non-food: a sushi is edible, a wrench is not.
+        let r = check(
+            &["the", "man", "eats", "a", "wrench"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("edible")));
+    }
+
+    #[test]
     fn unrestricted_adjective_on_copula_still_draws_no_opinion() {
         // "the rock is heavy" — "heavy" isn't a restricted adjective and there is
         // no action verb, so there is nothing to judge.
