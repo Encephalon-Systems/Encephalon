@@ -52,6 +52,20 @@ mod tests {
         "wellness", "xylophone",
     ];
 
+    /// Pure adjectives scrubbed from the verb sublexicon (they had no verb
+    /// sense, so the list made them V.base and generated bogus inflections like
+    /// "slied"). They must now tag as adjectives, not verbs.
+    const SCRUBBED_NON_VERBS_ADJ: &[&str] = &[
+        "sly", "slender", "sloppy", "dual", "dynamic", "eerie", "exquisite",
+        "frantic", "frugal", "glum", "gorgeous", "grand", "jovial", "kooky",
+        "lethal", "lewd", "luscious", "lush", "manifold", "meager", "oblique",
+        "onerous", "opulent", "ornate", "petty", "prim", "quaint", "rampant",
+        "rural", "sallow", "snug", "somber", "sore", "stark", "suave", "sultry",
+        "sunny", "swift", "taut", "toxic", "vagrant", "vague", "vapid",
+        "vernacular", "vertical", "volatile", "wary", "wild", "wry", "lenient",
+        "oral", "royal",
+    ];
+
     #[test]
     fn scrubbed_words_are_nouns_not_verbs() {
         let mut lex = Lexicon::new();
@@ -65,6 +79,24 @@ mod tests {
             assert!(
                 lex.has_type(w, &WordType::NounSg) || lex.has_type(w, &WordType::NounPl),
                 "'{}' should remain taggable as a noun after scrubbing",
+                w
+            );
+        }
+    }
+
+    #[test]
+    fn scrubbed_adjectives_are_adjectives_not_verbs() {
+        let mut lex = Lexicon::new();
+        lex.load_all();
+        for &w in SCRUBBED_NON_VERBS_ADJ {
+            assert!(
+                !lex.has_type(w, &WordType::VerbBase) && !lex.has_type(w, &WordType::VerbPl),
+                "'{}' is an adjective but is still in the verb list",
+                w
+            );
+            assert!(
+                lex.has_type(w, &WordType::Adjective),
+                "'{}' should be taggable as an adjective after scrubbing",
                 w
             );
         }

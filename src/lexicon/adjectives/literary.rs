@@ -73,5 +73,19 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "vainglorious", "variegated", "vatic", "verminous", "vertiginous",
         "vestigial", "vitriolic", "vituperative",
         "wayward", "wheedling", "wonted",
+    ]) + add(lexicon, &[
+        // Common adjectives that previously lived ONLY in the verb sublexicon
+        // (pure adjectives with no verb sense), so the resolver mis-tagged them
+        // V.base and generated bogus inflections (sly yielding slied). Scrubbed
+        // from the verb list and registered here so they resolve to Adjective.
+        // See the verb-list-noun-pollution cleanup notes.
+        "sly", "slender", "sloppy", "dual", "dynamic", "eerie", "exquisite",
+        "frantic", "frugal", "glum", "gorgeous", "grand", "jovial", "kooky",
+        "lethal", "lewd", "luscious", "lush", "manifold", "meager", "oblique",
+        "onerous", "opulent", "ornate", "petty", "prim", "quaint", "rampant",
+        "rural", "sallow", "snug", "somber", "sore", "stark", "suave", "sultry",
+        "sunny", "swift", "taut", "toxic", "vagrant", "vague", "vapid",
+        "vernacular", "vertical", "volatile", "wary", "wild", "wry", "lenient",
+        "oral", "royal",
     ])
 }
