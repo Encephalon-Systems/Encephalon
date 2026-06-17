@@ -236,6 +236,7 @@ mod clause_expansion;
 mod extended_clause_frames;
 mod clause_frames_extended2;
 mod clause_frames_extended3;
+mod clause_frames_extended4;
 
 // Advanced, higher-complexity patterns - isolated tree, loaded additively last.
 mod advanced;
@@ -492,6 +493,11 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // modifier-bearing / plural prepositional phrases, numeral+adjective
     // objects) the eleventh/twelfth waves never enumerated.
     clause_frames_extended3::load(lexicon);
+
+    // Fourteenth wave - predicate-internal and clause-combining shapes:
+    // infinitive complements, object complements, coordinated verb phrases,
+    // passive-with-agent, modal+passive, and trailing subordinate clauses.
+    clause_frames_extended4::load(lexicon);
 
     // Advanced multi-clause frames, additive on top of the core catalogue.
     advanced::load(lexicon);
