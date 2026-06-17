@@ -53,5 +53,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("quizzingly", adv("in a questioning or mocking manner",
             &["questioningly", "inquiringly", "mockingly"],
             &[])),
+        ("quarterly", adv("once every three months",
+            &["trimonthly"],
+            &[])),
     ]
 }

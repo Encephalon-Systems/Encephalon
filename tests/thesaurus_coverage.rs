@@ -8,8 +8,11 @@
 // that live in the adjective word-lists but are not dictionary adjectives
 // (determiners, quantifiers, intensifier adverbs, a few nouns).
 //
-// Adverb and noun coverage is reported (run with `--nocapture`) but not yet hard-
-// enforced — those backlogs are larger and closed incrementally.
+// Adverbs are likewise enforced (every lexicon adverb needs a thesaurus entry,
+// minus the ADV_NON_DICTIONARY allowlist of conjunctions / prepositions /
+// interjections / mis-filed adjectives). Noun coverage is reported (run with
+// `--nocapture`) but not yet hard-enforced — that backlog is larger and closed
+// incrementally.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -136,6 +139,61 @@ fn thesaurus_reflects_every_lexicon_adjective() {
     assert!(
         stale.is_empty(),
         "stale ADJ_NON_DICTIONARY exemptions (no longer needed): {stale:?}"
+    );
+}
+
+/// Tokens that live in the adverb word-lists but are not dictionary adverbs, so
+/// they are exempt from thesaurus coverage: conjunctions, prepositions,
+/// interjections, determiners/pronouns, and adjectives that ended up in the
+/// adverb lists.
+const ADV_NON_DICTIONARY: &[&str] = &[
+    // conjunctions
+    "albeit", "although", "and", "as", "nor", "though", "whereas", "whilst",
+    // prepositions
+    "amid", "amidst", "among", "amongst", "betwixt", "circa", "confronting",
+    "facing", "following", "preceding", "surrounding",
+    // interjections / response particles
+    "nah", "nay", "nope", "yes",
+    // determiners / pronouns / particles
+    "no", "none", "nothing", "such", "plenty", "plus",
+    // adjectives (and nouns) that ended up in adverb lists
+    "adjacent", "bottommost", "cowardly", "distant", "faraway", "lowermost",
+    "negative", "neighboring", "paramount", "port", "preeminent", "salty",
+    "starboard", "supreme", "timely", "topmost", "ultimate", "unequaled",
+    "unmatched", "unrivaled", "uppermost", "utmost",
+];
+
+#[test]
+fn thesaurus_reflects_every_lexicon_adverb() {
+    let lex = lexicon_words("src/lexicon/adverbs");
+    let thes = thesaurus_keys("src/lexicon/thesaurus/adverbs");
+    let allow: BTreeSet<String> = ADV_NON_DICTIONARY.iter().map(|s| s.to_string()).collect();
+
+    let missing: Vec<String> = lex
+        .difference(&thes)
+        .filter(|w| !allow.contains(*w))
+        .cloned()
+        .collect();
+
+    assert!(
+        missing.is_empty(),
+        "{} lexicon adverb(s) have no thesaurus entry (add them under \
+         src/lexicon/thesaurus/adverbs/, or, if not a real adverb, to \
+         ADV_NON_DICTIONARY): {:?}",
+        missing.len(),
+        missing
+    );
+
+    // Guard the allowlist against rot: every exemption must still be a lexicon
+    // adverb that genuinely lacks a thesaurus entry.
+    let stale: Vec<&str> = ADV_NON_DICTIONARY
+        .iter()
+        .filter(|w| !lex.contains(**w) || thes.contains(**w))
+        .copied()
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "stale ADV_NON_DICTIONARY exemptions (no longer needed): {stale:?}"
     );
 }
 

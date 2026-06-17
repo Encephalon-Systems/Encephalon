@@ -119,5 +119,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vivaciously", adv("in a lively, animated, and high-spirited way",
             &["lively", "animatedly", "spiritedly", "exuberantly"],
             &["listlessly", "lethargically"])),
+        ("valleyward", adv("toward the valley",
+            &["downhill"],
+            &["mountainward"])),
+        ("ventrally", adv("on or toward the belly or underside",
+            &["abdominally"],
+            &["dorsally"])),
+        ("villageward", adv("toward the village",
+            &["townward"],
+            &[])),
     ]
 }

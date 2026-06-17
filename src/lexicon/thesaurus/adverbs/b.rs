@@ -107,5 +107,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("brutally", adv("in a savage or ruthless way",
             &["savagely", "viciously", "ruthlessly"],
             &["gently"])),
+        ("basally", adv("at or toward the base",
+            &["fundamentally"],
+            &["apically", "distally"])),
+        ("bilaterally", adv("on or affecting two sides",
+            &["symmetrically", "mutually"],
+            &["unilaterally"])),
+        ("breathlessly", adv("in a manner short of breath, as from excitement",
+            &["pantingly", "gaspingly", "eagerly"],
+            &["calmly", "evenly"])),
+        ("brusquely", adv("in an abrupt, blunt manner",
+            &["curtly", "bluntly", "tersely", "abruptly"],
+            &["politely", "graciously"])),
     ]
 }
