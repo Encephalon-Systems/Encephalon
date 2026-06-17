@@ -76,11 +76,38 @@ pub fn load_irregular_plurals(lexicon: &mut Lexicon) {
     }
 }
 
+/// Nouns that take no regular plural: invariant nouns whose plural equals the
+/// singular (sheep, series), pluralia tantum already plural in form (scissors,
+/// savings), and uncountable mass/discipline/disease nouns (physics, news).
+/// The regular rules would otherwise emit artifacts like "sheeps", "savingses",
+/// or "physicses", so these are skipped entirely during plural generation.
+const NO_REGULAR_PLURAL: &[&str] = &[
+    // invariant (singular == plural)
+    "sheep", "deer", "fish", "salmon", "trout", "cod", "bison", "moose",
+    "swine", "offspring", "series", "species", "aircraft", "spacecraft",
+    "hovercraft", "headquarters", "means", "corps", "barracks", "crossroads",
+    // pluralia tantum (already plural in form)
+    "scissors", "pants", "trousers", "jeans", "shorts", "pajamas", "pyjamas",
+    "leggings", "tights", "overalls", "glasses", "sunglasses", "goggles",
+    "binoculars", "pliers", "tongs", "tweezers", "clothes", "goods", "savings",
+    "earnings", "thanks", "premises", "surroundings", "belongings", "outskirts",
+    "remains", "proceeds", "riches",
+    // uncountable mass / discipline / disease nouns
+    "news", "physics", "mathematics", "maths", "economics", "politics",
+    "statistics", "ethics", "linguistics", "athletics", "gymnastics",
+    "genetics", "optics", "acoustics", "robotics", "logistics", "civics",
+    "mechanics", "electronics", "aerobics", "measles", "mumps", "rabies",
+    "diabetes", "molasses",
+];
+
 pub fn apply_plural_rules(lexicon: &mut Lexicon) {
     let singulars: Vec<String> = lexicon.list_words_by_type(&WordType::NounSg);
     let mut generated = 0;
 
     for sg in &singulars {
+        if NO_REGULAR_PLURAL.contains(&sg.as_str()) {
+            continue;
+        }
         let plural = make_plural(sg);
         if !lexicon.has_type(&plural, &WordType::NounPl) {
             lexicon.add_word(&plural, WordType::NounPl);
@@ -99,6 +126,11 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
 /// Generate the plural form of a singular noun.
 pub fn make_plural(word: &str) -> String {
     let w = word.to_lowercase();
+
+    // Invariant / pluralia-tantum / uncountable nouns have no regular plural.
+    if NO_REGULAR_PLURAL.contains(&w.as_str()) {
+        return w;
+    }
 
     // -s, -sh, -ch, -x, -z → +es
     if w.ends_with('s') || w.ends_with("sh") || w.ends_with("ch")
@@ -216,5 +248,25 @@ fn strip_plural_suffix(word: &str) -> Option<String> {
 pub fn clear_noun_cache() {
     if let Ok(mut cache) = PLURAL_CACHE.lock() {
         cache.clear();
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::make_plural;
+
+    #[test]
+    fn invariant_and_uncountable_nouns_are_unchanged() {
+        for w in ["sheep", "fish", "series", "scissors", "savings", "news", "physics"] {
+            assert_eq!(make_plural(w), w, "{w} should have no regular plural");
+        }
+    }
+
+    #[test]
+    fn regular_plurals_still_work() {
+        assert_eq!(make_plural("dog"), "dogs");
+        assert_eq!(make_plural("bus"), "buses");
+        assert_eq!(make_plural("city"), "cities");
+        assert_eq!(make_plural("box"), "boxes");
+        assert_eq!(make_plural("knife"), "knives");
     }
 }

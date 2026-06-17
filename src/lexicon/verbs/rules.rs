@@ -191,7 +191,13 @@ fn should_double_consonant(word: &str) -> bool {
     let chars: Vec<char> = word.chars().collect();
     let last = chars.len() - 1;
     let is_vowel = |c: char| "aeiou".contains(c);
-    
+
+    // English never doubles a final w, x, or y (they pattern as semivowels):
+    // play -> playing, fix -> fixing, snow -> snowing — not "playying"/"fixxing".
+    if matches!(chars[last], 'w' | 'x' | 'y') {
+        return false;
+    }
+
     // Check pattern: consonant - vowel - consonant
     // Also handle stress for longer words (simplified: one-syllable or stressed)
     let is_cvc = !is_vowel(chars[last - 2]) && is_vowel(chars[last - 1]) && !is_vowel(chars[last]);
@@ -349,5 +355,30 @@ fn cache_verb(word: &str) {
 pub fn clear_verb_cache() {
     if let Ok(mut cache) = VERB_CACHE.write() {
         cache.clear();
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::make_ing_form;
+
+    #[test]
+    fn ing_does_not_double_w_x_y() {
+        // Final w/x/y are never doubled before -ing.
+        assert_eq!(make_ing_form("xray"), "xraying");
+        assert_eq!(make_ing_form("play"), "playing");
+        assert_eq!(make_ing_form("fix"), "fixing");
+        assert_eq!(make_ing_form("box"), "boxing");
+        assert_eq!(make_ing_form("snow"), "snowing");
+        assert_eq!(make_ing_form("buy"), "buying");
+    }
+
+    #[test]
+    fn ing_still_doubles_and_drops_e() {
+        // Genuine CVC doubling and e-drop are unaffected.
+        assert_eq!(make_ing_form("run"), "running");
+        assert_eq!(make_ing_form("stop"), "stopping");
+        assert_eq!(make_ing_form("dance"), "dancing");
+        assert_eq!(make_ing_form("die"), "dying");
+        assert_eq!(make_ing_form("see"), "seeing");
     }
 }
