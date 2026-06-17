@@ -58,3 +58,38 @@ fn subject_auxiliary_inversion_is_not_a_case_error() {
     assert!(v.is_valid("So do I."));
     assert!(v.is_valid("Neither do they."));
 }
+
+#[test]
+fn subject_be_form_must_agree() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // Plural subject + singular be-form is rejected (including in a coordinated
+    // clause, which is how the generator slipped "they was" through).
+    assert!(!v.is_valid("the dogs was running"));
+    assert!(!v.is_valid("we is ready"));
+    assert!(!v.is_valid("the blueprint is essaying or they was frying"));
+    // "I" / 3rd-sg pronoun mismatches.
+    assert!(!v.is_valid("i are late"));
+    assert!(!v.is_valid("she are happy"));
+
+    // Correct agreement stays valid.
+    assert!(v.is_valid("the dogs were running"));
+    assert!(v.is_valid("we are ready"));
+    assert!(v.is_valid("i am late"));
+    assert!(v.is_valid("she is happy"));
+}
+
+#[test]
+fn be_agreement_spares_subjunctive_and_gerund_subjects() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // Subjunctive "were" with a singular subject is not a disagreement.
+    assert!(v.is_valid("if i were you i would go"));
+    // A gerund-phrase subject is notionally singular, so a plural object noun
+    // inside it must not force "are": "reading books is useful".
+    assert!(v.is_valid("reading books is useful"));
+    // 2nd-person "you" always takes were/are.
+    assert!(v.is_valid("you were late"));
+}

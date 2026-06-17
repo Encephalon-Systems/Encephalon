@@ -321,6 +321,11 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let be_agreement_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_be_agreement(&words, &tagged)
+        } else {
+            None
+        };
 
         // Collect grammar issues
         let mut grammar_issues = Vec::new();
@@ -339,7 +344,7 @@ impl<'a> Validator<'a> {
                 grammar_issues.push(format!("Did you mean: \"{}\"?", s));
             }
         }
-        for opt in [&modal_issue, &pronoun_issue] {
+        for opt in [&modal_issue, &pronoun_issue, &be_agreement_issue] {
             if let Some((issue, suggestion)) = opt {
                 grammar_issues.push(issue.clone());
                 if let Some(s) = suggestion {
@@ -357,6 +362,7 @@ impl<'a> Validator<'a> {
                 || existential_issue.is_some()
                 || modal_issue.is_some()
                 || pronoun_issue.is_some()
+                || be_agreement_issue.is_some()
             {
                 ValidationResult::Error
             } else {
@@ -655,6 +661,106 @@ impl<'a> Validator<'a> {
             ),
             Some(Self::recapitalize(&fixed)),
         ))
+    }
+
+    /// Detect subject–copula number/person disagreement on a be-form, e.g.
+    /// "they was frying" (→ were), "we is ready" (→ are), "I are late" (→ am),
+    /// "she are happy" (→ is). Every be-form in the sentence is checked (so an
+    /// error in a coordinated clause is caught) by walking back to its
+    /// clause-local subject — the nearest preceding subject token, skipping
+    /// adverbs and negators.
+    ///
+    /// Deliberately conservative — only unambiguous disagreements are flagged:
+    ///   * a plural subject (we / they / a plural noun) with a singular be
+    ///     (is / was),
+    ///   * "I" with is / are,
+    ///   * a 3rd-person-singular *pronoun* (he / she / it) with "are".
+    /// Left alone: singular subject + "were" (subjunctive, "if I were"),
+    /// singular *noun* + "are" (collective notional agreement, "the team are"),
+    /// 2nd-person "you" (always are / were), and any be-form whose nearest
+    /// preceding token is not a subject (e.g. inversion "tired was he", or a
+    /// noun inside an intervening phrase). Reject-only, like the sibling checks.
+    fn check_be_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        enum Subj {
+            First,
+            ThirdSg,
+            Plural,
+            Other,
+        }
+        for i in 1..words.len() {
+            let be = words[i].to_lowercase();
+            if !matches!(be.as_str(), "am" | "is" | "are" | "was" | "were") {
+                continue;
+            }
+            // The nearest preceding subject token, skipping adverbs / negators.
+            // Anything else immediately before the be-form means no clean
+            // subject (e.g. "essaying ... was", "tired was he") — skip it.
+            let mut subj = None;
+            for j in (0..i).rev() {
+                if tags[j] == Adverb || matches!(words[j].to_lowercase().as_str(), "not" | "never") {
+                    continue;
+                }
+                if matches!(tags[j], NounSg | NounPl | PronounSubj | PronounSg3) {
+                    subj = Some(j);
+                }
+                break;
+            }
+            let Some(s) = subj else { continue };
+
+            // A noun governed by a preceding gerund or infinitive is that verb's
+            // object, not the subject: "Reading books is useful", "To fix bugs is
+            // hard" — the non-finite phrase is notionally singular, so the plural
+            // noun must not drive agreement. Scan back over the noun phrase to its
+            // head; if a VerbIng / VerbBase heads it, skip.
+            let mut governed = false;
+            let mut k = s;
+            while k > 0 {
+                k -= 1;
+                match tags[k] {
+                    Determiner | Adjective | Number | Ordinal | Apostrophe | NounSg | NounPl => {
+                        continue
+                    }
+                    VerbIng | VerbBase => {
+                        governed = true;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            if governed {
+                continue;
+            }
+
+            let sw = words[s].to_lowercase();
+            let kind = match sw.as_str() {
+                "i" => Subj::First,
+                "we" | "they" => Subj::Plural,
+                "he" | "she" | "it" => Subj::ThirdSg,
+                "you" => Subj::Other,
+                _ => match tags[s] {
+                    NounPl => Subj::Plural,
+                    NounSg => Subj::ThirdSg,
+                    _ => Subj::Other,
+                },
+            };
+            let corrected = match (&kind, be.as_str()) {
+                (Subj::Plural, "is") => "are",
+                (Subj::Plural, "was") => "were",
+                (Subj::First, "is") | (Subj::First, "are") => "am",
+                // 3rd-sg + "are" only for pronouns; a singular noun may take
+                // notional plural agreement ("the staff are"), so skip nouns.
+                (Subj::ThirdSg, "are") if matches!(tags[s], PronounSg3) => "is",
+                _ => continue,
+            };
+            let mut fixed = words.to_vec();
+            fixed[i] = corrected.to_string();
+            return Some((
+                format!("subject '{sw}' disagrees with '{be}' — use '{corrected}'"),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
     }
 
     /// Whether the noun phrase beginning at `start` is headed by a time/measure
