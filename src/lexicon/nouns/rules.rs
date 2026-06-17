@@ -98,14 +98,33 @@ const NO_REGULAR_PLURAL: &[&str] = &[
     "genetics", "optics", "acoustics", "robotics", "logistics", "civics",
     "mechanics", "electronics", "aerobics", "measles", "mumps", "rabies",
     "diabetes", "molasses",
+    // uncountable abstract nouns (mostly mass -ness/-th states and classic
+    // non-count abstractions) — "fitnesses"/"informations" are not words.
+    // Count -ness nouns that DO pluralise (kindness, illness, weakness,
+    // business, witness, harness) are deliberately excluded.
+    "fitness", "wellness", "happiness", "sadness", "loneliness", "awareness",
+    "fairness", "boldness", "shyness", "laziness", "tiredness", "eagerness",
+    "fondness", "freshness", "vastness", "calmness", "politeness", "rudeness",
+    "cleanliness", "togetherness", "friendliness", "selfishness", "stubbornness",
+    "smoothness", "brightness", "loudness", "quietness", "softness", "stillness",
+    "richness", "goodness", "sweetness", "bitterness", "warmth", "wisdom",
+    "courage", "patience", "honesty", "knowledge", "information", "advice",
+    "furniture", "luggage", "equipment", "homework", "progress", "research",
+    "traffic",
 ];
 
 pub fn apply_plural_rules(lexicon: &mut Lexicon) {
     let singulars: Vec<String> = lexicon.list_words_by_type(&WordType::NounSg);
     let mut generated = 0;
 
+    // Singulars that already have an irregular plural ("crisis" -> "crises",
+    // "man" -> "men", "leaf" -> "leaves"). The regular rule would add a wrong
+    // second plural ("crisises", "mans", "leafs"), so skip them.
+    let irregular_sg: std::collections::HashSet<&str> =
+        IRREGULAR_PLURALS.iter().map(|(_, sg)| *sg).collect();
+
     for sg in &singulars {
-        if NO_REGULAR_PLURAL.contains(&sg.as_str()) {
+        if NO_REGULAR_PLURAL.contains(&sg.as_str()) || irregular_sg.contains(sg.as_str()) {
             continue;
         }
         let plural = make_plural(sg);
@@ -268,5 +287,30 @@ mod tests {
         assert_eq!(make_plural("city"), "cities");
         assert_eq!(make_plural("box"), "boxes");
         assert_eq!(make_plural("knife"), "knives");
+    }
+
+    #[test]
+    fn no_double_plurals_or_uncountable_artifacts() {
+        use crate::lexicon::{Lexicon, WordType};
+        let mut lex = Lexicon::new();
+        lex.load_all();
+        let is_pl = |w: &str| lex.has_type(w, &WordType::NounPl);
+
+        // Irregular-plural singulars must not also get a wrong regular plural,
+        // and uncountable abstracts must not pluralise at all.
+        for bad in [
+            "crisises", "analysises", "mans", "leafs", "knifes", "mouses",
+            "fitnesses", "happinesses", "informations",
+        ] {
+            assert!(!is_pl(bad), "'{bad}' should not be a registered plural");
+        }
+        // The correct irregular plurals are still present.
+        for good in ["crises", "men", "leaves", "knives", "mice"] {
+            assert!(is_pl(good), "'{good}' should be a registered plural");
+        }
+        // Count -ness nouns still pluralise (not over-skipped).
+        for good in ["businesses", "illnesses", "kindnesses", "witnesses"] {
+            assert!(is_pl(good), "'{good}' should still pluralise");
+        }
     }
 }
