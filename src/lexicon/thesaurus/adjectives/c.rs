@@ -983,5 +983,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("curmudgeonly", adj("bad-tempered, surly, and miserly",
             &["grumpy", "cantankerous", "churlish", "cranky"],
             &["affable", "genial"])),
+        ("coltish", adj("energetic and playful in an awkward way",
+            &["frisky", "playful", "frolicsome", "skittish"],
+            &["sedate", "composed"])),
+        ("canny", adj("having shrewdness and good judgment",
+            &["shrewd", "astute", "savvy", "prudent"],
+            &["foolish", "gullible"])),
+        ("cherubic", adj("having a sweet, innocent, chubby face",
+            &["angelic", "innocent", "sweet", "babyish"],
+            &["fiendish", "haggard"])),
     ]
 }

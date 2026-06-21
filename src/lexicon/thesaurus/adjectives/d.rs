@@ -758,5 +758,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("draughty", adj("uncomfortably cold from currents of air",
             &["drafty", "chilly", "breezy", "cold"],
             &["cozy", "snug"])),
+        ("dewy", adj("moist with or as with dew; fresh",
+            &["moist", "damp", "fresh", "glistening"],
+            &["dry", "parched"])),
     ]
 }

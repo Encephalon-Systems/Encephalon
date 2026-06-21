@@ -778,5 +778,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("timestamp", verb("mark with the date and time of an event",
             &["date", "mark", "record", "log"],
             &[])),
+        ("tarry", verb("stay longer than intended; delay leaving",
+            &["linger", "dally", "loiter", "dawdle"],
+            &["hasten", "rush"])),
+        ("transfix", verb("make motionless with horror or wonder; pierce",
+            &["mesmerize", "spellbind", "rivet", "impale"],
+            &["bore"])),
     ]
 }

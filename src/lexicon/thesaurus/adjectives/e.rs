@@ -587,5 +587,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("economical", adj("giving good value or service in relation to cost; thrifty",
             &["thrifty", "frugal", "cost-effective", "sparing"],
             &["wasteful", "extravagant"])),
+        ("elfin", adj("small and delicate, like an elf",
+            &["dainty", "petite", "sprightly", "puckish"],
+            &["hulking", "burly"])),
+        ("errant", adj("straying from the proper course or standards",
+            &["wayward", "straying", "roving", "wandering"],
+            &["dutiful", "steadfast"])),
+        ("equine", adj("relating to or resembling a horse",
+            &["horsey", "horselike"],
+            &[])),
     ]
 }

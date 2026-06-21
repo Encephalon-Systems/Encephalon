@@ -433,5 +433,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("windmill", verb("move the arms in a circular, rotating motion",
             &["rotate", "whirl", "swing", "flail"],
             &["still", "steady"])),
+        ("waffle", verb("speak or write at length without saying anything definite",
+            &["equivocate", "prevaricate", "dither", "vacillate"],
+            &["commit"])),
     ]
 }

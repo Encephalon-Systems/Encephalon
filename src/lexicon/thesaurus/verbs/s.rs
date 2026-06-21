@@ -2113,5 +2113,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("sideline", verb("remove from active participation",
             &["bench", "exclude", "shelve", "marginalize"],
             &["include", "deploy"])),
+        ("scarper", verb("run away or escape hastily",
+            &["flee", "bolt", "scram", "decamp"],
+            &["stay", "remain"])),
+        ("stipple", verb("mark or paint with numerous small dots",
+            &["dot", "speckle", "dapple", "fleck"],
+            &[])),
+        ("suppurate", verb("form or discharge pus; fester",
+            &["fester", "discharge", "ooze", "weep"],
+            &["heal"])),
+        ("surfeit", verb("cause to desire no more by excess; satiate",
+            &["satiate", "glut", "gorge", "cloy"],
+            &["starve"])),
     ]
 }

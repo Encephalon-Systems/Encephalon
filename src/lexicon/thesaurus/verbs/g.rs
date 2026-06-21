@@ -508,5 +508,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("gatekeep", verb("control or restrict access to something",
             &["restrict", "guard", "limit", "control"],
             &["open", "admit"])),
+        ("galumph", verb("move in a clumsy, heavy, or noisy manner",
+            &["lumber", "clomp", "tramp", "stomp"],
+            &["glide", "tiptoe"])),
+        ("gestate", verb("carry and develop in the womb; develop gradually",
+            &["incubate", "develop", "mature", "evolve"],
+            &[])),
     ]
 }

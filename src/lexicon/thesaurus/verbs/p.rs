@@ -1132,5 +1132,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("preinstall", verb("install software or equipment in advance",
             &["preload", "preconfigure", "embed"],
             &["uninstall"])),
+        ("predicate", verb("found or base something on a statement or idea",
+            &["base", "found", "ground", "establish"],
+            &[])),
     ]
 }

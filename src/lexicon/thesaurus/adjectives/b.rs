@@ -476,5 +476,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("boggy", adj("of ground that is soft, wet, and muddy",
             &["marshy", "swampy", "muddy", "waterlogged"],
             &["dry", "firm"])),
+        ("bandy", adj("of legs, curved outward at the knees",
+            &["bowed", "bowlegged", "curved"],
+            &["straight"])),
+        ("bespoke", adj("made to a customer's specification",
+            &["custom", "tailored", "made-to-order", "customized"],
+            &["ready-made", "off-the-rack"])),
+        ("billowy", adj("full of or forming great swelling waves",
+            &["swelling", "undulating", "rolling", "surging"],
+            &["flat", "still"])),
+        ("bygone", adj("belonging to an earlier time; past",
+            &["past", "former", "olden", "erstwhile"],
+            &["present", "future"])),
     ]
 }

@@ -437,5 +437,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("hazel", adj("of a light reddish-brown color, especially of eyes",
             &["light-brown", "amber", "golden-brown"],
             &[])),
+        ("heady", adj("intoxicating; having a strong, exhilarating effect",
+            &["intoxicating", "exhilarating", "thrilling", "potent"],
+            &["sobering", "dull"])),
+        ("homespun", adj("plain, simple, and unsophisticated",
+            &["plain", "homely", "rustic", "unpretentious"],
+            &["refined", "sophisticated"])),
     ]
 }

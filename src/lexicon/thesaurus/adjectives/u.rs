@@ -995,5 +995,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("umber", adj("of a brownish color, from yellowish to dark brown",
             &["brown", "sepia", "earthy", "tawny"],
             &[])),
+        ("umbral", adj("relating to or resembling shadow",
+            &["shadowy", "shaded", "dark", "dusky"],
+            &["bright", "sunlit"])),
+        ("ursine", adj("relating to or resembling a bear",
+            &["bearlike", "bruin"],
+            &[])),
     ]
 }

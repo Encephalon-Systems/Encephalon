@@ -640,5 +640,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("avail", verb("be of use or benefit; make use of",
             &["benefit", "serve", "profit", "help"],
             &["fail", "hinder"])),
+        ("abrade", verb("scrape or wear away by friction",
+            &["scrape", "erode", "grate", "chafe"],
+            &["soothe"])),
+        ("arraign", verb("call before a court to answer a charge",
+            &["indict", "charge", "accuse", "prosecute"],
+            &["acquit", "absolve"])),
+        ("abjure", verb("solemnly renounce or reject",
+            &["renounce", "forswear", "repudiate", "recant"],
+            &["embrace", "affirm"])),
+        ("asperse", verb("attack the reputation of; slander",
+            &["slander", "malign", "defame", "vilify"],
+            &["praise", "extol"])),
     ]
 }

@@ -698,5 +698,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("rustling", adj("making a soft, light crackling sound",
             &["whispering", "swishing", "susurrant"],
             &["silent", "still"])),
+        ("ribald", adj("referring to sex in a rude and humorous way",
+            &["bawdy", "lewd", "coarse", "risque"],
+            &["decorous", "prim"])),
+        ("remunerative", adj("yielding profit or financial reward",
+            &["profitable", "lucrative", "gainful", "rewarding"],
+            &["unprofitable", "worthless"])),
+        ("reposeful", adj("characterized by calm and tranquility",
+            &["restful", "tranquil", "serene", "peaceful"],
+            &["restless", "agitated"])),
     ]
 }

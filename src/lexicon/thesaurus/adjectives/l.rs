@@ -488,5 +488,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("lionhearted", adj("brave, bold, and determined",
             &["brave", "courageous", "valiant", "fearless"],
             &["cowardly", "timid"])),
+        ("lapidary", adj("elegant and precise, as engraved on stone",
+            &["polished", "refined", "elegant", "exact"],
+            &["clumsy", "crude"])),
+        ("leonine", adj("relating to or resembling a lion",
+            &["lionlike", "majestic", "regal"],
+            &[])),
+        ("lupine", adj("relating to or resembling a wolf",
+            &["wolfish", "predatory", "ravenous"],
+            &[])),
     ]
 }

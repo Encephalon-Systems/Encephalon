@@ -745,5 +745,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("facetime", verb("speak with someone over a video call",
             &["videocall", "call", "chat", "ring"],
             &[])),
+        ("fossick", verb("search or rummage for something",
+            &["rummage", "forage", "ferret", "hunt"],
+            &[])),
+        ("fluoresce", verb("emit light during exposure to radiation",
+            &["glow", "luminesce", "radiate", "shine"],
+            &[])),
     ]
 }

@@ -752,5 +752,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("moth-eaten", adj("damaged by moths; antiquated and shabby",
             &["tattered", "threadbare", "ragged", "outmoded"],
             &["pristine", "new"])),
+        ("moony", adj("dreamy and listless; absent-minded",
+            &["dreamy", "distracted", "absent-minded", "wistful"],
+            &["alert", "focused"])),
+        ("mulish", adj("stubborn and unyielding",
+            &["stubborn", "obstinate", "pigheaded", "intransigent"],
+            &["compliant", "flexible"])),
+        ("modish", adj("conforming to current fashion; stylish",
+            &["fashionable", "stylish", "chic", "trendy"],
+            &["dowdy", "outdated"])),
     ]
 }

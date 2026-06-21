@@ -383,5 +383,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("overladen", adj("loaded with too great a burden",
             &["overloaded", "overburdened", "weighed-down"],
             &["unladen", "empty"])),
+        ("opalescent", adj("showing varying colors like an opal",
+            &["iridescent", "lustrous", "shimmering", "pearly"],
+            &["dull", "matte"])),
     ]
 }

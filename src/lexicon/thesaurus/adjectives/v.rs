@@ -290,5 +290,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vermilion", adj("of a brilliant red or scarlet color",
             &["scarlet", "crimson", "cinnabar"],
             &[])),
+        ("vinaceous", adj("of the color of red wine",
+            &["wine-colored", "burgundy", "claret", "maroon"],
+            &[])),
+        ("viscid", adj("glutinous; sticky",
+            &["sticky", "viscous", "gluey", "tacky"],
+            &["runny", "fluid"])),
+        ("vulpine", adj("relating to or resembling a fox; cunning",
+            &["foxy", "crafty", "cunning", "sly"],
+            &["artless", "guileless"])),
     ]
 }

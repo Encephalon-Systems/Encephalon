@@ -458,5 +458,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("world-class", adj("of the highest standard in the world",
             &["elite", "first-rate", "top-tier", "premier"],
             &["mediocre", "amateur"])),
+        ("waspish", adj("readily expressing anger or irritation",
+            &["irritable", "testy", "petulant", "snappish"],
+            &["genial", "good-natured"])),
+        ("woebegone", adj("looking sad, miserable, or dejected",
+            &["forlorn", "doleful", "dejected", "crestfallen"],
+            &["cheerful", "jubilant"])),
+        ("wonky", adj("crooked, unsteady, or not working properly",
+            &["shaky", "wobbly", "askew", "faulty"],
+            &["stable", "sound"])),
+        ("wraithlike", adj("pale, thin, and insubstantial, like a ghost",
+            &["ghostly", "spectral", "ethereal", "gaunt"],
+            &["robust", "solid"])),
     ]
 }

@@ -724,5 +724,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("moonwalk", verb("perform a backward-gliding dance step",
             &["glide", "slide", "dance"],
             &[])),
+        ("moisten", verb("make slightly wet",
+            &["dampen", "wet", "humidify", "water"],
+            &["dry", "parch"])),
     ]
 }

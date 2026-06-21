@@ -638,5 +638,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("tousled", adj("of hair that is untidy and ruffled",
             &["disheveled", "ruffled", "unkempt", "messy"],
             &["neat", "tidy"])),
+        ("tawny", adj("of an orange-brown or yellowish-brown color",
+            &["tan", "fawn", "ochre", "amber"],
+            &[])),
     ]
 }

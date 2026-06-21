@@ -781,5 +781,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("effectuate", verb("cause something to happen; bring about",
             &["achieve", "accomplish", "realize", "implement"],
             &["prevent", "thwart"])),
+        ("eke", verb("make a supply last by frugality; scrape together",
+            &["stretch", "supplement", "scrape", "husband"],
+            &["squander"])),
+        ("enjoin", verb("instruct or urge to do something; impose",
+            &["urge", "direct", "command", "prescribe"],
+            &["forbid"])),
+        ("expiate", verb("make amends or atone for guilt or wrongdoing",
+            &["atone", "redeem", "redress", "expunge"],
+            &[])),
     ]
 }

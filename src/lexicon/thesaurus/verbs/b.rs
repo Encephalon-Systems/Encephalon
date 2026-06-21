@@ -739,5 +739,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("benchmark", verb("evaluate by comparison against a standard",
             &["measure", "gauge", "compare", "assess"],
             &[])),
+        ("bleat", verb("make the weak cry of a sheep; complain feebly",
+            &["baa", "whine", "whimper", "complain"],
+            &[])),
+        ("blether", verb("talk long-windedly without much sense",
+            &["prattle", "babble", "ramble", "natter"],
+            &[])),
+        ("bobble", verb("fumble or handle clumsily",
+            &["fumble", "mishandle", "drop", "botch"],
+            &["catch", "secure"])),
+        ("braise", verb("fry lightly then stew slowly in a closed pan",
+            &["stew", "simmer", "pot-roast"],
+            &[])),
     ]
 }

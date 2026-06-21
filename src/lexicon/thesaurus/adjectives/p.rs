@@ -1037,5 +1037,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("plainspoken", adj("frank and direct in speech",
             &["frank", "candid", "forthright", "blunt"],
             &["evasive", "mealy-mouthed"])),
+        ("puckish", adj("playful and mischievous",
+            &["mischievous", "impish", "playful", "roguish"],
+            &["solemn", "serious"])),
+        ("porcine", adj("relating to or resembling a pig",
+            &["piggish", "swinish", "hoggish"],
+            &[])),
+        ("prismatic", adj("relating to or showing the colors of a prism",
+            &["iridescent", "rainbow", "multicolored", "spectral"],
+            &["monochrome", "colorless"])),
     ]
 }

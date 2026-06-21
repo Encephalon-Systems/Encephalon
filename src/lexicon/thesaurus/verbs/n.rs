@@ -202,5 +202,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("notarize", verb("certify a document as authentic through a notary",
             &["certify", "authenticate", "attest", "validate"],
             &["invalidate", "void"])),
+        ("necrose", verb("undergo death of tissue or cells",
+            &["mortify", "decay", "rot", "gangrene"],
+            &[])),
     ]
 }

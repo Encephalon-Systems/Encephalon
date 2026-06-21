@@ -352,5 +352,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("upvote", verb("register approval by voting something up",
             &["endorse", "approve", "like", "favor"],
             &["downvote"])),
+        ("unmoor", verb("release from being moored; set adrift",
+            &["untie", "loose", "cast off", "detach"],
+            &["moor", "anchor"])),
     ]
 }

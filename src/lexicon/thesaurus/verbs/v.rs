@@ -220,5 +220,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vlog", verb("record and post a video blog",
             &["blog", "record", "post", "document"],
             &[])),
+        ("variegate", verb("alter in appearance by adding varied colors; diversify",
+            &["diversify", "dapple", "mottle", "streak"],
+            &[])),
     ]
 }

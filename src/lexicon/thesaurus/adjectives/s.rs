@@ -1631,5 +1631,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("spendthrift", adj("wasteful and extravagant with money",
             &["extravagant", "wasteful", "profligate", "prodigal"],
             &["thrifty", "frugal"])),
+        ("stodgy", adj("dull, old-fashioned, and lacking excitement",
+            &["dull", "staid", "stuffy", "fusty"],
+            &["lively", "exciting"])),
+        ("sclerotic", adj("becoming rigid and unresponsive; hardened",
+            &["rigid", "inflexible", "hardened", "ossified"],
+            &["supple", "flexible"])),
+        ("sibilant", adj("making or characterized by a hissing sound",
+            &["hissing", "whispering", "susurrant"],
+            &[])),
     ]
 }

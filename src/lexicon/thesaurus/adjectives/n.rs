@@ -299,5 +299,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("numbing", adj("causing loss of sensation or feeling",
             &["deadening", "anesthetic", "paralyzing", "dulling"],
             &["stimulating", "enlivening"])),
+        ("nubby", adj("having a rough, lumpy texture",
+            &["lumpy", "knobbly", "textured", "coarse"],
+            &["smooth", "even"])),
     ]
 }
