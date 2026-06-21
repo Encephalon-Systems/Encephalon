@@ -58,15 +58,32 @@ fn quoted_words(path: &Path, out: &mut BTreeSet<String>) {
     }
 }
 
+/// Every `.rs` file under `dir`, recursively. The noun thesaurus organizes some
+/// vocabulary in subtrees (living_things/, inanimate/) whose entries would be
+/// invisible to a single-level scan, so the coverage measurement must recurse.
+fn rs_files_recursive(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(rd) = fs::read_dir(dir) {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                out.extend(rs_files_recursive(&p));
+            } else if p.extension().map_or(false, |x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// All thesaurus entry keys (`("word",` at the start of an entry line) under a
-/// thesaurus POS directory.
+/// thesaurus POS directory, scanned recursively. Dispatch `mod.rs` files contain
+/// no entry lines (their `("` never starts a trimmed line), so they contribute
+/// nothing and need not be excluded.
 fn thesaurus_keys(rel: &str) -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
-    for path in files_in(rel) {
-        // Only the per-letter data files (mod.rs has no entries).
-        if path.file_name().and_then(|n| n.to_str()) == Some("mod.rs") {
-            continue;
-        }
+    for path in rs_files_recursive(&root().join(rel)) {
         for line in fs::read_to_string(&path).unwrap().lines() {
             let t = line.trim_start();
             if let Some(rest) = t.strip_prefix("(\"") {
@@ -194,6 +211,55 @@ fn thesaurus_reflects_every_lexicon_adverb() {
     assert!(
         stale.is_empty(),
         "stale ADV_NON_DICTIONARY exemptions (no longer needed): {stale:?}"
+    );
+}
+
+/// Tokens that live in the noun word-lists but are not dictionary nouns, so they
+/// are exempt from thesaurus coverage: quantifiers, pronouns, temporal adverbs,
+/// and a few adjectives that ended up in the noun lists.
+const NOUN_NON_DICTIONARY: &[&str] = &[
+    // quantifiers / determiners
+    "all", "any", "each", "every", "few", "most", "none", "some",
+    // indefinite pronouns
+    "anybody", "anyone", "anything", "everybody", "everyone", "everything",
+    "nobody", "nothing", "somebody", "someone", "something",
+    // temporal / other adverbs
+    "later", "now", "then",
+    // adjectives that ended up in noun lists
+    "elderly", "frozen", "social",
+];
+
+#[test]
+fn thesaurus_reflects_every_lexicon_noun() {
+    let lex = lexicon_words("src/lexicon/nouns/sublexicon");
+    let thes = thesaurus_keys("src/lexicon/thesaurus/nouns");
+    let allow: BTreeSet<String> = NOUN_NON_DICTIONARY.iter().map(|s| s.to_string()).collect();
+
+    let missing: Vec<String> = lex
+        .difference(&thes)
+        .filter(|w| !allow.contains(*w))
+        .cloned()
+        .collect();
+
+    assert!(
+        missing.is_empty(),
+        "{} lexicon noun(s) have no thesaurus entry (add them under \
+         src/lexicon/thesaurus/nouns/, or, if not a real noun, to \
+         NOUN_NON_DICTIONARY): {:?}",
+        missing.len(),
+        missing
+    );
+
+    // Guard the allowlist against rot: every exemption must still be a lexicon
+    // noun that genuinely lacks a thesaurus entry.
+    let stale: Vec<&str> = NOUN_NON_DICTIONARY
+        .iter()
+        .filter(|w| !lex.contains(**w) || thes.contains(**w))
+        .copied()
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "stale NOUN_NON_DICTIONARY exemptions (no longer needed): {stale:?}"
     );
 }
 
