@@ -61,6 +61,13 @@ pub fn load(lexicon: &mut Lexicon) {
         "winner", "worker", "writer", "donor", "grocer",
         "mailman", "mailwoman", "postman", "postwoman", "courier",
         "astronaut", "carrier", "clerk",
+        // Specialist professions mirrored into thesaurus/nouns/occupations.rs
+        "pathologist", "obstetrician", "cartoonist", "essayist", "lyricist",
+        "screenwriter", "broker", "auditor", "teller", "financier",
+        "bricklayer", "draftsman", "archivist", "custodian", "masseur",
+        "masseuse", "magician", "acrobat", "juggler", "vendor", "wholesaler",
+        "retailer", "dispatcher", "physicist", "astronomer", "geologist",
+        "meteorologist", "goldsmith", "gunsmith",
     ];
     add_many(lexicon, &occupations);
 
