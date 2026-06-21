@@ -1342,5 +1342,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("wrapping", noun("material used to cover or enclose something",
             &["wrapper", "packaging", "covering"],
             &[])),
+        ("constructor", noun("a person or thing that constructs something",
+            &["builder", "maker"],
+            &[])),
+        ("ledge", noun("a narrow horizontal shelf or projection",
+            &["shelf", "sill", "ridge"],
+            &[])),
+        ("sheer", noun("a very thin, translucent fabric",
+            &["gauze", "chiffon", "voile"],
+            &[])),
+        ("wall", noun("a continuous vertical structure enclosing or dividing an area",
+            &["partition", "barrier", "divider"],
+            &[])),
     ]
 }

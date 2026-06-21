@@ -788,5 +788,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("zoo", noun("a place where wild animals are kept for display",
             &["menagerie", "zoological garden"],
             &[])),
+        ("interchange", noun("a road junction where major roads meet at different levels",
+            &["junction", "intersection"],
+            &[])),
+        ("tutorial", noun("a session of individual or small-group instruction",
+            &["lesson", "class", "session"],
+            &[])),
     ]
 }

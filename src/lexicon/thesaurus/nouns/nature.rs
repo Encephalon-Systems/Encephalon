@@ -744,5 +744,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("woods", noun("a small forest or wooded area",
             &["forest", "woodland", "grove"],
             &[])),
+        ("cinder", noun("a small piece of partly burned material",
+            &["ember", "ash", "clinker"],
+            &[])),
+        ("mud", noun("soft, wet, sticky earth",
+            &["mire", "sludge", "muck", "dirt"],
+            &[])),
+        ("shower", noun("a brief fall of rain",
+            &["rain", "sprinkle", "downpour"],
+            &[])),
     ]
 }

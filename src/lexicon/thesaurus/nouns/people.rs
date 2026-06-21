@@ -614,5 +614,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("zealot", noun("a person who is fanatical about a cause",
             &["fanatic", "extremist", "militant"],
             &[])),
+        ("toddler", noun("a young child who is just learning to walk",
+            &["infant", "tot", "child"],
+            &["adult"])),
     ]
 }
