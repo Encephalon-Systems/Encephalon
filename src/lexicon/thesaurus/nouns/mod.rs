@@ -28,6 +28,7 @@ mod food;
 mod nature;
 mod objects;
 mod places;
+mod abstractions;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = general();
@@ -53,6 +54,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(nature::entries());
     v.extend(objects::entries());
     v.extend(places::entries());
+    v.extend(abstractions::entries());
     v
 }
 
