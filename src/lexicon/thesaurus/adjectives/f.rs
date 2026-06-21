@@ -743,5 +743,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("frangible", adj("easily broken; fragile",
             &["fragile", "brittle", "breakable", "delicate"],
             &["sturdy", "unbreakable"])),
+        ("fail-safe", adj("designed to revert to a safe state if it fails",
+            &["foolproof", "failproof", "secure", "reliable"],
+            &["unreliable", "risky"])),
+        ("foolproof", adj("so simple or well-made it cannot fail",
+            &["infallible", "fail-safe", "surefire", "reliable"],
+            &["unreliable", "flawed"])),
+        ("frictionless", adj("free of difficulty, resistance, or effort",
+            &["seamless", "smooth", "effortless", "easy"],
+            &["cumbersome", "laborious"])),
+        ("future-proof", adj("designed to remain useful as technology advances",
+            &["durable", "adaptable", "lasting", "forward-compatible"],
+            &["obsolescent", "outdated"])),
     ]
 }

@@ -571,5 +571,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("offboard", verb("manage the departure of an employee or user",
             &["release", "discharge", "remove"],
             &["onboard"])),
+        ("overclock", verb("run a processor faster than its rated speed",
+            &["accelerate", "boost", "speed up"],
+            &["underclock"])),
+        ("overshare", verb("reveal too much personal information",
+            &["divulge", "blab", "blurt", "disclose"],
+            &["withhold"])),
     ]
 }

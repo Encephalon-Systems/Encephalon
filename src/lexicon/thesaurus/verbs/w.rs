@@ -436,5 +436,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("waffle", verb("speak or write at length without saying anything definite",
             &["equivocate", "prevaricate", "dither", "vacillate"],
             &["commit"])),
+        ("webcast", verb("broadcast over the internet",
+            &["stream", "broadcast", "transmit", "livestream"],
+            &[])),
+        ("whiteboard", verb("sketch out ideas on a board during discussion",
+            &["brainstorm", "sketch", "diagram", "outline"],
+            &[])),
+        ("whitelist", verb("add to a list of approved or allowed items",
+            &["approve", "allow", "permit", "authorize"],
+            &["blacklist", "block"])),
+        ("wireframe", verb("create a basic visual skeleton of a design",
+            &["sketch", "outline", "mock up", "draft"],
+            &[])),
     ]
 }

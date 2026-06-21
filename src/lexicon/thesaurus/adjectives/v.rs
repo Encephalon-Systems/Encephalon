@@ -299,5 +299,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vulpine", adj("relating to or resembling a fox; cunning",
             &["foxy", "crafty", "cunning", "sly"],
             &["artless", "guileless"])),
+        ("voice-activated", adj("controlled by spoken commands",
+            &["voice-controlled", "hands-free", "speech-driven"],
+            &["manual"])),
     ]
 }

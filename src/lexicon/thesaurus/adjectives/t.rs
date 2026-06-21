@@ -641,5 +641,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("tawny", adj("of an orange-brown or yellowish-brown color",
             &["tan", "fawn", "ochre", "amber"],
             &[])),
+        ("tamper-proof", adj("designed to resist unauthorized interference",
+            &["secure", "tamper-resistant", "sealed", "protected"],
+            &["vulnerable", "unsecured"])),
+        ("touchscreen", adj("operated by touching the display surface",
+            &["touch-sensitive", "tactile"],
+            &[])),
+        ("turnkey", adj("ready for immediate use upon delivery",
+            &["ready-made", "ready-to-use", "complete", "plug-and-play"],
+            &["unfinished", "custom"])),
     ]
 }

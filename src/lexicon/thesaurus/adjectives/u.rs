@@ -1001,5 +1001,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("ursine", adj("relating to or resembling a bear",
             &["bearlike", "bruin"],
             &[])),
+        ("ultralight", adj("extremely light in weight",
+            &["featherweight", "lightweight", "weightless"],
+            &["heavy", "bulky"])),
+        ("underpowered", adj("having insufficient power or capability",
+            &["weak", "feeble", "inadequate", "anemic"],
+            &["powerful", "robust"])),
+        ("user-friendly", adj("easy to learn, use, or understand",
+            &["intuitive", "accessible", "approachable", "ergonomic"],
+            &["complicated", "unintuitive"])),
     ]
 }

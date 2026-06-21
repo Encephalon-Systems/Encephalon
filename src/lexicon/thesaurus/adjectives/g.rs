@@ -437,5 +437,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("grungy", adj("grimy, scruffy, and dirty",
             &["grimy", "dirty", "scruffy", "squalid"],
             &["clean", "pristine"])),
+        ("gluten-free", adj("containing no gluten",
+            &["wheat-free", "celiac-safe"],
+            &[])),
+        ("gridlocked", adj("completely blocked or at a standstill",
+            &["jammed", "stalled", "deadlocked", "congested"],
+            &["flowing", "clear"])),
     ]
 }

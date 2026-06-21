@@ -652,5 +652,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("asperse", verb("attack the reputation of; slander",
             &["slander", "malign", "defame", "vilify"],
             &["praise", "extol"])),
+        ("aerosolize", verb("disperse as fine particles suspended in air",
+            &["atomize", "spray", "nebulize", "vaporize"],
+            &["condense"])),
+        ("anonymize", verb("remove identifying information from data",
+            &["depersonalize", "deidentify", "mask", "scrub"],
+            &["identify"])),
+        ("autofill", verb("complete a field or form automatically",
+            &["autocomplete", "prefill", "populate"],
+            &[])),
     ]
 }

@@ -497,5 +497,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("lupine", adj("relating to or resembling a wolf",
             &["wolfish", "predatory", "ravenous"],
             &[])),
+        ("lab-grown", adj("produced artificially in a laboratory",
+            &["synthetic", "cultured", "artificial", "engineered"],
+            &["natural", "wild"])),
+        ("laggy", adj("suffering from delays in responsiveness",
+            &["slow", "sluggish", "delayed", "unresponsive"],
+            &["responsive", "snappy"])),
     ]
 }

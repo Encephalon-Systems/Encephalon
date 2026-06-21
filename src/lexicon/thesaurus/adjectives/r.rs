@@ -707,5 +707,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("reposeful", adj("characterized by calm and tranquility",
             &["restful", "tranquil", "serene", "peaceful"],
             &["restless", "agitated"])),
+        ("real-time", adj("processed and available immediately as it happens",
+            &["instant", "live", "immediate", "instantaneous"],
+            &["delayed", "batched"])),
+        ("rechargeable", adj("able to be refilled with electrical charge",
+            &["reusable", "renewable"],
+            &["disposable", "single-use"])),
     ]
 }

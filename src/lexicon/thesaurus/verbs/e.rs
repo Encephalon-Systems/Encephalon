@@ -790,5 +790,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("expiate", verb("make amends or atone for guilt or wrongdoing",
             &["atone", "redeem", "redress", "expunge"],
             &[])),
+        ("enfranchise", verb("grant the right to vote or full membership",
+            &["empower", "emancipate", "liberate"],
+            &["disenfranchise", "disqualify"])),
     ]
 }

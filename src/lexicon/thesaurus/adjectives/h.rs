@@ -443,5 +443,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("homespun", adj("plain, simple, and unsophisticated",
             &["plain", "homely", "rustic", "unpretentious"],
             &["refined", "sophisticated"])),
+        ("hands-free", adj("operated without using the hands",
+            &["voice-activated", "automatic", "remote"],
+            &["manual", "handheld"])),
+        ("hardwired", adj("built in by fixed wiring or innate nature",
+            &["innate", "ingrained", "built-in", "fixed"],
+            &["learned", "adjustable"])),
+        ("holographic", adj("relating to a three-dimensional image of light",
+            &["three-dimensional", "projected", "iridescent"],
+            &["flat", "two-dimensional"])),
     ]
 }

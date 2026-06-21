@@ -62,5 +62,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("zonked-out", adj("dazed, exhausted, or stupefied",
             &["dazed", "groggy", "punch-drunk"],
             &["alert", "sharp"])),
+        ("zero-waste", adj("aiming to send nothing to landfill",
+            &["sustainable", "waste-free", "circular"],
+            &["wasteful"])),
     ]
 }

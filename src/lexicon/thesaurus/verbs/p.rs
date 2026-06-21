@@ -1135,5 +1135,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("predicate", verb("found or base something on a statement or idea",
             &["base", "found", "ground", "establish"],
             &[])),
+        ("parallelize", verb("restructure a task to run on multiple processors at once",
+            &["distribute", "split", "multithread"],
+            &["serialize"])),
+        ("preselect", verb("choose in advance",
+            &["prechoose", "earmark", "predetermine"],
+            &[])),
+        ("prototype", verb("build an early model to test a design",
+            &["model", "mock up", "draft", "pilot"],
+            &[])),
+        ("provision", verb("supply with resources or configure for use",
+            &["supply", "equip", "furnish", "configure"],
+            &["deprovision"])),
     ]
 }

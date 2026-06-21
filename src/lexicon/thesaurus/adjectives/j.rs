@@ -143,5 +143,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("jingling", adj("making a light, ringing metallic sound",
             &["tinkling", "chinking", "ringing"],
             &["silent", "muffled"])),
+        ("jet-lagged", adj("suffering fatigue after long-distance air travel",
+            &["fatigued", "weary", "disoriented", "groggy"],
+            &["rested", "refreshed"])),
     ]
 }

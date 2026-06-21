@@ -761,5 +761,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("dewy", adj("moist with or as with dew; fresh",
             &["moist", "damp", "fresh", "glistening"],
             &["dry", "parched"])),
+        ("data-driven", adj("guided by analysis of data rather than intuition",
+            &["evidence-based", "analytical", "empirical", "metric-driven"],
+            &["intuitive", "anecdotal"])),
+        ("decentralized", adj("distributed away from a central authority",
+            &["distributed", "dispersed", "devolved", "diffuse"],
+            &["centralized", "consolidated"])),
+        ("downloadable", adj("able to be transferred from a remote system",
+            &["transferable", "accessible", "obtainable"],
+            &[])),
+        ("dystopian", adj("relating to an imagined oppressive or grim society",
+            &["bleak", "oppressive", "apocalyptic", "nightmarish"],
+            &["utopian", "idyllic"])),
     ]
 }

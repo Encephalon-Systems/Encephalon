@@ -514,5 +514,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("gestate", verb("carry and develop in the womb; develop gradually",
             &["incubate", "develop", "mature", "evolve"],
             &[])),
+        ("geolocate", verb("determine the real-world location of something",
+            &["locate", "pinpoint", "position", "track"],
+            &[])),
     ]
 }

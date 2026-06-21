@@ -596,5 +596,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("equine", adj("relating to or resembling a horse",
             &["horsey", "horselike"],
             &[])),
+        ("eco-friendly", adj("not harmful to the environment",
+            &["green", "sustainable", "environmental", "nonpolluting"],
+            &["polluting", "harmful"])),
+        ("encrypted", adj("converted into code to prevent unauthorized access",
+            &["encoded", "scrambled", "ciphered", "secured"],
+            &["decrypted", "plaintext"])),
+        ("ergonomic", adj("designed for efficiency and comfort in use",
+            &["comfortable", "user-friendly", "well-designed"],
+            &["uncomfortable", "awkward"])),
+        ("evidence-based", adj("founded on proven facts or research",
+            &["empirical", "factual", "data-driven", "scientific"],
+            &["anecdotal", "speculative"])),
     ]
 }

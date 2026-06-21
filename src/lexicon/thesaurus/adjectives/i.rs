@@ -1103,5 +1103,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("infirm", adj("physically weak, especially from age or illness",
             &["frail", "feeble", "debilitated", "ailing"],
             &["robust", "hale"])),
+        ("incognito", adj("having one's identity concealed",
+            &["disguised", "anonymous", "undercover", "unidentified"],
+            &["identified", "recognized"])),
+        ("interoperable", adj("able to work together with other systems",
+            &["compatible", "cross-platform", "integrated"],
+            &["incompatible", "proprietary"])),
+        ("ironclad", adj("impossible to break, change, or escape from",
+            &["unbreakable", "watertight", "binding", "indisputable"],
+            &["flimsy", "weak"])),
     ]
 }

@@ -386,5 +386,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("opalescent", adj("showing varying colors like an opal",
             &["iridescent", "lustrous", "shimmering", "pearly"],
             &["dull", "matte"])),
+        ("off-grid", adj("not connected to public utilities; self-sufficient",
+            &["self-sufficient", "independent", "remote", "unconnected"],
+            &["connected", "on-grid"])),
+        ("offline", adj("not connected to or controlled by the internet",
+            &["disconnected", "unplugged", "local"],
+            &["online", "connected"])),
+        ("on-demand", adj("available whenever requested",
+            &["available", "instant", "as-needed"],
+            &["scheduled", "fixed"])),
+        ("open-source", adj("having freely available and modifiable source code",
+            &["free", "public", "collaborative", "nonproprietary"],
+            &["proprietary", "closed-source"])),
     ]
 }

@@ -751,5 +751,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("fluoresce", verb("emit light during exposure to radiation",
             &["glow", "luminesce", "radiate", "shine"],
             &[])),
+        ("financialize", verb("turn an activity into a tradable financial product",
+            &["monetize", "commodify", "securitize"],
+            &[])),
     ]
 }

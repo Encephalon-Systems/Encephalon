@@ -727,5 +727,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("moisten", verb("make slightly wet",
             &["dampen", "wet", "humidify", "water"],
             &["dry", "parch"])),
+        ("modularize", verb("divide into separate interchangeable components",
+            &["compartmentalize", "segment", "componentize"],
+            &["integrate"])),
     ]
 }

@@ -1640,5 +1640,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("sibilant", adj("making or characterized by a hissing sound",
             &["hissing", "whispering", "susurrant"],
             &[])),
+        ("searchable", adj("able to be searched, especially electronically",
+            &["indexed", "queryable", "accessible"],
+            &["unsearchable"])),
+        ("self-driving", adj("able to operate without a human driver",
+            &["autonomous", "driverless", "automated"],
+            &["manual", "driver-operated"])),
+        ("single-use", adj("intended to be used once and discarded",
+            &["disposable", "throwaway", "one-time"],
+            &["reusable", "durable"])),
+        ("solar-powered", adj("driven by energy from the sun",
+            &["solar", "photovoltaic", "renewable"],
+            &["fossil-fueled"])),
     ]
 }

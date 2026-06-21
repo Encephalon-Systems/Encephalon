@@ -470,5 +470,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("wraithlike", adj("pale, thin, and insubstantial, like a ghost",
             &["ghostly", "spectral", "ethereal", "gaunt"],
             &["robust", "solid"])),
+        ("wearable", adj("designed to be worn on the body",
+            &["body-worn", "portable", "on-body"],
+            &[])),
+        ("wireless", adj("operating without connecting wires or cables",
+            &["cordless", "untethered", "radio", "over-the-air"],
+            &["wired", "cabled"])),
     ]
 }

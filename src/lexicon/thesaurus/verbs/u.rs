@@ -355,5 +355,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("unmoor", verb("release from being moored; set adrift",
             &["untie", "loose", "cast off", "detach"],
             &["moor", "anchor"])),
+        ("unbundle", verb("separate items previously sold or grouped together",
+            &["separate", "split", "disaggregate", "decouple"],
+            &["bundle", "combine"])),
+        ("unmute", verb("restore sound or the ability to speak",
+            &["unsilence", "activate", "restore"],
+            &["mute", "silence"])),
+        ("untag", verb("remove a label or identifying tag from",
+            &["unlabel", "delabel", "remove"],
+            &["tag", "label"])),
     ]
 }

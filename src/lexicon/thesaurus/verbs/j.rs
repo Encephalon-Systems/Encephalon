@@ -205,5 +205,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("jailbreak", verb("remove the software restrictions from a device",
             &["unlock", "hack", "root", "crack"],
             &["lock"])),
+        ("journal", verb("keep a regular written record of one's experiences",
+            &["record", "chronicle", "log", "diarize"],
+            &[])),
     ]
 }

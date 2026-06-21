@@ -761,5 +761,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("modish", adj("conforming to current fashion; stylish",
             &["fashionable", "stylish", "chic", "trendy"],
             &["dowdy", "outdated"])),
+        ("machine-readable", adj("in a format a computer can process",
+            &["digital", "encoded", "structured", "parseable"],
+            &["unstructured"])),
+        ("mission-critical", adj("essential to the success of an operation",
+            &["essential", "vital", "indispensable", "crucial"],
+            &["trivial", "nonessential"])),
+        ("multilingual", adj("speaking or expressed in several languages",
+            &["polyglot", "multilanguage"],
+            &["monolingual"])),
     ]
 }

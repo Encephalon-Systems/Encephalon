@@ -664,5 +664,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("infill", verb("fill in a gap or space, especially in building",
             &["fill", "pack", "stuff", "plug"],
             &["empty", "hollow"])),
+        ("interface", verb("interact or connect with another system or person",
+            &["connect", "interact", "communicate", "link"],
+            &["disconnect"])),
     ]
 }

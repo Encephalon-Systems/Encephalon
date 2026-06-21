@@ -490,5 +490,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("hashtag", verb("label an online post with a hashtag",
             &["tag", "label", "mark"],
             &[])),
+        ("hardcode", verb("fix a value directly in source code rather than configure it",
+            &["embed", "fix", "wire in"],
+            &["parameterize"])),
+        ("hotfix", verb("apply an urgent patch to running software",
+            &["patch", "repair", "fix", "mend"],
+            &[])),
     ]
 }

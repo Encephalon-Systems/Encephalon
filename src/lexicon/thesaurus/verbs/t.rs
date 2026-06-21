@@ -784,5 +784,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("transfix", verb("make motionless with horror or wonder; pierce",
             &["mesmerize", "spellbind", "rivet", "impale"],
             &["bore"])),
+        ("tokenize", verb("break text into tokens or replace data with a token",
+            &["segment", "parse", "substitute", "encode"],
+            &[])),
+        ("transcode", verb("convert media from one encoding format to another",
+            &["convert", "reencode", "transform", "reformat"],
+            &[])),
+        ("triage", verb("assign priority based on urgency or importance",
+            &["prioritize", "rank", "sort", "categorize"],
+            &[])),
+        ("typeset", verb("arrange text for printing or display",
+            &["compose", "format", "lay out", "set"],
+            &[])),
     ]
 }

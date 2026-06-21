@@ -302,5 +302,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("nubby", adj("having a rough, lumpy texture",
             &["lumpy", "knobbly", "textured", "coarse"],
             &["smooth", "even"])),
+        ("nonbinary", adj("not identifying as exclusively male or female",
+            &["genderqueer", "genderfluid"],
+            &["binary"])),
+        ("noninvasive", adj("not involving entry into the body or disruption",
+            &["external", "gentle", "nonintrusive"],
+            &["invasive", "surgical"])),
+        ("nonstick", adj("coated so food does not stick during cooking",
+            &["coated", "slick", "frictionless"],
+            &["sticky"])),
     ]
 }

@@ -2125,5 +2125,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("surfeit", verb("cause to desire no more by excess; satiate",
             &["satiate", "glut", "gorge", "cloy"],
             &["starve"])),
+        ("shortlist", verb("place on a list of selected candidates",
+            &["select", "nominate", "earmark", "name"],
+            &["reject", "eliminate"])),
+        ("silo", verb("isolate information or people into separate groups",
+            &["isolate", "segregate", "compartmentalize", "partition"],
+            &["integrate", "unify"])),
+        ("subclass", verb("create a class derived from another in programming",
+            &["inherit", "extend", "derive", "specialize"],
+            &[])),
+        ("sunset", verb("phase out or discontinue gradually",
+            &["retire", "phase out", "discontinue", "wind down"],
+            &["launch", "introduce"])),
     ]
 }
