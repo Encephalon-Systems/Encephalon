@@ -29,6 +29,7 @@ mod nature;
 mod objects;
 mod places;
 mod abstractions;
+mod people;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = general();
@@ -55,6 +56,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(objects::entries());
     v.extend(places::entries());
     v.extend(abstractions::entries());
+    v.extend(people::entries());
     v
 }
 
@@ -97,6 +99,7 @@ pub(crate) fn categorized_nouns() -> Vec<(&'static str, NounCategory)> {
         v.extend(entries.into_iter().map(|(w, _)| (w, cat)));
     };
     push(occupations::entries(), Human);
+    push(people::entries(), Human);
     push(tools::entries(), Tool);
     push(buildings::entries(), Building);
     push(household::entries(), Artifact);
