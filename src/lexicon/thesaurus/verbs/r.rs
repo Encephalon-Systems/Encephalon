@@ -1300,5 +1300,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("rehome", verb("find a new home for a pet or person",
             &["relocate", "resettle", "place"],
             &[])),
+        ("recoil", verb("draw back suddenly in fear or disgust; spring back",
+            &["flinch", "shrink", "wince", "cringe"],
+            &["advance", "approach"])),
+        ("retweet", verb("repost another user's message to one's own followers",
+            &["repost", "share", "forward", "relay"],
+            &[])),
+        ("resubscribe", verb("subscribe again after a lapse",
+            &["rejoin", "renew", "re-enroll"],
+            &["unsubscribe"])),
     ]
 }

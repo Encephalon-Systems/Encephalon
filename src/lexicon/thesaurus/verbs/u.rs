@@ -346,5 +346,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("underpay", verb("pay less than is deserved or required",
             &["shortchange", "stiff", "skimp"],
             &["overpay", "reward"])),
+        ("unfollow", verb("stop following an account on social media",
+            &["unsubscribe", "drop", "disconnect"],
+            &["follow"])),
+        ("upvote", verb("register approval by voting something up",
+            &["endorse", "approve", "like", "favor"],
+            &["downvote"])),
     ]
 }

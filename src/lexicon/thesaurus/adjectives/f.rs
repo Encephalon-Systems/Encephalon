@@ -719,5 +719,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("fuchsia", adj("of a vivid purplish-pink color",
             &["magenta", "pink", "cerise"],
             &[])),
+        ("flinty", adj("hard and unyielding, like flint",
+            &["hard", "stony", "unyielding", "steely"],
+            &["soft", "yielding"])),
+        ("frayed", adj("worn at the edges; strained",
+            &["worn", "tattered", "ragged", "threadbare"],
+            &["new", "pristine"])),
+        ("ferny", adj("full of or resembling ferns",
+            &["leafy", "verdant", "green", "lush"],
+            &["barren", "bare"])),
     ]
 }

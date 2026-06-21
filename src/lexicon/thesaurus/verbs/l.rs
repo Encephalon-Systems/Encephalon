@@ -457,5 +457,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("logroll", verb("trade political favors for mutual benefit",
             &["collude", "horse-trade", "connive"],
             &[])),
+        ("lifehack", verb("use a clever shortcut to boost efficiency",
+            &["optimize", "streamline", "shortcut"],
+            &[])),
+        ("livetweet", verb("post real-time updates about an event online",
+            &["tweet", "post", "report", "broadcast"],
+            &[])),
     ]
 }

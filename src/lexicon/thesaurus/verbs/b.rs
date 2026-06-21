@@ -727,5 +727,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("burgle", verb("enter a building illegally to steal",
             &["burglarize", "rob", "loot", "ransack"],
             &[])),
+        ("blubber", verb("cry noisily and uncontrollably",
+            &["sob", "weep", "bawl", "snivel"],
+            &["chuckle", "beam"])),
+        ("barrel", verb("drive or move at high speed",
+            &["speed", "race", "hurtle", "careen"],
+            &["crawl", "dawdle"])),
+        ("biohack", verb("optimize one's biology through self-experimentation",
+            &["optimize", "tweak", "enhance", "tune"],
+            &[])),
+        ("benchmark", verb("evaluate by comparison against a standard",
+            &["measure", "gauge", "compare", "assess"],
+            &[])),
     ]
 }

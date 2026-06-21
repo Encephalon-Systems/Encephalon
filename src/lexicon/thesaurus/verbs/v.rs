@@ -214,5 +214,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("vector", verb("direct or guide along a particular course",
             &["direct", "steer", "route", "guide"],
             &[])),
+        ("videocall", verb("make a video phone call to someone",
+            &["facetime", "call", "ring", "chat"],
+            &[])),
+        ("vlog", verb("record and post a video blog",
+            &["blog", "record", "post", "document"],
+            &[])),
     ]
 }

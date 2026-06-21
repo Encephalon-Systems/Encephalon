@@ -578,5 +578,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("azure", adj("of a bright sky-blue color",
             &["sky-blue", "cerulean", "cobalt"],
             &[])),
+        ("antsy", adj("restless, fidgety, and impatient",
+            &["restless", "fidgety", "jittery", "edgy"],
+            &["calm", "relaxed"])),
     ]
 }

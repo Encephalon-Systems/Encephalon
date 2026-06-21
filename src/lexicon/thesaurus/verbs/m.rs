@@ -715,5 +715,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("mainstream", verb("bring into the conventional or dominant trend",
             &["normalize", "popularize", "integrate", "assimilate"],
             &["marginalize", "sideline"])),
+        ("mansplain", verb("explain something condescendingly, assuming ignorance",
+            &["patronize", "lecture", "condescend"],
+            &[])),
+        ("microdose", verb("take very small, sub-perceptual doses of a substance",
+            &["dose", "administer"],
+            &[])),
+        ("moonwalk", verb("perform a backward-gliding dance step",
+            &["glide", "slide", "dance"],
+            &[])),
     ]
 }

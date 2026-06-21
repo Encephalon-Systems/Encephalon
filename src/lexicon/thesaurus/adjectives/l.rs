@@ -479,5 +479,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("limping", adj("walking with difficulty due to an injured leg",
             &["hobbling", "lame", "halting"],
             &["striding"])),
+        ("loamy", adj("of soil that is rich, crumbly, and fertile",
+            &["fertile", "rich", "crumbly", "earthy"],
+            &["barren", "sandy"])),
+        ("lumbering", adj("moving in a slow, heavy, awkward way",
+            &["clumsy", "ponderous", "heavy", "ungainly"],
+            &["nimble", "graceful"])),
+        ("lionhearted", adj("brave, bold, and determined",
+            &["brave", "courageous", "valiant", "fearless"],
+            &["cowardly", "timid"])),
     ]
 }

@@ -202,5 +202,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("juke", verb("make a deceptive move to evade an opponent",
             &["dodge", "feint", "fake", "sidestep"],
             &["confront", "engage"])),
+        ("jailbreak", verb("remove the software restrictions from a device",
+            &["unlock", "hack", "root", "crack"],
+            &["lock"])),
     ]
 }

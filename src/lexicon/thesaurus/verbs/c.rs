@@ -1201,5 +1201,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("co-opt", verb("absorb or assimilate into an established group",
             &["absorb", "appropriate", "assimilate", "annex"],
             &["exclude", "reject"])),
+        ("catfish", verb("deceive someone online with a fabricated persona",
+            &["deceive", "dupe", "trick", "hoax"],
+            &[])),
     ]
 }

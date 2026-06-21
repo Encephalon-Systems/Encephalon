@@ -749,5 +749,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("mustard", adj("of a dull yellow color",
             &["yellow", "ochre", "amber"],
             &[])),
+        ("moth-eaten", adj("damaged by moths; antiquated and shabby",
+            &["tattered", "threadbare", "ragged", "outmoded"],
+            &["pristine", "new"])),
     ]
 }

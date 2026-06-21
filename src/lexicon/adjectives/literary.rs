@@ -87,5 +87,17 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "sunny", "swift", "taut", "toxic", "vagrant", "vague", "vapid",
         "vernacular", "vertical", "volatile", "wary", "wild", "wry", "lenient",
         "oral", "royal",
+    ]) + add(lexicon, &[
+        // Descriptive everyday adjectives mirrored from the thesaurus expansion
+        // (thesaurus/adjectives/). Texture, terrain, build, weather, and temper
+        // words that fill out the descriptive vocabulary.
+        "antsy", "blotchy", "bristly", "boozy", "buxom", "brambly", "boggy",
+        "craggy", "crusty", "chiseled", "cavernous", "crotchety", "curmudgeonly",
+        "dappled", "dingy", "dumpy", "drizzly", "darned", "draughty",
+        "flinty", "frayed", "ferny", "grungy", "loamy", "lumbering",
+        "lionhearted", "moth-eaten", "pulpy", "pudgy", "peaky", "poky",
+        "patched", "plainspoken", "scraggy", "swarthy", "sooty", "starchy",
+        "stocky", "squat", "silty", "sunlit", "sweltering", "stouthearted",
+        "spendthrift", "tousled",
     ])
 }

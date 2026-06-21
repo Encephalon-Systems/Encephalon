@@ -635,5 +635,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("top-notch", adj("of the highest quality; excellent",
             &["first-rate", "superb", "outstanding", "top-tier"],
             &["inferior", "mediocre"])),
+        ("tousled", adj("of hair that is untidy and ruffled",
+            &["disheveled", "ruffled", "unkempt", "messy"],
+            &["neat", "tidy"])),
     ]
 }

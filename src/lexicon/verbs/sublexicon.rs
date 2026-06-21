@@ -29,12 +29,32 @@ pub fn load_sublexicons(lexicon: &mut Lexicon) {
     load_x_verbs(lexicon);
     load_y_verbs(lexicon);
     load_z_verbs(lexicon);
+    load_extra_verbs(lexicon);
 }
 
 // Base verbs only - suffixes handled dynamically
 fn add_base_verb(lexicon: &mut Lexicon, base: &str) {
     lexicon.add_word(base, WordType::VerbBase);
     lexicon.add_word(base, WordType::VerbPl);
+}
+
+// Vivid traditional verbs plus modern/digital coinages, mirrored from the
+// thesaurus expansion in thesaurus/verbs/. Kept in one place (rather than the
+// per-letter loaders) since they are a single coherent batch.
+fn load_extra_verbs(lexicon: &mut Lexicon) {
+    let verbs = vec![
+        "blubber", "barrel", "biohack", "benchmark", "catfish", "dally",
+        "doomscroll", "deprioritize", "deplatform", "demonetize", "downvote",
+        "downcycle", "declutter", "facetime", "gamify", "gaslight", "geofence",
+        "greenwash", "gatekeep", "hashtag", "jailbreak", "lifehack", "livetweet",
+        "mansplain", "microdose", "moonwalk", "onboard", "offboard", "recoil",
+        "retweet", "resubscribe", "snigger", "screencast", "shadowban",
+        "subtweet", "sideload", "sportswash", "spitball", "soundcheck",
+        "sideline", "unfollow", "upvote", "videocall", "vlog",
+    ];
+    for verb in verbs {
+        add_base_verb(lexicon, verb);
+    }
 }
 
 fn load_a_verbs(lexicon: &mut Lexicon) {

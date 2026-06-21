@@ -742,5 +742,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("fundraise", verb("seek to gather money for a cause or organization",
             &["solicit", "collect", "canvass"],
             &[])),
+        ("facetime", verb("speak with someone over a video call",
+            &["videocall", "call", "chat", "ring"],
+            &[])),
     ]
 }

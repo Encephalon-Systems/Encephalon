@@ -434,5 +434,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("gurgling", adj("making a bubbling, flowing sound",
             &["bubbling", "babbling", "burbling"],
             &["silent", "still"])),
+        ("grungy", adj("grimy, scruffy, and dirty",
+            &["grimy", "dirty", "scruffy", "squalid"],
+            &["clean", "pristine"])),
     ]
 }

@@ -487,5 +487,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("horsewhip", verb("beat or flog with or as if with a whip",
             &["flog", "lash", "thrash", "scourge"],
             &["caress", "soothe"])),
+        ("hashtag", verb("label an online post with a hashtag",
+            &["tag", "label", "mark"],
+            &[])),
     ]
 }

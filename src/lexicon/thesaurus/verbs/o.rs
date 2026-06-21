@@ -565,5 +565,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("objectify", verb("treat as a mere object rather than a person",
             &["dehumanize", "depersonalize"],
             &[])),
+        ("onboard", verb("integrate a new employee or user into a system",
+            &["integrate", "induct", "orient", "enroll"],
+            &["offboard"])),
+        ("offboard", verb("manage the departure of an employee or user",
+            &["release", "discharge", "remove"],
+            &["onboard"])),
     ]
 }
