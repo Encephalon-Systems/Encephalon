@@ -26,6 +26,7 @@ mod furniture;
 mod animals;
 mod food;
 mod nature;
+mod objects;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = general();
@@ -49,6 +50,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(animals::entries());
     v.extend(food::entries());
     v.extend(nature::entries());
+    v.extend(objects::entries());
     v
 }
 
