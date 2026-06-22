@@ -49,14 +49,18 @@ fn main() {
         return;
     }
 
-    // 3. Train, printing progress as it learns.
+    // 3. Train, printing progress as it learns. A long epoch budget capped by
+    //    early stopping, warm-started from any weights a prior run left behind so
+    //    learning accumulates across sessions instead of restarting each run.
     println!("Training:");
     let model = train::train(
         &dataset.train,
         &dataset.val,
         dataset.feature_dim,
-        200,
+        1000,                    // generous ceiling; early stopping usually ends sooner
         1e-3,
+        80,                      // patience: stop after 80 epochs with no val gain
+        Some(convo::MODEL_PATH), // warm-start from prior weights when present
         |r| {
             println!(
                 "  epoch {:>3}  loss {:.4}  train_acc {:.3}  val_acc {:.3}",

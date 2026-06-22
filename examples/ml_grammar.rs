@@ -43,17 +43,22 @@ fn main() {
         return;
     }
 
-    // 3. Train automatically, printing progress as it learns.
+    // 3. Train automatically, printing progress as it learns. We give it a long
+    //    epoch budget but let early stopping (patience) cut it off once val
+    //    accuracy plateaus, and warm-start from any weights a prior run saved so
+    //    repeated runs keep building on what was already learned.
     println!("Training:");
     let model = train::train(
         &dataset.train,
         &dataset.val,
         dataset.feature_dim,
-        80,
+        600,                  // generous ceiling; early stopping usually ends sooner
         1e-3,
+        60,                   // patience: stop after 60 epochs with no val gain
+        Some(ml::MODEL_PATH), // warm-start from prior weights when present
         |r| {
             println!(
-                "  epoch {:>2}  loss {:.4}  train_acc {:.3}  val_acc {:.3}",
+                "  epoch {:>3}  loss {:.4}  train_acc {:.3}  val_acc {:.3}",
                 r.epoch, r.loss, r.train_acc, r.val_acc
             );
         },

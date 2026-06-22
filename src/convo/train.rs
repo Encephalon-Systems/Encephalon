@@ -58,12 +58,26 @@ fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
 }
 
 /// Train the dialogue-act classifier, invoking `on_epoch` after each epoch.
+///
+/// Returns the BEST inference model seen during training (by validation
+/// accuracy, or training accuracy when there is no val set) rather than the
+/// last epoch's, so a larger `epochs` budget can only help.
+///
+/// `patience` enables early stopping: training halts once that many consecutive
+/// epochs pass without improving the selection score (`0` disables it).
+///
+/// `resume` warm-starts from previously-saved weights at that path (`.bin` is
+/// appended, matching `save`/`load`). A missing/unreadable file falls back to
+/// fresh random init, so passing the model's own path makes repeated runs
+/// accumulate learning across sessions.
 pub fn train<F>(
     train: &[Sample],
     val: &[Sample],
     dim: usize,
     epochs: usize,
     lr: f64,
+    patience: usize,
+    resume: Option<&str>,
     mut on_epoch: F,
 ) -> ConvoNet<InferBackend>
 where
@@ -71,10 +85,24 @@ where
 {
     let device = Default::default();
     let mut model = ConvoNet::<TrainBackend>::new(&device, dim, HIDDEN, NUM_ACTS);
+
+    // Warm start from prior weights when available; ignore a missing file.
+    if let Some(path) = resume {
+        let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+        if let Ok(record) = recorder.load(path.into(), &device) {
+            model = model.load_record(record);
+        }
+    }
+
     let mut optim = AdamConfig::new().init();
 
     let x_train = feature_tensor::<TrainBackend>(train, dim, &device);
     let y_train = label_tensor::<TrainBackend>(train, &device);
+
+    // Track the best checkpoint so late-epoch overfitting can't degrade output.
+    let mut best_model = model.valid();
+    let mut best_score = f32::NEG_INFINITY;
+    let mut stale = 0usize;
 
     for epoch in 1..=epochs {
         let logits = model.forward(x_train.clone());
@@ -96,15 +124,29 @@ where
             accuracy(&eval.forward(infer_x(val, dim)), val)
         };
 
+        // Select on validation accuracy when available, else training accuracy.
+        let score = if val.is_empty() { train_acc } else { val_acc };
+        if score > best_score {
+            best_score = score;
+            best_model = eval;
+            stale = 0;
+        } else {
+            stale += 1;
+        }
+
         on_epoch(EpochReport {
             epoch,
             loss: loss_value,
             train_acc,
             val_acc,
         });
+
+        if patience > 0 && stale >= patience {
+            break;
+        }
     }
 
-    model.valid()
+    best_model
 }
 
 /// Build an inference-backend feature tensor from samples.

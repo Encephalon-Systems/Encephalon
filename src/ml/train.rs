@@ -64,13 +64,27 @@ fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
 }
 
 /// Train the classifier, invoking `on_epoch` after each epoch so callers can
-/// display live progress. Returns the trained inference model.
+/// display live progress. Returns the BEST inference model seen during training
+/// (by validation accuracy, or training accuracy when there is no val set) —
+/// not necessarily the last epoch's, so cranking `epochs` up never makes the
+/// returned model worse.
+///
+/// `patience` enables early stopping: training halts once that many consecutive
+/// epochs pass with no improvement in the selection score. Pass `0` to disable
+/// it and always run the full `epochs` budget.
+///
+/// `resume` warm-starts from previously-saved weights at that path (the bare
+/// path `save`/`load` use — `.bin` is appended). When the file is missing or
+/// unreadable the run falls back to fresh random init, so passing the model's
+/// own path makes repeated runs accumulate learning instead of restarting.
 pub fn train<F>(
     train: &[Sample],
     val: &[Sample],
     dim: usize,
     epochs: usize,
     lr: f64,
+    patience: usize,
+    resume: Option<&str>,
     mut on_epoch: F,
 ) -> GrammarNet<InferBackend>
 where
@@ -79,11 +93,28 @@ where
     // Device type is inferred from the first backend-typed use below.
     let device = Default::default();
     let mut model = GrammarNet::<TrainBackend>::new(&device, dim, HIDDEN, 2);
+
+    // Warm start: load prior weights into the fresh net so training continues
+    // where the last run left off. A missing/unreadable file is fine — we just
+    // keep the random init.
+    if let Some(path) = resume {
+        let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+        if let Ok(record) = recorder.load(path.into(), &device) {
+            model = model.load_record(record);
+        }
+    }
+
     let mut optim = AdamConfig::new().init();
 
     let x_train = feature_tensor::<TrainBackend>(train, dim, &device);
     let y_train = label_tensor::<TrainBackend>(train, &device);
     let x_val = feature_tensor::<TrainBackend>(val, dim, &device);
+
+    // Keep the best model seen so a late-training overfit can't degrade the
+    // returned weights.
+    let mut best_model = model.valid();
+    let mut best_score = f32::NEG_INFINITY;
+    let mut stale = 0usize;
 
     for epoch in 1..=epochs {
         let logits = model.forward(x_train.clone());
@@ -104,15 +135,29 @@ where
             accuracy(&model.forward(x_val.clone()), val)
         };
 
+        // Select on validation accuracy when available, else training accuracy.
+        let score = if val.is_empty() { train_acc } else { val_acc };
+        if score > best_score {
+            best_score = score;
+            best_model = model.valid();
+            stale = 0;
+        } else {
+            stale += 1;
+        }
+
         on_epoch(EpochReport {
             epoch,
             loss: loss_value,
             train_acc,
             val_acc,
         });
+
+        if patience > 0 && stale >= patience {
+            break;
+        }
     }
 
-    model.valid()
+    best_model
 }
 
 /// Run the trained model over a batch of encoded feature vectors, returning the

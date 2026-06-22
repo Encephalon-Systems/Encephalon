@@ -75,10 +75,74 @@ impl<'a> Validator<'a> {
         if clauses.len() >= 2 { Some(clauses) } else { None }
     }
 
+    /// Subordinators that introduce a trailing adverbial clause. Shared by the
+    /// top-level `validate` split and the recursive `clause_is_valid` so the two
+    /// agree on what counts as subordination.
+    const SUBORDINATORS: [&'static str; 11] = [
+        "because", "since", "although", "though", "while", "when",
+        "if", "unless", "whereas", "as", "before",
+    ];
+
+    /// Split a clause at its FIRST trailing subordinator into (main, subordinate)
+    /// bodies, or `None` when there is no usable subordinator. Mirrors the scan
+    /// `validate` performs inline; factored out so the recursive validator can
+    /// reuse it.
+    fn split_trailing_subordination(words: &[String]) -> Option<(&[String], &[String])> {
+        if words.len() < 4 {
+            return None;
+        }
+        for split in 1..(words.len() - 1) {
+            if Self::SUBORDINATORS.contains(&words[split].as_str()) {
+                return Some((&words[..split], &words[(split + 1)..]));
+            }
+        }
+        None
+    }
+
+    /// Cap on how deep clause nesting may recurse. Sub-clauses are always
+    /// strictly shorter than their parent, so recursion terminates on its own;
+    /// this is a belt-and-braces guard against pathological cost on long input.
+    const MAX_CLAUSE_DEPTH: usize = 12;
+
     /// Whether a clause stands alone as a valid declarative or negative sentence.
+    /// Recurses through coordination ("X and Y") and trailing subordination
+    /// ("X because Y") so an arbitrarily long/nested clause is accepted whenever
+    /// each of its constituent clauses is — not only when a single enumerated
+    /// pattern happens to span the whole thing. This is what lets the engine
+    /// parse longer, more deeply combined sentences.
     fn clause_is_valid(&self, words: &[String]) -> bool {
-        !self.lexicon.match_sentence_pattern(words).is_empty()
+        self.clause_is_valid_depth(words, Self::MAX_CLAUSE_DEPTH)
+    }
+
+    fn clause_is_valid_depth(&self, words: &[String], depth: usize) -> bool {
+        // Base case: a single clause spanned by one pattern.
+        if !self.lexicon.match_sentence_pattern(words).is_empty()
             || !self.lexicon.match_negative_pattern(words).is_empty()
+        {
+            return true;
+        }
+        if depth == 0 {
+            return false;
+        }
+        // A coordination of valid clauses ("X and Y and Z").
+        if let Some(clauses) = Self::split_coordination(words) {
+            if clauses
+                .iter()
+                .all(|c| self.clause_is_valid_depth(c, depth - 1))
+            {
+                return true;
+            }
+        }
+        // A main clause followed by a trailing subordinate clause ("X because Y"),
+        // either half of which may itself be coordinated/subordinated.
+        if let Some((head, tail)) = Self::split_trailing_subordination(words) {
+            if self.clause_is_valid_depth(head, depth - 1)
+                && self.clause_is_valid_depth(tail, depth - 1)
+            {
+                return true;
+            }
+        }
+        false
     }
 
     pub fn validate(&self, sentence: &str) -> ValidationDetails {
@@ -271,19 +335,10 @@ impl<'a> Validator<'a> {
         // clause body) must stand alone as valid clauses. Only applied when
         // nothing else matched, so it can only accept.
         if !has_match && !is_question && !has_unknowns && words.len() >= 4 {
-            const SUBORDINATORS: [&str; 11] = [
-                "because", "since", "although", "though", "while", "when",
-                "if", "unless", "whereas", "as", "before",
-            ];
-            for split in 1..(words.len() - 1) {
-                if SUBORDINATORS.contains(&words[split].as_str()) {
-                    let head = &words[..split];
-                    let tail = &words[(split + 1)..];
-                    if self.clause_is_valid(head) && self.clause_is_valid(tail) {
-                        pattern_matches.push("trailing_subordination".to_string());
-                        has_match = true;
-                    }
-                    break;
+            if let Some((head, tail)) = Self::split_trailing_subordination(&words) {
+                if self.clause_is_valid(head) && self.clause_is_valid(tail) {
+                    pattern_matches.push("trailing_subordination".to_string());
+                    has_match = true;
                 }
             }
         }
