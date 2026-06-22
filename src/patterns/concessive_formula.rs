@@ -22,9 +22,16 @@ pub fn load(lexicon: &mut Lexicon) {
         r(PronounSubj), r(VerbBe), r(Adjective), r(Adverb), r(Determiner),
         r(Conjunction), r(Conjunction), r(PronounSubj), r(VerbPast),
     ], s.clone());
-    // "Much as I like it, I cannot buy it."
+    // "Much as I like it, I will buy it." (positive main clause; final object
+    // pronoun tags PronounObj).
     lexicon.add_pattern_with_purpose("conc_much_as_aux_vbase", vec![
         r(Determiner), r(Conjunction), r(PronounSubj), r(VerbPl), r(PronounSubj),
-        r(PronounSubj), r(Auxiliary), r(VerbBase), r(PronounSubj),
+        r(PronounSubj), r(Auxiliary), r(VerbBase), r(PronounObj),
+    ], s.clone());
+    // "Much as I like it, I cannot buy it." — "cannot" expands to "can" + "not",
+    // so the negator "not" appears as an Adverb between the auxiliary and verb.
+    lexicon.add_pattern_with_purpose("conc_much_as_aux_neg_vbase", vec![
+        r(Determiner), r(Conjunction), r(PronounSubj), r(VerbPl), r(PronounSubj),
+        r(PronounSubj), r(Auxiliary), r(Adverb), r(VerbBase), r(PronounObj),
     ], s);
 }

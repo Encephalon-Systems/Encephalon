@@ -39,8 +39,13 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("altq_do_v_obj_or_not", vec![
         r(VerbPl), r(PronounSubj), r(VerbPl), r(PronounSubj), r(Conjunction), r(Adverb),
     ], q.clone());
-    // "Will you help or not?" (modal; "will" -> VerbBase, "you" -> PronounObj)
+    // "Will you help or not?" / "Can you help or not?" (the modal homograph tags
+    // VerbBase sentence-initially; "you"/"we" stay PronounSubj — the subject).
     lexicon.add_pattern_with_purpose("altq_modal_v_or_not", vec![
-        r(VerbBase), r(PronounObj), r(VerbPl), r(Conjunction), r(Adverb),
+        r(VerbBase), r(PronounSubj), r(VerbPl), r(Conjunction), r(Adverb),
+    ], q.clone());
+    // "Should we go or not?" / "Could you help or not?" (modal -> Auxiliary).
+    lexicon.add_pattern_with_purpose("altq_aux_v_or_not", vec![
+        r(Auxiliary), r(PronounSubj), r(VerbPl), r(Conjunction), r(Adverb),
     ], q);
 }
