@@ -58,6 +58,15 @@ fn get_irregular_bases() -> HashSet<&'static str> {
             "unwind", "unwrite", "upbuild", "uphold", "uppercut", "uprise", "upset", "vex",
             "wake", "waylay", "wear", "weave", "wed", "weep", "wet", "will", "win", "wind",
             "withdraw", "withhold", "withstand", "work", "wring", "write", "zigzag",
+            // Prefixed irregulars synced with irregular.rs
+            "foreknow", "foretell", "miscast", "mischoose", "misdeal", "misdraw",
+            "misgive", "mishit", "misspend", "offset", "preset", "crosscut",
+            "outdrive", "outeat", "outfly", "outhit", "outride", "overbear",
+            "overblow", "overbuild", "overbuy", "overcast", "overfly", "overgrow",
+            "overleap", "overspend", "overstrike", "overthink", "rebroadcast",
+            "recut", "redraw", "refeed", "refight", "refreeze", "regrind", "regrow",
+            "rehang", "relight", "remeet", "reshoot", "restring", "reweave", "rewed",
+            "unmake", "unshoe",
         ];
         
         for base in bases {
