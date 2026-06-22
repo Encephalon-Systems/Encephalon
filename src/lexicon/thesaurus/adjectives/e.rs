@@ -608,5 +608,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("evidence-based", adj("founded on proven facts or research",
             &["empirical", "factual", "data-driven", "scientific"],
             &["anecdotal", "speculative"])),
+        ("earthen", adj("made of earth or baked clay",
+            &["clay", "terracotta", "mud", "ceramic"],
+            &[])),
+        ("emetic", adj("causing vomiting",
+            &["nauseating", "sickening", "vomitive"],
+            &["antiemetic"])),
+        ("equatorial", adj("relating to or near the equator",
+            &["tropical", "torrid", "equinoctial"],
+            &["polar"])),
+        ("equestrian", adj("relating to horse riding",
+            &["horse-riding", "mounted", "equine"],
+            &[])),
     ]
 }

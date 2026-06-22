@@ -1204,5 +1204,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("dox", verb("publish someone's private information online maliciously",
             &["expose", "out", "unmask", "leak"],
             &["anonymize"])),
+        ("denature", verb("alter the natural structure of a substance or protein",
+            &["alter", "degrade", "adulterate", "spoil"],
+            &[])),
+        ("desalinate", verb("remove salt from seawater",
+            &["desalt", "purify", "freshen"],
+            &["salinate"])),
+        ("diffract", verb("break up light or sound into a series of bands",
+            &["scatter", "bend", "disperse", "refract"],
+            &[])),
     ]
 }

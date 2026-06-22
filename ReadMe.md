@@ -2,7 +2,7 @@
 
 **A real-time English grammar validation library and interactive shell with dynamic lexicon loading and audio-visual feedback.**
 
-Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 31,000+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback. Three optional, quarantined neural models built on it let Lexi also *judge* grammaticality (a confidence-scoring classifier), *generate* fresh, grammatical sentences, and *understand* a conversation's intent (a dialogue-act classifier).
+Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 31,000+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback. Three optional, quarantined neural models built on it let Lexi also *judge* grammaticality (a confidence-scoring classifier), *generate* fresh, grammatical sentences, and *understand* a conversation's intent (a dialogue-act classifier). A fourth quarantined, dependency-free module lets it *read* external Markdown corpora — extracting sentences from `.md` files and feeding them to the engine.
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexicon_grammaticae_example.mp4" controls width="100%"></video>
 
@@ -26,6 +26,7 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
   - a **sentence generator** that learns the engine's POS-tag skeletons and composes fresh, validator-certified sentences, and
   - a **conversational-understanding model** that classifies each turn's *dialogue act* (greeting, question, statement, thanks, affirm, negate, …) with a confidence/abstention guard.
   All three speak up live in the `lexi_chat` REPL. The quarantine itself is enforced by `tests/quarantine.rs`, which fails the build if any model leaks into the engine.
+- **Markdown Corpus Reader** (`markdown` feature): A quarantined, **dependency-free** reader that lets the engine ingest external Markdown. It strips front matter, headers, tables, media embeds, links, emphasis, and `[citation:N]` markers down to plain prose, splits it into sentences (with an abbreviation guard so `U.S.`/`Jr.` don't break a sentence), and feeds them to the `Validator` so Lexicon Grammaticae can *read* an arbitrary Markdown file or directory — see [Reading Markdown Corpora](#reading-markdown-corpora-optional).
 
 ---
 
@@ -304,6 +305,43 @@ are compiled out entirely.
 
 ---
 
+## Reading Markdown Corpora (Optional)
+
+A fourth **quarantined**, opt-in capability lets the engine *read* external
+Markdown. Like the ML models it is off by default (behind the `markdown` Cargo
+feature) and lives entirely outside the library — `src/markdown/` is pulled into
+`examples/markdown.rs` via `#[path]` and is **never** referenced by `lib.rs` or
+the binary — but unlike them it adds **no dependencies at all** (pure `std`). A
+plain `cargo build` / `cargo test` never compiles it.
+
+The reader parses a Markdown file (or every `*.md` under a directory) into plain
+prose: it strips YAML front matter, headers, tables, image/audio embeds, links,
+emphasis, blockquotes, list markers, and `[citation:N]` markers, then splits the
+result into sentences — with an abbreviation/acronym guard so `"U.S. Capitol"`
+and `"Jr."` don't split a sentence. It returns a `Document` exposing the
+front-matter `title`/`tags`, the plain `text`, and the extracted `sentences`. The
+example then hands those sentences to the engine's own `Validator`, so the engine
+can read an arbitrary corpus and judge each sentence — strictly read-only.
+
+```bash
+# one file: detailed view + a sample of engine verdicts
+cargo run --example markdown --features markdown -- path/to/file.md
+
+# a whole directory: recursive corpus statistics
+cargo run --example markdown --features markdown -- path/to/corpus/
+```
+
+```text
+Reading 103 Markdown files under ./corpus:
+
+    56 sentences    1165 words   some/article.md
+    15 sentences     219 words   some/speech.md
+     ...
+Total: 103 files, 2054 sentences, 37475 words read from Markdown.
+```
+
+---
+
 ## Pattern Coverage
 
 Patterns are organized into modules under `src/patterns/`. Each module targets a specific grammatical domain:
@@ -411,6 +449,8 @@ src/
 │   ├── train.rs            # Training loop, save/load, predict + distribution
 │   ├── guard.rs            # Inference guardrails (confidence/margin/length abstention)
 │   └── model/intent.bin    # Trained weights (the module's only output)
+├── markdown/                # Quarantined Markdown reader (off by default; `markdown` feature)
+│   └── mod.rs              # Dependency-free .md → front matter + plain text + sentences
 ├── patterns/
 │   ├── mod.rs              # Pattern coordinator (loads all modules, prints count)
 │   ├── [160+ pattern modules — see Pattern Coverage table above]
@@ -426,6 +466,7 @@ src/
     ├── ml_grammar.rs       # Trainer for the grammaticality classifier (`--features ml`)
     ├── textgen.rs          # Trainer for the neural sentence generator (`--features ml`)
     ├── convo.rs            # Trainer for the dialogue-act classifier (`--features ml`)
+    ├── markdown.rs         # Reads a Markdown file/corpus into the engine (`--features markdown`)
     ├── diagnose_patterns.rs
     └── lexi.rs
 

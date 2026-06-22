@@ -35,6 +35,10 @@ features = ["std", "ndarray", "autodiff"]
 [features]
 # Turns on the Burn dependency. Used only by the ml_grammar example.
 ml = ["dep:burn"]
+# Gates the quarantined Markdown reader out of the default build. It pulls in no
+# extra dependencies (the reader is pure std); the flag exists only so that
+# `cargo build` / `cargo test` never compile src/markdown/ unless asked.
+markdown = []
 
 [[example]]
 name = "lexi"
@@ -66,3 +70,11 @@ required-features = ["ml"]
 name = "convo"
 path = "examples/convo.rs"
 required-features = ["ml"]
+
+# The Markdown reader, quarantined the same way (src/markdown/, pulled in via
+# #[path], compiled only under the `markdown` feature). Lets the engine ingest
+# Markdown corpora such as the .mdeb history files.
+[[example]]
+name = "markdown"
+path = "examples/markdown.rs"
+required-features = ["markdown"]

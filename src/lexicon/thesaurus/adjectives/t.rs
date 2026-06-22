@@ -650,5 +650,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("turnkey", adj("ready for immediate use upon delivery",
             &["ready-made", "ready-to-use", "complete", "plug-and-play"],
             &["unfinished", "custom"])),
+        ("tectonic", adj("relating to the structure of the earth's crust; momentous",
+            &["structural", "seismic", "momentous", "earthshaking"],
+            &[])),
+        ("tidal", adj("relating to or affected by the tides",
+            &["ebbing", "flowing", "lunar"],
+            &[])),
     ]
 }

@@ -730,5 +730,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("modularize", verb("divide into separate interchangeable components",
             &["compartmentalize", "segment", "componentize"],
             &["integrate"])),
+        ("metastasize", verb("spread to other parts of the body; proliferate harmfully",
+            &["spread", "proliferate", "disseminate", "expand"],
+            &["recede", "shrink"])),
     ]
 }

@@ -443,5 +443,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("gridlocked", adj("completely blocked or at a standstill",
             &["jammed", "stalled", "deadlocked", "congested"],
             &["flowing", "clear"])),
+        ("gastric", adj("relating to the stomach",
+            &["stomachic", "abdominal", "digestive"],
+            &[])),
+        ("genomic", adj("relating to an organism's full set of genes",
+            &["genetic", "hereditary", "chromosomal"],
+            &[])),
+        ("geothermal", adj("relating to heat from within the earth",
+            &["thermal", "volcanic", "earth-heated"],
+            &[])),
+        ("glandular", adj("relating to or affecting the glands",
+            &["endocrine", "secretory", "hormonal"],
+            &[])),
     ]
 }

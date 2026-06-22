@@ -2137,5 +2137,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("sunset", verb("phase out or discontinue gradually",
             &["retire", "phase out", "discontinue", "wind down"],
             &["launch", "introduce"])),
+        ("saponify", verb("convert fat into soap by reaction with an alkali",
+            &["soapify", "hydrolyze"],
+            &[])),
+        ("suffuse", verb("gradually spread through or over",
+            &["pervade", "permeate", "infuse", "imbue"],
+            &[])),
+        ("sublime", verb("change directly from solid to vapor without melting",
+            &["vaporize", "evaporate", "volatilize"],
+            &["deposit"])),
     ]
 }

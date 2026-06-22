@@ -503,5 +503,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("laggy", adj("suffering from delays in responsiveness",
             &["slow", "sluggish", "delayed", "unresponsive"],
             &["responsive", "snappy"])),
+        ("lateral", adj("relating to or directed toward the side",
+            &["sideways", "side", "sidelong", "flanking"],
+            &["central", "medial"])),
+        ("lymphatic", adj("relating to the lymph or its vessels; sluggish",
+            &["glandular", "sluggish", "languid"],
+            &["energetic"])),
     ]
 }

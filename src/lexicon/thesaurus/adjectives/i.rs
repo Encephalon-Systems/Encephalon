@@ -1112,5 +1112,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("ironclad", adj("impossible to break, change, or escape from",
             &["unbreakable", "watertight", "binding", "indisputable"],
             &["flimsy", "weak"])),
+        ("igneous", adj("of rock formed from cooled magma or lava",
+            &["volcanic", "magmatic", "molten"],
+            &["sedimentary"])),
+        ("infrared", adj("of invisible light with wavelengths longer than red",
+            &["thermal", "heat", "long-wave"],
+            &["ultraviolet"])),
+        ("ingrown", adj("having grown abnormally into the flesh",
+            &["embedded", "inward-growing"],
+            &[])),
     ]
 }

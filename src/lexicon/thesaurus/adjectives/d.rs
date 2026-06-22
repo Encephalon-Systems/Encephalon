@@ -773,5 +773,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("dystopian", adj("relating to an imagined oppressive or grim society",
             &["bleak", "oppressive", "apocalyptic", "nightmarish"],
             &["utopian", "idyllic"])),
+        ("dermal", adj("relating to the skin",
+            &["cutaneous", "epidermal", "skin"],
+            &[])),
+        ("dorsal", adj("relating to the upper side or back",
+            &["posterior", "back", "rear"],
+            &["ventral"])),
     ]
 }

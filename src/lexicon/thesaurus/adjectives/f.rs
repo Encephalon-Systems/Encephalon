@@ -755,5 +755,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("future-proof", adj("designed to remain useful as technology advances",
             &["durable", "adaptable", "lasting", "forward-compatible"],
             &["obsolescent", "outdated"])),
+        ("fetal", adj("relating to an unborn offspring",
+            &["embryonic", "unborn", "prenatal"],
+            &[])),
+        ("fungal", adj("relating to or caused by fungi",
+            &["mycotic", "moldy", "mycological"],
+            &[])),
     ]
 }

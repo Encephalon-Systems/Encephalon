@@ -496,5 +496,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("hotfix", verb("apply an urgent patch to running software",
             &["patch", "repair", "fix", "mend"],
             &[])),
+        ("hydrolyze", verb("break down a compound by reaction with water",
+            &["decompose", "break down", "dissolve"],
+            &[])),
     ]
 }

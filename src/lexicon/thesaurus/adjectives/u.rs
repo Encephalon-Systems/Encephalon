@@ -1010,5 +1010,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("user-friendly", adj("easy to learn, use, or understand",
             &["intuitive", "accessible", "approachable", "ergonomic"],
             &["complicated", "unintuitive"])),
+        ("ultrasonic", adj("of sound waves above the range of human hearing",
+            &["supersonic", "high-frequency", "inaudible"],
+            &["audible"])),
+        ("ultraviolet", adj("of invisible light with wavelengths shorter than violet",
+            &["short-wave", "actinic"],
+            &["infrared"])),
+        ("umbilical", adj("relating to the navel or a vital connecting link",
+            &["connecting", "central", "linking"],
+            &[])),
     ]
 }

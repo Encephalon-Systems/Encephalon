@@ -1,0 +1,416 @@
+// src/markdown/ - QUARANTINED Markdown reader for Lexicon Grammaticae.
+//
+// This module lets the engine ingest Markdown corpora (e.g. the `.mdeb` history
+// files) by stripping Markdown down to plain prose and splitting it into
+// sentences the Lexicon/Validator can read.
+//
+// It is QUARANTINED exactly like src/ml/, src/convo/, and src/textgen/: it is
+// NEVER referenced from src/lib.rs or src/main.rs. The only place it compiles is
+// examples/markdown.rs, which pulls it in via `#[path]`, and that example is
+// gated behind the `markdown` feature (`required-features`), so a plain
+// `cargo build` / `cargo test` never touches this code. It is also
+// dependency-free — no crates beyond std — so it cannot perturb the engine's
+// build in any way.
+//
+// The parser is deliberately small and hand-rolled (no regex / pulldown-cmark
+// dependency). It is tuned for the project's own Markdown dialect, including the
+// custom `:Title:` colon-wrapping and `:![image](path):` / `:![audio](path):`
+// media embeds, plus `[citation:N]` markers and standard links.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// One parsed Markdown document: its front-matter metadata plus the extracted
+/// plain-text body and the sentences split out of it.
+#[derive(Debug, Clone, Default)]
+pub struct Document {
+    /// `title:` from the YAML front matter, if present.
+    pub title: Option<String>,
+    /// `tags:` from the YAML front matter (comma-separated), if present.
+    pub tags: Vec<String>,
+    /// The body reduced to plain prose, one logical block per line.
+    pub text: String,
+    /// The body split into candidate sentences.
+    pub sentences: Vec<String>,
+}
+
+impl Document {
+    /// Total words across all extracted sentences.
+    pub fn word_count(&self) -> usize {
+        self.sentences
+            .iter()
+            .map(|s| s.split_whitespace().count())
+            .sum()
+    }
+}
+
+/// Parse a Markdown string into a [`Document`].
+pub fn parse(src: &str) -> Document {
+    let (front, body) = split_front_matter(src);
+    let (title, tags) = front
+        .map(parse_front_matter)
+        .unwrap_or((None, Vec::new()));
+
+    let text = strip_markdown(body);
+    let mut sentences = Vec::new();
+    for line in text.lines() {
+        split_sentences_into(line, &mut sentences);
+    }
+
+    Document {
+        title,
+        tags,
+        text,
+        sentences,
+    }
+}
+
+/// Read and parse a single Markdown file.
+pub fn read_file<P: AsRef<Path>>(path: P) -> io::Result<Document> {
+    let src = fs::read_to_string(path)?;
+    Ok(parse(&src))
+}
+
+/// Recursively read and parse every `*.md` file under `dir`, returning each
+/// file's path alongside its parsed document (sorted by path for stable output).
+pub fn read_dir<P: AsRef<Path>>(dir: P) -> io::Result<Vec<(PathBuf, Document)>> {
+    let mut files = Vec::new();
+    collect_md(dir.as_ref(), &mut files)?;
+    files.sort();
+    let mut out = Vec::with_capacity(files.len());
+    for path in files {
+        let doc = read_file(&path)?;
+        out.push((path, doc));
+    }
+    Ok(out)
+}
+
+fn collect_md(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            // Skip the .git directory of a cloned corpus.
+            if path.file_name().map(|n| n == ".git").unwrap_or(false) {
+                continue;
+            }
+            collect_md(&path, out)?;
+        } else if path.extension().map(|e| e == "md").unwrap_or(false) {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+// --- front matter --------------------------------------------------------
+
+/// Split a leading `---\n ... \n---` YAML block off the front of `src`.
+/// Returns `(Some(front_matter_body), rest)` when present, else `(None, src)`.
+fn split_front_matter(src: &str) -> (Option<&str>, &str) {
+    let s = src.strip_prefix('\u{feff}').unwrap_or(src); // tolerate a BOM
+    let Some(after) = s.strip_prefix("---") else {
+        return (None, src);
+    };
+    // The opening fence must be its own line.
+    let after = match after.strip_prefix('\n') {
+        Some(a) => a,
+        None => return (None, src),
+    };
+    // Find the closing fence at the start of a line.
+    if let Some(end) = find_closing_fence(after) {
+        let front = &after[..end];
+        // Skip past the closing "---" line.
+        let rest = &after[end..];
+        let rest = rest.strip_prefix("---").unwrap_or(rest);
+        let rest = rest.strip_prefix('\n').unwrap_or(rest);
+        (Some(front), rest)
+    } else {
+        (None, src)
+    }
+}
+
+/// Byte offset of a line that is exactly `---`, or None.
+fn find_closing_fence(s: &str) -> Option<usize> {
+    let mut offset = 0;
+    for line in s.split_inclusive('\n') {
+        if line.trim_end_matches(['\n', '\r']) == "---" {
+            return Some(offset);
+        }
+        offset += line.len();
+    }
+    None
+}
+
+fn parse_front_matter(front: &str) -> (Option<String>, Vec<String>) {
+    let mut title = None;
+    let mut tags = Vec::new();
+    for line in front.lines() {
+        if let Some(v) = line.strip_prefix("title:") {
+            let v = v.trim();
+            if !v.is_empty() {
+                title = Some(v.to_string());
+            }
+        } else if let Some(v) = line.strip_prefix("tags:") {
+            tags = v
+                .split(',')
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty())
+                .collect();
+        }
+    }
+    (title, tags)
+}
+
+// --- markdown -> plain text ---------------------------------------------
+
+/// Reduce a Markdown body to plain prose: one non-empty logical block per output
+/// line, with headers, tables, media embeds, emphasis, links, and citation
+/// markers removed.
+fn strip_markdown(body: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+
+    for raw in body.lines() {
+        let line = raw.trim_end();
+        let trimmed = line.trim_start();
+
+        // Drop table rows/separators and horizontal rules outright.
+        if trimmed.starts_with('|') {
+            continue;
+        }
+
+        // Strip a blockquote marker.
+        let trimmed = trimmed.strip_prefix('>').map(str::trim_start).unwrap_or(trimmed);
+
+        // Headers: drop the leading '#'s and the custom `:Title:` colon-wrapping.
+        let content = if let Some(h) = trimmed.strip_prefix('#') {
+            h.trim_start_matches('#').trim().trim_matches(':').trim()
+        } else {
+            // Strip a leading list marker ("- ", "* ", "+ ", "1. ").
+            strip_list_marker(trimmed)
+        };
+
+        let cleaned = inline(content);
+        let cleaned = cleaned.trim();
+
+        // Keep only blocks that contain real words (drops "::", "---", leftovers).
+        if has_alpha(cleaned) {
+            out.push(cleaned.to_string());
+        }
+    }
+
+    out.join("\n")
+}
+
+/// Remove a leading unordered/ordered list marker from a line.
+fn strip_list_marker(s: &str) -> &str {
+    for m in ["- ", "* ", "+ "] {
+        if let Some(rest) = s.strip_prefix(m) {
+            return rest.trim_start();
+        }
+    }
+    // Ordered list: digits then ". ".
+    let digits: usize = s.chars().take_while(|c| c.is_ascii_digit()).count();
+    if digits > 0 {
+        if let Some(rest) = s[digits..].strip_prefix(". ") {
+            return rest.trim_start();
+        }
+    }
+    s
+}
+
+/// Strip inline Markdown: images, links, citation markers, emphasis, and code
+/// markers — leaving readable text.
+fn inline(line: &str) -> String {
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            // Image / media embed: ![alt](url) -> dropped entirely.
+            '!' if i + 1 < chars.len() && chars[i + 1] == '[' => {
+                if let Some(end) = skip_link(&chars, i + 1) {
+                    i = end;
+                } else {
+                    out.push('!');
+                    i += 1;
+                }
+            }
+            // Link, citation, or wiki-link.
+            '[' => {
+                if let Some(close) = find_from(&chars, i + 1, ']') {
+                    let inner: String = chars[i + 1..close].iter().collect();
+                    // [text](url) -> text
+                    if chars.get(close + 1) == Some(&'(') {
+                        if let Some(pclose) = find_from(&chars, close + 2, ')') {
+                            if !inner.starts_with("citation:") {
+                                out.push_str(inner.trim_matches(['[', ']']));
+                            }
+                            i = pclose + 1;
+                            continue;
+                        }
+                    }
+                    // [citation:N] -> dropped.
+                    if inner.starts_with("citation:") {
+                        i = close + 1;
+                        continue;
+                    }
+                    // [[wiki]] or bracketed text -> keep the inner text.
+                    out.push_str(inner.trim_matches(['[', ']']));
+                    i = close + 1;
+                } else {
+                    out.push('[');
+                    i += 1;
+                }
+            }
+            // Emphasis / code markers: drop the marker, keep the text.
+            '*' | '_' | '`' => i += 1,
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    // Collapse any runs of whitespace left behind, and drop stray colons that
+    // wrapped media embeds (":" + dropped image + ":").
+    out.split_whitespace()
+        .map(|w| w.trim_matches(':'))
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Given the index of a `[` that opens `[..](..)`, return the index just past the
+/// closing `)`, or None if it is not a well-formed link.
+fn skip_link(chars: &[char], open_bracket: usize) -> Option<usize> {
+    let close = find_from(chars, open_bracket + 1, ']')?;
+    if chars.get(close + 1) != Some(&'(') {
+        return None;
+    }
+    let pclose = find_from(chars, close + 2, ')')?;
+    Some(pclose + 1)
+}
+
+fn find_from(chars: &[char], start: usize, target: char) -> Option<usize> {
+    (start..chars.len()).find(|&i| chars[i] == target)
+}
+
+// --- sentence splitting --------------------------------------------------
+
+/// Split one line of prose into sentences, appending them to `out`. Sentences
+/// end at `.`/`!`/`?` (collapsing runs like "?!" or "...") followed by
+/// whitespace or end-of-line.
+fn split_sentences_into(line: &str, out: &mut Vec<String>) {
+    let chars: Vec<char> = line.chars().collect();
+    let mut start = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        if matches!(chars[i], '.' | '!' | '?') {
+            let mut j = i;
+            while j + 1 < chars.len() && matches!(chars[j + 1], '.' | '!' | '?') {
+                j += 1;
+            }
+            let at_boundary = j + 1 >= chars.len() || chars[j + 1].is_whitespace();
+            // Don't break after an abbreviation or acronym ("U.S.", "Dr.", "Jr.").
+            if at_boundary && chars[j] == '.' && preceding_is_abbreviation(&chars, j) {
+                i = j + 1;
+                continue;
+            }
+            if at_boundary {
+                push_sentence(&chars[start..=j], out);
+                i = j + 1;
+                while i < chars.len() && chars[i].is_whitespace() {
+                    i += 1;
+                }
+                start = i;
+                continue;
+            }
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    if start < chars.len() {
+        push_sentence(&chars[start..], out);
+    }
+}
+
+/// Whether the `.` at `dot` ends an abbreviation/acronym rather than a sentence.
+/// Looks back at the word ending at `dot` and tests it against common
+/// abbreviations and the dotted-acronym shape ("U.S.", "U.S.A.").
+fn preceding_is_abbreviation(chars: &[char], dot: usize) -> bool {
+    let mut s = dot;
+    while s > 0 && !chars[s - 1].is_whitespace() {
+        s -= 1;
+    }
+    let word: String = chars[s..=dot].iter().collect();
+
+    // Dotted acronym: only letters and internal dots (e.g. "U.S.", "U.S.A.").
+    let core = word.trim_end_matches('.');
+    if !core.is_empty()
+        && core.contains('.')
+        && core.chars().all(|c| c.is_alphabetic() || c == '.')
+    {
+        return true;
+    }
+
+    // Known abbreviations (compared without the trailing dot, case-insensitively).
+    const ABBR: &[&str] = &[
+        "mr", "mrs", "ms", "dr", "jr", "sr", "st", "prof", "gen", "gov", "sen",
+        "rep", "col", "lt", "sgt", "capt", "rev", "vs", "etc",
+    ];
+    let bare = word.trim_end_matches('.').to_ascii_lowercase();
+    ABBR.contains(&bare.as_str())
+}
+
+fn push_sentence(slice: &[char], out: &mut Vec<String>) {
+    let s: String = slice.iter().collect();
+    let s = s.trim().to_string();
+    if has_alpha(&s) {
+        out.push(s);
+    }
+}
+
+fn has_alpha(s: &str) -> bool {
+    s.chars().any(|c| c.is_alphabetic())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn front_matter_and_body() {
+        let src = "---\ntitle: Rosa Parks\ntags: a, b, c\n---\n# :Rosa Parks:\n\n\tShe refused to move. The bus was full.\n";
+        let doc = parse(src);
+        assert_eq!(doc.title.as_deref(), Some("Rosa Parks"));
+        assert_eq!(doc.tags, vec!["a", "b", "c"]);
+        // Header text kept, media/markup stripped, two sentences split out.
+        assert!(doc.sentences.iter().any(|s| s == "Rosa Parks"));
+        assert!(doc.sentences.iter().any(|s| s == "She refused to move."));
+        assert!(doc.sentences.iter().any(|s| s == "The bus was full."));
+    }
+
+    #[test]
+    fn strips_inline_markup() {
+        let s = inline("a **bold** word, a [link](http://x), an ![img](y.png) and [citation:3].");
+        assert_eq!(s, "a bold word, a link, an and .");
+    }
+
+    #[test]
+    fn abbreviations_do_not_split_sentences() {
+        let mut out = Vec::new();
+        split_sentences_into("She lay in honor in the U.S. Capitol. Then she rested.", &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0], "She lay in honor in the U.S. Capitol.");
+        let mut out2 = Vec::new();
+        split_sentences_into("Martin Luther King, Jr. led the march.", &mut out2);
+        assert_eq!(out2.len(), 1);
+    }
+
+    #[test]
+    fn drops_tables_and_media_lines() {
+        let body = "| A | B |\n|---|---|\n:![cover](images/c.png):\n\n\tReal prose here.";
+        let text = strip_markdown(body);
+        assert_eq!(text, "Real prose here.");
+    }
+}

@@ -39,4 +39,6 @@ Desktop.ini
 # Environment
 .env
 .env.local
-EOF
+
+# Cloned content corpora — separate repositories, NOT part of Lexicon Grammaticae
+/history_files/

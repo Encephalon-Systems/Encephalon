@@ -223,5 +223,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("variegate", verb("alter in appearance by adding varied colors; diversify",
             &["diversify", "dapple", "mottle", "streak"],
             &[])),
+        ("vascularize", verb("develop or supply with blood vessels",
+            &["perfuse", "supply", "irrigate"],
+            &[])),
     ]
 }

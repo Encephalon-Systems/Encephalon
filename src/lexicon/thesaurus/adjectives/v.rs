@@ -302,5 +302,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("voice-activated", adj("controlled by spoken commands",
             &["voice-controlled", "hands-free", "speech-driven"],
             &["manual"])),
+        ("venous", adj("relating to the veins",
+            &["vascular", "vein"],
+            &["arterial"])),
+        ("volcanic", adj("relating to or produced by volcanoes; explosive",
+            &["igneous", "magmatic", "eruptive", "explosive"],
+            &[])),
     ]
 }

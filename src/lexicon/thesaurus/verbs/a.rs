@@ -661,5 +661,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("autofill", verb("complete a field or form automatically",
             &["autocomplete", "prefill", "populate"],
             &[])),
+        ("abut", verb("be next to or touch at one end or side",
+            &["border", "adjoin", "touch", "neighbor"],
+            &[])),
+        ("adsorb", verb("hold molecules of a gas or liquid as a thin film on a surface",
+            &["bind", "attract", "accumulate"],
+            &["desorb"])),
+        ("aerate", verb("introduce air into a material",
+            &["oxygenate", "ventilate", "fluff", "loosen"],
+            &[])),
+        ("anneal", verb("toughen metal or glass by heating and slow cooling",
+            &["temper", "toughen", "harden", "strengthen"],
+            &[])),
     ]
 }

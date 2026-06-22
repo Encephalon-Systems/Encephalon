@@ -1246,5 +1246,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("cyberbully", verb("harass or intimidate someone online",
             &["harass", "intimidate", "troll", "torment"],
             &["support", "befriend"])),
+        ("carbonize", verb("convert into carbon by heating; char",
+            &["char", "carburize", "burn", "scorch"],
+            &[])),
+        ("centrifuge", verb("separate substances by spinning at high speed",
+            &["spin", "separate", "whirl"],
+            &[])),
+        ("chlorinate", verb("treat or combine with chlorine",
+            &["disinfect", "sterilize", "purify"],
+            &[])),
+        ("clot", verb("form into a thick, coagulated mass",
+            &["coagulate", "congeal", "thicken", "curdle"],
+            &["dissolve", "thin"])),
     ]
 }

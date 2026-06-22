@@ -793,5 +793,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("enfranchise", verb("grant the right to vote or full membership",
             &["empower", "emancipate", "liberate"],
             &["disenfranchise", "disqualify"])),
+        ("electrocute", verb("injure or kill by electric shock",
+            &["shock", "electrify", "zap"],
+            &[])),
+        ("electroplate", verb("coat with metal using electrolysis",
+            &["plate", "coat", "galvanize", "gild"],
+            &[])),
+        ("exfoliate", verb("shed or remove dead skin or surface layers",
+            &["slough", "scrub", "peel", "shed"],
+            &[])),
     ]
 }

@@ -452,5 +452,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("holographic", adj("relating to a three-dimensional image of light",
             &["three-dimensional", "projected", "iridescent"],
             &["flat", "two-dimensional"])),
+        ("hepatic", adj("relating to the liver",
+            &["liver", "biliary"],
+            &[])),
+        ("herbaceous", adj("relating to herbs; green and leaflike",
+            &["leafy", "vegetal", "grassy", "verdant"],
+            &["woody"])),
+        ("hormonal", adj("relating to or caused by hormones",
+            &["endocrine", "glandular"],
+            &[])),
+        ("hydraulic", adj("operated by the movement of liquid under pressure",
+            &["fluid", "pneumatic", "pressurized"],
+            &[])),
     ]
 }

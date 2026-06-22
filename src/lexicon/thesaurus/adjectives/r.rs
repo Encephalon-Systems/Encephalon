@@ -713,5 +713,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("rechargeable", adj("able to be refilled with electrical charge",
             &["reusable", "renewable"],
             &["disposable", "single-use"])),
+        ("radial", adj("arranged like rays from a central point",
+            &["radiating", "spoke-like", "star-shaped"],
+            &[])),
+        ("renal", adj("relating to the kidneys",
+            &["nephric", "kidney"],
+            &[])),
+        ("rheumatic", adj("relating to or causing joint inflammation and pain",
+            &["arthritic", "gouty", "inflammatory"],
+            &[])),
     ]
 }

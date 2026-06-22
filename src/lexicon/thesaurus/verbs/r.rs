@@ -1354,5 +1354,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("rightsize", verb("adjust to an optimal or efficient size",
             &["downsize", "streamline", "optimize", "trim"],
             &[])),
+        ("rehydrate", verb("restore lost fluid or water content",
+            &["replenish", "moisten", "soak", "refresh"],
+            &["dehydrate"])),
     ]
 }

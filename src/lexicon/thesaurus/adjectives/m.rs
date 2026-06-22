@@ -770,5 +770,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("multilingual", adj("speaking or expressed in several languages",
             &["polyglot", "multilanguage"],
             &["monolingual"])),
+        ("marine", adj("relating to the sea",
+            &["oceanic", "maritime", "nautical", "saltwater"],
+            &["freshwater", "terrestrial"])),
+        ("metamorphic", adj("of rock altered by heat and pressure; transformative",
+            &["transformed", "altered", "transmuted"],
+            &[])),
+        ("microbial", adj("relating to or caused by microorganisms",
+            &["bacterial", "germy", "microbic"],
+            &[])),
+        ("molten", adj("made liquid by intense heat",
+            &["melted", "liquefied", "fluid", "fused"],
+            &["solid", "frozen"])),
     ]
 }

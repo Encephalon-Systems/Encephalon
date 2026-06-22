@@ -517,5 +517,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("geolocate", verb("determine the real-world location of something",
             &["locate", "pinpoint", "position", "track"],
             &[])),
+        ("gasify", verb("convert into gas",
+            &["vaporize", "volatilize", "evaporate"],
+            &["liquefy", "condense"])),
     ]
 }
