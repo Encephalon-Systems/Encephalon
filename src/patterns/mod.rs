@@ -2,6 +2,7 @@
 
 mod fragments;
 mod copular;
+mod corpus_gaps;
 mod negation;
 mod questions;
 mod progressive;
@@ -251,6 +252,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // Load all pattern modules
     fragments::load(lexicon);
     copular::load(lexicon);
+    corpus_gaps::load(lexicon);
     negation::load(lexicon);
     questions::load(lexicon);
     progressive::load(lexicon);
