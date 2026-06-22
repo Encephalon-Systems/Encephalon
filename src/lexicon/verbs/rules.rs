@@ -35,7 +35,7 @@ fn get_irregular_bases() -> HashSet<&'static str> {
             "melt", "mishear", "mislay", "mislead", "misread", "misspell", "mistake",
             "misunderstand", "mow", "outbid", "outdo", "outdraw", "outgrow", "outrun",
             "outsell", "outshine", "outshoot", "outsing", "outsit", "outspend", "outthink",
-            "outwear", "overbid", "overcome", "overdo", "overdraw", "overeat", "overhang",
+            "outwear", "outwrite", "overbid", "overcome", "overdo", "overdraw", "overeat", "overhang",
             "overhear", "overlay", "overpay", "override", "overrun", "oversee", "oversell",
             "overshoot", "oversleep", "overtake", "overthrow", "overwind", "overwrite",
             "partake", "pay", "plead", "prepay", "prove", "put", "quit", "read", "reave",
