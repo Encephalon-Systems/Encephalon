@@ -181,6 +181,68 @@ fn random_bag<R: Rng>(vocab: &Vocab, rng: &mut R) -> String {
         .join(" ")
 }
 
+/// Encode an explicit list of sentences into labeled [`Sample`]s, using the
+/// `Validator` as ground truth exactly as [`build`] does. This is the bridge that
+/// lets the classifier train on a **real corpus** — e.g. sentences pulled out of
+/// Markdown files by `src/markdown/` — alongside the synthesized data.
+///
+/// Sentences shorter than two tokens, duplicates, and those that yield no tags
+/// are skipped. Returns `(samples, n_valid, n_invalid)` so callers can report how
+/// the corpus split across the Validator's verdict.
+pub fn samples_from_sentences<I, S>(validator: &Validator, sentences: I) -> (Vec<Sample>, usize, usize)
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let (mut n_valid, mut n_invalid) = (0usize, 0usize);
+    for s in sentences {
+        let s = s.as_ref();
+        if s.split_whitespace().count() < 2 || !seen.insert(s.to_string()) {
+            continue;
+        }
+        let tags = validator.get_tags(s);
+        if tags.is_empty() {
+            continue;
+        }
+        let y = validator.is_valid(s) as i64;
+        if y == 1 {
+            n_valid += 1;
+        } else {
+            n_invalid += 1;
+        }
+        out.push(Sample { x: encode(&tags), y });
+    }
+    (out, n_valid, n_invalid)
+}
+
+/// Balance a sample set by randomly downsampling the majority class, so neither
+/// label dominates. Real prose is overwhelmingly judged ungrammatical by the
+/// engine (long, name-heavy, multi-clause sentences), so corpus samples must be
+/// balanced before they are folded in or they would skew the model toward
+/// "invalid". Returns the post-balance per-class count.
+pub fn balance_classes(samples: &mut Vec<Sample>) -> usize {
+    let mut rng = rand::thread_rng();
+    samples.shuffle(&mut rng);
+    let mut valids: Vec<Sample> = Vec::new();
+    let mut invalids: Vec<Sample> = Vec::new();
+    for s in samples.drain(..) {
+        if s.y == 1 {
+            valids.push(s);
+        } else {
+            invalids.push(s);
+        }
+    }
+    let per_class = valids.len().min(invalids.len());
+    valids.truncate(per_class);
+    invalids.truncate(per_class);
+    let mut out: Vec<Sample> = valids.into_iter().chain(invalids).collect();
+    out.shuffle(&mut rng);
+    *samples = out;
+    per_class
+}
+
 /// Build a balanced, encoded dataset by querying the Validator. `rounds` scales
 /// how many candidate sentences are synthesized.
 pub fn build(
