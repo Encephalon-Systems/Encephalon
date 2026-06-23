@@ -26,10 +26,19 @@ pub fn classify(word: &str) -> BulkPos {
     if ends("ize") || ends("ise") || ends("ify") {
         return BulkPos::Verb;
     }
-    // -ate is usually a verb (automate, calibrate) but also forms chemistry
-    // salt/ester/ion nouns (sulfate, phosphate, alginate); keep those nouns.
+    // -ate is usually a verb (automate, calibrate) but also forms many nouns
+    // (chemistry salts, role/compound nouns) and Latinate adjectives. -ate noun
+    // and adjective endings collide with real verbs (-gate: floodgate vs
+    // investigate; -rate: deathrate vs operate), so the non-verb readings are
+    // pinned by explicit exact-match sets rather than by suffix.
     if ends("ate") {
-        return if is_chemistry_ate(word) { BulkPos::Noun } else { BulkPos::Verb };
+        if is_chemistry_ate(word) || NOUN_ATE.contains(&word) {
+            return BulkPos::Noun;
+        }
+        if ADJ_ATE.contains(&word) {
+            return BulkPos::Adjective;
+        }
+        return BulkPos::Verb;
     }
     if ends("ous") || ends("ful") || ends("ive") || ends("able") || ends("ible")
         || ends("ish") || ends("less") || ends("esque") || ends("oid")
@@ -64,6 +73,34 @@ fn is_chemistry_ate(word: &str) -> bool {
     ];
     CHEM_WORDS.contains(&word) || CHEM_ENDINGS.iter().any(|s| word.ends_with(s))
 }
+
+/// Non-chemistry `-ate` nouns: role/title nouns (magistrate, magnate), compound
+/// nouns (-plate/-mate/-gate/-state forms), and statistics/place nouns. Listed
+/// explicitly because every plausible suffix collides with real `-ate` verbs.
+const NOUN_ATE: &[&str] = &[
+    "apostate", "baccalaureate", "backplate", "baldpate", "bookplate", "breastplate",
+    "bunkmate", "caliphate", "candidate", "certificate", "climate", "covariate",
+    "deathrate", "directorate", "doctorate", "downstate", "eigenstate", "electorate",
+    "emirate", "floodgate", "frigate", "hecate", "helpmate", "invertebrate",
+    "magistrate", "magnate", "nameplate", "neonate", "novitiate", "officemate",
+    "palate", "particulate", "postgraduate", "prostate", "protectorate", "roommate",
+    "schoolmate", "shipmate", "stalemate", "template", "undergraduate", "upstate",
+    "variate", "vertebrate", "watergate",
+];
+
+/// `-ate` adjectives (Latinate past-participle forms and shape/quality terms).
+/// Verb-capable `-ate` words (incorporate, elaborate, separate, …) are NOT here.
+const ADJ_ATE: &[&str] = &[
+    "affectionate", "appellate", "bivariate", "cognate", "commensurate",
+    "considerate", "corporate", "desperate", "determinate", "disparate",
+    "effeminate", "fortunate", "illegitimate", "illiterate", "immoderate",
+    "inanimate", "inarticulate", "incarnate", "incommensurate", "inconsiderate",
+    "indelicate", "indeterminate", "indiscriminate", "innate", "insubordinate",
+    "intemperate", "intestate", "intrastate", "intricate", "inviolate", "latinate",
+    "literate", "lunate", "multivariate", "nondeterminate", "ovate", "passionate",
+    "pinnate", "proportionate", "proximate", "sensate", "staminate", "temperate",
+    "testate", "univariate",
+];
 
 /// The bulk-imported headwords. Single source of truth for the lexicon
 /// registration (nouns/verbs/adjectives per [`classify`]) and the thesaurus
