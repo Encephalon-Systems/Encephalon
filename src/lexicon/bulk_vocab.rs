@@ -2,12 +2,41 @@
 //
 // 10,000 words harvested from the cracklib wordlist that were genuinely unknown
 // to the lexicon (morphology-aware `get_type_dynamic` returned Unknown). They are
-// registered as singular nouns (see nouns/sublexicon/bulk.rs) and mirrored into
-// the thesaurus with machine-generated glosses (see thesaurus/nouns/bulk.rs), so
-// the dictionary/tagger boundary stays consistent. Generated, do not hand-edit.
+// registered by their morphologically-inferred part of speech (see [`classify`]
+// and nouns/sublexicon/bulk.rs, verbs, adjectives) and mirrored into the
+// thesaurus with machine-generated glosses (see thesaurus/bulk.rs), so the
+// dictionary/tagger boundary stays consistent. Generated, do not hand-edit.
 
-/// The bulk-imported headwords. Single source of truth for both the noun
-/// sublexicon registration and the thesaurus mirror.
+/// Coarse part of speech inferred for a bulk-imported word from its ending.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BulkPos {
+    Noun,
+    Verb,
+    Adjective,
+}
+
+/// Classify a bulk word by derivational suffix. The cracklib source carries no
+/// part-of-speech data, so this is a best-effort morphological guess: strong
+/// verb-forming suffixes (-ize/-ise/-ify/-ate) win first, then strong
+/// adjectival suffixes, and everything else defaults to a noun. It is the single
+/// classifier consulted by every consumer (lexicon registration + thesaurus
+/// mirror) so the dictionary and tagger always agree.
+pub fn classify(word: &str) -> BulkPos {
+    let ends = |s: &str| word.len() > s.len() + 1 && word.ends_with(s);
+    if ends("ize") || ends("ise") || ends("ify") || ends("ate") {
+        return BulkPos::Verb;
+    }
+    if ends("ous") || ends("ful") || ends("ive") || ends("able") || ends("ible")
+        || ends("ish") || ends("less") || ends("esque") || ends("oid")
+    {
+        return BulkPos::Adjective;
+    }
+    BulkPos::Noun
+}
+
+/// The bulk-imported headwords. Single source of truth for the lexicon
+/// registration (nouns/verbs/adjectives per [`classify`]) and the thesaurus
+/// mirror.
 pub const WORDS: &[&str] = &[
     "aaron", "ababa", "aback", "abash", "abbot", "abbott", "abel", "abelson", "aberdeen",
     "abhorrent", "abidjan", "abigail", "ablate", "able", "ablute", "abominable", "aboriginal",

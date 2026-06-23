@@ -18,6 +18,7 @@ mod verbs;
 mod nouns;
 mod adverbs;
 mod concrete;
+mod bulk;
 
 // Re-exported so `semantics` can derive its noun semantic-field map from the
 // thesaurus taxonomy instead of hand-mirroring it (keeps the two in sync).
@@ -122,6 +123,7 @@ static THESAURUS: Lazy<HashMap<&'static str, Vec<WordSense>>> = Lazy::new(|| {
         .chain(nouns::entries())
         .chain(adverbs::entries())
         .chain(concrete::entries())
+        .chain(bulk::entries())
     {
         map.entry(word).or_default().push(sense);
     }

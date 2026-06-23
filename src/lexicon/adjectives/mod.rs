@@ -17,7 +17,7 @@ mod value;
 mod relational;
 mod literary;
 
-use super::Lexicon;
+use super::{Lexicon, WordType};
 
 pub fn load_adjectives(lexicon: &mut Lexicon) {
     println!("   Loading adjectives...");
@@ -40,6 +40,21 @@ pub fn load_adjectives(lexicon: &mut Lexicon) {
     total += value::load(lexicon);
     total += relational::load(lexicon);
     total += literary::load(lexicon);
+    total += load_bulk(lexicon);
 
     println!("   ✓ Loaded {} adjectives", total);
+}
+
+/// Register the adjective-classified bulk vocabulary (suffixes like -ous/-ive/
+/// -able). See `crate::lexicon::bulk_vocab`.
+fn load_bulk(lexicon: &mut Lexicon) -> usize {
+    use crate::lexicon::bulk_vocab::{self, BulkPos};
+    let mut n = 0;
+    for &w in bulk_vocab::WORDS {
+        if bulk_vocab::classify(w) == BulkPos::Adjective {
+            lexicon.add_word(w, WordType::Adjective);
+            n += 1;
+        }
+    }
+    n
 }

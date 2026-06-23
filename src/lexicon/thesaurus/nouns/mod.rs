@@ -31,7 +31,6 @@ mod objects;
 mod places;
 mod abstractions;
 mod people;
-mod bulk;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = general::entries();
@@ -59,7 +58,6 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     v.extend(places::entries());
     v.extend(abstractions::entries());
     v.extend(people::entries());
-    v.extend(bulk::entries());
     v
 }
 

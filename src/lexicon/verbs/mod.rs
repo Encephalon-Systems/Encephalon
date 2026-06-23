@@ -18,6 +18,7 @@ pub fn load_verbs(lexicon: &mut Lexicon) {
 
     load_sublexicons(lexicon);
     load_irregular_verbs(lexicon);
+    load_bulk_verbs(lexicon);
     apply_regular_rules(lexicon);
 
     println!("✓ Verbs loaded (with dynamic suffix rules)");
@@ -25,6 +26,22 @@ pub fn load_verbs(lexicon: &mut Lexicon) {
 
 pub fn tag_verb_dynamically(lexicon: &Lexicon, word: &str) -> Option<WordType> {
     rules::detect_verb_form(lexicon, word)
+}
+
+/// Register the verb-classified bulk vocabulary as base verbs. Runs before
+/// `apply_regular_rules` so the -s/-ed/-ing forms are generated like any other
+/// regular verb.
+fn load_bulk_verbs(lexicon: &mut Lexicon) {
+    use crate::lexicon::bulk_vocab::{self, BulkPos};
+    let mut n = 0;
+    for &w in bulk_vocab::WORDS {
+        if bulk_vocab::classify(w) == BulkPos::Verb {
+            lexicon.add_word(w, WordType::VerbBase);
+            lexicon.add_word(w, WordType::VerbPl);
+            n += 1;
+        }
+    }
+    println!("   ✓ Bulk verbs loaded ({n} base verbs)");
 }
 
 pub fn validate_verbs(_lexicon: &Lexicon) {
