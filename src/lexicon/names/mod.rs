@@ -38,6 +38,7 @@ const GIVEN_NAMES: &[&str] = &[
     "oskar", "raoul", "witold", "irena", "miep", "chiune", "magnus", "mordecai",
     "heinrich", "ernst", "erich", "adolf", "abraham", "martin", "coretta", "anne",
     "nelson", "winston", "albert", "isaac", "leonardo", "amelia", "eleanor",
+    "luther",
 ];
 
 /// Common surnames (general base plus corpus figures and persecutors).
@@ -72,6 +73,9 @@ const PLACES: &[&str] = &[
     "berlin", "warsaw", "vienna", "munich", "london", "paris", "rome", "moscow",
     "york", "boston", "chicago", "detroit", "auschwitz", "dachau", "treblinka",
     "buchenwald", "amsterdam", "krakow",
+    // Additional sites harvested from the history_files corpus.
+    "argentina", "philadelphia", "israel", "breslau", "weimar", "stadelheim",
+    "wannsee",
 ];
 
 /// Months (proper nouns in English).
@@ -80,12 +84,27 @@ const MONTHS: &[&str] = &[
     "july", "august", "september", "october", "november", "december",
 ];
 
+/// Additional person-name tokens harvested from the `history_files/` corpus
+/// subjects (civil-rights figures, Holocaust perpetrators, US presidents and
+/// segregationists) whose given/middle/surname tokens were not yet registered.
+/// Tokens that are also ordinary words ("ray", "till", "box", "bull") gain
+/// ProperNoun only as a secondary type, so their common reading stays primary.
+const CORPUS_FIGURES: &[&str] = &[
+    "ann", "beckwith", "bedford", "booth", "box", "bryant", "bull", "byron",
+    "calhoun", "carl", "chaney", "connor", "earl", "edgar", "edmund", "emmett",
+    "forrest", "fritz", "goodman", "hans", "heinz", "highland", "hoover",
+    "jefferson", "josef", "karl", "killen", "lou", "lyndon", "milam", "nathan",
+    "philip", "ray", "reinhard", "roger", "rohm", "roland", "roy", "schwerner",
+    "taney", "theodor", "till", "wallace", "walter", "watkins", "wilkes",
+    "woodrow",
+];
+
 /// Register every curated/harvested name as a `ProperNoun`. A name already known
 /// to the lexicon (e.g. "king", "march", "may") gains ProperNoun only as a
 /// secondary type, so its primary reading is untouched. Returns the number of
 /// distinct tokens that carry a ProperNoun reading afterwards.
 pub fn load_names(lexicon: &mut Lexicon) {
-    let groups: [&[&str]; 4] = [GIVEN_NAMES, SURNAMES, PLACES, MONTHS];
+    let groups: [&[&str]; 5] = [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, CORPUS_FIGURES];
     for group in groups {
         for &name in group {
             // Don't stack duplicate ProperNoun tags when a token appears in more
