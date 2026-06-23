@@ -1,6 +1,7 @@
 // src/lexicon/mod.rs - Lexicon module with dynamic verb handling and multiple types per word
 
 mod common;
+pub mod bulk_vocab;
 pub mod multi_def_speech;
 mod names;
 mod nouns;
