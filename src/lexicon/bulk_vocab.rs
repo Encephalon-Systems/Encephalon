@@ -23,8 +23,13 @@ pub enum BulkPos {
 /// mirror) so the dictionary and tagger always agree.
 pub fn classify(word: &str) -> BulkPos {
     let ends = |s: &str| word.len() > s.len() + 1 && word.ends_with(s);
-    if ends("ize") || ends("ise") || ends("ify") || ends("ate") {
+    if ends("ize") || ends("ise") || ends("ify") {
         return BulkPos::Verb;
+    }
+    // -ate is usually a verb (automate, calibrate) but also forms chemistry
+    // salt/ester/ion nouns (sulfate, phosphate, alginate); keep those nouns.
+    if ends("ate") {
+        return if is_chemistry_ate(word) { BulkPos::Noun } else { BulkPos::Verb };
     }
     if ends("ous") || ends("ful") || ends("ive") || ends("able") || ends("ible")
         || ends("ish") || ends("less") || ends("esque") || ends("oid")
@@ -32,6 +37,32 @@ pub fn classify(word: &str) -> BulkPos {
         return BulkPos::Adjective;
     }
     BulkPos::Noun
+}
+
+/// True when an `-ate` word is a chemistry noun (a salt/ester/ion or a lab
+/// product) rather than a verb. Detection is by unambiguous multi-character
+/// chemistry endings plus an exact-match set for the irregular or
+/// collision-prone ones — a bare "-ate"/"-rate"/"-orate" test would wrongly
+/// catch real verbs (elaborate, collaborate, operate, berate). Verb-capable
+/// chemistry terms (chelate, solvate, phosphorylate, hydroxylate) are
+/// deliberately NOT listed, so they stay verbs.
+fn is_chemistry_ate(word: &str) -> bool {
+    // Endings that only ever appear on chemistry nouns (>= 6 chars to avoid
+    // matching inside ordinary verbs).
+    const CHEM_ENDINGS: &[&str] = &[
+        "phosphate", "sulfate", "sulphate", "carbonate", "silicate", "chromate",
+        "arsenate", "aluminate", "molybdate", "tungstate", "selenate", "butyrate",
+        "propionate", "glutamate", "carbohydrate", "alginate", "iodate", "plumbate",
+        "cyanate", "acetate", "citrate", "oxalate", "benzoate", "stearate",
+        "chlorate", "bromate",
+    ];
+    // Single chemistry/lab nouns that share an ending with a real verb (so they
+    // can't be matched by suffix) or are otherwise irregular.
+    const CHEM_WORDS: &[&str] = &[
+        "borate", "adsorbate", "condensate", "eluate", "exudate", "homogenate",
+        "substrate",
+    ];
+    CHEM_WORDS.contains(&word) || CHEM_ENDINGS.iter().any(|s| word.ends_with(s))
 }
 
 /// The bulk-imported headwords. Single source of truth for the lexicon
