@@ -244,6 +244,7 @@ mod clause_frames_extended5;
 // Advanced, higher-complexity patterns - isolated tree, loaded additively last.
 mod advanced;
 mod log_gaps;
+mod prose_frames;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -513,6 +514,9 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
 
     // Gaps recovered from validation logs (real sentences the engine rejected).
     log_gaps::load(lexicon);
+
+    // Subject + transitive verb + object + prepositional adjunct (prose frames).
+    prose_frames::load(lexicon);
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }

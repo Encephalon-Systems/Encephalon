@@ -613,6 +613,30 @@ impl Lexicon {
             }
         }
 
+        // 1a. Post-verbal object homograph. A verb-tagged "-s" homograph sitting
+        //     directly after a finite main verb is that verb's plural object, not
+        //     a second finite verb ("grew crops", "saved lives", "wrote letters",
+        //     "she makes cakes"). The "-s" requirement plus the boundary guard
+        //     (the clause ends, or continues with a preposition/conjunction/
+        //     determiner) leave bare-infinitive serial verbs ("helped run the
+        //     store") and verb coordinations ("sings and plays") untouched.
+        for i in 1..words.len() {
+            if is_main_verb_tag(&tags[i])
+                && has_s_suffix(&words[i])
+                && can_be_noun(&words[i])
+                && is_main_verb_tag(&tags[i - 1])
+            {
+                let boundary = match tags.get(i + 1) {
+                    None => true,
+                    Some(t) => matches!(t, WordType::Preposition
+                        | WordType::Conjunction | WordType::Determiner),
+                };
+                if boundary {
+                    tags[i] = noun_form(&words[i]);
+                }
+            }
+        }
+
         // 1b. Progressive participle. A noun-tagged "-ing" homograph directly after
         //     a copula/auxiliary BE is a present participle, not a predicate noun
         //     ("the cat is running", "the hunter is hiding"). A determiner between
