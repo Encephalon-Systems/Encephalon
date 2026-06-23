@@ -619,14 +619,53 @@ impl Lexicon {
         //     firing, so genuine predicate nouns are untouched. The can_be_verb
         //     guard keeps pure nouns that merely end in "-ing" as predicates
         //     ("there is something wrong", "that is everything").
+        //     An intervening negator/adverb ("is not catching", "is really
+        //     trying") sits between BE and the participle, so walk back over any
+        //     adverbs to find the governing BE rather than only checking i-1.
         for i in 1..words.len() {
             if is_noun(&tags[i])
-                && tags[i - 1] == WordType::VerbBe
                 && words[i].len() > 4
                 && words[i].ends_with("ing")
                 && can_be_verb(&words[i])
             {
-                tags[i] = WordType::VerbIng;
+                let mut j = i;
+                while j > 1 && matches!(tags[j - 1], WordType::Adverb) {
+                    j -= 1;
+                }
+                if tags[j - 1] == WordType::VerbBe {
+                    tags[i] = WordType::VerbIng;
+                }
+            }
+        }
+
+        // 1c. Prepositional vs. coordinating "for". The coordinator "for"
+        //     (= "because") introduces a clause with its own subject; the
+        //     preposition "for" takes an object. When "for" was tagged a
+        //     conjunction but takes an object — an object pronoun ("waiting for
+        //     me"), or a noun phrase right after a verb ("looking for the key") —
+        //     it is really the preposition. A following subject pronoun
+        //     ("I rest, for I am tired") is left as the coordinator.
+        for i in 0..words.len() {
+            if words[i] == "for" && tags[i] == WordType::Conjunction {
+                let next_obj_pron = matches!(tags.get(i + 1), Some(WordType::PronounObj));
+                let next_starts_np = matches!(tags.get(i + 1),
+                    Some(WordType::Determiner | WordType::NounSg | WordType::NounPl));
+                let prev_verbish = i > 0 && is_verbish(&tags[i - 1]);
+                // "as for me, …" is the fixed phrasal preposition "as for"; leave
+                // its "for" as the pattern expects (a conjunction).
+                let as_for = i > 0 && words[i - 1] == "as";
+                // The for-to-infinitive complementiser ("I waited for her to
+                // arrive", "time for us to leave") introduces an infinitival
+                // clause, not a prepositional object: a nearby "to" + base verb
+                // marks it, so it stays a conjunction.
+                let for_to = (i + 1..words.len().min(i + 4)).any(|k| {
+                    words[k] == "to"
+                        && tags.get(k + 1).map_or(false, |t| matches!(t,
+                            WordType::VerbBase | WordType::VerbPl))
+                });
+                if !for_to && !as_for && (next_obj_pron || (prev_verbish && next_starts_np)) {
+                    tags[i] = WordType::Preposition;
+                }
             }
         }
 
