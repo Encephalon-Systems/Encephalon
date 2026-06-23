@@ -113,10 +113,12 @@ fn read_corpus(dir: &Path) {
 
     let mut total_sentences = 0;
     let mut total_words = 0;
+    let mut all: Vec<&String> = Vec::new();
     println!("Reading {} Markdown files under {}:\n", docs.len(), dir.display());
     for (path, doc) in &docs {
         total_sentences += doc.sentences.len();
         total_words += doc.word_count();
+        all.extend(doc.sentences.iter());
         let rel = path.strip_prefix(dir).unwrap_or(path);
         println!(
             "  {:>4} sentences  {:>6} words   {}",
@@ -131,6 +133,53 @@ fn read_corpus(dir: &Path) {
         total_sentences,
         total_words
     );
+
+    // Reading test: let the engine validate every extracted sentence and report
+    // the pass rate, plus a sample of sentences it accepted and rejected.
+    println!("\nLoading the engine to read the whole corpus...");
+    let validator = engine();
+    let mut valid = 0;
+    // Stratify by length: headings/captions (< 6 words) vs full sentences, so a
+    // pile of valid one-word headings doesn't inflate the prose pass rate.
+    let (mut full_total, mut full_valid) = (0u32, 0u32);
+    let mut accepted: Vec<&String> = Vec::new();
+    let mut rejected: Vec<&String> = Vec::new();
+    for s in &all {
+        let is_full = s.split_whitespace().count() >= 6;
+        let ok = validator.is_valid(s);
+        if is_full {
+            full_total += 1;
+        }
+        if ok {
+            valid += 1;
+            if is_full {
+                full_valid += 1;
+            }
+            if accepted.len() < 10 {
+                accepted.push(s);
+            }
+        } else if rejected.len() < 10 {
+            rejected.push(s);
+        }
+    }
+    let total = all.len().max(1);
+    println!(
+        "\n=== READING TEST ===\n{valid}/{} sentences ({:.1}%) parsed as valid by the grammar engine.",
+        all.len(),
+        100.0 * valid as f64 / total as f64
+    );
+    println!(
+        "Full sentences (>= 6 words): {full_valid}/{full_total} ({:.1}%) valid.",
+        100.0 * full_valid as f64 / full_total.max(1) as f64
+    );
+    println!("\nSample ACCEPTED sentences:");
+    for s in &accepted {
+        println!("  [valid]   {}", truncate(s, 76));
+    }
+    println!("\nSample REJECTED sentences:");
+    for s in &rejected {
+        println!("  [invalid] {}", truncate(s, 76));
+    }
 }
 
 /// Build the engine (read-only) exactly as the other examples do.
