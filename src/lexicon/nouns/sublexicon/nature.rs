@@ -86,6 +86,11 @@ fn load_plants(lexicon: &mut Lexicon) {
         "oak", "maple", "pine", "cedar", "birch", "willow",
         "rose", "tulip", "daisy", "lily", "orchid", "sunflower", "primrose",
         "cactus", "succulent", "palm", "fern", "moss", "algae", "jasmine",
+        "violet", "pansy", "petunia", "begonia", "geranium", "snapdragon",
+        "buttercup", "bluebell", "foxglove", "camellia", "gardenia", "zinnia",
+        "aster", "crocus", "freesia", "gladiolus", "wisteria", "hibiscus",
+        "lavender", "daffodil", "marigold", "poppy", "carnation", "dahlia",
+        "lotus", "hyacinth", "peony", "lilac", "azalea",
     ]);
 }
 
