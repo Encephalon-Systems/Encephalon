@@ -825,7 +825,7 @@ fn load_s_verbs(lexicon: &mut Lexicon) {
         "spectate", "speculate", "speech", "speed", "spell", "spew", "sphere", "spice",
         "spike", "spill", "spin", "spiral", "spirit", "spit", "spite", "spittle",
         "splash", "splay", "spleen", "splendor", "splice", "splint", "splinter", "split", "splosh",
-        "splurge", "splutter", "spoil", "spoke", "sponge", "sponsor", "spoof", "spook", "spool",
+        "splurge", "splutter", "spoil", "sponge", "sponsor", "spoof", "spook", "spool",
         "spoon", "spoor", "spore", "sport", "spot", "spout", "sprain", "sprat", "sprawl", "spray",
         "spread", "spree", "sprig", "sprinkle", "sprint", "sprite", "sprout", "spruce", "spry",
         "spud", "spume", "spur", "spurn", "spurt", "sputter", "spy", "squabble", "squad", "squall",

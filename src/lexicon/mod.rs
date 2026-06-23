@@ -741,6 +741,28 @@ impl Lexicon {
             }
         }
 
+        // 4. Name-run continuation. A common noun that ALSO carries a ProperNoun
+        //    reading ("king", "brown", "baker", "till") keeps its common-noun tag
+        //    primary in isolation, but when it directly follows another proper
+        //    noun it is the surname tail of a full name — "Martin Luther *King*",
+        //    "Henry *Box* Brown". Promote it so the whole run is one proper-noun
+        //    span (collapsed for matching in `collapse_proper_runs`). Walk left to
+        //    right so an earlier promotion feeds the next token's check.
+        //    A name token can also resolve to a verb homograph ("Brown", "King"
+        //    as an object, "Wells"): promote those too, but only when another
+        //    word can serve as the clause's predicate, so a genuine verb is never
+        //    stolen ("Martin parks the car" keeps "parks" a verb).
+        for i in 1..words.len() {
+            if tags[i - 1] == WordType::ProperNoun
+                && self.has_type(&words[i], &WordType::ProperNoun)
+            {
+                let other_verb = (0..tags.len()).any(|k| k != i && is_verbish(&tags[k]));
+                if is_noun(&tags[i]) || (is_main_verb_tag(&tags[i]) && other_verb) {
+                    tags[i] = WordType::ProperNoun;
+                }
+            }
+        }
+
         tags
     }
 
@@ -1175,6 +1197,15 @@ impl Lexicon {
     /// matchers below.
     fn match_by_purpose(&self, words: &[String], purpose: PatternPurpose) -> Vec<String> {
         let resolved = self.resolve_sentence(words);
+        // Collapse a multi-token proper-noun run ("Martin Luther King") to one
+        // ProperNoun token so the bare-name subject/object patterns — which lead
+        // with a single ProperNoun slot — match full names without per-pattern
+        // variants. A no-op (None) unless two proper nouns sit adjacent.
+        let collapsed = collapse_proper_runs(words, &resolved);
+        let (words, resolved): (&[String], &[WordType]) = match &collapsed {
+            Some((w, r)) => (w.as_slice(), r.as_slice()),
+            None => (words, resolved.as_slice()),
+        };
         self.ensure_index();
         // Clone the bucket out so the index borrow is released before matching —
         // composition slots may rebuild/borrow the index recursively.
@@ -1290,9 +1321,14 @@ impl Lexicon {
     /// Match patterns excluding error patterns (for cleaner validation)
     pub fn match_non_error_pattern(&self, words: &[String]) -> Vec<String> {
         let resolved = self.resolve_sentence(words);
+        let collapsed = collapse_proper_runs(words, &resolved);
+        let (words, resolved): (&[String], &[WordType]) = match &collapsed {
+            Some((w, r)) => (w.as_slice(), r.as_slice()),
+            None => (words, resolved.as_slice()),
+        };
         let candidates = (0..self.patterns.len())
             .filter(|&i| !self.patterns[i].name.starts_with("error_"));
-        let mut matches = self.matches_in(words, &resolved, candidates);
+        let mut matches = self.matches_in(words, resolved, candidates);
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
@@ -1946,6 +1982,42 @@ impl Lexicon {
             _ => format!("Number agreement error: '{}' and '{}' do not agree in number.", number_word, noun_word)
         }
     }
+}
+
+/// Collapse maximal runs of consecutive `ProperNoun` tags into a single
+/// `ProperNoun` token (the joined words), so a full multi-token name ("Martin
+/// Luther King") matches patterns that lead with one `ProperNoun` slot. Returns
+/// `None` — and the caller keeps the originals — unless at least two proper
+/// nouns sit adjacent, so the overwhelmingly common single-name / no-name case
+/// allocates nothing.
+fn collapse_proper_runs(
+    words: &[String],
+    resolved: &[WordType],
+) -> Option<(Vec<String>, Vec<WordType>)> {
+    let has_run = resolved
+        .windows(2)
+        .any(|w| w[0] == WordType::ProperNoun && w[1] == WordType::ProperNoun);
+    if !has_run {
+        return None;
+    }
+    let mut cw: Vec<String> = Vec::with_capacity(words.len());
+    let mut cr: Vec<WordType> = Vec::with_capacity(resolved.len());
+    let mut i = 0;
+    while i < resolved.len() {
+        if resolved[i] == WordType::ProperNoun {
+            let start = i;
+            while i + 1 < resolved.len() && resolved[i + 1] == WordType::ProperNoun {
+                i += 1;
+            }
+            cw.push(words[start..=i].join(" "));
+            cr.push(WordType::ProperNoun);
+        } else {
+            cw.push(words[i].clone());
+            cr.push(resolved[i].clone());
+        }
+        i += 1;
+    }
+    Some((cw, cr))
 }
 
 fn levenshtein_distance(a: &str, b: &str) -> usize {
