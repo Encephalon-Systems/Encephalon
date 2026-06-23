@@ -127,12 +127,18 @@ fn load_events(lexicon: &mut Lexicon) {
         // Common event/outcome nouns (formerly mistagged as verbs).
         "outcome", "outbreak", "outburst", "outcry", "outing", "outlay",
         "onslaught", "turmoil", "dogfight", "downturn",
+        // Historical/political events (verb homographs keep their verb sense;
+        // these add the noun reading so "the purge", "a march", "the uprising"
+        // resolve as nouns).
+        "purge", "march", "uprising", "rebellion", "revolt", "revolution",
+        "massacre", "genocide", "persecution", "raid", "invasion", "escape",
+        "rescue", "execution", "deportation", "liberation", "surrender",
     ]);
 }
 
 fn load_time(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
-        "time", "duration", "period", "span", "interval", "stretch",
+        "time", "duration", "period", "span", "interval", "stretch", "era", "epoch", "age",
         "moment", "instant", "second", "minute", "hour", "day",
         "week", "month", "year", "decade", "century", "millennium",
         "past", "present", "future", "now", "then", "later",
@@ -167,6 +173,7 @@ fn load_communication(lexicon: &mut Lexicon) {
         "speech", "talk", "conversation", "dialogue", "discussion", "debate",
         "story", "narrative", "tale", "legend", "myth", "fable",
         "news", "information", "data", "intelligence", "report", "update",
+        "propaganda", "rhetoric", "doctrine", "ideology", "manifesto", "decree",
         "question", "query", "inquiry", "interrogation", "request", "demand",
         "answer", "reply", "response", "reaction", "feedback", "acknowledgment",
         "greeting", "salutation", "welcome", "hello", "goodbye", "farewell",
@@ -194,6 +201,19 @@ fn load_society(lexicon: &mut Lexicon) {
         "sport", "game", "competition", "contest", "tournament", "match",
         "media", "press", "journalism", "broadcasting", "internet", "web",
         "environment", "nature", "ecosystem", "habitat", "wilderness", "earth",
+        // Military/institutional and historical-society nouns. "war"/"camp"/
+        // "police"/"march" keep their verb senses elsewhere; "role"/"army" were
+        // verb-only or unregistered. These give the noun reading prose needs
+        // ("the army", "a role", "the camp", "their rights", "the regime").
+        "army", "navy", "military", "regime", "empire", "colony", "nation",
+        "state", "territory", "border", "frontier",
+        "camp", "ghetto", "prison", "garrison",
+        "movement", "cause", "struggle", "resistance", "protest", "boycott",
+        "freedom", "liberty", "slavery", "abolition", "emancipation",
+        "segregation", "discrimination", "racism", "equality", "justice",
+        "right", "rights", "role", "status", "rank", "office",
+        "antisemitism", "homophobia", "xenophobia", "nationalism", "extremism",
+        "putsch", "coup", "reich", "background", "transcript",
     ]);
 }
 

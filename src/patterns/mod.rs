@@ -245,6 +245,8 @@ mod clause_frames_extended5;
 mod advanced;
 mod log_gaps;
 mod prose_frames;
+mod prose_copular;
+mod prose_dates;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -517,6 +519,12 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
 
     // Subject + transitive verb + object + prepositional adjunct (prose frames).
     prose_frames::load(lexicon);
+
+    // Copular subject + be + prepositional complement ("he was in his thirties").
+    prose_copular::load(lexicon);
+
+    // Clauses with date/place adjuncts ("he died on June 15 1897 in Boston").
+    prose_dates::load(lexicon);
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }

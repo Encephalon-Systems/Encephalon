@@ -1082,5 +1082,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("pulmonary", adj("relating to the lungs",
             &["respiratory", "bronchial", "lung"],
             &[])),
+        ("presidential", adj("relating to a president or the office of president",
+            &["executive"],
+            &[])),
+        ("prussian", adj("relating to Prussia, a former German state",
+            &["germanic"],
+            &[])),
     ]
 }

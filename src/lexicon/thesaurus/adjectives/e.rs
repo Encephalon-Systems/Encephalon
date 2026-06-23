@@ -620,5 +620,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("equestrian", adj("relating to horse riding",
             &["horse-riding", "mounted", "equine"],
             &[])),
+        ("ethnic", adj("relating to a group with a common national or cultural tradition",
+            &["cultural", "racial", "national"],
+            &[])),
     ]
 }

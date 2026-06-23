@@ -14,6 +14,11 @@ fn add_many(lexicon: &mut Lexicon, words: &[&str]) {
 }
 
 pub fn load(lexicon: &mut Lexicon) {
+    // Cardinal directions double as region nouns (the North, the South, the
+    // West). They are primarily adverbs/adjectives elsewhere; adding the noun
+    // reading lets the determiner rule pick it after a determiner (escaped to
+    // the north). The thesaurus mirror lives in thesaurus/nouns/history.rs.
+    add_many(lexicon, &["north", "south", "east", "west"]);
     load_urban(lexicon);
     load_buildings(lexicon);
     load_rooms(lexicon);

@@ -680,5 +680,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("avian", adj("relating to birds",
             &["ornithic", "birdlike"],
             &[])),
+        ("amoral", adj("lacking a moral sense; unconcerned with right and wrong",
+            &["unprincipled", "unethical"],
+            &["moral", "ethical"])),
+        ("austrian", adj("relating to Austria or its people",
+            &["viennese"],
+            &[])),
     ]
 }

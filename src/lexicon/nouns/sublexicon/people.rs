@@ -27,6 +27,23 @@ pub fn load(lexicon: &mut Lexicon) {
         "outcast", "outsider", "oaf", "rabbi", "waif",
         "crony", "hooligan", "vagabond", "veteran", "wizard", "zealot",
         "soprano", "oracle", "sentinel", "overlord",
+        "prisoner", "captive", "refugee", "survivor", "victim", "perpetrator",
+        "abolitionist", "slaveholder", "slave", "fugitive", "settler",
+        "immigrant", "emigrant", "citizen", "civilian", "comrade",
+        "couple", "negro", "general", "colonel", "officer", "commander",
+        "lieutenant", "sergeant", "guard", "informant", "spy", "rebel",
+        "activist", "communist", "socialist", "nationalist", "fascist",
+        "enslaver", "god", "freedpeople", "freedman", "freedwoman",
+    ]);
+
+    // Demonyms / ethnic & group nouns. These double as adjectives (registered
+    // lowercase in adjectives/origin.rs); here they get their personal-noun
+    // reading ("an American", "the Germans", "Jews were deported") plus animacy
+    // and an auto-generated plural.
+    add_many(lexicon, &[
+        "american", "german", "british", "english", "french", "russian",
+        "italian", "spanish", "polish", "japanese", "european", "african",
+        "jew", "nazi", "soviet",
     ]);
     
     // =====================================================

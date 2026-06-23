@@ -455,5 +455,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("glandular", adj("relating to or affecting the glands",
             &["endocrine", "secretory", "hormonal"],
             &[])),
+        ("gay", adj("homosexual, especially relating to a man; also, lighthearted",
+            &["homosexual", "lesbian"],
+            &["straight", "heterosexual"])),
     ]
 }

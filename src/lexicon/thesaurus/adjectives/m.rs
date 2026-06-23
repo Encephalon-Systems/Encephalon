@@ -782,5 +782,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("molten", adj("made liquid by intense heat",
             &["melted", "liquefied", "fluid", "fused"],
             &["solid", "frozen"])),
+        ("military", adj("relating to soldiers or the armed forces",
+            &["armed", "martial", "soldierly"],
+            &["civilian"])),
     ]
 }

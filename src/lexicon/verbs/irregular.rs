@@ -447,6 +447,7 @@ pub fn load_irregular_verbs(lexicon: &mut Lexicon) {
         ("arise", "arisen"),
         ("awake", "awoken"),
         ("bear", "borne"),
+        ("bear", "born"),
         ("beat", "beaten"),
         ("become", "become"),
         ("begin", "begun"),

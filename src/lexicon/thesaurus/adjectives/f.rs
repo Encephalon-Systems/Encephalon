@@ -761,5 +761,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("fungal", adj("relating to or caused by fungi",
             &["mycotic", "moldy", "mycological"],
             &[])),
+        ("federal", adj("relating to a central government in a federation of states",
+            &["national", "central", "governmental"],
+            &["state", "local"])),
+        ("free-born", adj("born as a free person, not into slavery",
+            &["freeborn", "emancipated"],
+            &["enslaved"])),
     ]
 }

@@ -11,7 +11,13 @@ fn add(lexicon: &mut Lexicon, words: &[&str]) -> usize {
 
 pub fn load(lexicon: &mut Lexicon) -> usize {
     let mut count = 0;
-    
+
+    // Stance/viewpoint manner adverbs (common in expository prose).
+    count += add(lexicon, &[
+        "personally", "publicly", "privately", "officially", "openly",
+        "secretly", "reportedly", "allegedly", "supposedly",
+    ]);
+
     // Speed manner adverbs
     count += add(lexicon, &[
         "quickly", "slowly", "rapidly", "speedily", "swiftly", "hastily",

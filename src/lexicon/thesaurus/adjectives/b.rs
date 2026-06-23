@@ -521,5 +521,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("bulbous", adj("round, swollen, or bulb-shaped",
             &["rounded", "swollen", "bulging", "globular"],
             &["slender", "flat"])),
+        ("british", adj("relating to Britain or its people",
+            &["uk", "english"],
+            &[])),
+        ("bavarian", adj("relating to Bavaria, a state in southern Germany",
+            &["munichois"],
+            &[])),
     ]
 }

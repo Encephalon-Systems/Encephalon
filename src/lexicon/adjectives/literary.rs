@@ -99,5 +99,24 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "patched", "plainspoken", "scraggy", "swarthy", "sooty", "starchy",
         "stocky", "squat", "silty", "sunlit", "sweltering", "stouthearted",
         "spendthrift", "tousled",
+    ]) + add(lexicon, &[
+        // Common descriptive/evaluative adjectives that were missing entirely and
+        // show up constantly in biographical & historical prose ("a radical
+        // pamphlet", "an influential writer", "a moral question", "a fearless
+        // prophet"). "gay" and "moral" also have noun senses, but the adjective
+        // reading is what prose needs; the homograph resolver picks the noun
+        // reading after a determiner.
+        "moral", "immoral", "amoral", "gay", "radical", "influential",
+        "prominent", "famous", "infamous", "renowned", "militant", "fearless",
+        "brutal", "ruthless", "relentless", "uncompromising", "lasting",
+        "enduring", "notable", "noted", "celebrated", "controversial",
+        "revolutionary", "oppressive", "tyrannical",
+        "totalitarian", "authoritarian", "systematic", "widespread",
+        "long-standing", "free-born",
+        "civil", "general", "ideological", "nonviolent", "violent",
+        "political", "social", "economic", "religious", "racial", "ethnic",
+        "federal", "constitutional", "legal", "illegal", "legislative",
+        "presidential", "imperial", "colonial", "military", "civilian",
+        "specific", "particular", "official", "unofficial",
     ])
 }

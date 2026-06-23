@@ -509,5 +509,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("lymphatic", adj("relating to the lymph or its vessels; sluggish",
             &["glandular", "sluggish", "languid"],
             &["energetic"])),
+        ("legislative", adj("having the power to make laws; relating to lawmaking",
+            &["lawmaking", "parliamentary", "congressional"],
+            &["executive", "judicial"])),
+        ("long-standing", adj("having existed or continued for a long time",
+            &["enduring", "established", "longstanding"],
+            &["recent", "new"])),
     ]
 }

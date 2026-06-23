@@ -201,6 +201,8 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(types.len());
     for (i, t) in types.iter().enumerate() {
         let next = types.get(i + 1);
+        let prev = i.checked_sub(1).map(|j| &types[j]);
+        let prev2 = i.checked_sub(2).map(|j| &types[j]);
         let word = match t {
             // A PronounSubj right after a verb is ambiguous: it is the clause's
             // object (an object pronoun like "them" validates via the transitive
@@ -237,10 +239,36 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                     pick(if plural[i] { &["are", "were"] } else { &["is", "was"] }, i)
                 }
             }
-            Number => match next {
-                Some(NounSg) => "one".to_string(),
-                _ => pick(&["three", "seven", "ten", "twelve"], i),
-            },
+            Number => {
+                // A spelled-out numeral ("three") only resolves to `Number` when
+                // it sits next to a verb/subject/noun; after a preposition or next
+                // to another numeral/proper noun (date adjuncts: "in 1830", "on
+                // June 15 1897") it re-tags as a noun. A digit string resolves to
+                // `Number` unconditionally — and that is exactly what a real year
+                // is — so fill those positions with a year-shaped digit literal.
+                // A following noun already licenses the spelled-out numeral as a
+                // `Number` ("about three boys"), so only switch to a digit when the
+                // next slot is NOT a noun — i.e. the genuinely unlicensed date-PP
+                // positions ("in 1830", "June 15 1897") where "three" mistags.
+                let next_is_noun = matches!(next, Some(NounSg) | Some(NounPl));
+                // A preposition or a preceding proper noun (a month) marks a date
+                // adjunct ("in 1830", "June 15"). A numeral right after another
+                // numeral is a date only when that run itself began with a
+                // preposition/proper noun ("June 15 1897") — NOT a spelled compound
+                // like "three hundred", whose multiplier must stay a word.
+                let in_date_run = matches!(prev, Some(Preposition) | Some(ProperNoun))
+                    || (matches!(prev, Some(Number))
+                        && matches!(prev2, Some(Preposition) | Some(ProperNoun) | Some(Number)));
+                let date_pos = !next_is_noun && in_date_run;
+                if date_pos {
+                    "1830".to_string()
+                } else {
+                    match next {
+                        Some(NounSg) => "one".to_string(),
+                        _ => pick(&["three", "seven", "ten", "twelve"], i),
+                    }
+                }
+            }
             Preposition => match next {
                 // "to run" (infinitive) vs "in running" (prep+gerund) vs plain PP.
                 Some(VerbBase) | Some(VerbPl) => "to".to_string(),

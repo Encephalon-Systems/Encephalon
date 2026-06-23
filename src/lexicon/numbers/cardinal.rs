@@ -50,10 +50,31 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
 
 pub fn is_number(word: &str) -> bool {
     let word_lower = word.to_lowercase();
-    
+
     BASIC_NUMBERS.contains(&word_lower.as_str()) ||
     SCALE_NUMBERS.contains(&word_lower.as_str()) ||
-    (word_lower.contains('-') && word_lower.split('-').count() == 2)
+    (word_lower.contains('-') && word_lower.split('-').count() == 2) ||
+    is_digit_numeral(&word_lower)
+}
+
+/// Recognise written numerals: bare digit strings ("1830", "28"), comma- or
+/// period-grouped figures ("1,000", "10.5"), and decade forms ("1820s",
+/// "1930s"). Real prose is full of these — years especially — and without this
+/// they fall through to Unknown, sinking any sentence that mentions a date.
+fn is_digit_numeral(w: &str) -> bool {
+    // Strip a trailing plural "s" for decades ("1820s") and an optional ordinal
+    // suffix ("21st", "3rd", "2nd", "4th").
+    let core = w
+        .strip_suffix("s")
+        .or_else(|| w.strip_suffix("st"))
+        .or_else(|| w.strip_suffix("nd"))
+        .or_else(|| w.strip_suffix("rd"))
+        .or_else(|| w.strip_suffix("th"))
+        .unwrap_or(w);
+    let core = core.trim_end_matches('%');
+    !core.is_empty()
+        && core.chars().any(|c| c.is_ascii_digit())
+        && core.chars().all(|c| c.is_ascii_digit() || c == ',' || c == '.')
 }
 
 /// Parse a number word and return its numeric value

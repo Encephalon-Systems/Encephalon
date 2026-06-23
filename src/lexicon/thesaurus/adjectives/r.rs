@@ -722,5 +722,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("rheumatic", adj("relating to or causing joint inflammation and pain",
             &["arthritic", "gouty", "inflammatory"],
             &[])),
+        ("racial", adj("relating to the major divisions of humankind by physical traits",
+            &["ethnic", "racially based"],
+            &[])),
     ]
 }

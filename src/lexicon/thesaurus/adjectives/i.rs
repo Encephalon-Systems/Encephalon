@@ -1121,5 +1121,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("ingrown", adj("having grown abnormally into the flesh",
             &["embedded", "inward-growing"],
             &[])),
+        ("ideological", adj("based on or relating to a system of ideas and ideals",
+            &["doctrinal", "political", "theoretical"],
+            &["pragmatic"])),
     ]
 }

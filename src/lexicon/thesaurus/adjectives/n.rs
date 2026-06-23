@@ -326,5 +326,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("nontoxic", adj("not poisonous or harmful",
             &["harmless", "safe", "innocuous", "benign"],
             &["toxic", "poisonous"])),
+        ("nonviolent", adj("using or involving peaceful means, not force",
+            &["peaceful", "pacifist", "passive"],
+            &["violent", "aggressive"])),
     ]
 }

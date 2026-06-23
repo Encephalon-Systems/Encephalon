@@ -1037,5 +1037,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("curative", adj("able to cure disease or heal",
             &["healing", "therapeutic", "remedial", "restorative"],
             &["harmful"])),
+        ("civilian", adj("relating to ordinary citizens rather than the armed forces",
+            &["nonmilitary", "civil"],
+            &["military"])),
+        ("colonial", adj("relating to a colony or to colonialism",
+            &["imperial", "settler"],
+            &[])),
+        ("constitutional", adj("relating to or in accordance with a constitution",
+            &["lawful", "statutory", "legitimate"],
+            &["unconstitutional"])),
     ]
 }
