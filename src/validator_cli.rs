@@ -182,6 +182,7 @@ fn abbrev(t: &WordType) -> &'static str {
         WordType::QuestionWord => "Q",
         WordType::NounSg      => "N.sg",
         WordType::NounPl      => "N.pl",
+        WordType::ProperNoun  => "Name",
         WordType::VerbSg      => "V.sg",
         WordType::VerbPl      => "V.pl",
         WordType::VerbBase    => "V.base",

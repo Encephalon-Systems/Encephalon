@@ -23,6 +23,54 @@ pub fn split_words(sentence: &str) -> Vec<String> {
         .collect()
 }
 
+/// Split a block of text into individual sentences on terminal punctuation
+/// (`.`, `?`, `!`), keeping the terminator attached to its sentence so that
+/// downstream question/exclamation detection still works. A `.` flanked by
+/// digits ("2.5") is treated as a decimal point, not a sentence boundary, and a
+/// run of terminators ("?!", "...") closes a single sentence. Returns the
+/// trimmed, non-empty sentences; input with no terminator yields one element
+/// (the whole trimmed input).
+pub fn split_sentences(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut sentences = Vec::new();
+    let mut current = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        current.push(c);
+        if matches!(c, '.' | '?' | '!') {
+            // A '.' between two digits is a decimal point, not a terminator.
+            let is_decimal = c == '.'
+                && i > 0
+                && chars[i - 1].is_ascii_digit()
+                && i + 1 < chars.len()
+                && chars[i + 1].is_ascii_digit();
+            if !is_decimal {
+                // Absorb any run of further terminators ("?!", "...").
+                while i + 1 < chars.len() && matches!(chars[i + 1], '.' | '?' | '!') {
+                    i += 1;
+                    current.push(chars[i]);
+                }
+                // Close the sentence only at end-of-input or before whitespace,
+                // so an abbreviation glued to the next token isn't split.
+                if i + 1 >= chars.len() || chars[i + 1].is_whitespace() {
+                    let trimmed = current.trim();
+                    if !trimmed.is_empty() {
+                        sentences.push(trimmed.to_string());
+                    }
+                    current.clear();
+                }
+            }
+        }
+        i += 1;
+    }
+    let trimmed = current.trim();
+    if !trimmed.is_empty() {
+        sentences.push(trimmed.to_string());
+    }
+    sentences
+}
+
 /// Expand contracted forms into their full multi-token equivalents so that the
 /// authored patterns (which are written for the expanded forms, e.g.
 /// `Pro.subj + VerbBe + Adj` for "I'm ready", or `VerbBe + Adverb + Pro` for
@@ -271,5 +319,53 @@ impl Console {
                 println!("  Console received: {}", input);
             }
         }
+    }
+}
+#[cfg(test)]
+mod sentence_split_tests {
+    use super::split_sentences;
+
+    #[test]
+    fn splits_on_each_terminator() {
+        assert_eq!(
+            split_sentences("The cat sleeps. The dogs run! Where is the station?"),
+            vec![
+                "The cat sleeps.",
+                "The dogs run!",
+                "Where is the station?",
+            ]
+        );
+    }
+
+    #[test]
+    fn single_sentence_passes_through() {
+        assert_eq!(split_sentences("The cat sleeps."), vec!["The cat sleeps."]);
+        // No terminator at all still yields the whole trimmed input.
+        assert_eq!(split_sentences("  hello world  "), vec!["hello world"]);
+    }
+
+    #[test]
+    fn decimal_point_is_not_a_boundary() {
+        assert_eq!(split_sentences("3.5 + 1.5 = 5"), vec!["3.5 + 1.5 = 5"]);
+    }
+
+    #[test]
+    fn terminator_run_closes_one_sentence() {
+        assert_eq!(
+            split_sentences("Really?! Yes... Sure."),
+            vec!["Really?!", "Yes...", "Sure."]
+        );
+    }
+
+    #[test]
+    fn period_not_followed_by_whitespace_does_not_split() {
+        // Periods glued to the surrounding letters (an abbreviation) are not
+        // sentence boundaries.
+        assert_eq!(split_sentences("U.S.A is big"), vec!["U.S.A is big"]);
+    }
+
+    #[test]
+    fn empty_input_yields_nothing() {
+        assert!(split_sentences("   ").is_empty());
     }
 }

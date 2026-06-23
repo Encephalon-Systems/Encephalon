@@ -2,6 +2,7 @@
 
 mod common;
 pub mod multi_def_speech;
+mod names;
 mod nouns;
 mod verbs;
 mod adverbs;
@@ -49,6 +50,12 @@ pub enum WordType {
     QuestionWord,
     NounSg,
     NounPl,
+    /// A proper noun (name of a person, place, organisation…). It is a complete
+    /// singular noun phrase on its own — it needs no determiner and agrees as a
+    /// third-person singular subject (like "he"/"she"). Registered by the names
+    /// module; see `slot_accepts` (satisfies `NounSg` slots) and the agreement
+    /// walk in `match_slots_resolved`.
+    ProperNoun,
     VerbSg,
     VerbPl,
     VerbBase,
@@ -258,6 +265,9 @@ impl Lexicon {
         load_common(self);
         load_verbs(self);
         load_nouns(self);
+        // After nouns, so a name that is also a common noun ("king", "march")
+        // keeps its common-noun reading primary and only *gains* a ProperNoun tag.
+        names::load_names(self);
         adverbs::load_adverbs(self);
         adjectives::load_adjectives(self);
         numbers::load_numbers(self);
@@ -1412,7 +1422,8 @@ impl Lexicon {
             // Identify the subject (first noun or pronoun in subject position)
             if subject_word.is_none() && si < slots.len() {
                 let is_subject_type = matches!(slots[si].word_type,
-                    WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
+                    WordType::NounSg | WordType::NounPl | WordType::PronounSubj
+                    | WordType::PronounSg3 | WordType::ProperNoun);
 
                 // The noun closing a fronted PP is the prepositional object, not the
                 // subject: skip it (and disarm the guard) so the real subject after
@@ -1435,9 +1446,30 @@ impl Lexicon {
                             let subj_lower = words[wi].to_lowercase();
                             matches!(subj_lower.as_str(), "we" | "they" | "you")
                         }
-                        WordType::NounSg => false,
+                        // A proper noun is third-person singular (agrees like
+                        // "he"/"she"): "King runs" ok, "King run"/"King are" out.
+                        WordType::NounSg | WordType::ProperNoun => false,
                         _ => false,
                     });
+
+                    // Compound subject: two noun phrases joined by "and" before the
+                    // verb are plural ("the boy and the girl eat"). Scan forward from
+                    // the subject for an "and"; stop at the verb (coordination ends)
+                    // or a preposition (the "and" then sits inside a PP — "the boy
+                    // with the hat and the coat eats" — and is not subject-level).
+                    let mut k = wi + 1;
+                    while k < words.len() {
+                        match resolved[k] {
+                            WordType::VerbSg | WordType::VerbPl | WordType::VerbBe
+                            | WordType::VerbPast | WordType::Preposition => break,
+                            WordType::Conjunction if words[k].eq_ignore_ascii_case("and") => {
+                                subject_is_plural = Some(true);
+                                break;
+                            }
+                            _ => {}
+                        }
+                        k += 1;
+                    }
                 }
             }
 
@@ -1593,6 +1625,12 @@ impl Lexicon {
                 // still enforced from the actual word, so this can't accept a
                 // number mismatch.
                 | (WordType::PronounSubj, WordType::PronounSg3)
+                // A proper noun is a singular noun phrase, so it fills any plain
+                // NounSg slot (objects, complements, post-determiner). Bare
+                // proper-noun *subjects* are handled by dedicated ProperNoun-slot
+                // patterns, so this one-way acceptance never lets a bare common
+                // noun pass where only a name should.
+                | (WordType::ProperNoun, WordType::NounSg)
             )
     }
 

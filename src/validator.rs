@@ -142,6 +142,25 @@ impl<'a> Validator<'a> {
                 return true;
             }
         }
+        // An intransitive phrasal verb closes with a particle ("the men walked in",
+        // "she sat down", "they stood up"). The particle tags as a preposition, so a
+        // plain clause pattern misses it; strip a clause-final particle from a closed
+        // set and re-check the remainder, which ends in the verb. The set is
+        // particles only (not prepositions like "with"/"near"), so a genuinely
+        // stranded preposition stays rejected.
+        if words.len() >= 3 {
+            const PARTICLES: &[&str] = &[
+                "in", "out", "up", "down", "on", "off", "away", "back", "over",
+                "along", "around", "through", "apart", "aside", "forward",
+            ];
+            if let Some(last) = words.last() {
+                if PARTICLES.contains(&last.to_lowercase().as_str())
+                    && self.clause_is_valid_depth(&words[..words.len() - 1], depth - 1)
+                {
+                    return true;
+                }
+            }
+        }
         false
     }
 
@@ -766,11 +785,14 @@ impl<'a> Validator<'a> {
             }
             let Some(s) = subj else { continue };
 
-            // A noun governed by a preceding gerund or infinitive is that verb's
-            // object, not the subject: "Reading books is useful", "To fix bugs is
-            // hard" — the non-finite phrase is notionally singular, so the plural
-            // noun must not drive agreement. Scan back over the noun phrase to its
-            // head; if a VerbIng / VerbBase heads it, skip.
+            // A noun that is not the clause subject must not drive agreement. Scan
+            // back over its noun phrase to the head's governor:
+            //   * a gerund / infinitive ("Reading books is useful", "To fix bugs is
+            //     hard") — the non-finite phrase is notionally singular;
+            //   * a preposition ("the boy in men is big", "the men in the boy are
+            //     big") — the noun is the object of a post-subject PP, while the real
+            //     subject sits before the preposition.
+            // In either case skip, so the modifier's number can't fake a disagreement.
             let mut governed = false;
             let mut k = s;
             while k > 0 {
@@ -779,7 +801,7 @@ impl<'a> Validator<'a> {
                     Determiner | Adjective | Number | Ordinal | Apostrophe | NounSg | NounPl => {
                         continue
                     }
-                    VerbIng | VerbBase => {
+                    VerbIng | VerbBase | Preposition => {
                         governed = true;
                         break;
                     }

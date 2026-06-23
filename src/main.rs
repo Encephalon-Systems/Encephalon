@@ -7,13 +7,14 @@ mod math;
 mod decisions;
 mod validator;
 mod validator_cli;
+mod markdown;
 
 use std::io::{self, Write};
 use std::time::Instant;
 use std::fs::OpenOptions;
 use lexicon::{Lexicon, WordType, PatternPurpose};
 use patterns::init_patterns;
-use utils::{split_words, downcase_atom, ValidationLogger, Console};
+use utils::{split_words, downcase_atom, split_sentences, ValidationLogger, Console};
 use validator::ValidationResult;
 use validator_cli::CliValidator;
 
@@ -141,7 +142,7 @@ fn main() {
         let line = format!("║{}{}{}║", " ".repeat(left), title, " ".repeat(right));
         println!("{}", line.cyan().bold());
     }
-    println!("{}", "║  Type a sentence. Get instant grammar feedback.          ║".cyan());
+    println!("{}", "║  Type one or more sentences. Get instant feedback.       ║".cyan());
     println!("{}", "║  :quit to exit  •  :help for commands                    ║".cyan());
     println!("{}", "╚══════════════════════════════════════════════════════════╝".cyan());
     println!();
@@ -461,6 +462,19 @@ fn run(lexicon: &Lexicon) {
                             batch_validate(&validator, parts[1], &mut stats, &settings, &mut logger);
                         }
                     }
+                    cmd if cmd.starts_with(":read") => {
+                        let parts: Vec<&str> = input.split_whitespace().collect();
+                        if parts.len() < 2 {
+                            message("Usage: :read <file.md | directory> - Validate prose from Markdown")
+                                .color(Color::Yellow)
+                                .send();
+                            message("Example: :read history_files/.../bio.md")
+                                .color(Color::Cyan)
+                                .send();
+                        } else {
+                            read_markdown(&validator, parts[1], &mut stats, &mut logger);
+                        }
+                    }
                     cmd if cmd.starts_with(":suggest") => {
                         let parts: Vec<&str> = input.split_whitespace().collect();
                         if parts.len() < 2 {
@@ -531,15 +545,41 @@ fn run(lexicon: &Lexicon) {
                         }
                     }
                     _           => {
-                        let result = validator.validate_and_print(input);
-                        logger.log_validation_result(input, &result);
-                        let duration = std::time::Instant::now().elapsed().as_millis();
-                        stats.record(result, duration);
+                        validate_input(&validator, input, &mut stats, &mut logger);
                     }
                 }
             }
             Err(_) => break,
         }
+    }
+}
+
+/// Validate a line of input that may contain more than one sentence. The input
+/// is split on terminal punctuation and each sentence is validated, logged and
+/// recorded independently; a single-sentence input behaves exactly as before.
+/// Multi-sentence input gets a per-sentence header so the feedback blocks stay
+/// readable.
+fn validate_input(
+    validator: &CliValidator,
+    input: &str,
+    stats: &mut SessionStats,
+    logger: &mut ValidationLogger,
+) {
+    let sentences = split_sentences(input);
+    let multi = sentences.len() > 1;
+    for (i, sentence) in sentences.iter().enumerate() {
+        if multi {
+            println!(
+                "{}",
+                format!("── sentence {}/{}: {}", i + 1, sentences.len(), sentence)
+                    .cyan()
+                    .bold()
+            );
+        }
+        let result = validator.validate_and_print(sentence);
+        logger.log_validation_result(sentence, &result);
+        let duration = std::time::Instant::now().elapsed().as_millis();
+        stats.record(result, duration);
     }
 }
 
@@ -550,17 +590,20 @@ fn batch_validate(validator: &CliValidator, filename: &str, stats: &mut SessionS
             pulse_custom(&format!("📄 Processing batch file: {}", filename), Color::Cyan, SoundType::Beep, 1);
             println!();
             
-            let lines: Vec<&str> = content.lines()
+            // A line may itself hold several sentences; flatten every line into
+            // its constituent sentences so each is validated on its own.
+            let sentences: Vec<String> = content.lines()
                 .filter(|l| !l.trim().is_empty())
+                .flat_map(split_sentences)
                 .collect();
-            
-            println!("  Found {} sentences to validate", lines.len());
+
+            println!("  Found {} sentences to validate", sentences.len());
             println!();
-            
-            for (i, line) in lines.iter().enumerate() {
-                print!("  [{:>2}/{}] ", i + 1, lines.len());
-                let result = validator.validate_and_print(line);
-                logger.log_validation_result(line, &result);
+
+            for (i, sentence) in sentences.iter().enumerate() {
+                print!("  [{:>2}/{}] ", i + 1, sentences.len());
+                let result = validator.validate_and_print(sentence);
+                logger.log_validation_result(sentence, &result);
                 let duration = std::time::Instant::now().elapsed().as_millis();
                 stats.record(result, duration);
                 sleep(Duration::from_millis(300));
@@ -574,6 +617,81 @@ fn batch_validate(validator: &CliValidator, filename: &str, stats: &mut SessionS
             pulse_custom(&format!("Error reading file: {}", e), Color::Red, SoundType::Error, 2);
         }
     }
+}
+
+/// Read a Markdown file (or every `*.md` under a directory), strip it down to
+/// plain prose, split it into sentences, and validate each one — letting the
+/// shell ingest Markdown corpora (e.g. the `.mdeb` history files) directly. The
+/// heavy lifting lives in the `markdown` module; here we just drive it and feed
+/// the extracted sentences through the same validator the prompt uses.
+fn read_markdown(
+    validator: &CliValidator,
+    path: &str,
+    stats: &mut SessionStats,
+    logger: &mut ValidationLogger,
+) {
+    let p = std::path::Path::new(path);
+    if !p.exists() {
+        pulse_custom(&format!("Path not found: {}", path), Color::Red, SoundType::Error, 2);
+        return;
+    }
+
+    // One file → one document; a directory → every *.md beneath it.
+    let docs: Vec<(String, markdown::Document)> = if p.is_dir() {
+        match markdown::read_dir(p) {
+            Ok(list) => list
+                .into_iter()
+                .map(|(path, doc)| (path.display().to_string(), doc))
+                .collect(),
+            Err(e) => {
+                pulse_custom(&format!("Error reading directory: {}", e), Color::Red, SoundType::Error, 2);
+                return;
+            }
+        }
+    } else {
+        match markdown::read_file(p) {
+            Ok(doc) => vec![(path.to_string(), doc)],
+            Err(e) => {
+                pulse_custom(&format!("Error reading file: {}", e), Color::Red, SoundType::Error, 2);
+                return;
+            }
+        }
+    };
+
+    println!();
+    pulse_custom(&format!("📖 Reading Markdown: {}", path), Color::Cyan, SoundType::Beep, 1);
+    println!();
+
+    for (label, doc) in &docs {
+        if docs.len() > 1 {
+            println!("{}", format!("── {}", label).cyan().bold());
+        }
+        if let Some(title) = &doc.title {
+            println!("  {} {}", "Title:".cyan(), title);
+        }
+        if !doc.tags.is_empty() {
+            println!("  {} {}", "Tags:".cyan(), doc.tags.join(", "));
+        }
+        println!(
+            "  {} {} sentence(s), {} word(s)",
+            "📄".cyan(),
+            doc.sentences.len(),
+            doc.word_count()
+        );
+        println!();
+
+        for (i, sentence) in doc.sentences.iter().enumerate() {
+            print!("  [{:>3}/{}] ", i + 1, doc.sentences.len());
+            let result = validator.validate_and_print(sentence);
+            logger.log_validation_result(sentence, &result);
+            let duration = std::time::Instant::now().elapsed().as_millis();
+            stats.record(result, duration);
+        }
+        println!();
+    }
+
+    pulse_custom("✅ Markdown read complete!", Color::Green, SoundType::Success, 2);
+    stats.display();
 }
 
 fn run_tests(lexicon: &Lexicon) {
@@ -865,7 +983,7 @@ fn print_help() {
     println!("{}", "                     COMMAND HELP".cyan().bold());
     println!("{}", "════════════════════════════════════════════════════════".cyan());
     println!();
-    message("").colored_text("Type any sentence to validate it.", Color::White).send();
+    message("").colored_text("Type one or more sentences to validate them.", Color::White).send();
     println!();
     message("Status indicators (one beep per pulse):").send();
     pulse_custom("  ✓ VALID", Color::Green, SoundType::Success, 1);
@@ -889,6 +1007,7 @@ fn print_help() {
     println!("  {} :debug-what — debug 'what are you' pattern matching", "▶".green());
     println!("  {} :test      — run validation tests", "▶".green());
     println!("  {} :batch     — validate sentences from a file", "▶".green());
+    println!("  {} :read      — read a Markdown file/dir and validate its prose", "▶".green());
     println!("  {} :suggest   — show spelling suggestions", "▶".green());
     println!("  {} :thesaurus — define + synonyms/antonyms + broader/parts for a word", "▶".green());
     println!("  {} :define    — dictionary definition(s) for a word", "▶".green());

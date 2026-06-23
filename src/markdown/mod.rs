@@ -1,16 +1,15 @@
-// src/markdown/ - QUARANTINED Markdown reader for Lexicon Grammaticae.
+// src/markdown/ - Markdown reader for Lexicon Grammaticae.
 //
 // This module lets the engine ingest Markdown corpora (e.g. the `.mdeb` history
 // files) by stripping Markdown down to plain prose and splitting it into
 // sentences the Lexicon/Validator can read.
 //
-// It is QUARANTINED exactly like src/ml/, src/convo/, and src/textgen/: it is
-// NEVER referenced from src/lib.rs or src/main.rs. The only place it compiles is
-// examples/markdown.rs, which pulls it in via `#[path]`, and that example is
-// gated behind the `markdown` feature (`required-features`), so a plain
-// `cargo build` / `cargo test` never touches this code. It is also
-// dependency-free — no crates beyond std — so it cannot perturb the engine's
-// build in any way.
+// It is wired into the `lexi` binary via `mod markdown;` in src/main.rs and
+// drives the shell's `:read <file|dir>` command. It is still pulled into
+// examples/markdown.rs via `#[path]` (gated behind the `markdown` feature) for
+// non-interactive corpus runs. The reader is dependency-free — no crates beyond
+// std — so it cannot perturb the engine's build, and it is strictly read-only
+// with respect to the engine.
 //
 // The parser is deliberately small and hand-rolled (no regex / pulldown-cmark
 // dependency). It is tuned for the project's own Markdown dialect, including the
@@ -29,7 +28,9 @@ pub struct Document {
     pub title: Option<String>,
     /// `tags:` from the YAML front matter (comma-separated), if present.
     pub tags: Vec<String>,
-    /// The body reduced to plain prose, one logical block per line.
+    /// The body reduced to plain prose, one logical block per line. Retained for
+    /// callers that want the raw prose; the shell reads `sentences` instead.
+    #[allow(dead_code)]
     pub text: String,
     /// The body split into candidate sentences.
     pub sentences: Vec<String>,
