@@ -656,5 +656,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("tidal", adj("relating to or affected by the tides",
             &["ebbing", "flowing", "lunar"],
             &[])),
+        ("theological", adj("relating to the study of God and religious belief",
+            &["religious", "doctrinal", "scriptural"],
+            &["secular"])),
     ]
 }

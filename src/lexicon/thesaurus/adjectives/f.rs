@@ -767,5 +767,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("free-born", adj("born as a free person, not into slavery",
             &["freeborn", "emancipated"],
             &["enslaved"])),
+        ("foundational", adj("forming a necessary base or core; fundamental",
+            &["fundamental", "basic", "underlying", "elemental", "primary"],
+            &["secondary", "incidental"])),
     ]
 }

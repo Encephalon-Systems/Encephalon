@@ -12,10 +12,21 @@ fn add(lexicon: &mut Lexicon, words: &[&str]) -> usize {
 pub fn load(lexicon: &mut Lexicon) -> usize {
     let mut count = 0;
 
+    // Corpus-harvested manner/viewpoint adverbs (biographical/historical prose).
+    count += add(lexicon, &[
+        "physically", "politically", "posthumously", "violently", "legally",
+        "morally", "narrowly", "extensively", "ideologically", "brutally",
+        "explosively", "falsely", "famously", "improperly", "successfully",
+        "wholly", "mysteriously", "theologically",
+    ]);
+
     // Stance/viewpoint manner adverbs (common in expository prose).
     count += add(lexicon, &[
         "personally", "publicly", "privately", "officially", "openly",
-        "secretly", "reportedly", "allegedly", "supposedly",
+        "secretly", "reportedly", "allegedly", "supposedly", "individually",
+        "collectively", "increasingly", "repeatedly", "formally",
+        "regardless", "largely", "actively", "somehow", "racially",
+        "retroactively", "notoriously",
     ]);
 
     // Speed manner adverbs

@@ -464,5 +464,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("hydraulic", adj("operated by the movement of liquid under pressure",
             &["fluid", "pneumatic", "pressurized"],
             &[])),
+        ("homeless", adj("lacking a permanent place to live",
+            &["destitute", "vagrant", "displaced", "unhoused"],
+            &["housed", "settled"])),
     ]
 }

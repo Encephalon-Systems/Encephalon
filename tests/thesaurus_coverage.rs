@@ -167,7 +167,7 @@ const ADV_NON_DICTIONARY: &[&str] = &[
     // conjunctions
     "albeit", "although", "and", "as", "nor", "though", "whereas", "whilst",
     // prepositions
-    "amid", "amidst", "among", "amongst", "betwixt", "circa", "confronting",
+    "circa", "confronting",
     "facing", "following", "preceding", "surrounding",
     // interjections / response particles
     "nah", "nay", "nope", "yes",
@@ -226,7 +226,7 @@ const NOUN_NON_DICTIONARY: &[&str] = &[
     // temporal / other adverbs
     "later", "now", "then",
     // adjectives that ended up in noun lists
-    "elderly", "frozen", "social",
+    "frozen", "social",
 ];
 
 #[test]

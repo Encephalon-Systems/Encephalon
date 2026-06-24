@@ -263,5 +263,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("proximally", adv("near the point of attachment or center",
             &["centrally"],
             &["distally", "peripherally"])),
+        ("politically", adv("with regard to politics or public affairs",
+            &["governmentally", "diplomatically"],
+            &[])),
+        ("posthumously", adv("after a person's death",
+            &["postmortem"],
+            &[])),
     ]
 }

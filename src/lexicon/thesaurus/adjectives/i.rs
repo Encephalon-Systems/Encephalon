@@ -1124,5 +1124,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("ideological", adj("based on or relating to a system of ideas and ideals",
             &["doctrinal", "political", "theoretical"],
             &["pragmatic"])),
+        ("institutionalized", adj("established as a convention or norm in an organization or culture",
+            &["entrenched", "established", "systemic", "ingrained"],
+            &[])),
     ]
 }

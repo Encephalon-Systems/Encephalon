@@ -215,5 +215,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("tunefully", adv("in a melodious manner",
             &["melodiously", "harmoniously", "musically"],
             &["tunelessly", "discordantly"])),
+        ("theologically", adv("with respect to the study of God and religious belief",
+            &["doctrinally", "religiously", "scripturally"],
+            &["secularly"])),
     ]
 }

@@ -1046,5 +1046,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("constitutional", adj("relating to or in accordance with a constitution",
             &["lawful", "statutory", "legitimate"],
             &["unconstitutional"])),
+        ("catholic", adj("relating to the Roman Catholic Church; also, universal in scope",
+            &["roman catholic", "universal", "broad"],
+            &["protestant", "narrow"])),
+        ("criminological", adj("relating to the study of crime and criminals",
+            &["forensic", "penological"],
+            &[])),
+        ("congressional", adj("relating to a congress, especially a legislature",
+            &["legislative", "parliamentary"],
+            &[])),
     ]
 }

@@ -352,7 +352,14 @@ impl Lexicon {
             }
         }
         
-        let result = if let Some(types) = self.get_types(word) {
+        let result = if is_possessive_clitic(word) {
+            // "hitler's", "women's", "king's" (straight or curly apostrophe): the
+            // possessive clitic makes the token a determiner heading the next noun
+            // phrase. Genuine contractions ("he's", "let's") are expanded to
+            // separate tokens before tagging, so anything ending in "'s" here is
+            // possessive.
+            WordType::Determiner
+        } else if let Some(types) = self.get_types(word) {
             types.first().cloned().unwrap_or(WordType::Unknown)
         } else if let Some(noun_type) = detect_noun_form(self, word) {
             noun_type
@@ -363,7 +370,7 @@ impl Lexicon {
         } else {
             WordType::Unknown
         };
-        
+
         if let Ok(mut cache) = WORD_TYPE_CACHE.lock() {
             cache.insert(word.to_string(), result.clone());
         }
@@ -464,6 +471,9 @@ impl Lexicon {
             self.words.get(w).map_or(false, |ts| ts.iter().any(is_noun))
                 || detect_noun_form(self, w).is_some()
         };
+        let can_be_adverb = |w: &str| {
+            self.words.get(w).map_or(false, |ts| ts.iter().any(|t| *t == WordType::Adverb))
+        };
         // Choose the verb/noun form from morphology so the result is deterministic
         // (tag_verb_dynamically/detect_noun_form iterate hash sets and are not
         // order-stable). A trailing "-s" marks a 3rd-person-singular verb or a
@@ -478,6 +488,28 @@ impl Lexicon {
         let is_main_verb_tag = |t: &WordType| matches!(t,
             WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast);
 
+        // 0-poss. Prenominal possessive determiner. "his", "their", "my", "our",
+        //    "your" (and "her", "its") are possessive DETERMINERS when they head a
+        //    noun phrase ("his mother", "their journey", "my best work"), but the
+        //    lexicon also lists them as pronouns and the resolver had picked
+        //    PronounSubj — making "His father was a farmer" parse as two subjects.
+        //    Before an adjective, noun, number, ordinal or participle they are
+        //    determiners. (A clause-final possessive pronoun — "the book is his" —
+        //    is not followed by such a token and stays a pronoun.)
+        const POSSESSIVE_DETS: [&str; 7] =
+            ["his", "her", "its", "their", "my", "our", "your"];
+        for i in 0..words.len().saturating_sub(1) {
+            if POSSESSIVE_DETS.contains(&words[i].as_str())
+                && !matches!(tags[i], WordType::Determiner)
+                && matches!(tags[i + 1],
+                    WordType::NounSg | WordType::NounPl | WordType::Adjective
+                    | WordType::Number | WordType::Ordinal | WordType::VerbPast
+                    | WordType::VerbIng)
+            {
+                tags[i] = WordType::Determiner;
+            }
+        }
+
         // 0-pre. Sentence-initial plural-noun homograph. A declarative cannot
         //    open with a finite 3rd-person-singular verb, so a first word tagged
         //    VerbSg that also has a plural-noun reading is the subject head
@@ -486,6 +518,24 @@ impl Lexicon {
         //    verbs by rule 0b below.
         if matches!(tags.first(), Some(WordType::VerbSg)) && can_be_noun(&words[0]) {
             tags[0] = noun_form(&words[0]);
+        }
+
+        // 0-pn. Sentence-initial proper-noun homograph. A surname/given name that
+        //    is also an ordinary word ("Brown", "King", "White", "Young") may
+        //    resolve to its common reading (the colour adjective "brown", the noun
+        //    "king") and then fail as a clause subject. When such a word opens the
+        //    sentence, is a registered proper noun, and is directly followed by a
+        //    finite verb, it is the proper-noun subject ("Brown sailed to England",
+        //    "King spoke", "White testified"). Gated to a clearly finite verb
+        //    (past / be / auxiliary / 3sg) so an imperative or a genuine
+        //    adjective+noun opening ("Free men fought") is untouched.
+        if words.len() >= 2
+            && matches!(tags[0], WordType::Adjective | WordType::NounSg | WordType::NounPl)
+            && self.has_type(&words[0], &WordType::ProperNoun)
+            && matches!(tags[1], WordType::VerbPast | WordType::VerbBe
+                | WordType::Auxiliary | WordType::VerbSg)
+        {
+            tags[0] = WordType::ProperNoun;
         }
 
         // 0. Relative clauses. A relative pronoun (who/which/that/whom) directly
@@ -596,6 +646,26 @@ impl Lexicon {
             }
         }
 
+        // 0e. Quantifier as a bare subject. A quantifier ("both", "all", "many",
+        //     "most", "some", "several", "few", "each", "none", "neither") that is
+        //     normally a determiner/adjective but is followed directly by a finite
+        //     verb heads its own noun phrase as the subject ("Both were born free",
+        //     "Many died in the war", "All were freed"). A following noun keeps it
+        //     a determiner ("many people"), so this only fires before a verb.
+        // Only sentence-INITIAL: a quantifier after a subject is a floated
+        // quantifier ("The boys all left", "They both agreed"), not the subject.
+        const QUANTIFIERS: [&str; 10] =
+            ["both", "all", "many", "most", "some", "several", "few", "each",
+             "none", "neither"];
+        if words.len() >= 2
+            && QUANTIFIERS.contains(&words[0].as_str())
+            && matches!(tags[0], WordType::Determiner | WordType::Adjective)
+            && matches!(tags[1], WordType::VerbBe | WordType::VerbPast
+                | WordType::VerbSg | WordType::VerbPl | WordType::Auxiliary)
+        {
+            tags[0] = WordType::PronounSubj;
+        }
+
         // 1. Compound-noun head demotion. A verb-tagged homograph sitting directly
         //    after a noun is the head of a compound noun phrase when either a real
         //    predicate verb appears earlier (object compound: "she reads the police
@@ -621,10 +691,14 @@ impl Lexicon {
         //     determiner) leave bare-infinitive serial verbs ("helped run the
         //     store") and verb coordinations ("sings and plays") untouched.
         for i in 1..words.len() {
+            // The governing verb may be finite ("saved lives") or a participle/
+            // gerund ("opening schools", "saving lives"); both take an object.
+            let prev_is_verb = is_main_verb_tag(&tags[i - 1])
+                || matches!(tags[i - 1], WordType::VerbIng);
             if is_main_verb_tag(&tags[i])
                 && has_s_suffix(&words[i])
                 && can_be_noun(&words[i])
-                && is_main_verb_tag(&tags[i - 1])
+                && prev_is_verb
             {
                 let boundary = match tags.get(i + 1) {
                     None => true,
@@ -673,9 +747,24 @@ impl Lexicon {
         for i in 0..words.len() {
             if words[i] == "for" && tags[i] == WordType::Conjunction {
                 let next_obj_pron = matches!(tags.get(i + 1), Some(WordType::PronounObj));
-                let next_starts_np = matches!(tags.get(i + 1),
-                    Some(WordType::Determiner | WordType::NounSg | WordType::NounPl));
-                let prev_verbish = i > 0 && is_verbish(&tags[i - 1]);
+                // The noun-phrase head may be a determiner, a noun, or a numeral
+                // ("for two decades"), optionally behind a leading adverb ("for
+                // nearly two decades", "for almost a year").
+                let np_head = |t: Option<&WordType>| matches!(t, Some(
+                    WordType::Determiner | WordType::NounSg | WordType::NounPl
+                    | WordType::Number));
+                let after_adv = if matches!(tags.get(i + 1), Some(WordType::Adverb))
+                    { i + 2 } else { i + 1 };
+                let next_starts_np = np_head(tags.get(after_adv));
+                // Prepositional "for" follows the predicate it modifies: a verb, or
+                // the object noun of a preceding prepositional phrase ("lived in
+                // Britain for two decades"). The coordinator "for" (= "because")
+                // instead follows a clause boundary and is itself followed by a new
+                // subject + finite verb, so a Number/Det/Noun head with no such
+                // subject is the prepositional reading.
+                let prev_verbish = i > 0 && (is_verbish(&tags[i - 1])
+                    || matches!(tags[i - 1], WordType::NounSg | WordType::NounPl
+                        | WordType::ProperNoun | WordType::PronounObj));
                 // "as for me, …" is the fixed phrasal preposition "as for"; leave
                 // its "for" as the pattern expects (a conjunction).
                 let as_for = i > 0 && words[i - 1] == "as";
@@ -694,12 +783,91 @@ impl Lexicon {
             }
         }
 
+        // 1d. Pre-nominal homograph demotion. A verb-tagged homograph sitting
+        //     directly after a determiner (incl. a possessive like "mother's",
+        //     "women's") or an attributive adjective is the noun head of that
+        //     phrase, not a finite verb: English never lets a finite verb follow
+        //     an attributive modifier ("a mother's fight", "women's rights",
+        //     "civil liberties", "the slave power"). Demonstrative-subject
+        //     determiners ("this works") were already retagged to PronounSubj by
+        //     rule 0c, and subject relatives ("the man that runs") by rule 0, so a
+        //     surviving Determiner/Adjective here is genuinely pre-nominal.
+        for i in 1..words.len() {
+            if is_main_verb_tag(&tags[i])
+                && can_be_noun(&words[i])
+                && matches!(tags[i - 1], WordType::Determiner | WordType::Adjective)
+            {
+                tags[i] = noun_form(&words[i]);
+            }
+        }
+
+        // 1e. Pre-verbal adverb. A noun-tagged word that also has an adverb
+        //     reading, wedged between the subject and the finite verb, is the
+        //     pre-verbal adverbial in that slot ("he then moved", "she later
+        //     founded a school", "they soon left") — a bare noun cannot occupy
+        //     the position between a subject and its verb. then/later/now are
+        //     registered as time nouns too, so the resolver had picked the noun.
+        //     The same holds between an auxiliary/copula and the main verb it
+        //     governs ("they were later tried", "he had then moved", "she was now
+        //     living") — the time word adverbially modifies the verb phrase.
+        for i in 1..words.len().saturating_sub(1) {
+            if is_noun(&tags[i])
+                && can_be_adverb(&words[i])
+                && (is_subject(&tags[i - 1])
+                    || matches!(tags[i - 1], WordType::VerbBe | WordType::Auxiliary))
+                && is_finite(&tags[i + 1])
+            {
+                tags[i] = WordType::Adverb;
+            }
+        }
+
+        // 1f. Attributive past participle. A VerbPast wedged between a determiner
+        //     or adjective and a noun is an attributive participial adjective, not
+        //     a finite verb ("an enslaved woman", "a skilled cabinetmaker", "the
+        //     oppressed people", "a dramatized reconstruction", "the United
+        //     States"). A finite verb cannot sit there. Guarded by the following
+        //     noun so a genuine predicate ("the man walked") is untouched, and by
+        //     the preceding determiner/adjective so a post-verbal participle
+        //     ("was named president") stays a verb.
+        for i in 1..words.len().saturating_sub(1) {
+            if matches!(tags[i], WordType::VerbPast)
+                && matches!(tags[i - 1], WordType::Determiner | WordType::Adjective)
+                && matches!(tags[i + 1], WordType::NounSg | WordType::NounPl)
+            {
+                tags[i] = WordType::Adjective;
+            }
+        }
+
+        // 1g. Adjective before postposed "enough". In "old enough to drive",
+        //     "young enough to learn", "good enough", the degree word "enough"
+        //     follows the adjective it modifies. A word with an adjective reading
+        //     sitting directly before "enough" is therefore that adjective, not a
+        //     noun — needed since the nominalized-adjective nouns (old/young/free)
+        //     would otherwise resolve to a noun head here and break the
+        //     "ADJ enough to V" frame.
+        for i in 0..words.len().saturating_sub(1) {
+            if words[i + 1] == "enough"
+                && !matches!(tags[i], WordType::Adjective)
+                && self.has_type(&words[i], &WordType::Adjective)
+            {
+                tags[i] = WordType::Adjective;
+            }
+        }
+
         // 2. Missing-verb promotion. If nothing in the sentence is a verb, a
         //    noun-tagged homograph after the subject is the predicate verb
         //    ("the dogs run fast", "the old man walks").
         if !tags.iter().any(|t| is_verbish(t)) {
             if let Some(subj) = tags.iter().position(|t| is_subject(t)) {
                 for i in (subj + 1)..words.len() {
+                    // A candidate sitting directly after a determiner or
+                    // attributive adjective is the head of that noun phrase
+                    // ("a mother's fight", "the slave power"), not the missing
+                    // predicate — skip it so a verbless NP (a section title)
+                    // stays verbless rather than inventing a verb.
+                    if matches!(tags[i - 1], WordType::Determiner | WordType::Adjective) {
+                        continue;
+                    }
                     if is_noun(&tags[i]) && can_be_verb(&words[i]) {
                         tags[i] = verb_form(&words[i]);
                         break;
@@ -809,6 +977,30 @@ impl Lexicon {
         let has_noun    = types.iter().any(|t| matches!(t, WordType::NounSg | WordType::NounPl));
         let has_verb    = types.iter().any(|t| matches!(t,
             WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast | WordType::VerbIng));
+
+        // ── Preposition/adverb homograph before a noun phrase → Preposition ──
+        // "through", "across", "about", "around" carry both senses. When the next
+        // token opens a noun phrase (determiner/adjective/noun/proper noun/object
+        // pronoun) the word heads a prepositional phrase ("through the door",
+        // "across southern Maryland", "about the plan"), not an adverbial particle
+        // ("he went through"). The Adverb reading otherwise wins by load order.
+        // Restricted to an explicit whitelist so subordinators that also carry a
+        // marginal adverb/preposition sense ("as", "before", "since") keep their
+        // conjunction reading ("as you know he left").
+        const PREP_ADV_HOMOGRAPHS: [&str; 6] =
+            ["through", "across", "about", "around", "throughout", "amid"];
+        if PREP_ADV_HOMOGRAPHS.contains(&word) {
+            if let Some(next) = next_word {
+                let opens_np = self.has_type(next, &WordType::Determiner)
+                    || self.has_type(next, &WordType::Adjective)
+                    || self.has_type(next, &WordType::PronounObj)
+                    || matches!(self.get_type_dynamic(next),
+                        WordType::NounSg | WordType::NounPl | WordType::ProperNoun);
+                if opens_np {
+                    return WordType::Preposition;
+                }
+            }
+        }
         let has_number  = types.iter().any(|t| matches!(t, WordType::Number));
         let has_ordinal = types.iter().any(|t| matches!(t, WordType::Ordinal));
 
@@ -2015,6 +2207,17 @@ impl Lexicon {
 /// `None` — and the caller keeps the originals — unless at least two proper
 /// nouns sit adjacent, so the overwhelmingly common single-name / no-name case
 /// allocates nothing.
+/// Whether `word` is a possessive form ("hitler's", "women's", "king's") with a
+/// straight (') or curly (’) apostrophe and a non-trivial stem. Used to tag such
+/// tokens as a possessive determiner. The bare clitic "'s" (stem empty) is
+/// excluded so it keeps its Apostrophe reading.
+fn is_possessive_clitic(word: &str) -> bool {
+    let stem = word
+        .strip_suffix("'s")
+        .or_else(|| word.strip_suffix("\u{2019}s"));
+    matches!(stem, Some(s) if s.len() >= 2)
+}
+
 fn collapse_proper_runs(
     words: &[String],
     resolved: &[WordType],

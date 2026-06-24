@@ -209,9 +209,46 @@ pub fn detect_noun_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
         }
     }
 
-    // Regular plural suffixes
+    // Regular plural suffixes. Collect candidate singulars: the morphological
+    // strip ("cats" -> "cat", "cities" -> "city") and, when the word ends in
+    // "-es", the bare "-s" strip too — because the "-es" rule wrongly eats the
+    // final "e" of a singular that already ends in one ("audiences" ->
+    // "audienc" but the singular is "audience"; "circumstances" ->
+    // "circumstance").
+    let mut candidates: Vec<String> = Vec::new();
     if let Some(sg) = strip_plural_suffix(&word_lower) {
-        if lexicon.has_type(&sg, &WordType::NounSg) {
+        candidates.push(sg);
+    }
+    if word_lower.ends_with("es") && word_lower.len() > 2 {
+        candidates.push(word_lower[..word_lower.len() - 1].to_string());
+    }
+    for sg in &candidates {
+        // The singular is registered ("cats" -> "cat").
+        let registered = lexicon.has_type(sg, &WordType::NounSg);
+        // …or the singular is itself recognizable as a noun by a noun-forming
+        // suffix even though it was never registered ("actions" -> "action"
+        // (-tion), "audiences" -> "audience" (-ence), "organizers" ->
+        // "organizer" (-er)). Many such singulars are tagged dynamically and so
+        // never made it into the registry, leaving their plurals unrecognised.
+        let is_verb_base = lexicon.has_type(sg, &WordType::VerbBase)
+            || lexicon.has_type(sg, &WordType::VerbPl)
+            || lexicon.has_type(sg, &WordType::VerbSg);
+        let suffix_noun = sg.len() > 3 && NOUN_SUFFIXES.iter().any(|suf| {
+            if !sg.ends_with(suf) || sg.len() <= suf.len() + 1 {
+                return false;
+            }
+            // The agentive / -ing suffixes are shared with verbs ("matter",
+            // "offer", "cover", "bring"), whose "-s" form is the 3rd-person
+            // singular verb, NOT a plural noun. Only treat them as plural-noun
+            // evidence when the candidate singular is not itself a verb
+            // ("fighter", "organizer", "prosecutor", "meeting" — yes;
+            // "matters", "offers", "brings" — no).
+            if matches!(*suf, "er" | "or" | "ar" | "eur" | "ier" | "ing") {
+                return !is_verb_base;
+            }
+            true
+        });
+        if registered || suffix_noun {
             if let Ok(mut cache) = PLURAL_CACHE.lock() {
                 cache.insert(word_lower.clone());
             }

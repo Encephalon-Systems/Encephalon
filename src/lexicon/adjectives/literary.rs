@@ -17,6 +17,12 @@ fn add(lexicon: &mut Lexicon, words: &[&str]) -> usize {
 
 pub fn load(lexicon: &mut Lexicon) -> usize {
     add(lexicon, &[
+        // Corpus-harvested adjectives (biographical/historical prose).
+        "anonymous", "argentine", "congressional", "criminological", "devout",
+        "eldest", "homeless", "scholarly", "tireless", "unfounded", "wartime",
+        "ideal", "theological", "penal", "sympathetic", "mysterious", "momentous",
+        "outspoken", "unmarked", "unpunished", "institutionalized",
+    ]) + add(lexicon, &[
         "aberrant", "abject", "abortive", "abstruse", "acerbic", "acrimonious",
         "adroit", "affected", "alacritous", "alluring", "amenable", "amicable",
         "amorphous", "anachronistic", "anodyne", "anomalous", "antithetical",
@@ -118,5 +124,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "federal", "constitutional", "legal", "illegal", "legislative",
         "presidential", "imperial", "colonial", "military", "civilian",
         "specific", "particular", "official", "unofficial",
+        "precarious", "mere", "protestant", "catholic", "secular",
+        "notorious", "lifelong", "foundational", "fanatical", "mainstream",
+        "unconstitutional", "earliest",
     ])
 }

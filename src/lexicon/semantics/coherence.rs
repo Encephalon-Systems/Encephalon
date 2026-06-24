@@ -114,7 +114,11 @@ impl CoherenceChecker {
                 .iter()
                 .any(|w| matches!(w.to_lowercase().as_str(), "not" | "never" | "cannot"));
 
-            if !negated {
+            // A collective/institutional subject ("the company", "the committee")
+            // acts through its human members, so the animacy/humanity selectional
+            // checks do not apply to it.
+            let institution = is_institution(&subject);
+            if !negated && !institution {
                 let subj_animacy = resolved_animacy(&subject, &subj_field);
                 if (subj_field == SemanticField::Animal
                     || subj_animacy == Animacy::Inanimate
@@ -133,6 +137,8 @@ impl CoherenceChecker {
                         score -= 0.6;
                     }
                 }
+            }
+            if !negated {
 
                 // Object selectional restriction: e.g. you can eat food but not a car.
                 if let Some((base, sel)) = object_selection(&verb) {
@@ -311,6 +317,45 @@ fn taxonomy_animacy(word: &str) -> Animacy {
 /// "chimpanzee" as Animal.
 fn is_nonhuman_animal(word: &str) -> bool {
     wn_is_a(word, "animal") && !wn_is_a(word, "human")
+}
+
+/// Collective / institutional agents. Their members are people, so they perform
+/// human and cognitive acts ("the company hired workers", "the committee voted",
+/// "the government decided") even though the noun itself is grammatically
+/// inanimate. They are therefore exempt from the subject-verb animacy/humanity
+/// selectional checks (object and adjective checks still apply).
+static INSTITUTIONS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    [
+        "company", "corporation", "firm", "business", "enterprise", "startup",
+        "government", "administration", "regime", "state", "nation", "country",
+        "committee", "council", "board", "panel", "commission", "tribunal",
+        "court", "jury", "congress", "senate", "parliament", "legislature",
+        "agency", "bureau", "department", "ministry", "authority", "office",
+        "organization", "organisation", "association", "society", "union",
+        "league", "federation", "alliance", "coalition", "party", "movement",
+        "team", "club", "crew", "staff", "faculty", "management",
+        "school", "university", "college", "academy", "institute", "institution",
+        "church", "congregation", "order", "ministry",
+        "family", "household", "community", "public", "press", "media", "police",
+        "army", "navy", "military", "force", "troop", "regiment", "battalion",
+        "bank", "fund", "trust", "estate", "guild",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// Whether `word` (singular or plural) names a collective/institutional agent.
+fn is_institution(word: &str) -> bool {
+    let w = word.to_lowercase();
+    if INSTITUTIONS.contains(w.as_str()) {
+        return true;
+    }
+    // A regular plural ("companies", "committees", "governments").
+    let singular = w
+        .strip_suffix("ies")
+        .map(|s| format!("{s}y"))
+        .or_else(|| w.strip_suffix('s').map(|s| s.to_string()));
+    singular.is_some_and(|s| INSTITUTIONS.contains(s.as_str()))
 }
 
 /// Whether the taxonomy considers `word` a concrete physical kind — the gate that
@@ -565,6 +610,10 @@ fn find_object(tags: &[WordType], verb_i: usize) -> Option<usize> {
 struct AdjSel {
     adjs: &'static [&'static str],
     allowed: &'static [SemanticField],
+    /// Concrete fields that nonetheless draw NO opinion for this adjective,
+    /// because the pairing is a conventional metaphor rather than an error
+    /// ("the angry sea", "a happy face"). Empty for adjectives with no such use.
+    exempt: &'static [SemanticField],
     label: &'static str,
 }
 
@@ -582,13 +631,53 @@ static ADJECTIVE_SELECTION: Lazy<Vec<AdjSel>> = Lazy::new(|| {
                 "edible", "mouthwatering", "appetizing", "flavorful",
             ],
             allowed: &[Food, Liquid, Plant, Animal],
+            exempt: &[],
             label: "edible",
         },
         // States of life — only a living creature can be asleep or hungry.
         AdjSel {
-            adjs: &["asleep", "awake", "hungry", "thirsty", "drowsy", "sleepy"],
+            adjs: &["asleep", "awake", "hungry", "thirsty", "drowsy", "sleepy",
+                    "exhausted", "weary"],
             allowed: &[Animal, Human, Family],
+            exempt: &[],
             label: "alive",
+        },
+        // Emotions / mental states — only a sentient creature feels them. Nature,
+        // weather, body parts and sounds are exempt because emotion words are
+        // conventionally applied to them ("an angry sea", "a happy face", "a sad
+        // song"). Abstract nouns already draw no opinion (the concreteness gate).
+        AdjSel {
+            adjs: &[
+                "happy", "sad", "angry", "afraid", "scared", "frightened",
+                "proud", "jealous", "envious", "ashamed", "embarrassed",
+                "nervous", "anxious", "lonely", "miserable", "furious",
+                "cheerful", "glad", "upset", "grumpy", "joyful", "heartbroken",
+                "delighted", "ecstatic", "content", "depressed", "remorseful",
+            ],
+            allowed: &[Animal, Human, Family],
+            exempt: &[Nature, Weather, Body, Plant, Sound],
+            label: "sentient",
+        },
+        // Gestation — only a living creature bears young. The figurative uses
+        // ("a pregnant pause", "pregnant with meaning") all attach to abstract
+        // nouns, which the concreteness gate already exempts, so flagging a
+        // concrete inanimate ("a pregnant car") stays false-positive-averse.
+        AdjSel {
+            adjs: &["pregnant", "expectant"],
+            allowed: &[Animal, Human, Family],
+            exempt: &[],
+            label: "able to bear young",
+        },
+        // Species status — only a kind of organism goes extinct. Nature is
+        // exempt for the conventional geological sense ("an extinct volcano"),
+        // and abstract nouns ("an extinct tradition", "an extinct language")
+        // already draw no opinion; a concrete artifact ("the chair is extinct")
+        // is the genuine mismatch left to flag.
+        AdjSel {
+            adjs: &["extinct"],
+            allowed: &[Animal, Plant],
+            exempt: &[Nature],
+            label: "a species",
         },
     ]
 });
@@ -672,6 +761,13 @@ fn adjective_violations(
         let field = get_semantic_field(&noun);
         if !is_concrete(&field) && !taxonomy_concrete(&noun) {
             continue; // abstract / unknown noun → no opinion
+        }
+        // Conventional metaphor / domain exemption (e.g. "the angry sea", "an
+        // extinct volcano"). Consult the taxonomy too, so a noun the field map
+        // left Unknown but the taxonomy roots in an exempt field (volcano → nature)
+        // is still exempted — symmetric with the `allowed`/`concrete` lookups.
+        if sel.exempt.contains(&field) || taxonomy_allows(&noun, sel.exempt) {
+            continue;
         }
         judged = true;
         let allowed = sel.allowed.contains(&field) || taxonomy_allows(&noun, sel.allowed);
@@ -1194,5 +1290,100 @@ mod tests {
             vec![Determiner, NounSg, VerbBe, Adjective],
         )
         .is_none());
+    }
+
+    #[test]
+    fn institutional_subjects_perform_human_acts() {
+        // Collectives act through their human members: a company hiring, a
+        // committee voting, a government deciding are all fine even though the
+        // nouns are grammatically inanimate.
+        for (subj, verb, vtag) in [
+            ("company", "hired", VerbPast),
+            ("committee", "votes", VerbSg),
+            ("government", "decided", VerbPast),
+        ] {
+            let r = check(&["the", subj, verb], vec![Determiner, NounSg, vtag]).unwrap();
+            assert!(r.plausible, "the {subj} {verb}: {:?}", r.violations);
+        }
+        // Plurals are covered too ("companies", "committees").
+        let r = check(&["companies", "hired"], vec![NounPl, VerbPast]).unwrap();
+        assert!(r.plausible, "companies hiring is fine: {:?}", r.violations);
+        // A genuine inanimate object is still flagged for the same verb.
+        let r = check(&["the", "rock", "votes"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible, "a rock still can't vote");
+    }
+
+    #[test]
+    fn emotion_adjective_requires_a_sentient_subject() {
+        // Manufactured objects can't feel emotions.
+        for noun in ["chair", "car", "table"] {
+            let r = check(&["the", noun, "is", "happy"],
+                vec![Determiner, NounSg, VerbBe, Adjective])
+                .unwrap_or_else(|| panic!("'the {noun} is happy' produced no verdict"));
+            assert!(!r.plausible && r.violations.iter().any(|v| v.contains("sentient")),
+                "'the {noun} is happy' should be implausible: {:?}", r.violations);
+        }
+        // A person or animal feeling an emotion is fine.
+        let r = check(&["the", "man", "is", "happy"],
+            vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(r.plausible, "a happy man is fine: {:?}", r.violations);
+        let r = check(&["the", "dog", "is", "afraid"],
+            vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(r.plausible, "an afraid dog is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn gestation_adjective_requires_a_living_thing() {
+        // Manufactured objects can't gestate.
+        for noun in ["car", "table", "engine"] {
+            let r = check(&["the", noun, "is", "pregnant"],
+                vec![Determiner, NounSg, VerbBe, Adjective])
+                .unwrap_or_else(|| panic!("'the {noun} is pregnant' produced no verdict"));
+            assert!(!r.plausible && r.violations.iter().any(|v| v.contains("bear young")),
+                "'the {noun} is pregnant' should be implausible: {:?}", r.violations);
+        }
+        // An animal or person bearing young is fine, attributive or predicative.
+        let r = check(&["a", "pregnant", "cat"], vec![Determiner, Adjective, NounSg]).unwrap();
+        assert!(r.plausible, "a pregnant cat is fine: {:?}", r.violations);
+        let r = check(&["the", "woman", "is", "pregnant"],
+            vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(r.plausible, "a pregnant woman is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn extinct_adjective_requires_a_species() {
+        // A concrete artifact is not the kind of thing that goes extinct.
+        let r = check(&["the", "chair", "is", "extinct"],
+            vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("species")),
+            "'the chair is extinct' should be implausible: {:?}", r.violations);
+        // An organism going extinct is fine (an animal is an allowed kind); the
+        // geological sense ("an extinct volcano") is exempt; and an organism the
+        // taxonomy never classified simply draws no opinion. None of these is
+        // flagged with a species violation.
+        for (words, tags) in [
+            (vec!["the", "frog", "is", "extinct"], vec![Determiner, NounSg, VerbBe, Adjective]),
+            (vec!["an", "extinct", "volcano"], vec![Determiner, Adjective, NounSg]),
+            (vec!["the", "dinosaur", "is", "extinct"], vec![Determiner, NounSg, VerbBe, Adjective]),
+        ] {
+            if let Some(r) = check(&words, tags) {
+                assert!(r.plausible && !r.violations.iter().any(|v| v.contains("species")),
+                    "{:?} must not be flagged: {:?}", words, r.violations);
+            }
+        }
+    }
+
+    #[test]
+    fn emotion_adjective_tolerates_conventional_metaphor() {
+        // Nature/weather/body nouns are exempt — "the angry sea", "a sad face"
+        // are conventional, not errors. They draw no opinion (or are plausible).
+        for noun in ["sea", "sky", "face"] {
+            if let Some(r) = check(&["the", noun, "is", "angry"],
+                vec![Determiner, NounSg, VerbBe, Adjective])
+            {
+                assert!(r.plausible, "'the {noun} is angry' must not be flagged: {:?}",
+                    r.violations);
+            }
+        }
     }
 }

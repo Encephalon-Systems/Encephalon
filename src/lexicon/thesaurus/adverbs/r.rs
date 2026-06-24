@@ -170,5 +170,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("ruefully", adv("in a regretful, sorrowful manner",
             &["regretfully", "sorrowfully", "contritely"],
             &["unrepentantly", "gladly"])),
+        ("racially", adv("with regard to race; in terms of race",
+            &["ethnically"],
+            &[])),
+        ("regardless", adv("despite the prevailing circumstances; anyway",
+            &["anyway", "nonetheless", "nevertheless", "notwithstanding"],
+            &[])),
+        ("retroactively", adv("with effect from a date in the past",
+            &["retrospectively", "ex post facto"],
+            &["prospectively"])),
     ]
 }

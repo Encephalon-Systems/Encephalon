@@ -19,9 +19,14 @@ pub fn load(lexicon: &mut Lexicon) {
     // =====================================================
     
     add_many(lexicon, &[
-        "person", "people", "human", "individual", "someone", "somebody",
+        // NB: the plurals people and children are NOT listed here. They are
+        // auto-registered as NounPl (irregular plurals of person and child,
+        // inheriting their animacy). Registering them as NounSg as well made the
+        // resolver mis-tag a determined plural as singular, because noun_form
+        // keys off a trailing s, which an irregular plural lacks.
+        "person", "human", "individual", "someone", "somebody",
         "anyone", "anybody", "no one", "nobody", "everyone", "everybody",
-        "adult", "teen", "teenager", "youth", "kid", "child", "children",
+        "adult", "teen", "teenager", "youth", "kid", "child",
         "baby", "infant", "toddler", "boy", "girl", "man", "woman", "guy", "gal",
         "senior", "elder", "elderly",
         "outcast", "outsider", "oaf", "rabbi", "waif",
@@ -34,6 +39,10 @@ pub fn load(lexicon: &mut Lexicon) {
         "lieutenant", "sergeant", "guard", "informant", "spy", "rebel",
         "activist", "communist", "socialist", "nationalist", "fascist",
         "enslaver", "god", "freedpeople", "freedman", "freedwoman",
+        "supporter", "corporal", "levite", "newlywed", "conspirator",
+        "protestant", "catholic",
+        "bureaucrat", "chairman", "participant", "inmate", "marcher",
+        "contemporary", "demonstrator",
     ]);
 
     // Demonyms / ethnic & group nouns. These double as adjectives (registered
@@ -140,5 +149,28 @@ pub fn load(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
         "idiot", "fool", "genius", "expert", "coward", "hero", "villain",
         "jerk", "brat", "rascal", "scoundrel", "drunkard",
+        "martyr", "inhabitant", "professional", "mistress", "queen", "champion",
+        "lord",
+    ]);
+
+    // NOMINALIZED ADJECTIVES — a determiner + adjective/participle used as a
+    // headless NP for a class of people ("help the poor", "free the enslaved",
+    // "the oppressed rose up"). Pervasive in abolition/civil-rights prose. Giving
+    // them a noun reading lets "the poor" parse via the flat NP patterns at zero
+    // recursion cost (the alternative — a rewrite fallback inserting a dummy head
+    // noun — exploded the validator's search; see the perf-wall note in memory).
+    // The words keep their primary adjective/participle reading, so attributive
+    // "the poor man" still tags adjective; the noun reading only wins at an NP
+    // head position. Animate (they denote people).
+    add_many(lexicon, &[
+        "poor", "rich", "wealthy", "elderly", "enslaved", "oppressed", "accused",
+        "deceased", "faithful", "needy", "privileged", "persecuted", "marginalized",
+        "downtrodden", "disabled", "unemployed", "homeless", "wounded",
+        // Everyday adjectives that also head a "the X" class-of-people NP ("the
+        // young", "the old", "the free", "the dead", "the brave"). The pre-nominal
+        // rule keeps their adjective reading before a noun head ("the young man",
+        // "a free man", "the dead body"), so the noun reading only wins at an NP
+        // head.
+        "young", "old", "free", "dead", "brave",
     ]);
 }

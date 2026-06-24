@@ -1088,5 +1088,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("prussian", adj("relating to Prussia, a former German state",
             &["germanic"],
             &[])),
+        ("protestant", adj("relating to Protestant Christianity",
+            &["reformed", "evangelical", "nonconformist"],
+            &["catholic"])),
+        ("penal", adj("relating to punishment, especially under the legal system",
+            &["punitive", "correctional", "disciplinary"],
+            &[])),
     ]
 }

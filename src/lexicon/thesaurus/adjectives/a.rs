@@ -686,5 +686,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("austrian", adj("relating to Austria or its people",
             &["viennese"],
             &[])),
+        ("argentine", adj("relating to Argentina or its people",
+            &["argentinian"],
+            &[])),
     ]
 }

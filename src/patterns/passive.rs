@@ -21,7 +21,7 @@ pub fn load(lexicon: &mut Lexicon) {
     
     lexicon.add_pattern_with_purpose("passive_noun_pl_are_pastpart", vec![
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
-        r(WordType::VerbPl), r(WordType::VerbPast), o(WordType::Adverb)
+        r(WordType::VerbBe), r(WordType::VerbPast), o(WordType::Adverb)
     ], PatternPurpose::Sentence);
     
     // Passive with "by" phrase
@@ -33,7 +33,7 @@ pub fn load(lexicon: &mut Lexicon) {
     
     lexicon.add_pattern_with_purpose("passive_noun_pl_are_pastpart_by_noun", vec![
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounPl),
-        r(WordType::VerbPl), r(WordType::VerbPast), r(WordType::Preposition),
+        r(WordType::VerbBe), r(WordType::VerbPast), r(WordType::Preposition),
         o(WordType::Determiner), o(WordType::Adjective), r(WordType::NounSg)
     ], PatternPurpose::Sentence);
     

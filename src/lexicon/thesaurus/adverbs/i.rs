@@ -239,5 +239,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("iteratively", adv("by repeating a process",
             &["repeatedly", "recursively", "repetitively"],
             &["once"])),
+        ("ideologically", adv("with respect to a system of ideas or beliefs",
+            &["doctrinally", "politically"],
+            &[])),
+        ("improperly", adv("in a way that does not conform to accepted standards or rules",
+            &["incorrectly", "wrongly", "inappropriately"],
+            &["properly", "correctly"])),
     ]
 }

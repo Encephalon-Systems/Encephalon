@@ -257,5 +257,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("asynchronously", adv("not at the same time; out of step",
             &["independently", "separately"],
             &["synchronously", "simultaneously"])),
+        ("actively", adv("in a way involving energetic or vigorous action",
+            &["energetically", "vigorously", "busily", "dynamically"],
+            &["passively", "idly"])),
     ]
 }

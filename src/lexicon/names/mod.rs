@@ -76,6 +76,13 @@ const PLACES: &[&str] = &[
     // Additional sites harvested from the history_files corpus.
     "argentina", "philadelphia", "israel", "breslau", "weimar", "stadelheim",
     "wannsee",
+    // Second harvest (machinery-of-persecution + abolition/civil-rights files):
+    // countries/regions, German and US locales, and named sites.
+    "britain", "prussia", "bavaria", "silesia", "moravia", "bohemia", "soviet",
+    "nuremberg", "tokyo", "baltimore", "richmond", "charleston", "rochester",
+    "auburn", "macon", "pennsylvania", "boston", "chicago", "marburg", "wiessee",
+    "buenos", "aires", "stonewall", "morehouse", "eldorado", "harlem", "auschwitz",
+    "treblinka", "sobibor", "ravensbruck", "buchenwald", "sachsenhausen",
 ];
 
 /// Months (proper nouns in English).
@@ -97,6 +104,35 @@ const CORPUS_FIGURES: &[&str] = &[
     "philip", "ray", "reinhard", "roger", "rohm", "roland", "roy", "schwerner",
     "taney", "theodor", "till", "wallace", "walter", "watkins", "wilkes",
     "woodrow",
+    // Second harvest: additional given/middle/surname tokens. "röhm" carries the
+    // umlaut spelling used in the corpus (the unaccented "rohm" is already above);
+    // "von"/"de" are nobiliary particles that join multi-token name runs.
+    "röhm", "goebbels", "bormann", "frank", "frick", "streicher", "kaltenbrunner",
+    "globocnik", "stangl", "wirth", "nebe", "daluege", "müller", "mueller",
+    "burkhard", "lippert", "frisch", "fritsch", "bernays", "longerich", "glücks",
+    "maria", "alfred", "max", "kurt", "otto", "wilhelm", "friedrich", "ludwig",
+    "dred", "jim", "von", "de", "van", "della",
+    // Third harvest (remaining corpus people/places). Given names + surnames of
+    // figures, persecutors and relatives; "jesus"/"pius"/"elijah" are religious
+    // proper names; "née" is the name-run particle ("Rosa Parks née McCauley").
+    "ralph", "addie", "ian", "lina", "mae", "margarete", "carole", "cynthia",
+    "denise", "eberhard", "sepp", "elijah", "abernathy", "ralph", "carole",
+    "höss", "pettus", "schellenberg", "kershaw", "blomberg", "bürckel",
+    "jellonnek", "petzel", "abernathy", "jesus", "pius", "née",
+    // Places harvested this pass.
+    "san", "shanghai", "posen", "kassel", "brandenburg", "charlottenburg",
+    "esterwegen", "beaufort", "alberta", "marburg", "tuskegee", "akron",
+    "rochester", "wilmington", "edenton", "ontario", "georgia",
+];
+
+/// Organisations, agencies, and their acronyms harvested from the corpus. These
+/// have no ordinary-word reading, so they resolve to ProperNoun outright and can
+/// head a bare noun-phrase subject ("the SS arrested", "the NSDAP banned").
+const ORGANIZATIONS: &[&str] = &[
+    "sa", "ss", "sd", "rsha", "nsdap", "gestapo", "reichstag", "wehrmacht",
+    "freikorps", "sturmabteilung", "totenkopf", "einsatzgruppen", "kripo",
+    "nsdap", "kpd", "sclc", "sncc", "naacp", "fbi", "cia", "lgbt", "kkk",
+    "mossad", "wikipedia", "cointelpro", "rkpa", "gau", "kripo", "sipo",
 ];
 
 /// Register every curated/harvested name as a `ProperNoun`. A name already known
@@ -104,7 +140,8 @@ const CORPUS_FIGURES: &[&str] = &[
 /// secondary type, so its primary reading is untouched. Returns the number of
 /// distinct tokens that carry a ProperNoun reading afterwards.
 pub fn load_names(lexicon: &mut Lexicon) {
-    let groups: [&[&str]; 5] = [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, CORPUS_FIGURES];
+    let groups: [&[&str]; 6] =
+        [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, CORPUS_FIGURES, ORGANIZATIONS];
     for group in groups {
         for &name in group {
             // Don't stack duplicate ProperNoun tags when a token appears in more

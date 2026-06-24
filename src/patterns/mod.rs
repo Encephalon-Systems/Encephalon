@@ -247,6 +247,11 @@ mod log_gaps;
 mod prose_frames;
 mod prose_copular;
 mod prose_dates;
+mod prose_coord;
+mod prose_extra;
+mod prose_ditransitive;
+mod prose_objcomp;
+mod prose_predicative;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -525,6 +530,22 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
 
     // Clauses with date/place adjuncts ("he died on June 15 1897 in Boston").
     prose_dates::load(lexicon);
+
+    // Clauses with a coordinated object ("he studied law and medicine").
+    prose_coord::load(lexicon);
+
+    // NP-fragment titles, measure predicates, coordinated passives, two-PP frames.
+    prose_extra::load(lexicon);
+
+    // Double-object (ditransitive) clauses: "gave women the vote".
+    prose_ditransitive::load(lexicon);
+
+    // Object-complement clauses: "the people elected him president".
+    prose_objcomp::load(lexicon);
+
+    // Predicate-nominal copular with post-copula adverb / trailing PP:
+    // "Douglass was also a committed advocate for women's rights".
+    prose_predicative::load(lexicon);
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }

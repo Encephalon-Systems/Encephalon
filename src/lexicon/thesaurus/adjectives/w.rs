@@ -476,5 +476,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("wireless", adj("operating without connecting wires or cables",
             &["cordless", "untethered", "radio", "over-the-air"],
             &["wired", "cabled"])),
+        ("wartime", adj("relating to or occurring during a period of war",
+            &["combat", "military"],
+            &["peacetime"])),
     ]
 }

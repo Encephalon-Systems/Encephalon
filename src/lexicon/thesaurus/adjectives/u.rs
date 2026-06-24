@@ -1019,5 +1019,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("umbilical", adj("relating to the navel or a vital connecting link",
             &["connecting", "central", "linking"],
             &[])),
+        ("unpunished", adj("not having received a deserved penalty",
+            &["unpenalized", "scot-free", "uncensured"],
+            &["punished"])),
     ]
 }

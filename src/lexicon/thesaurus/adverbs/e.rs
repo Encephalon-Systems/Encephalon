@@ -185,5 +185,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("exteriorly", adv("on or from the outside",
             &["externally", "outwardly"],
             &["interiorly", "internally"])),
+        ("explosively", adv("in a sudden, violent, or rapidly expanding way",
+            &["suddenly", "violently", "dramatically"],
+            &["gradually", "quietly"])),
     ]
 }

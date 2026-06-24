@@ -623,5 +623,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("ethnic", adj("relating to a group with a common national or cultural tradition",
             &["cultural", "racial", "national"],
             &[])),
+        ("earliest", adj("first in time or order; most remote in the past",
+            &["first", "initial", "original", "foremost"],
+            &["latest", "last"])),
+        ("eldest", adj("oldest, especially of three or more people in a family",
+            &["oldest", "firstborn", "senior"],
+            &["youngest"])),
     ]
 }

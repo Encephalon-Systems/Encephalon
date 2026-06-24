@@ -70,7 +70,10 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     count += add(lexicon, &[
         "alongside", "abreast", "ahead", "behind", "beside",
         "beyond", "across", "through", "throughout",
-        "among", "between", "amidst", "amid", "amongst", "betwixt",
+        // among/between/amid(st)/amongst/betwixt are essentially always
+        // prepositions in prose ("among them", "between us"); registering them as
+        // adverbs made the resolver prefer the adverb reading and broke every PP
+        // built on them. They remain in the preposition registry.
         "opposite", "facing", "confronting",
         "fore", "aft", "port", "starboard",
         "leeward", "windward", "seaward", "landward",

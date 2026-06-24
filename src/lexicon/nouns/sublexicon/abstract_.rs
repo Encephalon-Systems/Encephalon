@@ -28,6 +28,36 @@ pub fn load(lexicon: &mut Lexicon) {
     load_science(lexicon);
     load_art(lexicon);
     load_philosophy(lexicon);
+    load_corpus_extra(lexicon);
+}
+
+/// Corpus-harvested common nouns (biographical/historical prose) whose thesaurus
+/// entries live in `thesaurus/nouns/history.rs`. `democrat`/`deed`/`standard`
+/// already had thesaurus entries; the rest are added there alongside this.
+fn load_corpus_extra(lexicon: &mut Lexicon) {
+    add_many(lexicon, &[
+        "democrat", "deed", "standard", "corps", "emphasis", "hierarchy",
+        "memoir", "attitude", "cult", "uniform", "klansman", "prostitute",
+        "degeneracy", "birthday", "mountaintop", "deportation", "informant",
+        "hypocrisy", "hubris", "origin", "refusal", "martyrdom", "atrocity",
+        // Verb-homographs that lacked a noun reading, so "the crowd"/"the vote"/
+        // "the name" mis-tagged as verbs after a determiner (rule 1d needs a noun
+        // reading to fire). Audit-harvested from history_files.
+        "crowd", "vote", "title", "farm", "name", "address", "text", "copy",
+        "post", "panic",
+        // Second audit pass (files 18-31) — more verb-only homographs.
+        "release", "promise", "charge", "retreat", "conflict", "exile",
+        "command", "control", "rise", "fall", "reform", "decrease", "blow",
+        // Third audit pass (files 32-51).
+        "fight", "assault", "medal",
+        // Fourth audit pass (files 52-61).
+        "way", "process", "traffic", "visit", "source", "pledge", "mail",
+        "gospel", "account",
+        // Fifth audit pass (files 62-71).
+        "legacy", "bomb", "blast", "arrest",
+        // Final audit pass (files 72-81).
+        "attempt", "watershed", "lash",
+    ]);
 }
 
 fn load_emotions(lexicon: &mut Lexicon) {
@@ -214,6 +244,12 @@ fn load_society(lexicon: &mut Lexicon) {
         "right", "rights", "role", "status", "rank", "office",
         "antisemitism", "homophobia", "xenophobia", "nationalism", "extremism",
         "putsch", "coup", "reich", "background", "transcript",
+        "accusation", "characterization", "euthanasia", "manhunt", "olympics",
+        "tactic", "burial", "assembly", "inspectorate", "contingent",
+        "affair", "duty", "ethos", "hatred", "lifetime", "custody",
+        "intercourse", "clique", "series", "material", "triangle", "demographic",
+        "advocate", "impact", "nickname", "exploit", "ordeal",
+        "transformation", "transit", "awakening",
     ]);
 }
 
