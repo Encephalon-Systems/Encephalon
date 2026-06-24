@@ -34,11 +34,17 @@ pub fn load(lexicon: &mut Lexicon) {
 
     for (sl, ss) in subjects {
         for (hl, ht) in heads {
-            // Predicate-nominal core: subject + be + (adverb) + det + (adj) + noun.
+            // Predicate-nominal core: subject + be + (adverb) + (det) + (adj) +
+            // noun. The determiner is optional so a bare predicate nominal — a role
+            // or mass noun ("Justice is love", "he is president", "they are
+            // friends") — also matches, not only "is a leader".
             let mut core: Vec<Slot> = ss.iter().map(|t| r(t.clone())).collect();
             core.push(r(VerbBe));
             core.push(o(Adverb));
-            core.push(r(Determiner));
+            core.push(o(Determiner));
+            // A degree adverb may sit between the determiner and the adjective
+            // ("the MOST influential abolitionist", "a VERY large house").
+            core.push(o(Adverb));
             core.push(o(Adjective));
             core.push(r(ht.clone()));
             lexicon.add_pattern_with_purpose(

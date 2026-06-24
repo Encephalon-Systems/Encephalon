@@ -180,6 +180,27 @@ fn main() {
         return;
     }
 
+    // MFAIL mode: dump the failing stride-6 all-known full sentences — exactly the
+    // ones the metric counts as invalid — so fixes can target the measured sample.
+    if mode == "mfail" {
+        const STRIDE: usize = 6;
+        let mut all: Vec<&String> = Vec::new();
+        for (_p, doc) in &files { all.extend(doc.sentences.iter()); }
+        let mut n = 0u32;
+        for (i, s) in all.iter().enumerate() {
+            if i % STRIDE != 0 { continue; }
+            if s.split_whitespace().count() < 6 { continue; }
+            if matches!(v.validate(s).result, ValidationResult::Valid) { continue; }
+            let words: Vec<String> = expand_contractions(split_words(&s.to_lowercase()));
+            let tags = lex.resolve_sentence(&words);
+            if words.iter().zip(&tags).any(|(_, t)| matches!(t, WordType::Unknown)) { continue; }
+            n += 1;
+            println!("   - {s}");
+        }
+        println!("\nMFAIL (stride 6): {n} all-known failing full sentences");
+        return;
+    }
+
     // BUCKETS mode: over a stride sample, classify each rejected all-known
     // sentence by a dominant structural feature so we know where the rejection
     // mass actually is (and thus which validator generalization pays off).

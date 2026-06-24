@@ -125,10 +125,12 @@ impl<'a> Validator<'a> {
     /// pattern happens to span the whole thing. This is what lets the engine
     /// parse longer, more deeply combined sentences.
     fn clause_is_valid(&self, words: &[String]) -> bool {
-        // Fresh memo per top-level call; the recursive descent reuses it across
-        // the many overlapping sub-slices it generates (without it the new
-        // participial/reduced-relative/coordination peels branch combinatorially).
-        CLAUSE_MEMO.with(|m| m.borrow_mut().clear());
+        // The memo persists for the whole `validate()` (cleared once at its start),
+        // so the MANY clause_is_valid calls a single sentence makes — coordination,
+        // trailing-adjunct, the comma subset search (up to 2^n), quotation, the
+        // relative-clause splits — share results on overlapping sub-slices instead
+        // of recomputing from scratch. Sound because the key is the depth-
+        // independent word-string and every recursive call is strictly shorter.
         let depth = (words.len() + 1).min(Self::MAX_CLAUSE_DEPTH);
         self.clause_is_valid_depth(words, depth)
     }
@@ -172,14 +174,47 @@ impl<'a> Validator<'a> {
             // subject prepended; "they" agrees with the past tense that dominates
             // such coordinations, so this can accept but not falsely reject much.
             if clauses.len() >= 2 && self.clause_is_valid_depth(&clauses[0], depth - 1) {
+                // Try both a plural ("they") and a singular ("he") restored
+                // subject — a singular-subject serial predicate ("he thrived…, was
+                // elected president, and was valedictorian") needs the singular so
+                // the verb agreement ("was") holds.
                 let restore_subject = |c: &[String]| -> bool {
-                    let mut probe = Vec::with_capacity(c.len() + 1);
-                    probe.push("they".to_string());
-                    probe.extend_from_slice(c);
-                    self.clause_is_valid_depth(&probe, depth - 1)
+                    for pron in ["they", "he"] {
+                        let mut probe = Vec::with_capacity(c.len() + 1);
+                        probe.push(pron.to_string());
+                        probe.extend_from_slice(c);
+                        if self.clause_is_valid_depth(&probe, depth - 1) {
+                            return true;
+                        }
+                    }
+                    false
                 };
                 if clauses[1..].iter().all(|c| restore_subject(c)) {
                     return true;
+                }
+            }
+            // Binary coordination split. "A and B and C" mixes phrase- and
+            // clause-level coordination ("served as a minister and an educator AND
+            // remained a figure" = "[served as a minister and an educator]" +
+            // "[remained a figure]"); splitting on every "and" at once leaves a
+            // stray fragment ("an educator"). Try each coordinator as the single
+            // primary split: the left recurses (absorbing any nested phrase-level
+            // coordination), the right is a clause or a shared-subject predicate.
+            for k in 1..words.len().saturating_sub(1) {
+                if matches!(words[k].as_str(), "and" | "but" | "or" | "nor")
+                    && self.clause_is_valid_depth(&words[..k], depth - 1)
+                {
+                    let right = &words[k + 1..];
+                    if self.clause_is_valid_depth(right, depth - 1) {
+                        return true;
+                    }
+                    for pron in ["they", "he"] {
+                        let mut probe = vec![pron.to_string()];
+                        probe.extend_from_slice(right);
+                        if self.clause_is_valid_depth(&probe, depth - 1) {
+                            return true;
+                        }
+                    }
                 }
             }
         }
@@ -238,6 +273,70 @@ impl<'a> Validator<'a> {
                         return true;
                     }
                 }
+                // General subject normalization. Countless flat frames exist only
+                // for a pronoun subject ("they can help people" ✓ but "the man can
+                // help people" ✗, likewise object-complement, modal-object, etc.).
+                // When the whole pre-verb span is a plain subject noun phrase
+                // (determiner/adjective/noun/number, no conjunction or preposition)
+                // ending in a noun head, replace it with a number-matched pronoun
+                // ("he"/"they") and re-check — collapsing the recurring subject-type
+                // asymmetry in one move. Accept-only; the predicate must still be a
+                // valid clause with the pronoun subject.
+                // The span may also carry a postmodifying prepositional phrase
+                // ("the rights OF black Americans were denied", "members OF his
+                // family were sold", "the leader of the movement spoke") and a
+                // possessive determiner. Number is taken from the FIRST noun (the
+                // head), not the last token (which may be the PP object).
+                let subj_np = |t: &WordType| matches!(t,
+                    WordType::Determiner | WordType::Adjective | WordType::NounSg
+                    | WordType::NounPl | WordType::ProperNoun | WordType::Number
+                    | WordType::Ordinal | WordType::Preposition | WordType::PronounObj
+                    // A pre-nominal adverb-tagged modifier ("EARLY life", "FORMER
+                    // slave", "LATE husband") that is really adjectival.
+                    | WordType::Adverb);
+                let head = tags[..f].iter()
+                    .find(|t| matches!(t, WordType::NounSg | WordType::NounPl
+                        | WordType::ProperNoun));
+                // f >= 1 so a single proper-noun or bare-noun subject is normalized
+                // too ("Henson resolved to escape" → "he resolved to escape");
+                // pronoun subjects are excluded by subj_np and already validate.
+                if f >= 1
+                    && tags[..f].iter().all(subj_np)
+                    && head.is_some()
+                {
+                    let pron = if matches!(head, Some(WordType::NounPl))
+                        { "they" } else { "he" };
+                    let mut probe = vec![pron.to_string()];
+                    probe.extend_from_slice(&words[f..]);
+                    if self.clause_is_valid_depth(&probe, depth - 1) {
+                        return true;
+                    }
+                }
+            }
+        }
+        // Relative-clause subject headed by a demonstrative/quantifier ("Those who
+        // rise through terror will be consumed", "All who heard him were moved",
+        // "Many that came stayed"): a pronoun-like head (those/these/all/many/…)
+        // plus a who/that/which relative form the subject; the matrix predicate
+        // begins at a later finite verb. For each finite-verb position, replace the
+        // whole subject relative with "they" and re-check the matrix. Accept-only.
+        if words.len() >= 4
+            && matches!(words[0].as_str(),
+                "those" | "these" | "all" | "many" | "some" | "few" | "most"
+                | "several" | "others" | "anyone" | "those")
+            && matches!(words[1].as_str(), "who" | "that" | "which")
+        {
+            let tags = self.lexicon.resolve_sentence(words);
+            for q in 3..words.len() {
+                if matches!(tags[q], WordType::Auxiliary | WordType::VerbBe
+                    | WordType::VerbPast | WordType::VerbSg | WordType::VerbPl)
+                {
+                    let mut probe = vec!["they".to_string()];
+                    probe.extend_from_slice(&words[q..]);
+                    if self.clause_is_valid_depth(&probe, depth - 1) {
+                        return true;
+                    }
+                }
             }
         }
         // Bare mass/abstract-noun subject ("Slavery was still legal", "Freedom
@@ -264,6 +363,22 @@ impl<'a> Validator<'a> {
             } else if matches!(tags.first(), Some(WordType::NounSg | WordType::NounPl)) {
                 let mut probe = vec!["the".to_string()];
                 probe.extend_from_slice(words);
+                if self.clause_is_valid_depth(&probe, depth - 1) {
+                    return true;
+                }
+            }
+            // Gerund subject ("Suffering can educate", "Reading broadens the mind",
+            // "Fighting changed him"): a sentence-initial -ing form followed by a
+            // finite verb or modal is the clause subject. Replace it with "it" and
+            // re-check (a leading participial phrase — "Having escaped, he…" — is
+            // handled by the participial peel and is not directly before a finite
+            // verb, so it is untouched).
+            if matches!(tags.first(), Some(WordType::VerbIng))
+                && matches!(tags.get(1), Some(WordType::Auxiliary | WordType::VerbSg
+                    | WordType::VerbPl | WordType::VerbBe | WordType::VerbPast))
+            {
+                let mut probe = vec!["it".to_string()];
+                probe.extend_from_slice(&words[1..]);
                 if self.clause_is_valid_depth(&probe, depth - 1) {
                     return true;
                 }
@@ -489,6 +604,54 @@ impl<'a> Validator<'a> {
                     return true;
                 }
             }
+            // Trailing coordinated prepositional phrase ("a record of slavery AND
+            // of the precarious condition", "for the rights AND for the education",
+            // "in religion AND in philosophy"): a conjunction followed by a second
+            // preposition-headed phrase, with the part before it a valid clause.
+            for c in (2..words.len() - 1).rev() {
+                if matches!(tags[c], WordType::Conjunction)
+                    && matches!(tags.get(c + 1), Some(WordType::Preposition))
+                    && Self::is_np_tail(&tags[c + 2..])
+                    && self.clause_is_valid_depth(&words[..c], depth - 1)
+                {
+                    return true;
+                }
+            }
+            // Trailing coordinated infinitive / verb phrase ("wanted to free the
+            // slaves AND to educate them", "pressed Lincoln to make peace AND to
+            // enlist soldiers", "fought to win AND to be free"): a conjunction
+            // followed by a "to"+verb infinitive (no finite verb in the conjunct),
+            // with the part before it a valid clause. Peel the coordinated conjunct.
+            for c in (2..words.len() - 2).rev() {
+                if !matches!(tags[c], WordType::Conjunction) || words[c + 1] != "to" {
+                    continue;
+                }
+                let is_finite = |t: &WordType| matches!(t,
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbBe
+                    | WordType::Auxiliary);
+                if matches!(tags[c + 2], WordType::VerbBase)
+                    && !tags[c + 1..].iter().any(is_finite)
+                    && self.clause_is_valid_depth(&words[..c], depth - 1)
+                {
+                    return true;
+                }
+            }
+            // Fronted infinitive purpose clause ("To secure freedom, they fought
+            // hard", "To escape slavery, he fled north"): a sentence-initial
+            // "to"+verb infinitive phrase up to the main-clause subject, then a full
+            // clause. Split where the matrix subject + finite verb begins.
+            if words[0] == "to" && matches!(tags.get(1), Some(WordType::VerbBase)) {
+                for k in 3..words.len() - 1 {
+                    if matches!(tags[k],
+                        WordType::PronounSubj | WordType::PronounSg3
+                        | WordType::ProperNoun | WordType::Determiner
+                        | WordType::NounSg | WordType::NounPl)
+                        && self.clause_is_valid_depth(&words[k..], depth - 1)
+                    {
+                        return true;
+                    }
+                }
+            }
             // Reduced relative / participial post-modifier on a noun ("a woman
             // named Nancy", "barriers facing testimony", "an injury sustained in
             // his youth", "members of his family sold away"): a participle right
@@ -623,6 +786,14 @@ impl<'a> Validator<'a> {
                     || (after_noun && matches!(words[p].as_str(), "whom" | "which"));
                 if gap_rel {
                     for q in (p + 2)..=words.len() {
+                        // The matrix resumes with its (finite) verb after the
+                        // relative clause, so only split where words[q] starts the
+                        // matrix predicate — O(n) candidate splits, not O(n²).
+                        if q < words.len() && !matches!(tags[q],
+                            WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+                            | WordType::VerbBe | WordType::Auxiliary) {
+                            continue;
+                        }
                         // subject-gap reading
                         let mut subj = vec!["they".to_string()];
                         subj.extend_from_slice(&words[p + 1..q]);
@@ -641,6 +812,92 @@ impl<'a> Validator<'a> {
                             return true;
                         }
                     }
+                }
+            }
+            // Reduced (contact) object relative — no relativiser ("the book she
+            // wrote sold widely", "the people he led found freedom", "the speech
+            // [that] he delivered"). A head noun directly followed by a NEW clause
+            // subject (a subject pronoun or a proper noun) begins an object-gap
+            // relative whose object is the head. For each end q, the body
+            // words[p..q] + a dummy object must be a valid clause and the matrix
+            // (head + words[q..]) must validate. Object gap only (a reduced subject
+            // relative is ungrammatical), and the new subject must differ from an
+            // apposition (a determiner-less proper name right after a role noun is
+            // handled by the apposition collapse, which the matrix re-check covers).
+            for p in 2..words.len().saturating_sub(1) {
+                if !matches!(tags[p - 1],
+                    WordType::NounSg | WordType::NounPl | WordType::ProperNoun) {
+                    continue;
+                }
+                if !matches!(tags[p],
+                    WordType::PronounSubj | WordType::PronounSg3 | WordType::ProperNoun) {
+                    continue;
+                }
+                for q in (p + 2)..=words.len() {
+                    // Only split where the matrix predicate (a finite verb) resumes.
+                    if q < words.len() && !matches!(tags[q],
+                        WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+                        | WordType::VerbBe | WordType::Auxiliary) {
+                        continue;
+                    }
+                    let mut body = words[p..q].to_vec();
+                    body.push("it".to_string());
+                    if !self.clause_is_valid_depth(&body, depth - 1) {
+                        continue;
+                    }
+                    let mut matrix = words[..p].to_vec();
+                    matrix.extend_from_slice(&words[q..]);
+                    if matrix.len() >= 2 && self.clause_is_valid_depth(&matrix, depth - 1) {
+                        return true;
+                    }
+                }
+            }
+            // Zero-"that" complement clause ("he believed slavery was wrong", "she
+            // knew the war would end", "they hoped he would win", "Congress ruled
+            // the law was void"): a clause-taking verb directly followed by an
+            // embedded clause with no complementiser. Split right after the verb;
+            // the matrix (subject + verb + a dummy "it" object) and the embedded
+            // clause must each validate. Gated to a set of complement-taking verbs
+            // so it does not fire on a plain transitive ("he saw the dog"); O(n).
+            const CLAUSE_VERBS: &[&str] = &[
+                "believed", "believes", "believe", "knew", "knows", "know",
+                "thought", "thinks", "think", "said", "says", "say", "hoped",
+                "hopes", "hope", "felt", "feels", "feel", "realized", "realizes",
+                "realize", "argued", "argues", "argue", "claimed", "claims",
+                "claim", "insisted", "insists", "recognized", "recognizes",
+                "recognize", "decided", "decides", "heard", "hears", "showed",
+                "shows", "found", "finds", "suggested", "suggests", "maintained",
+                "maintains", "declared", "declares", "assumed", "assumes",
+                "asserted", "asserts", "understood", "understands", "agreed",
+                "agrees", "remembered", "remembers", "supposed", "supposes",
+                "feared", "fears", "wished", "discovered", "discovers", "concluded",
+                "concludes", "proved", "proves", "explained", "explains", "revealed",
+                "reveals", "stated", "states", "noted", "notes", "reported",
+                "reports", "added", "adds", "held", "holds", "ruled", "rules",
+                "announced", "announces", "confirmed", "confirms", "denied",
+                "denies", "admitted", "admits", "observed", "observes", "warned",
+                "warns", "predicted", "predicts", "learned", "learns", "wrote",
+                "writes", "ensured", "ensures", "feels",
+            ];
+            for k in 1..words.len().saturating_sub(2) {
+                if !CLAUSE_VERBS.contains(&words[k].as_str())
+                    || !matches!(tags[k], WordType::VerbPast | WordType::VerbSg
+                        | WordType::VerbPl | WordType::VerbBase)
+                {
+                    continue;
+                }
+                if !matches!(tags[k + 1],
+                    WordType::PronounSubj | WordType::PronounSg3 | WordType::ProperNoun
+                    | WordType::Determiner | WordType::NounSg | WordType::NounPl) {
+                    continue;
+                }
+                if !self.clause_is_valid_depth(&words[k + 1..], depth - 1) {
+                    continue;
+                }
+                let mut matrix = words[..k + 1].to_vec();
+                matrix.push("it".to_string());
+                if self.clause_is_valid_depth(&matrix, depth - 1) {
+                    return true;
                 }
             }
             // Phrasal-verb particle mid-clause ("grew up working the land", "set
@@ -696,6 +953,97 @@ impl<'a> Validator<'a> {
                     return true;
                 }
             }
+            // Passive object-complement with a retained predicate noun ("he was
+            // elected president", "she was named chairman", "he was made leader",
+            // "he was appointed the first director"): the passive of an
+            // elect/name/make object-complement keeps a bare predicate nominal that
+            // no passive frame spans. If the clause contains a "be" and ends in a
+            // (optionally determined/adjective-modified) noun right after a past
+            // participle, drop that predicate nominal and re-check the bare passive
+            // ("he was elected"). Accept-only.
+            if words.len() >= 3
+                && tags.iter().any(|t| matches!(t, WordType::VerbBe))
+            {
+                let last = words.len() - 1;
+                if matches!(tags[last], WordType::NounSg | WordType::NounPl) {
+                    // Skip back over an optional adjective and determiner.
+                    let mut j = last;
+                    if j > 0 && matches!(tags[j - 1], WordType::Adjective) { j -= 1; }
+                    if j > 0 && matches!(tags[j - 1], WordType::Determiner) { j -= 1; }
+                    if j > 0 && matches!(tags[j - 1], WordType::VerbPast)
+                        && self.clause_is_valid_depth(&words[..j], depth - 1)
+                    {
+                        return true;
+                    }
+                }
+            }
+            // "not (only/just) X but (also) Y" / "not as X but as Y" correlative
+            // ("a speaker not only for abolition but for education", "remembered
+            // not as a hero but as a villain"): drop the "not … but" span, leaving
+            // the second conjunct ("a speaker for education", "remembered as a
+            // villain"), and re-check. Accept-only.
+            for k in 1..words.len().saturating_sub(2) {
+                if words[k] != "not" {
+                    continue;
+                }
+                if let Some(rel_m) = words[k + 1..].iter().position(|w| w == "but") {
+                    let m = k + 1 + rel_m;
+                    let mut spliced: Vec<String> = words[..k].to_vec();
+                    spliced.extend_from_slice(&words[m + 1..]);
+                    if spliced.len() >= 2 && self.clause_is_valid_depth(&spliced, depth - 1) {
+                        return true;
+                    }
+                }
+            }
+            // Trailing infinitival complement ("they were forced TO witness the
+            // event", "he was made TO confess", "she was the first TO arrive", "they
+            // fought TO win"): a "to"+base-verb infinitive closing the clause is a
+            // complement/adjunct on what precedes. Drop from "to" to the end and
+            // re-check the head clause ("they were forced"). Accept-only.
+            for k in 1..words.len().saturating_sub(1) {
+                if words[k] == "to"
+                    && matches!(tags.get(k + 1), Some(WordType::VerbBase | WordType::VerbPl))
+                    && self.clause_is_valid_depth(&words[..k], depth - 1)
+                {
+                    return true;
+                }
+            }
+            // Sentence-initial coordinating conjunction ("And that is all it is
+            // about", "But we go up together", "So the struggle continued", "Yet he
+            // persevered"): spoken and informal prose constantly opens a sentence
+            // with a coordinator joining it to the previous one. Drop a leading
+            // and/but/so/or/yet/nor and re-check the remainder. Accept-only.
+            if words.len() >= 3
+                && matches!(words[0].as_str(),
+                    "and" | "but" | "so" | "or" | "yet" | "nor")
+                && self.clause_is_valid_depth(&words[1..], depth - 1)
+            {
+                return true;
+            }
+            // Trailing adverb ("he is happy to join you TODAY", "they marched ON",
+            // "she succeeded EVENTUALLY", "he spoke THEN"): a clause-final adverb is
+            // an adjunct on the whole clause. Drop it and re-check. Accept-only.
+            if words.len() >= 3 && matches!(tags[words.len() - 1], WordType::Adverb)
+                && self.clause_is_valid_depth(&words[..words.len() - 1], depth - 1)
+            {
+                return true;
+            }
+            // Split infinitive ("declined to formally endorse it", "wanted to
+            // greatly improve conditions", "promised to never surrender"): an
+            // adverb wedged between the infinitive marker "to" and its base verb.
+            // Drop the adverb and re-check so the "to"+verb infinitive is contiguous.
+            for k in 1..words.len() - 1 {
+                if words[k - 1] == "to"
+                    && matches!(tags[k], WordType::Adverb)
+                    && matches!(tags[k + 1], WordType::VerbBase | WordType::VerbPl)
+                {
+                    let mut spliced: Vec<String> = words[..k].to_vec();
+                    spliced.extend_from_slice(&words[k + 1..]);
+                    if self.clause_is_valid_depth(&spliced, depth - 1) {
+                        return true;
+                    }
+                }
+            }
             // Trailing "to" + gerund adjunct ("devoted her life to caring for the
             // poor", "committed herself to ending slavery"): the preposition "to"
             // with a gerundial object closes the clause. Peel it (no finite verb in
@@ -727,6 +1075,61 @@ impl<'a> Validator<'a> {
                     let mut spliced: Vec<String> = words[..k].to_vec();
                     spliced.extend_from_slice(&words[k + 1..]);
                     if self.clause_is_valid_depth(&spliced, depth - 1) {
+                        return true;
+                    }
+                }
+            }
+            // Possessive modifier inside a noun phrase ("a bachelor's degree", "a
+            // master's degree", "the nation's history", "a mother's love"): a
+            // possessive determiner (the 's clitic, tagged Determiner) sitting
+            // between an outer determiner/adjective and the head noun is a modifier
+            // of that head. Drop it ("a bachelor's degree" → "a degree") and
+            // re-check — two stacked determiners otherwise match no flat NP.
+            for k in 1..words.len() - 1 {
+                if matches!(tags[k], WordType::Determiner)
+                    && (words[k].ends_with("'s") || words[k].ends_with("\u{2019}s"))
+                    && matches!(tags[k - 1], WordType::Determiner | WordType::Adjective)
+                    && matches!(tags[k + 1], WordType::NounSg | WordType::NounPl
+                        | WordType::Adjective)
+                {
+                    let mut spliced: Vec<String> = words[..k].to_vec();
+                    spliced.extend_from_slice(&words[k + 1..]);
+                    if self.clause_is_valid_depth(&spliced, depth - 1) {
+                        return true;
+                    }
+                }
+            }
+            // Free relative as a nominal ("in what is now Ontario", "did what they
+            // wanted", "what he believed was true"): a "what"/"whatever" not at the
+            // sentence start, after a preposition or verb, heads a free relative
+            // clause that functions as a noun phrase. Replace "what" + its clause
+            // body (which must validate as a clause) with a placeholder "it" and
+            // re-check; try each body end.
+            for k in 1..words.len().saturating_sub(2) {
+                if !matches!(words[k].as_str(), "what" | "whatever")
+                    || !matches!(tags[k - 1],
+                        WordType::Preposition | WordType::VerbPast | WordType::VerbSg
+                        | WordType::VerbPl | WordType::VerbBase | WordType::VerbBe) {
+                    continue;
+                }
+                for q in (k + 2)..=words.len() {
+                    // body = the free-relative clause after "what"; it has a gap
+                    // (subject or object), so try both a "they"-subject and an
+                    // "it"-object filling, like the relative handling.
+                    let mut subj_it = vec!["it".to_string()];
+                    subj_it.extend_from_slice(&words[k + 1..q]);
+                    let mut objb = words[k + 1..q].to_vec();
+                    objb.push("it".to_string());
+                    let body_ok = self.clause_is_valid_depth(&words[k + 1..q], depth - 1)
+                        || (subj_it.len() >= 2 && self.clause_is_valid_depth(&subj_it, depth - 1))
+                        || self.clause_is_valid_depth(&objb, depth - 1);
+                    if !body_ok {
+                        continue;
+                    }
+                    let mut probe: Vec<String> = words[..k].to_vec();
+                    probe.push("it".to_string());
+                    probe.extend_from_slice(&words[q..]);
+                    if self.clause_is_valid_depth(&probe, depth - 1) {
                         return true;
                     }
                 }
@@ -820,6 +1223,20 @@ impl<'a> Validator<'a> {
         if !(2..=8).contains(&n) {
             return false;
         }
+        // Comma splice / asyndetic coordination of independent clauses ("You may
+        // rejoice, I must mourn"; "I came, I saw, I conquered"; "Now is the time,
+        // and the time is now"): every segment is itself a valid clause (or a
+        // droppable adjunct), and at least two are full clauses.
+        {
+            let mut clause_count = 0usize;
+            let all_ok = segments.iter().all(|seg| {
+                if self.clause_is_valid(seg) { clause_count += 1; true }
+                else { self.is_adjunct_segment(seg) }
+            });
+            if all_ok && clause_count >= 2 {
+                return true;
+            }
+        }
         // Serial predicate coordination across commas ("He grew up working the
         // land, married Anne Hampton in 1829, and raised three children"): the
         // first segment is a full clause, and each later segment is either an
@@ -871,6 +1288,17 @@ impl<'a> Validator<'a> {
         if words.is_empty() {
             return true;
         }
+        // Parenthetical discourse markers ("You see, …", "You know, …", "I mean,
+        // …", "Of course, …") are set off by commas and carry no clause content,
+        // even though they contain a verb. Common in the speech corpora. Drop them.
+        const DISCOURSE_MARKERS: &[&str] = &[
+            "you see", "you know", "i mean", "i think", "i believe", "i suppose",
+            "mind you", "of course", "in fact", "after all", "to be sure",
+            "as you know", "you understand", "let me tell you",
+        ];
+        if DISCOURSE_MARKERS.contains(&words.join(" ").as_str()) {
+            return true;
+        }
         let tags = self.lexicon.resolve_sentence(words);
         if Self::is_np_tail(&tags) {
             return true;
@@ -885,6 +1313,28 @@ impl<'a> Validator<'a> {
         if !has_verb {
             return true;
         }
+        // Appositive noun phrase that only LOOKS like a clause because of an
+        // embedded gerund or relative clause ("an extraordinary achievement of
+        // planning", "the same disease that had killed his daughter", "a refuge for
+        // fugitives fleeing slavery"). If it opens with a determiner/adjective and
+        // has no finite verb of its own — every finite verb, if any, sits inside a
+        // relative clause introduced by a relativiser — it is an NP, so droppable.
+        if matches!(tags[0], WordType::Determiner | WordType::Adjective) {
+            let first_finite = tags.iter().position(|t| matches!(t,
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+                | WordType::VerbBe));
+            match first_finite {
+                None => return true,
+                Some(p) => {
+                    let rel_before = words[..p].iter().any(|w| matches!(w.as_str(),
+                        "that" | "which" | "who" | "whom" | "whose" | "where"
+                        | "when"));
+                    if rel_before {
+                        return true;
+                    }
+                }
+            }
+        }
         let w0 = words[0].as_str();
         matches!(tags[0],
             WordType::Preposition | WordType::Conjunction | WordType::QuestionWord
@@ -896,6 +1346,8 @@ impl<'a> Validator<'a> {
 
     pub fn validate(&self, sentence: &str) -> ValidationDetails {
         let start = std::time::Instant::now();
+        // One fresh clause memo per sentence, shared across all the fallback paths.
+        CLAUSE_MEMO.with(|m| m.borrow_mut().clear());
         let lower = downcase_atom(sentence);
         let words = expand_contractions(split_words(&lower));
 
@@ -1142,6 +1594,32 @@ impl<'a> Validator<'a> {
             if np_only && has_head && has_connector {
                 pattern_matches.push("np_fragment".to_string());
                 has_match = true;
+            }
+        }
+
+        // Semicolon-joined independent clauses ("Forgiveness is not an occasional
+        // act; it is a permanent attitude", "He was convicted; decades later he was
+        // exonerated"). A semicolon separates full clauses, so split on it and
+        // accept when every part is itself valid (each part may in turn use the
+        // comma-structure path). Accept-only.
+        if !has_match && !is_question && !has_unknowns && sentence.contains(';') {
+            let parts: Vec<&str> = sentence.split(';').collect();
+            if parts.len() >= 2 {
+                let all_ok = parts.iter().all(|p| {
+                    let pw = expand_contractions(split_words(&downcase_atom(p)));
+                    if pw.len() < 2 { return false; }
+                    self.clause_is_valid(&pw) || (p.contains(',') && {
+                        let segs: Vec<Vec<String>> = p.split(',')
+                            .map(|s| expand_contractions(split_words(&downcase_atom(s))))
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        self.comma_structure_valid(&segs)
+                    })
+                });
+                if all_ok {
+                    pattern_matches.push("semicolon_clauses".to_string());
+                    has_match = true;
+                }
             }
         }
 

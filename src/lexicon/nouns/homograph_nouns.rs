@@ -46,6 +46,10 @@ const HOMOGRAPH_NOUNS: &[&str] = &[
     "type", "urge", "wail", "wander", "want", "warn", "wash", "waste", "wear",
     "weave", "weep", "whip", "whisper", "whistle", "wreck", "yawn", "yell",
     "yield",
+    // Second sweep (full-sentence audit toward 40%).
+    "approach", "love", "concern", "doubt", "fear", "hope", "care", "stand",
+    // Third sweep (stride-6 audit toward 45%).
+    "sacrifice", "answer", "witness", "purchase", "pardon",
 ];
 
 pub fn load(lexicon: &mut Lexicon) {

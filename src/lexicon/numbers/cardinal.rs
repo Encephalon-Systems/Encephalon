@@ -53,7 +53,15 @@ pub fn is_number(word: &str) -> bool {
 
     BASIC_NUMBERS.contains(&word_lower.as_str()) ||
     SCALE_NUMBERS.contains(&word_lower.as_str()) ||
-    (word_lower.contains('-') && word_lower.split('-').count() == 2) ||
+    // A hyphenated word is a number only when BOTH halves are themselves numbers
+    // ("twenty-five", "thirty-second") — not any hyphenated compound, or
+    // "self-sufficient" / "anti-slavery" / "well-known" mis-tag as Number.
+    ({
+        let parts: Vec<&str> = word_lower.split('-').collect();
+        parts.len() == 2
+            && parse_number_value(parts[0]).is_some()
+            && parse_number_value(parts[1]).is_some()
+    }) ||
     is_digit_numeral(&word_lower)
 }
 

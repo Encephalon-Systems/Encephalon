@@ -214,7 +214,7 @@ fn load_communication(lexicon: &mut Lexicon) {
 
 fn load_society(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
-        "society", "culture", "civilization", "humanity", "mankind", "people",
+        "society", "culture", "civilization", "humanity", "mankind",
         "economy", "market", "industry", "commerce", "trade", "business",
         "politics", "government", "policy", "law", "regulation", "rule",
         "democracy", "republic", "monarchy", "dictatorship", "oligarchy", "anarchy",

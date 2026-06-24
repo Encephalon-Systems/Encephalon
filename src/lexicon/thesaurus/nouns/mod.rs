@@ -32,12 +32,14 @@ mod places;
 mod abstractions;
 mod people;
 mod history;
+mod diseases;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = general::entries();
     v.extend(living_things::entries());
     v.extend(inanimate::entries());
     v.extend(health::entries());
+    v.extend(diseases::entries());
     v.extend(body::entries());
     v.extend(transport::entries());
     v.extend(occupations::entries());

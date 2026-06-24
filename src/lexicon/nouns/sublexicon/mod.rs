@@ -4,6 +4,7 @@ mod abstract_;
 mod animals;
 mod body;
 mod bulk;
+mod diseases;
 mod food;
 mod health;
 mod nature;
@@ -27,6 +28,7 @@ pub fn load_sublexicon(lexicon: &mut Lexicon) {
     animals::load(lexicon);
     transport::load(lexicon);
     health::load(lexicon);
+    diseases::load(lexicon);
     bulk::load(lexicon);
 
     println!("   ✓ Noun sublexicons loaded");

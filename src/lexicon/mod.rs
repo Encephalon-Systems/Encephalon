@@ -367,6 +367,16 @@ impl Lexicon {
             verb_type
         } else if numbers::is_number(word) {
             WordType::Number
+        } else if word.contains('-')
+            && word.chars().any(|c| c.is_alphabetic())
+            && !word.ends_with('s')
+        {
+            // A hyphenated compound that is neither a number nor a registered word
+            // is, in prose, almost always an attributive adjective
+            // ("self-sufficient", "anti-slavery", "free-born", "well-known",
+            // "hard-won", "nineteenth-century"). The trailing-"s" exclusion leaves
+            // plural hyphenated nouns ("co-conspirators") out of the adjective bin.
+            WordType::Adjective
         } else {
             WordType::Unknown
         };
@@ -481,7 +491,19 @@ impl Lexicon {
         // verb / singular noun. Agreement is then verified in match_slots.
         let has_s_suffix = |w: &str| w.ends_with('s') && !w.ends_with("ss");
         let verb_form = |w: &str| if has_s_suffix(w) { WordType::VerbSg } else { WordType::VerbPl };
-        let noun_form = |w: &str| if has_s_suffix(w) { WordType::NounPl } else { WordType::NounSg };
+        // Irregular plurals have no "-s", so the suffix test would wrongly call
+        // them singular ("people", "children", "men"). Pin the common ones plural.
+        let noun_form = |w: &str| {
+            const IRREGULAR_PLURALS: &[&str] = &[
+                "people", "children", "men", "women", "mice", "feet", "teeth",
+                "geese", "oxen", "police", "clergy", "cattle", "folk",
+            ];
+            if has_s_suffix(w) || IRREGULAR_PLURALS.contains(&w) {
+                WordType::NounPl
+            } else {
+                WordType::NounSg
+            }
+        };
 
         let is_finite = |t: &WordType| matches!(t,
             WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast | WordType::VerbBe);
@@ -530,6 +552,171 @@ impl Lexicon {
                 | WordType::Auxiliary | WordType::Preposition);
             if !next_is_head && prev_licenses_obj {
                 tags[i] = WordType::PronounObj;
+            }
+        }
+
+        // 0-dem. Demonstrative determiner. "this"/"that"/"these"/"those" before a
+        //    noun or adjective head a noun phrase ("this address", "that decision",
+        //    "these people"), but the resolver may pick PronounSubj (the bare "this
+        //    works" reading). Before a noun/adjective they are determiners. (A bare
+        //    demonstrative subject — "this is good" — is not followed by such a head
+        //    and stays a pronoun.)
+        // (Only this/these/those — "that" is excluded because it is also the
+        // complementiser/relativiser "in order that all could hear", "the law that
+        // Congress passed", which must not be retagged to a determiner.)
+        for i in 0..words.len().saturating_sub(1) {
+            if matches!(words[i].as_str(), "this" | "these" | "those")
+                && !matches!(tags[i], WordType::Determiner)
+                && matches!(tags[i + 1],
+                    WordType::NounSg | WordType::NounPl | WordType::Adjective)
+            {
+                tags[i] = WordType::Determiner;
+            }
+        }
+
+        // 0-mod. Modal auxiliary homograph. "can"/"will"/"may"/"might" are also
+        //    nouns ("a can", "a will") and may resolve to a noun; before a base or
+        //    plural verb they are the modal auxiliary ("the man can educate",
+        //    "they will fight", "she may know"). Guarded by the following verb so a
+        //    genuine noun ("the can", "his will") is untouched.
+        for i in 0..words.len().saturating_sub(1) {
+            if matches!(words[i].as_str(),
+                "can" | "will" | "may" | "might" | "must" | "shall")
+                && !matches!(tags[i], WordType::Auxiliary)
+                && matches!(tags[i + 1], WordType::VerbBase | WordType::VerbPl)
+            {
+                tags[i] = WordType::Auxiliary;
+            }
+        }
+
+        // 0-rel. Relative-clause verb. A verb-homograph noun directly after the
+        //    subject relativiser "who"/"which" heads the relative clause's verb
+        //    ("those who RISE through terror", "people who COUNT", "a force that
+        //    BINDS") — not a noun. Retag to a finite verb when the word has a verb
+        //    reading in the lexicon.
+        for i in 1..words.len() {
+            if matches!(words[i - 1].as_str(), "who" | "which")
+                && matches!(tags[i], WordType::NounSg | WordType::NounPl)
+            {
+                if let Some(types) = self.get_types(&words[i]) {
+                    if types.iter().any(|t| matches!(t, WordType::VerbBase
+                        | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast)) {
+                        tags[i] = if has_s_suffix(&words[i]) {
+                            WordType::VerbSg
+                        } else {
+                            WordType::VerbPl
+                        };
+                    }
+                }
+            }
+        }
+
+        // 0-part. Phrasal-verb particle. A particle ("give UP", "carry OUT", "set
+        //    UP", "the bomb went OFF", "broke DOWN") directly after a verb may
+        //    resolve to a verb of its own (up/out/down also have verb readings),
+        //    splitting one phrasal verb into two. After a verb form it is the
+        //    adverbial particle.
+        // (Only when a SUBJECT precedes the verb — a declarative phrasal verb "he
+        // gave UP", "they carried OUT". A sentence-initial imperative "Hurry up",
+        // "Please sit down" has no subject and is left to the imperative patterns.)
+        for i in 1..words.len() {
+            if matches!(words[i].as_str(),
+                "up" | "out" | "off" | "down" | "over" | "away" | "back"
+                | "along" | "forward" | "apart" | "aside" | "ahead")
+                && matches!(tags[i], WordType::VerbBase | WordType::VerbPl
+                    | WordType::VerbSg | WordType::VerbPast)
+                && matches!(tags[i - 1], WordType::VerbBase | WordType::VerbPl
+                    | WordType::VerbSg | WordType::VerbPast | WordType::VerbIng)
+                && tags[..i - 1].iter().any(|t| matches!(t,
+                    WordType::PronounSubj | WordType::ProperNoun
+                    | WordType::Determiner | WordType::NounSg | WordType::NounPl))
+            {
+                tags[i] = WordType::Adverb;
+            }
+        }
+
+        // 0-one. The numeral "one" as an indefinite determiner ("contains one
+        //    genuine irony", "one man stood", "one final question"). Before an
+        //    adjective or a singular noun it heads the noun phrase like "a/an"; it
+        //    stays a Number before another number ("one hundred") or standing alone.
+        for i in 0..words.len().saturating_sub(1) {
+            if words[i] == "one"
+                && matches!(tags[i], WordType::Number)
+                && matches!(tags[i + 1], WordType::Adjective | WordType::NounSg)
+            {
+                tags[i] = WordType::Determiner;
+            }
+        }
+
+        // 0-ptcp. Attributive past participle. A past-participle verb form between a
+        //    determiner/adjective and a noun head is adjectival ("the FREED slaves",
+        //    "the ENSLAVED people", "a RESPECTED leader", "the ACCUSED men"), not
+        //    the clause's finite verb. Restricted to a determiner/adjective on the
+        //    left so a real subject+verb ("the man WALKED", "he quickly RAN home")
+        //    is untouched.
+        for i in 1..words.len().saturating_sub(1) {
+            if matches!(tags[i], WordType::VerbPast)
+                && matches!(tags[i - 1], WordType::Determiner | WordType::Adjective)
+                && matches!(tags[i + 1], WordType::NounSg | WordType::NounPl
+                    | WordType::Adjective)
+            {
+                tags[i] = WordType::Adjective;
+            }
+        }
+
+        // 0-sup. Superlative/degree "most"/"least". Before an adjective, adverb, or
+        //    a participle used adjectivally ("the MOST influential abolitionist",
+        //    "the MOST widely known leader", "the LEAST likely outcome"), these are
+        //    degree adverbs, not the quantifier noun. Left as-is before a bare noun
+        //    ("most people", "most of them"), where they are quantifiers.
+        for i in 0..words.len().saturating_sub(1) {
+            if matches!(words[i].as_str(), "most" | "least")
+                && !matches!(tags[i], WordType::Adverb)
+                && matches!(tags[i + 1],
+                    WordType::Adjective | WordType::Adverb | WordType::VerbPast)
+            {
+                tags[i] = WordType::Adverb;
+                // A following past participle here is adjectival ("known", "freed",
+                // "respected" leader), not a finite verb.
+                if matches!(tags[i + 1], WordType::VerbPast) {
+                    tags[i + 1] = WordType::Adjective;
+                }
+            }
+        }
+
+        // 0-mon. Month homograph. "May" (a modal) and "March"/"August" (also a
+        //    verb/adjective) are months when directly before a day number
+        //    ("May 29 1851", "March 3", "on August 1"). Retag to the proper noun so
+        //    the date parses instead of reading "may" as a modal auxiliary.
+        for i in 0..words.len().saturating_sub(1) {
+            if matches!(words[i].as_str(), "may" | "march" | "august")
+                && !matches!(tags[i], WordType::ProperNoun)
+                && matches!(tags[i + 1], WordType::Number)
+            {
+                tags[i] = WordType::ProperNoun;
+            }
+        }
+
+        // 0-neg. "no longer" / "no more" adverbial ("it is no longer a choice",
+        //    "they could no longer wait"). "no" resolves to an interjection/
+        //    determiner and "longer"/"more" to a noun, but together they are a
+        //    degree adverbial — tag both Adverb so they don't break the clause.
+        for i in 0..words.len().saturating_sub(1) {
+            if words[i] == "no" && matches!(words[i + 1].as_str(), "longer" | "more") {
+                tags[i] = WordType::Adverb;
+                tags[i + 1] = WordType::Adverb;
+            }
+            // Negative determiner "no" heading a noun phrase ("no contradiction",
+            // "no choice", "no money", "no other option"). It otherwise resolves to
+            // an interjection, which breaks the clause. (The "no longer/more"
+            // adverbial above is handled first and skips this.)
+            else if words[i] == "no"
+                && words[i + 1] != "matter" // concessive "no matter how/what…"
+                && !matches!(tags[i], WordType::Determiner)
+                && matches!(tags[i + 1], WordType::NounSg | WordType::NounPl
+                    | WordType::Adjective)
+            {
+                tags[i] = WordType::Determiner;
             }
         }
 
@@ -787,7 +974,11 @@ impl Lexicon {
                 // subject is the prepositional reading.
                 let prev_verbish = i > 0 && (is_verbish(&tags[i - 1])
                     || matches!(tags[i - 1], WordType::NounSg | WordType::NounPl
-                        | WordType::ProperNoun | WordType::PronounObj));
+                        | WordType::ProperNoun | WordType::PronounObj
+                        // A coordinated or adverb-modified PP ("rights AND for
+                        // education", "not ONLY for abolition") — the coordinator
+                        // "for" never follows a conjunction or an adverb + an NP.
+                        | WordType::Conjunction | WordType::Adverb));
                 // "as for me, …" is the fixed phrasal preposition "as for"; leave
                 // its "for" as the pattern expects (a conjunction).
                 let as_for = i > 0 && words[i - 1] == "as";
