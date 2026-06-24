@@ -35,6 +35,7 @@ pub fn load(lexicon: &mut Lexicon) {
         ("detsg", &[Determiner, NounSg]),
         ("detpl", &[Determiner, NounPl]),
         ("pron", &[PronounObj]),
+        ("name", &[ProperNoun]),
     ];
 
     // Direct (theme) object head — a determined noun phrase, determiner required

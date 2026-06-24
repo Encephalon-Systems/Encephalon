@@ -216,6 +216,28 @@ impl<'a> Validator<'a> {
                         return true;
                     }
                 }
+                // Apposition subject: a title/role + proper-name pile-up ("the
+                // abolitionist Frederick Douglass advised presidents", "Nazi jurist
+                // Roland Freisler considered…"). Everything before the verb is NP
+                // material with NO conjunction, contains a proper noun AND a common
+                // noun (the role), and ends in a name head. Collapse to a singular
+                // "he" and re-check. (A bare "President Abraham Lincoln" already
+                // matches a flat title-name pattern; this rescues the determiner /
+                // multi-role variants those patterns miss.)
+                let run = &tags[..f];
+                if f >= 3
+                    && run.iter().all(np_const)
+                    && !run.iter().any(|t| matches!(t, WordType::Conjunction))
+                    && run.iter().any(|t| matches!(t, WordType::ProperNoun))
+                    && run.iter().any(|t| matches!(t, WordType::NounSg | WordType::NounPl))
+                    && matches!(tags[f - 1], WordType::ProperNoun)
+                {
+                    let mut probe = vec!["he".to_string()];
+                    probe.extend_from_slice(&words[f..]);
+                    if self.clause_is_valid_depth(&probe, depth - 1) {
+                        return true;
+                    }
+                }
             }
         }
         // Bare mass/abstract-noun subject ("Slavery was still legal", "Freedom
@@ -264,8 +286,15 @@ impl<'a> Validator<'a> {
                 if words[k] != "of" || !PARTITIVES.contains(&words[k - 1].as_str()) {
                     continue;
                 }
+                // Extend over the post-"of" noun phrase, one constituent at a
+                // time (a determiner/adjective/number alone is not an `is_np_tail`
+                // by itself — that needs a head — so test constituents directly).
+                let np_const = |t: &WordType| matches!(t,
+                    WordType::Determiner | WordType::Adjective | WordType::NounSg
+                    | WordType::NounPl | WordType::ProperNoun | WordType::Number
+                    | WordType::Ordinal | WordType::PronounObj | WordType::Adverb);
                 let mut e = k + 1;
-                while e < words.len() && Self::is_np_tail(std::slice::from_ref(&tags[e])) {
+                while e < words.len() && np_const(&tags[e]) {
                     e += 1;
                 }
                 if e > k + 1 {
@@ -529,6 +558,11 @@ impl<'a> Validator<'a> {
             const CONNECTORS: &[&[&str]] = &[
                 &["as", "well", "as"], &["including"], &["such", "as"],
                 &["along", "with"], &["together", "with"], &["rather", "than"],
+                // Bare "as" + NP: an equative/role complement ("remembered her AS
+                // a pioneer", "regarded him AS a hero", "served AS a minister").
+                // The verb-free NP requirement keeps the subordinator "as" (which
+                // is followed by a clause: "as the war ended") out.
+                &["as"],
             ];
             for conn in CONNECTORS {
                 for c in 1..words.len() {
@@ -570,16 +604,35 @@ impl<'a> Validator<'a> {
                             return true;
                         }
                     }
-                } else if is_rel {
-                    // The relativiser is the subject of its clause, so re-express
-                    // the relative body with a pronoun subject ("who had seen X" →
-                    // "they had seen X"). Trailing relative: matrix is words[..p].
-                    // Interrupting relative ("the man who … died"): splice the
-                    // relative body out and re-check the matrix, trying each end.
+                }
+                // Relative clause with a SUBJECT or OBJECT gap. Applies to a
+                // relativiser after a noun — who/whom/which/where, and "that" used
+                // as a relativiser ("the law that Congress passed"). For each
+                // possible end q of the relative body words[p+1..q]:
+                //   * subject gap ("the man who led the march"): the relativiser is
+                //     the subject, so re-express the body with a pronoun subject
+                //     ("they led the march").
+                //   * object gap ("the law that Congress passed"): the body has its
+                //     own subject and the GAP is the object, so append a dummy
+                //     object ("Congress passed it").
+                // then splice the relative out and re-check the matrix.
+                let after_noun = matches!(tags[p - 1],
+                    WordType::NounSg | WordType::NounPl | WordType::ProperNoun);
+                let gap_rel = is_rel
+                    || (is_that && after_noun)
+                    || (after_noun && matches!(words[p].as_str(), "whom" | "which"));
+                if gap_rel {
                     for q in (p + 2)..=words.len() {
-                        let mut rel = vec!["they".to_string()];
-                        rel.extend_from_slice(&words[p + 1..q]);
-                        if rel.len() < 2 || !self.clause_is_valid_depth(&rel, depth - 1) {
+                        // subject-gap reading
+                        let mut subj = vec!["they".to_string()];
+                        subj.extend_from_slice(&words[p + 1..q]);
+                        // object-gap reading
+                        let mut obj = words[p + 1..q].to_vec();
+                        obj.push("it".to_string());
+                        let body_ok = (subj.len() >= 2
+                            && self.clause_is_valid_depth(&subj, depth - 1))
+                            || self.clause_is_valid_depth(&obj, depth - 1);
+                        if !body_ok {
                             continue;
                         }
                         let mut matrix = words[..p].to_vec();
@@ -708,6 +761,40 @@ impl<'a> Validator<'a> {
     /// noun-phrase constituents (determiner, adjective, noun, proper noun,
     /// number, object pronoun), with no verb, conjunction, or clause material —
     /// so stripping it as a trailing adjunct cannot swallow a second clause.
+    /// Replace each *balanced* quoted span (text between a pair of quote marks)
+    /// with the placeholder noun "thing", drop a stray unpaired quote, and return
+    /// the rewritten sentence — or None if there are fewer than two quote marks.
+    /// Lets the quotation fallback in `validate` treat a quoted title/aside as a
+    /// droppable appositive noun and a quoted complement as a filled noun slot.
+    fn quote_normalized(s: &str) -> Option<String> {
+        let is_q = |c: char| matches!(c, '"' | '\u{201c}' | '\u{201d}' | '\u{201e}' | '\u{201f}');
+        let total = s.chars().filter(|c| is_q(*c)).count();
+        if total < 2 {
+            return None;
+        }
+        let paired_limit = (total / 2) * 2; // ignore a trailing odd quote
+        let mut out = String::new();
+        let mut seen = 0usize;
+        let mut in_quote = false;
+        for c in s.chars() {
+            if is_q(c) {
+                seen += 1;
+                if seen <= paired_limit {
+                    if !in_quote {
+                        in_quote = true;
+                        out.push_str(" thing ");
+                    } else {
+                        in_quote = false;
+                    }
+                }
+                // a stray unpaired quote is simply dropped
+            } else if !in_quote {
+                out.push(c);
+            }
+        }
+        Some(out)
+    }
+
     fn is_np_tail(tags: &[WordType]) -> bool {
         !tags.is_empty()
             // Must contain a nominal head (noun/proper/number/pronoun), so a run of
@@ -1076,6 +1163,38 @@ impl<'a> Validator<'a> {
             if self.comma_structure_valid(&segments) {
                 pattern_matches.push("comma_structure".to_string());
                 has_match = true;
+            }
+        }
+
+        // Embedded quotation. A quoted title/aside/complement is fused inline once
+        // the tokenizer drops the quote marks ("…speeches, \"What to the Slave Is
+        // the Fourth of July?,\" indicting…"). Replace each balanced quoted span
+        // with a single placeholder noun ("thing") — so a quoted aside becomes a
+        // droppable appositive and a quoted complement keeps its slot filled — then
+        // validate the normalized sentence (whole-clause, and the comma-structure
+        // path). Gated like the other fallbacks; only the rewritten sentence is
+        // judged, so it can only accept. Done ONCE at top level (not in the
+        // recursive descent) so it adds no search blow-up.
+        if !has_match && !is_question {
+            if let Some(norm) = Self::quote_normalized(sentence) {
+                let nwords = expand_contractions(split_words(&downcase_atom(&norm)));
+                if nwords.len() >= 3 {
+                    let ntags = self.lexicon.resolve_sentence(&nwords);
+                    let n_unknown = ntags.iter().any(|t| *t == WordType::Unknown);
+                    if !n_unknown {
+                        let ok = self.clause_is_valid(&nwords) || (norm.contains(',') && {
+                            let segs: Vec<Vec<String>> = norm.split(',')
+                                .map(|s| expand_contractions(split_words(&downcase_atom(s))))
+                                .filter(|s| !s.is_empty())
+                                .collect();
+                            self.comma_structure_valid(&segs)
+                        });
+                        if ok {
+                            pattern_matches.push("quotation".to_string());
+                            has_match = true;
+                        }
+                    }
+                }
             }
         }
 

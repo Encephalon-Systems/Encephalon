@@ -510,6 +510,29 @@ impl Lexicon {
             }
         }
 
+        // 0-poss2. Object "her". "her" defaults to the possessive determiner, and
+        //    nothing demotes it back, so a clause-final / pre-non-noun "her" after
+        //    a verb or preposition stays a (headless) determiner and the object is
+        //    lost ("remembers her", "told her", "with her", "gave her a book").
+        //    In that position it is the OBJECT pronoun; before a noun/adjective
+        //    head it remains the possessive determiner ("her book", "her own work").
+        for i in 1..words.len() {
+            if words[i] != "her" || !matches!(tags[i], WordType::Determiner) {
+                continue;
+            }
+            let next_is_head = matches!(tags.get(i + 1), Some(
+                WordType::NounSg | WordType::NounPl | WordType::Adjective
+                | WordType::Number | WordType::Ordinal
+                | WordType::VerbPast | WordType::VerbIng));
+            let prev_licenses_obj = matches!(tags[i - 1],
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
+                | WordType::VerbPast | WordType::VerbBe | WordType::VerbIng
+                | WordType::Auxiliary | WordType::Preposition);
+            if !next_is_head && prev_licenses_obj {
+                tags[i] = WordType::PronounObj;
+            }
+        }
+
         // 0-pre. Sentence-initial plural-noun homograph. A declarative cannot
         //    open with a finite 3rd-person-singular verb, so a first word tagged
         //    VerbSg that also has a plural-noun reading is the subject head
@@ -818,6 +841,22 @@ impl Lexicon {
                 && is_finite(&tags[i + 1])
             {
                 tags[i] = WordType::Adverb;
+            }
+        }
+
+        // 1e2. Irregular past mis-read as a base verb. A word tagged VerbBase that
+        //     ALSO has an irregular-past reading ("saw" = past of see, but also the
+        //     base "to saw"; likewise some prefixed forms), sitting directly after
+        //     a clause subject, is the finite past verb of that clause ("he saw a
+        //     dog", "the man saw a dog"). After an auxiliary or determiner it stays
+        //     a base verb / noun, so a genuine "he can saw wood" / "the saw" is
+        //     untouched.
+        for i in 1..words.len() {
+            if matches!(tags[i], WordType::VerbBase)
+                && self.has_type(&words[i], &WordType::VerbPast)
+                && is_subject(&tags[i - 1])
+            {
+                tags[i] = WordType::VerbPast;
             }
         }
 

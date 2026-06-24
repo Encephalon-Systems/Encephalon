@@ -34,6 +34,7 @@ pub fn load(lexicon: &mut Lexicon) {
     let objects: &[(&str, &[WordType])] = &[
         ("pron", &[PronounObj]),
         ("detsg", &[Determiner, NounSg]),
+        ("name", &[ProperNoun]),
     ];
 
     // The bare predicate-noun complement: a common noun ("president") or a proper

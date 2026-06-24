@@ -1,6 +1,7 @@
 // lexicon/nouns/mod.rs - Noun module
 
 pub mod animacy;
+mod homograph_nouns;
 mod rules;
 mod sublexicon;
 
@@ -20,6 +21,10 @@ pub fn load_nouns(lexicon: &mut Lexicon) {
     // rescues nouns that were only present as a (spurious) verb, e.g. "tuxedo"
     // and "chisel", previously definable yet untaggable as nouns.
     load_thesaurus_gap_nouns(lexicon);
+
+    // Step 1.6: add noun readings for ~200 common verb/noun homographs the
+    // lexicon had as verb-only ("the attack", "a challenge", "his experience").
+    homograph_nouns::load(lexicon);
 
     // Step 2: load irregular plurals (men, children, etc.)
     load_irregular_plurals(lexicon);

@@ -35,6 +35,97 @@ fn main() {
     let maxval: usize = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(400);
 
     let (lex, v) = engine();
+
+    // NOUNCHECK mode: of a big curated list of common verb/noun homographs, print
+    // the ones the lexicon does NOT register as a singular noun (so "the <X>"
+    // mis-tags as a verb). Fast — pure has_type checks, no validation.
+    if mode == "nouncheck" {
+        const CANDIDATES: &[&str] = &[
+            "aim","attack","back","balance","bank","battle","beat","bid","bill","bond",
+            "boost","branch","break","bridge","brush","burst","camp","care","case","catch",
+            "challenge","chance","check","clash","climb","clutch","coach","color","comfort",
+            "comment","concern","conduct","contact","contest","cost","count","cover","crash",
+            "credit","cross","cry","cure","cut","dance","deal","debate","decline","defeat",
+            "delay","design","desire","dispute","divide","dose","doubt","drain","dress","drift",
+            "drink","drive","drop","dump","echo","edge","effect","exchange","exercise","exit",
+            "experience","face","fault","favor","fear","feature","feed","feel","file","fire",
+            "fish","fit","flash","flight","float","flood","flow","focus","fold","force","form",
+            "frown","gain","glance","glare","grant","grasp","grip","guard","guess","guide",
+            "hand","harm","hate","head","heat","help","hike","hint","hit","hold","hope","host",
+            "hunt","hurry","hurt","influence","insult","interest","issue","join","joke","judge",
+            "jump","kick","kiss","knock","label","lack","laugh","launch","lead","leap","lecture",
+            "lift","light","limit","link","list","load","lock","look","love","mark","market",
+            "match","matter","measure","mind","mix","move","need","notice","offer","order","pace",
+            "pack","paint","pardon","park","part","pass","pause","pay","peak","phase","pick",
+            "picture","place","plan","plant","play","plea","plot","plunge","point","pour","power",
+            "practice","praise","present","press","price","print","prize","probe","progress",
+            "prompt","pull","pump","punch","purchase","push","quote","race","raid","rally","range",
+            "rank","rate","reach","record","refund","regard","regret","reign","relief","remark",
+            "repair","reply","report","request","rescue","research","respect","rest","result",
+            "reveal","reverse","review","reward","ride","ring","riot","risk","roar","rock","roll",
+            "rule","run","rush","sail","salute","scale","scan","scare","scope","score","scratch",
+            "scream","screen","search","seat","sense","sentence","shape","share","shelter","shield",
+            "shift","shock","shop","shout","show","sigh","sign","signal","silence","sin","sketch",
+            "slam","slap","slide","slip","smell","smile","smoke","snap","sob","sort","sound","spark",
+            "speed","spell","spend","spin","split","sport","spot","spray","spread","spring","sprint",
+            "spy","stage","stain","stake","stamp","stand","stare","start","state","stay","steam",
+            "step","stir","stock","stop","store","storm","strain","stream","stress","stretch",
+            "strike","stripe","stroke","struggle","study","stuff","stumble","stunt","sue","suit",
+            "supply","surge","surprise","survey","suspect","swallow","sway","swear","sweep","swim",
+            "swing","switch","tackle","talk","tap","target","taste","tax","test","thank","thirst",
+            "threat","thrust","tie","tip","toast","tour","trace","track","trade","train","trap",
+            "travel","treat","trick","trigger","trip","triumph","trouble","trust","try","tug",
+            "turn","twist","type","urge","use","view","voice","wage","wail","wait","walk","wander",
+            "want","warn","wash","waste","watch","wave","wear","weave","weep","welcome","whip",
+            "whisper","whistle","wish","witness","wonder","work","worry","wound","wrap","wreck",
+            "yawn","yell","yield",
+        ];
+        let mut missing: Vec<&str> = CANDIDATES.iter().copied()
+            .filter(|w| !lex.has_type(w, &WordType::NounSg) && !lex.has_type(w, &WordType::NounPl))
+            .collect();
+        missing.sort();
+        println!("MISSING NOUN READING ({} of {}):", missing.len(), CANDIDATES.len());
+        for chunk in missing.chunks(10) { println!("    {}", chunk.join(" ")); }
+        return;
+    }
+
+    // ADJCHECK mode: common adjectives the lexicon does NOT register as an
+    // adjective (so "the <X> man" / "is <X>" mis-tags).
+    if mode == "adjcheck" {
+        const CANDIDATES: &[&str] = &[
+            "able","absent","active","actual","acute","aware","blind","bold","brief",
+            "bright","broad","busy","calm","cheap","chief","civil","clean","clear","close",
+            "cold","common","complete","content","cool","correct","crazy","cruel","curious",
+            "dark","dead","deaf","dear","deep","dense","direct","distant","dry","dull","eager",
+            "early","easy","empty","equal","even","exact","fair","faithful","false","famous",
+            "fancy","fast","fat","fellow","fierce","final","fine","firm","flat","fond","formal",
+            "former","fresh","full","funny","gentle","glad","golden","grand","grave","gray",
+            "great","grim","gross","guilty","handy","happy","hard","harsh","heavy","high","holy",
+            "honest","huge","humble","ill","initial","inner","jealous","keen","kind","known","large",
+            "late","lazy","lean","legal","level","light","likely","live","lively","local","lone",
+            "loose","loud","low","loyal","mad","main","major","mass","mature","mean","mere","mild",
+            "minor","modest","moral","mortal","narrow","nasty","native","near","neat","nervous","new",
+            "noble","normal","numerous","obvious","odd","open","outer","past","plain","pleasant",
+            "polite","poor","present","prime","prior","private","proper","proud","public","pure",
+            "quick","quiet","rapid","rare","raw","ready","real","rear","remote","rich","ripe","rough",
+            "round","royal","rude","sacred","sad","safe","secure","senior","severe","shallow","sharp",
+            "sheer","short","shy","sick","silent","simple","single","slight","slim","slow","small",
+            "smart","smooth","soft","sole","solid","sore","sound","sour","spare","square","stable",
+            "steady","steep","stern","stiff","still","strange","strict","strong","stupid","subtle",
+            "sudden","superb","supreme","sure","sweet","swift","tall","tame","tender","tense","thick",
+            "thin","tidy","tight","tiny","tired","total","tough","true","ugly","upset","urgent","vague",
+            "vain","valid","vast","vital","vivid","warm","weak","wealthy","weary","wet","wide","wild",
+            "wise","worthy","wrong","young",
+        ];
+        let mut missing: Vec<&str> = CANDIDATES.iter().copied()
+            .filter(|w| !lex.has_type(w, &WordType::Adjective))
+            .collect();
+        missing.sort();
+        println!("MISSING ADJECTIVE READING ({} of {}):", missing.len(), CANDIDATES.len());
+        for chunk in missing.chunks(12) { println!("    {}", chunk.join(" ")); }
+        return;
+    }
+
     let mut files = markdown::read_dir(Path::new(&path)).expect("read corpus");
     files.sort_by(|a, b| a.0.cmp(&b.0));
 
