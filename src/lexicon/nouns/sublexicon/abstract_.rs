@@ -57,6 +57,12 @@ fn load_corpus_extra(lexicon: &mut Lexicon) {
         "legacy", "bomb", "blast", "arrest",
         // Final audit pass (files 72-81).
         "attempt", "watershed", "lash",
+        // Vocab-dump harvest (2026-06-24): real English nouns the corpus uses that
+        // tagged Unknown. Abstract/common nouns (person-nouns go in people.rs).
+        "literacy", "anguish", "contempt", "consensus", "supremacy", "urgency",
+        "unease", "scandal", "directive", "dynamics", "thesis", "pseudonym",
+        "agronomy", "parish", "gunpoint", "schoolhouse", "guideline", "timetable",
+        "dismissal", "retrial",
     ]);
 }
 

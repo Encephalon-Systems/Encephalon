@@ -53,6 +53,7 @@ pub fn load(lexicon: &mut Lexicon) {
         "american", "german", "british", "english", "french", "russian",
         "italian", "spanish", "polish", "japanese", "european", "african",
         "jew", "nazi", "soviet",
+        "muslim", "christian", "arab", "asian", "hispanic", "latino",
     ]);
     
     // =====================================================
@@ -94,6 +95,10 @@ pub fn load(lexicon: &mut Lexicon) {
         "masseuse", "magician", "acrobat", "juggler", "vendor", "wholesaler",
         "retailer", "dispatcher", "physicist", "astronomer", "geologist",
         "meteorologist", "goldsmith", "gunsmith",
+        // Vocab-dump harvest (2026-06-24): person-nouns from the history_files
+        // corpus that tagged Unknown.
+        "bodyguard", "detainee", "housewife", "classmate", "runaway",
+        "disciplinarian", "transvestite",
     ];
     add_many(lexicon, &occupations);
 

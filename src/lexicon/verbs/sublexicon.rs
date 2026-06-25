@@ -51,6 +51,16 @@ fn load_extra_verbs(lexicon: &mut Lexicon) {
         "retweet", "resubscribe", "snigger", "screencast", "shadowban",
         "subtweet", "sideload", "sportswash", "spitball", "soundcheck",
         "sideline", "unfollow", "upvote", "videocall", "vlog",
+        // Vocab-dump harvest (2026-06-24): base verbs whose -ed/-ing forms tagged
+        // Unknown in the history_files corpus (the base was absent, so the dynamic
+        // suffix handling had nothing to attach to). Adding the base auto-enables
+        // -s/-ed/-ing. Some already exist as noun/adjective; the verb reading is
+        // additive.
+        "represent", "recommend", "undermine", "outweigh", "conflate",
+        "foreshadow", "constitute", "culminate", "debate", "distance",
+        "engineer", "obscure", "outline", "parallel", "sterilize", "stylize",
+        "surveil", "batter", "cable", "headquarter", "interconnect", "germanize",
+        "racialize", "apprentice", "firebomb", "deadlock", "sear",
     ];
     for verb in verbs {
         add_base_verb(lexicon, verb);

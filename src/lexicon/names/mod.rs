@@ -135,13 +135,18 @@ const ORGANIZATIONS: &[&str] = &[
     "mossad", "wikipedia", "cointelpro", "rkpa", "gau", "kripo", "sipo",
 ];
 
+/// Name-run suffix tokens. "Jr"/"Sr" trail a personal name ("Martin Luther King
+/// Jr.") and have no ordinary single-word reading, so they resolve to ProperNoun
+/// outright and stay inside the collapsed name run that heads a subject NP.
+const NAME_SUFFIXES: &[&str] = &["jr", "sr"];
+
 /// Register every curated/harvested name as a `ProperNoun`. A name already known
 /// to the lexicon (e.g. "king", "march", "may") gains ProperNoun only as a
 /// secondary type, so its primary reading is untouched. Returns the number of
 /// distinct tokens that carry a ProperNoun reading afterwards.
 pub fn load_names(lexicon: &mut Lexicon) {
-    let groups: [&[&str]; 6] =
-        [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, CORPUS_FIGURES, ORGANIZATIONS];
+    let groups: [&[&str]; 7] =
+        [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, CORPUS_FIGURES, ORGANIZATIONS, NAME_SUFFIXES];
     for group in groups {
         for &name in group {
             // Don't stack duplicate ProperNoun tags when a token appears in more

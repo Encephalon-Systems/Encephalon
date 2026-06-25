@@ -62,6 +62,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "malnourished", "dehydrated", "bloated", "puffy", "winded", "breathless",
         "wheezy", "limping", "bandaged", "concussed", "scabbed", "blistered",
         "sunburned", "frostbitten", "convulsing", "trembling", "shivering",
+        // a-prefixed predicate states harvested from the history_files corpus.
+        "ablaze", "aflame", "ajar", "astir", "aglow",
     ]);
 
     count

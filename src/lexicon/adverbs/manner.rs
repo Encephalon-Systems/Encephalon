@@ -18,6 +18,9 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "morally", "narrowly", "extensively", "ideologically", "brutally",
         "explosively", "falsely", "famously", "improperly", "successfully",
         "wholly", "mysteriously", "theologically",
+        // Vocab-dump harvest (2026-06-24).
+        "importantly", "economically", "ruthlessly", "savagely", "voluntarily",
+        "mockingly", "solely",
     ]);
 
     // Stance/viewpoint manner adverbs (common in expository prose).
