@@ -161,5 +161,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("hypothetically", adv("in a supposed or imagined situation",
             &["theoretically", "speculatively", "conjecturally"],
             &["actually", "really"])),
+        ("hereditarily", adv("in a way passed down genetically from parent to offspring",
+            &["genetically", "congenitally"],
+            &[])),
     ]
 }

@@ -269,5 +269,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("posthumously", adv("after a person's death",
             &["postmortem"],
             &[])),
+        ("paradoxically", adv("in a seemingly self-contradictory way",
+            &["contradictorily", "ironically"],
+            &[])),
     ]
 }

@@ -32,9 +32,11 @@ mod w;
 mod x;
 mod y;
 mod z;
+mod corpus;
 
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     let mut v = Vec::new();
+    v.extend(corpus::entries());
     v.extend(a::entries());
     v.extend(b::entries());
     v.extend(c::entries());
