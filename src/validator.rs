@@ -528,6 +528,34 @@ impl<'a> Validator<'a> {
                 }
             }
         }
+        // Sentence-medial adverb between the subject and the verb ("they ALSO
+        // exposed him to recapture", "he LATER became a judge", "she OFTEN visited
+        // the sick"). An adverb is optional, but inserted between subject and verb
+        // it breaks the flatter verb-frame patterns that the bare form matches.
+        // Drop one such adverb and re-check. Accept-only, self-guarding.
+        {
+            let tags = self.lexicon.resolve_sentence(words);
+            let is_subj = |t: &WordType| matches!(t,
+                WordType::PronounSubj | WordType::PronounSg3
+                | WordType::NounSg | WordType::NounPl | WordType::ProperNoun);
+            let is_verbal = |t: &WordType| matches!(t,
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
+                | WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary);
+            for i in 1..words.len().saturating_sub(1) {
+                if matches!(tags[i], WordType::Adverb)
+                    && is_subj(&tags[i - 1])
+                    && is_verbal(&tags[i + 1])
+                {
+                    let mut spliced: Vec<String> = words[..i].to_vec();
+                    spliced.extend_from_slice(&words[i + 1..]);
+                    if spliced.len() >= 2
+                        && self.clause_is_valid_depth(&spliced, depth - 1)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
         // A main clause followed by a trailing subordinate clause ("X because Y"),
         // either half of which may itself be coordinated/subordinated.
         if let Some((head, tail)) = Self::split_trailing_subordination(words) {
