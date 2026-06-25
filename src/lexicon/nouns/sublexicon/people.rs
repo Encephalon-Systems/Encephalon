@@ -53,7 +53,7 @@ pub fn load(lexicon: &mut Lexicon) {
         "american", "german", "british", "english", "french", "russian",
         "italian", "spanish", "polish", "japanese", "european", "african",
         "jew", "nazi", "soviet",
-        "muslim", "christian", "arab", "asian", "hispanic", "latino",
+        "muslim", "christian", "arab", "asian", "hispanic", "latino", "czech",
     ]);
     
     // =====================================================
@@ -99,6 +99,9 @@ pub fn load(lexicon: &mut Lexicon) {
         // corpus that tagged Unknown.
         "bodyguard", "detainee", "housewife", "classmate", "runaway",
         "disciplinarian", "transvestite",
+        // Person-nouns surfaced by sentence-initial capitalization in the name
+        // harvest (roles/titles, not proper names).
+        "apostle", "archbishop", "correspondent", "pharaoh", "brownshirt",
     ];
     add_many(lexicon, &occupations);
 

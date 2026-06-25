@@ -28,6 +28,9 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "naked", "sacred", "bespectacled", "uniformed", "diseased", "unnamed",
         "unresolved", "undisclosed", "unidentified", "unexamined", "undetected",
         "unearned", "unverified",
+        // More corpus adjectives (incl. British "coloured" spelling and the
+        // "Gandhian"/"Presbyterian"/"Latina" descriptors).
+        "textual", "gandhian", "presbyterian", "latina", "coloured",
 
         // Previously mis-filed as verbs; these are adjectives only.
         "preposterous", "profound", "profuse", "prone", "ugly",

@@ -63,6 +63,10 @@ fn load_corpus_extra(lexicon: &mut Lexicon) {
         "unease", "scandal", "directive", "dynamics", "thesis", "pseudonym",
         "agronomy", "parish", "gunpoint", "schoolhouse", "guideline", "timetable",
         "dismissal", "retrial",
+        // English common nouns surfaced by sentence-initial capitalization in the
+        // name harvest (proper-noun filter excluded them; they belong here).
+        "anatomy", "bugle", "cooperative", "fatherland", "lookout", "takeaway",
+        "ark", "hajj",
     ]);
 }
 

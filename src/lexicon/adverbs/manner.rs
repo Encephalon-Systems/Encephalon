@@ -30,6 +30,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "collectively", "increasingly", "repeatedly", "formally",
         "regardless", "largely", "actively", "somehow", "racially",
         "retroactively", "notoriously",
+        "paradoxically", "strangely", "hereditarily",
     ]);
 
     // Speed manner adverbs

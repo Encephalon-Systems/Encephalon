@@ -9,6 +9,7 @@ use std::sync::Mutex;
 // Irregular plurals: plural -> singular
 const IRREGULAR_PLURALS: &[(&str, &str)] = &[
     ("men",        "man"),
+    ("klansmen",   "klansman"),
     ("women",      "woman"),
     ("children",   "child"),
     ("people",     "person"),

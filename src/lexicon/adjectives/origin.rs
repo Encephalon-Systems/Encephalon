@@ -18,6 +18,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     let mut count = 0;
     
     count += add(lexicon, &[
+        // Regional demonym adjectives harvested from the history_files corpus.
+        "Silesian", "Bavarian", "Prussian", "Czech",
         // Continents/regions
         "African", "Asian", "European", "North American", "South American",
         "Antarctic", "Arctic", "Australian", "Oceanic", "Middle Eastern",

@@ -110,6 +110,8 @@ fn load_farm(lexicon: &mut Lexicon) {
 
 fn load_wild_mammals(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
+        // Generic creature terms (animate).
+        "beast", "creature",
         "elephant", "african elephant", "asian elephant", "baby elephant", "bull elephant",
         "lion", "lioness", "cub", "pride", "male lion", "female lion",
         "tiger", "bengal tiger", "siberian tiger", "cub", "tigress",
