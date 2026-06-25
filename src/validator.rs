@@ -1351,15 +1351,19 @@ impl<'a> Validator<'a> {
 
     fn is_np_tail(tags: &[WordType]) -> bool {
         !tags.is_empty()
-            // Must contain a nominal head (noun/proper/number/pronoun), so a run of
-            // bare modifiers ("nearly") is not mistaken for a noun phrase.
+            // Must contain a nominal head (noun/proper/number/pronoun, or a gerund
+            // heading a gerund phrase), so a run of bare modifiers ("nearly") is
+            // not mistaken for a noun phrase.
             && tags.iter().any(|t| matches!(t,
                 WordType::NounSg | WordType::NounPl | WordType::ProperNoun
-                | WordType::Number | WordType::PronounObj))
+                | WordType::Number | WordType::PronounObj | WordType::VerbIng))
             && tags.iter().all(|t| matches!(t,
                 WordType::Determiner | WordType::Adjective | WordType::NounSg
                 | WordType::NounPl | WordType::ProperNoun | WordType::Number
                 | WordType::Ordinal | WordType::PronounObj
+                // A gerund + its object form a nominal gerund phrase ("leading the
+                // people", "giving instructions", "breaking laws").
+                | WordType::VerbIng
                 // A degree/measure adverb modifying the head ("nearly two decades",
                 // "almost a year", "about thirty people").
                 | WordType::Adverb))
