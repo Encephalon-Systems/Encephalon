@@ -67,6 +67,9 @@ fn load_corpus_extra(lexicon: &mut Lexicon) {
         // name harvest (proper-noun filter excluded them; they belong here).
         "anatomy", "bugle", "cooperative", "fatherland", "lookout", "takeaway",
         "ark", "hajj", "creed", "deathbed",
+        // Verb-list noun pollution fix: "version" was registered only as a verb,
+        // so "the Gage version" mis-tagged version/VerbBase.
+        "version",
     ]);
 }
 

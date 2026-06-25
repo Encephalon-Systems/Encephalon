@@ -465,6 +465,25 @@ impl Lexicon {
             })
             .collect();
 
+        // Pin lexically-plural irregular nouns to NounPl. Morphology has no "-s"
+        // to key on, and the registry/context step lands several of them on
+        // NounSg, which then fails plural agreement ("people were", "the police
+        // are"). These words take a plural verb in ordinary use, so fix the tag
+        // before the agreement walk (and downstream rules) sees it.
+        {
+            const IRREG_PL: &[&str] = &[
+                "people", "children", "men", "women", "mice", "feet", "teeth",
+                "geese", "oxen", "police", "clergy", "cattle", "folk",
+            ];
+            for (i, w) in words.iter().enumerate() {
+                if matches!(tags[i], WordType::NounSg)
+                    && IRREG_PL.contains(&w.to_lowercase().as_str())
+                {
+                    tags[i] = WordType::NounPl;
+                }
+            }
+        }
+
         let is_noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
         let is_verbish = |t: &WordType| matches!(t,
             WordType::VerbSg | WordType::VerbPl | WordType::VerbBase

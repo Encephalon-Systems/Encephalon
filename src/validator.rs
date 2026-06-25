@@ -815,7 +815,13 @@ impl<'a> Validator<'a> {
             // resolver's subject-relative rule can tag it.
             for p in 2..words.len() - 1 {
                 let w = words[p].as_str();
-                let is_that = w == "that" && matches!(tags[p], WordType::Conjunction);
+                // "that" is a complementiser even when the resolver tagged it a
+                // determiner (before an adjective: "insisted that gay people…") or
+                // a subject pronoun (subject relative: "law that degrades…"); the
+                // clause re-checks below guard against a wrong split.
+                let is_that = w == "that"
+                    && matches!(tags[p],
+                        WordType::Conjunction | WordType::Determiner | WordType::PronounSubj);
                 let is_rel = matches!(w, "who" | "whom" | "whose" | "which" | "where")
                     && matches!(tags[p - 1],
                         WordType::NounSg | WordType::NounPl | WordType::ProperNoun);
@@ -858,14 +864,21 @@ impl<'a> Validator<'a> {
                             | WordType::VerbBe | WordType::Auxiliary) {
                             continue;
                         }
-                        // subject-gap reading
+                        // subject-gap reading — try a plural ("they led the
+                        // march") AND a singular ("it degrades personality")
+                        // pronoun so a 3sg relative verb agreeing with a singular
+                        // head ("a law that degrades…") is not rejected on number.
                         let mut subj = vec!["they".to_string()];
                         subj.extend_from_slice(&words[p + 1..q]);
+                        let mut subj_sg = vec!["it".to_string()];
+                        subj_sg.extend_from_slice(&words[p + 1..q]);
                         // object-gap reading
                         let mut obj = words[p + 1..q].to_vec();
                         obj.push("it".to_string());
                         let body_ok = (subj.len() >= 2
                             && self.clause_is_valid_depth(&subj, depth - 1))
+                            || (subj_sg.len() >= 2
+                                && self.clause_is_valid_depth(&subj_sg, depth - 1))
                             || self.clause_is_valid_depth(&obj, depth - 1);
                         if !body_ok {
                             continue;

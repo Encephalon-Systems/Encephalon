@@ -792,5 +792,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["hispanic"], &[])),
         ("czech", noun("a native or inhabitant of the Czech lands; the Czech language",
             &[], &[])),
+        ("version", noun("a particular form of something differing from other forms; an account from one viewpoint",
+            &["variant", "form", "rendering", "account"], &[])),
     ]
 }

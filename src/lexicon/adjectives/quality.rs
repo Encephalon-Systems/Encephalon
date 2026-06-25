@@ -23,6 +23,8 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "territorial", "transformative", "uncontrollable", "uncontrolled",
         "unforgettable", "unfortunate", "unjust", "unworthy", "humorless",
         "earthen", "reproductive", "grassroots",
+        // Pattern-gap probe finds (mistagged as nouns without an adjective reading).
+        "fatal", "human",
         // Participial adjectives whose -ed form tagged Unknown (no verb base, and
         // the word is adjectival, not a true past tense).
         "naked", "sacred", "bespectacled", "uniformed", "diseased", "unnamed",

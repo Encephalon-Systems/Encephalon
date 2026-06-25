@@ -59,5 +59,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["anonymous", "unidentified", "nameless"], &["named", "identified"])),
         ("unverified", adj("not confirmed or proven to be true",
             &["unconfirmed", "unsubstantiated"], &["verified", "confirmed"])),
+        ("human", adj("relating to or characteristic of people or mankind",
+            &["mortal", "anthropoid"], &["nonhuman", "divine"])),
     ]
 }
