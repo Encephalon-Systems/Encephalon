@@ -91,6 +91,12 @@ const MONTHS: &[&str] = &[
     "july", "august", "september", "october", "november", "december",
 ];
 
+/// Days of the week (proper nouns in English). "sunday"/"tuesday" surfaced as
+/// name harvest blockers — the module had months but not weekdays.
+const DAYS: &[&str] = &[
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+];
+
 /// Additional person-name tokens harvested from the `history_files/` corpus
 /// subjects (civil-rights figures, Holocaust perpetrators, US presidents and
 /// segregationists) whose given/middle/surname tokens were not yet registered.
@@ -181,14 +187,40 @@ const CORPUS_NAMES_2: &[&str] = &[
         "zawrzel", "zirngibl",
 ];
 
+/// Second sole/near-sole-blocker name harvest (2026-06-25): proper nouns that
+/// were one of exactly TWO Unknown tokens in an otherwise-known sentence and were
+/// Capitalized in the source. People, places, and named orgs/acronyms (Comintern,
+/// Haganah, RuSHA, LGBTQ, WWI); German-quote common nouns were excluded by hand.
+const CORPUS_NAMES_3: &[&str] = &[
+        "alcorn", "alexandria", "amalia", "anacostia", "araminta", "auguste",
+        "augustus", "baumfree", "berta", "bertha", "billy", "braunschweig",
+        "brunswick", "charlotte", "cissy", "clotel", "comintern", "covey",
+        "croatia", "dahlem", "dan", "darmstadt", "erna", "eugen",
+        "eugene", "evans", "fagan", "feival", "floyd", "freemasons",
+        "gayle", "germania", "gruhn", "haganah", "haiti", "hamilton",
+        "hannah", "hedwig", "heinze", "horniblow", "ida", "ilmenau",
+        "iola", "jane", "jost", "kapp", "kiles", "kleistpark",
+        "klosterlechfeld", "konstantin", "kranz", "lgbtq", "lgbtqi", "liebl",
+        "liegnitz", "lillian", "malik", "marcus", "marte", "melbourne",
+        "minneapolis", "molly", "moscone", "mose", "neshoba", "neurath",
+        "nikolaus", "normandy", "ona", "oney", "oranienburg", "paradis",
+        "passau", "pietrzuch", "plessy", "potthast", "rockies", "ross",
+        "rusha", "saale", "salzburg", "sapir", "savannah", "schiele",
+        "schilljugend", "scholl", "schongau", "schwebel", "schweighart", "shabazz",
+        "silke", "sophie", "storch", "sudeten", "suyat", "swartekill",
+        "sweatt", "talbot", "theophilus", "tristan", "vashem", "veronika",
+        "vichy", "wachsmann", "wiley", "willi", "wittenberg", "wusterhausen",
+        "wwi", "yad", "yellin", "yitzhak", "zeev", "winfried",
+];
+
 /// Register every curated/harvested name as a `ProperNoun`. A name already known
 /// to the lexicon (e.g. "king", "march", "may") gains ProperNoun only as a
 /// secondary type, so its primary reading is untouched. Returns the number of
 /// distinct tokens that carry a ProperNoun reading afterwards.
 pub fn load_names(lexicon: &mut Lexicon) {
-    let groups: [&[&str]; 8] =
-        [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, CORPUS_FIGURES, ORGANIZATIONS,
-         NAME_SUFFIXES, CORPUS_NAMES_2];
+    let groups: [&[&str]; 10] =
+        [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, DAYS, CORPUS_FIGURES, ORGANIZATIONS,
+         NAME_SUFFIXES, CORPUS_NAMES_2, CORPUS_NAMES_3];
     for group in groups {
         for &name in group {
             // Don't stack duplicate ProperNoun tags when a token appears in more

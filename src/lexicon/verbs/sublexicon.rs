@@ -61,6 +61,8 @@ fn load_extra_verbs(lexicon: &mut Lexicon) {
         "engineer", "obscure", "outline", "parallel", "sterilize", "stylize",
         "surveil", "batter", "cable", "headquarter", "interconnect", "germanize",
         "racialize", "apprentice", "firebomb", "deadlock", "sear",
+        // Second verb-harvest pass (count-1 -ed/-ing bases).
+        "retry", "outgun", "plough", "refound", "barb", "bog", "forest",
     ];
     for verb in verbs {
         add_base_verb(lexicon, verb);
