@@ -683,6 +683,12 @@ fn read_markdown(
         for (i, sentence) in doc.sentences.iter().enumerate() {
             print!("  [{:>3}/{}] ", i + 1, doc.sentences.len());
             let result = validator.validate_and_print(sentence);
+            // When logging is on, valid sentences stay visible to the user but are
+            // neither logged nor tallied, so the log/stats focus on prose that
+            // needs attention.
+            if logger.is_enabled() && matches!(result, ValidationResult::Valid) {
+                continue;
+            }
             logger.log_validation_result(sentence, &result);
             let duration = std::time::Instant::now().elapsed().as_millis();
             stats.record(result, duration);

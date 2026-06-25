@@ -36,6 +36,11 @@ impl ValidationLogger {
         println!("🔇 Logging disabled");
     }
 
+    /// Whether logging is currently turned on.
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
     pub fn set_directory(&mut self, dir: &str) {
         self.log_dir = PathBuf::from(dir);
         let _ = fs::create_dir_all(&self.log_dir);
