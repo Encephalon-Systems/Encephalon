@@ -484,6 +484,36 @@ impl Lexicon {
             }
         }
 
+        // Cardinal numeral as an elliptical plural nominal ("the two are equal",
+        // "the three were freed"): a cardinal (>= 2) after the/these/those and NOT
+        // followed by a noun heads a plural noun phrase. Re-tag it NounPl so it
+        // takes a plural verb. (A cardinal before a noun — "the two texts" — is a
+        // modifier and is left alone.)
+        {
+            const SMALL_CARDINALS: &[&str] = &[
+                "two", "three", "four", "five", "six", "seven", "eight", "nine",
+                "ten", "eleven", "twelve", "dozen", "hundred", "thousand", "million",
+                "both", "few", "many", "several",
+            ];
+            for i in 1..words.len() {
+                if !SMALL_CARDINALS.contains(&words[i].to_lowercase().as_str()) {
+                    continue;
+                }
+                let prev_det = matches!(words[i - 1].to_lowercase().as_str(),
+                    "the" | "these" | "those");
+                let next_noun = words.get(i + 1).map_or(false, |_| {
+                    matches!(tags.get(i + 1),
+                        Some(WordType::NounSg) | Some(WordType::NounPl)
+                        | Some(WordType::Adjective))
+                });
+                if prev_det && !next_noun
+                    && matches!(tags[i], WordType::NounSg | WordType::Number)
+                {
+                    tags[i] = WordType::NounPl;
+                }
+            }
+        }
+
         let is_noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
         let is_verbish = |t: &WordType| matches!(t,
             WordType::VerbSg | WordType::VerbPl | WordType::VerbBase

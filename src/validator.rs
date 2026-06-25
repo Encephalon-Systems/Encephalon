@@ -229,9 +229,12 @@ impl<'a> Validator<'a> {
         // test). Accept-only.
         {
             let tags = self.lexicon.resolve_sentence(words);
+            // Include VerbBase: many intransitive present-plural verbs tag base
+            // ("the drafts differ", "the dog and the cats differ") and would
+            // otherwise leave the coordinated subject with no predicate to find.
             let is_finite = |t: &WordType| matches!(t,
                 WordType::VerbSg | WordType::VerbPl | WordType::VerbBe
-                | WordType::Auxiliary | WordType::VerbPast);
+                | WordType::Auxiliary | WordType::VerbPast | WordType::VerbBase);
             if let Some(f) = tags.iter().position(is_finite) {
                 let np_const = |t: &WordType| matches!(t,
                     WordType::NounSg | WordType::NounPl | WordType::ProperNoun
@@ -478,6 +481,49 @@ impl<'a> Validator<'a> {
                         && self.clause_is_valid_depth(&spliced, depth - 1)
                     {
                         return true;
+                    }
+                }
+            }
+        }
+        // Modal passive with a negator/adverb ("they should not be conflated",
+        // "the law would not be repealed", "it must never be forgotten"): a modal
+        // auxiliary + optional negator/adverb + be/been + past participle. The flat
+        // patterns cover the affirmative ("should be conflated") but an intervening
+        // "not"/adverb breaks them. Drop the modal, the negator/adverb, and be/been,
+        // leaving the participle, then re-check ("they should not be conflated" →
+        // "they conflated"). Accept-only and self-guarding (the remainder revalidates).
+        {
+            const MODALS: &[&str] = &[
+                "will", "would", "shall", "should", "can", "could",
+                "may", "might", "must",
+            ];
+            let tags = self.lexicon.resolve_sentence(words);
+            for k in 0..words.len().saturating_sub(2) {
+                if !(matches!(tags[k], WordType::Auxiliary)
+                    && MODALS.contains(&words[k].as_str()))
+                {
+                    continue;
+                }
+                let skip_adv = |mut j: usize| {
+                    while j < words.len()
+                        && (matches!(words[j].as_str(), "not" | "never")
+                            || matches!(tags[j], WordType::Adverb))
+                    {
+                        j += 1;
+                    }
+                    j
+                };
+                let mut j = skip_adv(k + 1);
+                if j < words.len() && matches!(words[j].as_str(), "be" | "been") {
+                    j = skip_adv(j + 1);
+                    if j < words.len() && matches!(tags[j], WordType::VerbPast) {
+                        let mut spliced: Vec<String> = words[..k].to_vec();
+                        spliced.extend_from_slice(&words[j..]);
+                        if spliced.len() >= 2
+                            && self.clause_is_valid_depth(&spliced, depth - 1)
+                        {
+                            return true;
+                        }
                     }
                 }
             }
