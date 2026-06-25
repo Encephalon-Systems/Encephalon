@@ -140,13 +140,55 @@ const ORGANIZATIONS: &[&str] = &[
 /// outright and stay inside the collapsed name run that heads a subject NP.
 const NAME_SUFFIXES: &[&str] = &["jr", "sr"];
 
+/// Sole-blocker name harvest (2026-06-24): tokens that were the ONLY Unknown word
+/// in an otherwise-fully-known English sentence and were Capitalized in the source
+/// — i.e. proper nouns (people, places, camps, German institutions/agencies, org
+/// acronyms) whose absence alone blocked the sentence. German *names* are included
+/// (per the user: "they are just names"); German common-noun quote vocabulary was
+/// deliberately excluded.
+const CORPUS_NAMES_2: &[&str] = &[
+        "achim", "alleghenies", "amann", "amy", "anschluss", "arendt",
+        "arolsen", "asa", "audubon", "auld", "barack", "beutel",
+        "bilitis", "blanton", "bnd", "bobby", "bolzano", "breitman",
+        "bremen", "brent", "bulovka", "burlington", "carolinas", "celeste",
+        "celle", "chambliss", "cheka", "christmas", "columbus", "corley",
+        "custis", "daume", "delaware", "eckmann", "edwards", "epp",
+        "erlangen", "fellgiebel", "fred", "frontbann", "garda", "garrow",
+        "gebhard", "gehlen", "gertie", "gerwarth", "gildisch", "globke",
+        "greensboro", "greenwich", "grenada", "gudrun", "halle", "hampont",
+        "hanfstaengel", "harel", "heathrow", "heide", "helene", "helge",
+        "helldorf", "helmut", "helmuth", "henlein", "hindenburg", "hongkew",
+        "horst", "horthy", "hosea", "houston", "hudson", "invalidenfriedhof",
+        "jakob", "jellonek", "jena", "joachim", "julius", "kaindl",
+        "kaunas", "kempka", "kerrl", "kiel", "klaus", "knesset",
+        "kolberg", "landsberg", "lautmann", "ldf", "leibstandarte", "letitia",
+        "liberia", "lichtenburg", "linz", "lloyd", "los", "louis",
+        "louisa", "loyd", "lozova", "lubyanka", "mahatma", "majdanek",
+        "mamie", "manstein", "marius", "marx", "mattachine", "mauthausen",
+        "mcnair", "mercedes", "methodius", "mfdp", "minty", "molotov",
+        "monticello", "moses", "muhammad", "mussolini", "myrlie", "naegle",
+        "nashville", "nebraska", "norcom", "norma", "oberpfalz", "odenwald",
+        "olympus", "ott", "palatinate", "papa", "papen", "parthenon",
+        "pati", "pitts", "pohl", "ramla", "recy", "reichsbahn",
+        "reichsgesundheitsamt", "reichsmarine", "reichswehr", "reinefarth", "riccardo", "roma",
+        "rosenberg", "ruhr", "saratoga", "schieweck", "schlabrendorff", "schlesien",
+        "schmid", "schutzstaffel", "sealtest", "sefton", "seneca", "servatius",
+        "siberia", "sicherheitsdienst", "sicherheitspolizei", "solingen", "spartacus", "spd",
+        "stettin", "suchy", "sudetengau", "tallahatchie", "tegernsee", "thoroughgood",
+        "tillmann", "truman", "vernon", "versailles", "vietnam", "vivian",
+        "vogel", "wagenen", "wewelsburg", "wilberforce", "willie", "wilmersdorf",
+        "winona", "wisliceny", "wittelsbach", "witzleben", "yangtze", "yokohama",
+        "zawrzel", "zirngibl",
+];
+
 /// Register every curated/harvested name as a `ProperNoun`. A name already known
 /// to the lexicon (e.g. "king", "march", "may") gains ProperNoun only as a
 /// secondary type, so its primary reading is untouched. Returns the number of
 /// distinct tokens that carry a ProperNoun reading afterwards.
 pub fn load_names(lexicon: &mut Lexicon) {
-    let groups: [&[&str]; 7] =
-        [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, CORPUS_FIGURES, ORGANIZATIONS, NAME_SUFFIXES];
+    let groups: [&[&str]; 8] =
+        [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, CORPUS_FIGURES, ORGANIZATIONS,
+         NAME_SUFFIXES, CORPUS_NAMES_2];
     for group in groups {
         for &name in group {
             // Don't stack duplicate ProperNoun tags when a token appears in more
