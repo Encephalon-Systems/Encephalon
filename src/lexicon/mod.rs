@@ -484,6 +484,36 @@ impl Lexicon {
             }
         }
 
+        // Nominalized-adjective class noun + plural verb ("the enslaved were
+        // freed", "the poor are many", "the oppressed have risen"). These head a
+        // plural class-of-people NP when the verb is plural, but stay singular with
+        // a singular verb ("the accused was guilty"), so re-tag to NounPl only when
+        // a plural verb (are/were/have, or a non-3sg present) follows.
+        {
+            const NOMINAL_ADJ: &[&str] = &[
+                "poor", "rich", "wealthy", "elderly", "enslaved", "oppressed",
+                "accused", "deceased", "faithful", "needy", "privileged",
+                "persecuted", "marginalized", "downtrodden", "disabled",
+                "unemployed", "homeless", "wounded", "young", "old", "free",
+                "dead", "brave",
+            ];
+            for i in 1..words.len().saturating_sub(1) {
+                if !matches!(tags[i], WordType::NounSg)
+                    || !NOMINAL_ADJ.contains(&words[i].to_lowercase().as_str())
+                {
+                    continue;
+                }
+                let prev_det = matches!(words[i - 1].to_lowercase().as_str(),
+                    "the" | "these" | "those");
+                let next = words[i + 1].to_lowercase();
+                let plural_verb = matches!(next.as_str(), "were" | "are" | "have")
+                    || matches!(tags[i + 1], WordType::VerbPl);
+                if prev_det && plural_verb {
+                    tags[i] = WordType::NounPl;
+                }
+            }
+        }
+
         // Cardinal numeral as an elliptical plural nominal ("the two are equal",
         // "the three were freed"): a cardinal (>= 2) after the/these/those and NOT
         // followed by a noun heads a plural noun phrase. Re-tag it NounPl so it

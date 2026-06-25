@@ -170,7 +170,7 @@ pub fn load(lexicon: &mut Lexicon) {
     // The words keep their primary adjective/participle reading, so attributive
     // "the poor man" still tags adjective; the noun reading only wins at an NP
     // head position. Animate (they denote people).
-    add_many(lexicon, &[
+    const NOMINALIZED_ADJ: &[&str] = &[
         "poor", "rich", "wealthy", "elderly", "enslaved", "oppressed", "accused",
         "deceased", "faithful", "needy", "privileged", "persecuted", "marginalized",
         "downtrodden", "disabled", "unemployed", "homeless", "wounded",
@@ -180,5 +180,14 @@ pub fn load(lexicon: &mut Lexicon) {
         // "a free man", "the dead body"), so the noun reading only wins at an NP
         // head.
         "young", "old", "free", "dead", "brave",
-    ]);
+    ];
+    add_many(lexicon, NOMINALIZED_ADJ);
+    // These class nouns are usually PLURAL ("the enslaved were freed", "the poor
+    // are many", "the oppressed rose up") but can be singular ("the accused was
+    // guilty"). The form is invariant, so register the same word as NounPl too and
+    // let the agreement walk pick by the verb.
+    for w in NOMINALIZED_ADJ {
+        lexicon.add_word(w, WordType::NounPl);
+        super::super::animacy::tag(w, super::super::animacy::Animacy::Animate);
+    }
 }
