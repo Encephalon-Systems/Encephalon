@@ -1009,9 +1009,12 @@ impl Lexicon {
                 // The noun-phrase head may be a determiner, a noun, or a numeral
                 // ("for two decades"), optionally behind a leading adverb ("for
                 // nearly two decades", "for almost a year").
+                // A gerund (VerbIng) heads a nominal gerund phrase, a valid
+                // prepositional object ("imprisoned for violating his probation",
+                // "famous for writing poems").
                 let np_head = |t: Option<&WordType>| matches!(t, Some(
                     WordType::Determiner | WordType::NounSg | WordType::NounPl
-                    | WordType::Number));
+                    | WordType::Number | WordType::VerbIng));
                 let after_adv = if matches!(tags.get(i + 1), Some(WordType::Adverb))
                     { i + 2 } else { i + 1 };
                 let next_starts_np = np_head(tags.get(after_adv));
@@ -1024,6 +1027,9 @@ impl Lexicon {
                 let prev_verbish = i > 0 && (is_verbish(&tags[i - 1])
                     || matches!(tags[i - 1], WordType::NounSg | WordType::NounPl
                         | WordType::ProperNoun | WordType::PronounObj
+                        // A predicate adjective takes a for-PP complement ("famous
+                        // for writing", "responsible for the deaths", "known for").
+                        | WordType::Adjective
                         // A coordinated or adverb-modified PP ("rights AND for
                         // education", "not ONLY for abolition") — the coordinator
                         // "for" never follows a conjunction or an adverb + an NP.
