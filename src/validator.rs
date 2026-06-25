@@ -535,12 +535,17 @@ impl<'a> Validator<'a> {
         // Drop one such adverb and re-check. Accept-only, self-guarding.
         {
             let tags = self.lexicon.resolve_sentence(words);
+            // The adverb may sit after the subject OR an auxiliary/modal, and a
+            // run of adverbs ("also famously") is peeled one at a time via the
+            // recursive re-check, so allow an adverb on either side too.
             let is_subj = |t: &WordType| matches!(t,
                 WordType::PronounSubj | WordType::PronounSg3
-                | WordType::NounSg | WordType::NounPl | WordType::ProperNoun);
+                | WordType::NounSg | WordType::NounPl | WordType::ProperNoun
+                | WordType::Auxiliary | WordType::Adverb);
             let is_verbal = |t: &WordType| matches!(t,
                 WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
-                | WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary);
+                | WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary
+                | WordType::Adverb);
             for i in 1..words.len().saturating_sub(1) {
                 if matches!(tags[i], WordType::Adverb)
                     && is_subj(&tags[i - 1])
