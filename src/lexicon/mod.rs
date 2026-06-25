@@ -1052,6 +1052,32 @@ impl Lexicon {
             }
         }
 
+        // 1c-bis. Adjective / past-participle homograph taking an object. A word
+        //   listed as both an adjective and a past verb ("committed", "concerned",
+        //   "dedicated") sitting AFTER a subject and BEFORE an object is the finite
+        //   past verb, not a predicate adjective: an adjective cannot take a direct
+        //   object ("she committed herself", "they committed a crime"). Demoting it
+        //   here lets the agreement walk treat the clause as subject + verb + object.
+        for i in 1..words.len().saturating_sub(1) {
+            if tags[i] != WordType::Adjective {
+                continue;
+            }
+            let also_past = self.words.get(&words[i])
+                .map_or(false, |ts| ts.contains(&WordType::VerbPast));
+            if !also_past {
+                continue;
+            }
+            let prev_subj = matches!(tags[i - 1],
+                WordType::PronounSubj | WordType::PronounSg3
+                | WordType::NounSg | WordType::NounPl | WordType::ProperNoun);
+            let next_obj = matches!(tags.get(i + 1), Some(
+                WordType::Determiner | WordType::NounSg | WordType::NounPl
+                | WordType::ProperNoun | WordType::PronounObj | WordType::Number));
+            if prev_subj && next_obj {
+                tags[i] = WordType::VerbPast;
+            }
+        }
+
         // 1d. Pre-nominal homograph demotion. A verb-tagged homograph sitting
         //     directly after a determiner (incl. a possessive like "mother's",
         //     "women's") or an attributive adjective is the noun head of that

@@ -223,14 +223,27 @@ fn should_double_consonant(word: &str) -> bool {
         return true;
     }
     
-    // Common two-syllable verbs that double: occur, refer, prefer, etc.
-    let stress_patterns = vec!["occur", "refer", "prefer", "infer", "defer", "transfer"];
+    // Common two-syllable verbs stressed on the final syllable that double the
+    // final consonant (commit -> committed, control -> controlled). Without this
+    // the generator emits the misspelled single-consonant form ("commited") and
+    // the correctly-spelled participle is never registered as a verb.
+    let stress_patterns = [
+        "occur", "refer", "prefer", "infer", "defer", "transfer",
+        // -mit family
+        "commit", "admit", "submit", "permit", "omit", "transmit", "emit", "remit",
+        // -l doublers
+        "control", "patrol", "compel", "expel", "propel", "repel", "dispel",
+        "rebel", "excel", "instil", "enrol", "extol",
+        // -t / -r / misc final-stress doublers
+        "regret", "acquit", "abet", "allot", "rebut", "equip", "occur", "deter",
+        "incur", "concur", "recur", "abhor", "confer", "inter",
+    ];
     for pattern in stress_patterns {
         if word == pattern {
             return true;
         }
     }
-    
+
     false
 }
 
