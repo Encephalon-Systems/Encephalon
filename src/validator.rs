@@ -557,6 +557,70 @@ impl<'a> Validator<'a> {
                         return true;
                     }
                 }
+                // Locative / PP inversion ("Among her best-known poems is a
+                // powerful protest against slavery", "Among them was a leader"):
+                // a fronted "preposition + noun phrase" + copula + the notional
+                // subject. The leading-PP peel above can't rescue this because
+                // the remainder ("is a powerful protest…") has no subject. So
+                // reorder to canonical "<subject NP> <copula> <PP>" and re-check.
+                // The pre-copula span between the preposition and the copula must
+                // be a verb-free noun phrase (no pronoun subject), which is the
+                // inversion signature and keeps a plain "In 1830 he was free" out.
+                // Accept-only and self-guarding (the reorder must itself validate).
+                for c in 2..words.len() - 1 {
+                    if matches!(tags[c], WordType::VerbBe)
+                        && Self::is_np_tail(&tags[1..c])
+                    {
+                        let mut probe: Vec<String> = words[c + 1..].to_vec();
+                        probe.push(words[c].clone());
+                        probe.extend_from_slice(&words[..c]);
+                        if self.clause_is_valid_depth(&probe, depth - 1) {
+                            return true;
+                        }
+                        break;
+                    }
+                }
+            }
+            // Fronted "as" + noun-phrase adjunct ("As a young man he traveled and
+            // lived in various places", "As a boy he was sent to Baltimore"): a
+            // sentence-initial "as" + a verb-free noun phrase naming a role or life
+            // stage, then the main clause. Distinct from subordinator "as" + clause
+            // (handled elsewhere) in that the adjunct carries no verb. Find the
+            // split where the noun phrase ends and a valid clause begins, mirroring
+            // the leading-PP peel. Accept-only.
+            if words[0] == "as" {
+                for k in 2..words.len() - 1 {
+                    if Self::is_np_tail(&tags[1..k])
+                        && self.clause_is_valid_depth(&words[k..], depth - 1)
+                    {
+                        return true;
+                    }
+                }
+            }
+            // Fronted bare noun-phrase time adjunct ("That same year she committed
+            // herself to the cause", "The next morning he left", "Every day they
+            // marched"): a sentence-initial verb-free noun phrase headed by a
+            // temporal noun, then the main clause. The comma is dropped by the
+            // reader, so split where a valid clause begins and the peeled span is a
+            // noun phrase containing a time-noun head. Gating to temporal heads
+            // keeps a genuine subject noun phrase from being eaten; self-guarding
+            // because the remaining clause must stand on its own.
+            {
+                const TIME_NOUNS: &[&str] = &[
+                    "year", "years", "morning", "afternoon", "evening", "night",
+                    "nights", "day", "days", "week", "weeks", "month", "months",
+                    "summer", "winter", "spring", "fall", "autumn", "decade",
+                    "decades", "era", "time", "moment", "period", "century",
+                    "season", "hour", "hours", "dawn", "dusk", "midnight",
+                ];
+                for k in 2..words.len() - 1 {
+                    if Self::is_np_tail(&tags[..k])
+                        && words[..k].iter().any(|w| TIME_NOUNS.contains(&w.as_str()))
+                        && self.clause_is_valid_depth(&words[k..], depth - 1)
+                    {
+                        return true;
+                    }
+                }
             }
             // A finite (tensed) verb that could not belong to a non-finite
             // participial phrase — present/aux forms. Past forms are EXCLUDED
