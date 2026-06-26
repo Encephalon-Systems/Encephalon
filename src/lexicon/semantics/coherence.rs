@@ -140,9 +140,11 @@ impl CoherenceChecker {
             }
             if !negated {
 
-                // Object selectional restriction: e.g. you can eat food but not a car.
+                // Object selectional restriction: e.g. you can eat food but not a
+                // car. Every coordinated conjunct must satisfy the requirement, so
+                // "eats a cake and a wrench" flags the wrench.
                 if let Some((base, sel)) = object_selection(&verb) {
-                    if let Some(obj_i) = find_object(tags, verb_i) {
+                    for obj_i in find_objects(tags, verb_i) {
                         let object = words[obj_i].to_lowercase();
                         let obj_field = get_semantic_field(&object);
                         // The object passes if either signal vouches for it, and
@@ -531,6 +533,23 @@ static OBJECT_SELECTION: Lazy<Vec<ObjSel>> = Lazy::new(|| {
             allowed: &[Human, Family],
             label: "a person",
         },
+        // Addressing / interacting with someone — the object must be a sentient
+        // being (a person, or an animal for the ones that take pets/livestock).
+        // Deliberately tight: every verb here has a clearly anomalous concrete
+        // inanimate object ("he bribes a rock", "she persuades the table"), while
+        // its figurative objects are abstract ("interrogate the data", "befriend
+        // loneliness") and so draw no opinion via the concreteness gate. Verbs
+        // that routinely take a concrete inanimate object ("praise the meal",
+        // "greet the dawn", "thank the stars") and noun homographs ("console",
+        // "comfort") are omitted to stay false-positive-averse.
+        ObjSel {
+            verbs: &[
+                "persuade", "convince", "congratulate", "bribe", "interrogate",
+                "befriend", "scold",
+            ],
+            allowed: &[Human, Family, Animal],
+            label: "someone",
+        },
         // Reading / writing — the object must be something textual.
         ObjSel {
             verbs: &["read", "reread", "proofread", "skim"],
@@ -588,22 +607,48 @@ fn is_concrete(field: &SemanticField) -> bool {
     )
 }
 
-/// Locate the head noun of the verb's *direct* object: the first noun after the
-/// verb, skipping determiners/adjectives/numerals. Returns None the moment a
-/// preposition, conjunction, or another verb intervenes — that means any noun
-/// beyond it is oblique (e.g. "eats *at the table*"), not a direct object.
-fn find_object(tags: &[WordType], verb_i: usize) -> Option<usize> {
+/// Locate the head noun(s) of the verb's *direct* object, including coordinated
+/// conjuncts: "eats a cake and an apple" yields both heads, so a single bad
+/// conjunct ("a cake and a wrench") is still caught. Each object NP is the first
+/// noun after the verb (or after a coordinating "and"/"or"), skipping
+/// determiners/adjectives/numerals. The scan stops — returning whatever it has —
+/// the moment a preposition, another verb, or any non-NP token intervenes before
+/// a noun head, so an oblique ("eats *at the table*") or a coordinated VP ("eats
+/// rice and *sleeps*") is never treated as a direct object. Empty when there is
+/// no clean direct object at all.
+fn find_objects(tags: &[WordType], verb_i: usize) -> Vec<usize> {
     use WordType::*;
-    for (offset, t) in tags[verb_i + 1..].iter().enumerate() {
-        match t {
-            NounSg | NounPl => return Some(verb_i + 1 + offset),
-            // Pre-head modifiers that can sit before the object noun.
-            Determiner | Adjective | Adverb | Number | Ordinal | Apostrophe => continue,
-            // Anything else ends the noun phrase: no clean direct object.
-            _ => return None,
+    let mut objects = Vec::new();
+    let mut i = verb_i + 1;
+    loop {
+        // Scan one object NP: pre-head modifiers up to a noun head.
+        let mut head = None;
+        while i < tags.len() {
+            match tags[i] {
+                NounSg | NounPl => {
+                    head = Some(i);
+                    i += 1;
+                    break;
+                }
+                Determiner | Adjective | Adverb | Number | Ordinal | Apostrophe => i += 1,
+                // Anything else ends this noun phrase before a head was found.
+                _ => break,
+            }
         }
+        match head {
+            Some(h) => objects.push(h),
+            None => break,
+        }
+        // A coordinating conjunction may introduce another object conjunct; only
+        // continue if a fresh NP actually follows (otherwise it's VP coordination
+        // or a trailing clause, handled by the loop ending with no head).
+        if i < tags.len() && matches!(tags[i], Conjunction) {
+            i += 1;
+            continue;
+        }
+        break;
     }
-    None
+    objects
 }
 
 /// An adjective that constrains the semantic kind of the noun it describes.
@@ -1007,6 +1052,67 @@ mod tests {
         )
         .unwrap();
         assert!(r.plausible, "juice is drinkable: {:?}", r.violations);
+    }
+
+    #[test]
+    fn sentient_object_verbs_require_a_person_or_animal() {
+        // "she persuades the table" — you persuade someone, not a piece of
+        // furniture.
+        let r = check(
+            &["she", "persuades", "the", "table"],
+            vec![PronounSubj, VerbSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("someone")),
+            "persuading a table should be flagged: {:?}", r.violations);
+
+        // "he bribed a rock" — past tense lemmatizes to bribe; a rock isn't sentient.
+        let r = check(
+            &["he", "bribed", "a", "rock"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("someone")),
+            "bribing a rock should be flagged: {:?}", r.violations);
+
+        // A person or an animal object is fine.
+        for (words, tags) in [
+            (vec!["she", "persuades", "the", "doctor"], vec![PronounSubj, VerbSg, Determiner, NounSg]),
+            (vec!["the", "boy", "scolds", "the", "dog"], vec![Determiner, NounSg, VerbSg, Determiner, NounSg]),
+        ] {
+            let r = check(&words, tags).unwrap();
+            assert!(r.plausible, "{:?} should be fine: {:?}", words, r.violations);
+        }
+    }
+
+    #[test]
+    fn coordinated_objects_are_each_checked() {
+        // "the man eats a cake and a wrench" — the cake is edible, but the second
+        // conjunct (wrench) is an artifact, so the pairing is flagged.
+        let r = check(
+            &["the", "man", "eats", "a", "cake", "and", "a", "wrench"],
+            vec![Determiner, NounSg, VerbSg, Determiner, NounSg, Conjunction, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations.iter().any(|v| v.contains("wrench") && v.contains("edible")),
+            "the inedible conjunct must be flagged: {:?}", r.violations);
+
+        // Two sensible conjuncts draw no violation.
+        let r = check(
+            &["the", "man", "eats", "rice", "and", "an", "apple"],
+            vec![Determiner, NounSg, VerbSg, NounSg, Conjunction, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "two edible conjuncts are fine: {:?}", r.violations);
+
+        // VP coordination is not object coordination: "eats rice and sleeps" —
+        // "sleeps" is a verb, never treated as an eaten object.
+        let r = check(
+            &["the", "man", "eats", "rice", "and", "sleeps"],
+            vec![Determiner, NounSg, VerbSg, NounSg, Conjunction, VerbSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "a coordinated VP must not be read as an object: {:?}", r.violations);
     }
 
     #[test]

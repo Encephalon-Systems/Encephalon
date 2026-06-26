@@ -7,7 +7,8 @@ use burn::backend::{Autodiff, NdArray};
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
 use burn::optim::{AdamConfig, GradientsParams, Optimizer};
-use burn::record::{BinFileRecorder, FullPrecisionSettings, Recorder};
+use burn::record::{FullPrecisionSettings, Recorder};
+use super::postcard_recorder::PostcardFileRecorder;
 use burn::tensor::{activation::softmax, backend::Backend, Int, Tensor, TensorData};
 
 use super::data::Sample;
@@ -66,7 +67,7 @@ fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
 /// `patience` enables early stopping: training halts once that many consecutive
 /// epochs pass without improving the selection score (`0` disables it).
 ///
-/// `resume` warm-starts from previously-saved weights at that path (`.bin` is
+/// `resume` warm-starts from previously-saved weights at that path (`.postcard` is
 /// appended, matching `save`/`load`). A missing/unreadable file falls back to
 /// fresh random init, so passing the model's own path makes repeated runs
 /// accumulate learning across sessions.
@@ -88,7 +89,7 @@ where
 
     // Warm start from prior weights when available; ignore a missing file.
     if let Some(path) = resume {
-        let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+        let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
         if let Ok(record) = recorder.load(path.into(), &device) {
             model = model.load_record(record);
         }
@@ -215,22 +216,22 @@ fn tensor_of(rows: &[Vec<f32>], dim: usize) -> Option<Tensor<InferBackend, 2>> {
     ))
 }
 
-/// Load previously-trained weights from `path` (the recorder appends `.bin`).
+/// Load previously-trained weights from `path` (the recorder appends `.postcard`).
 /// The architecture must match what `train` produced.
 pub fn load(path: &str, dim: usize) -> Option<ConvoNet<InferBackend>> {
     let device = Default::default();
     let model = ConvoNet::<InferBackend>::new(&device, dim, HIDDEN, NUM_ACTS);
-    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
     let record = recorder.load(path.into(), &device).ok()?;
     Some(model.load_record(record))
 }
 
-/// Persist the trained weights to `path` (`.bin` is appended by the recorder).
+/// Persist the trained weights to `path` (`.postcard` is appended by the recorder).
 pub fn save(model: ConvoNet<InferBackend>, path: &str) -> std::io::Result<()> {
     if let Some(parent) = std::path::Path::new(path).parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
     model
         .save_file(path, &recorder)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))

@@ -119,7 +119,7 @@ fn main() {
 
     // 5. Persist the learned weights (the model's only output).
     match train::save(model, convo::MODEL_PATH) {
-        Ok(()) => println!("\nSaved weights to {}.bin", convo::MODEL_PATH),
+        Ok(()) => println!("\nSaved weights to {}.postcard", convo::MODEL_PATH),
         Err(e) => eprintln!("\nCould not save weights: {e}"),
     }
 }

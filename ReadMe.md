@@ -228,7 +228,7 @@ Training:
 Learned judgments:
   ✓ model: grammatical    (validator: true)   "the dog barked"
   ✓ model: ungrammatical  (validator: false)  "big is dog the"
-Saved weights to src/ml/model/grammar.bin
+Saved weights to src/ml/model/grammar.postcard
 ```
 
 ### 2. Sentence generator (`src/textgen/`)
@@ -252,7 +252,7 @@ Generated sentences (sampled -> realized -> validated):
   • The fossil crept.
   • They were blissful.
   • My blithe identity will circumscribe hamlets by that scan.
-Saved skeleton model to src/textgen/model/skeleton.bin
+Saved skeleton model to src/textgen/model/skeleton.postcard
 ```
 
 ### 3. Conversational understanding (`src/convo/`)
@@ -278,7 +278,7 @@ Understood dialogue acts:
   greeting     ( 96.3%)  "good evening everyone"
   question     ( 99.1%)  "what is a mountain"
   statement    ( 99.8%)  "the small cat slept"
-Saved weights to src/convo/model/intent.bin
+Saved weights to src/convo/model/intent.postcard
 ```
 
 ### Use them in the chat REPL
@@ -433,14 +433,14 @@ src/
 │   ├── data.rs             # Labeled dataset from Validator verdicts (lexicon-drawn vocab)
 │   ├── model.rs            # Burn MLP definition
 │   ├── train.rs            # Training loop, save/load, predict + predict_proba
-│   └── model/grammar.bin   # Trained weights (the module's only output)
+│   └── model/grammar.postcard   # Trained weights (the module's only output)
 ├── textgen/                # Quarantined Burn sentence generator (off by default; `ml`)
 │   ├── mod.rs              # Quarantine contract + POS-tag token vocabulary
 │   ├── corpus.rs           # POS-tag skeletons read from the pattern catalogue
 │   ├── model.rs            # Burn MLP (neural n-gram over POS tags)
 │   ├── train.rs            # Training loop, save/load, temperature sampling
 │   ├── realize.rs          # Fill a skeleton with lexicon words (agreement-aware)
-│   └── model/skeleton.bin  # Trained weights (the module's only output)
+│   └── model/skeleton.postcard  # Trained weights (the module's only output)
 ├── convo/                  # Quarantined Burn dialogue-act classifier (off by default; `ml`)
 │   ├── mod.rs              # Quarantine contract + dialogue-act taxonomy
 │   ├── features.rs         # Hashed lexical bag + first-word hash + POS + cue scalars
@@ -448,7 +448,7 @@ src/
 │   ├── model.rs            # Burn MLP (multi-class)
 │   ├── train.rs            # Training loop, save/load, predict + distribution
 │   ├── guard.rs            # Inference guardrails (confidence/margin/length abstention)
-│   └── model/intent.bin    # Trained weights (the module's only output)
+│   └── model/intent.postcard    # Trained weights (the module's only output)
 ├── markdown/                # Quarantined Markdown reader (off by default; `markdown` feature)
 │   └── mod.rs              # Dependency-free .md → front matter + plain text + sentences
 ├── patterns/

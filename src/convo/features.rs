@@ -59,7 +59,7 @@ fn coarse(t: &WordType) -> usize {
     match t {
         Determiner => 0,
         QuestionWord => 1,
-        NounSg | NounPl => 2,
+        NounSg | NounPl | ProperNoun => 2,
         VerbSg | VerbPl | VerbBase | VerbPast | VerbIng => 3,
         VerbBe => 4,
         PronounSubj | PronounObj | PronounSg3 => 5,

@@ -8,7 +8,8 @@ use burn::backend::{Autodiff, NdArray};
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
 use burn::optim::{AdamConfig, GradientsParams, Optimizer};
-use burn::record::{BinFileRecorder, FullPrecisionSettings, Recorder};
+use burn::record::{FullPrecisionSettings, Recorder};
+use super::postcard_recorder::PostcardFileRecorder;
 use burn::tensor::{backend::Backend, Int, Tensor, TensorData};
 
 use super::data::Sample;
@@ -74,7 +75,7 @@ fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
 /// it and always run the full `epochs` budget.
 ///
 /// `resume` warm-starts from previously-saved weights at that path (the bare
-/// path `save`/`load` use — `.bin` is appended). When the file is missing or
+/// path `save`/`load` use — `.postcard` is appended). When the file is missing or
 /// unreadable the run falls back to fresh random init, so passing the model's
 /// own path makes repeated runs accumulate learning instead of restarting.
 pub fn train<F>(
@@ -98,7 +99,7 @@ where
     // where the last run left off. A missing/unreadable file is fine — we just
     // keep the random init.
     if let Some(path) = resume {
-        let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+        let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
         if let Ok(record) = recorder.load(path.into(), &device) {
             model = model.load_record(record);
         }
@@ -195,23 +196,23 @@ pub fn predict_proba(model: &GrammarNet<InferBackend>, rows: &[Vec<f32>], dim: u
     (0..n).map(|i| data[i * 2 + 1]).collect()
 }
 
-/// Load previously-trained weights from `path` (the recorder appends `.bin`).
+/// Load previously-trained weights from `path` (the recorder appends `.postcard`).
 /// Returns `None` if no weights file exists yet. The architecture must match
 /// what `train` produced (input `dim`, hidden `HIDDEN`, 2 classes).
 pub fn load(path: &str, dim: usize) -> Option<GrammarNet<InferBackend>> {
     let device = Default::default();
     let model = GrammarNet::<InferBackend>::new(&device, dim, HIDDEN, 2);
-    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
     let record = recorder.load(path.into(), &device).ok()?;
     Some(model.load_record(record))
 }
 
-/// Persist the trained weights to `path` (`.bin` is appended by the recorder).
+/// Persist the trained weights to `path` (`.postcard` is appended by the recorder).
 pub fn save(model: GrammarNet<InferBackend>, path: &str) -> std::io::Result<()> {
     if let Some(parent) = std::path::Path::new(path).parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
     model
         .save_file(path, &recorder)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))

@@ -8,7 +8,8 @@ use burn::backend::{Autodiff, NdArray};
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
 use burn::optim::{AdamConfig, GradientsParams, Optimizer};
-use burn::record::{BinFileRecorder, FullPrecisionSettings, Recorder};
+use burn::record::{FullPrecisionSettings, Recorder};
+use super::postcard_recorder::PostcardFileRecorder;
 use burn::tensor::{backend::Backend, Int, Tensor, TensorData};
 use rand::Rng;
 
@@ -161,22 +162,22 @@ pub fn sample<R: Rng>(
     out
 }
 
-/// Load previously-trained weights (the recorder appends `.bin`). `None` if no
+/// Load previously-trained weights (the recorder appends `.postcard`). `None` if no
 /// file exists. Architecture must match `train` (INPUT_DIM, HIDDEN, VOCAB).
 pub fn load(path: &str) -> Option<InferModel> {
     let device = Default::default();
     let model = SkeletonNet::<InferBackend>::new(&device, INPUT_DIM, HIDDEN, VOCAB);
-    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
     let record = recorder.load(path.into(), &device).ok()?;
     Some(model.load_record(record))
 }
 
-/// Persist the trained weights to `path` (`.bin` is appended by the recorder).
+/// Persist the trained weights to `path` (`.postcard` is appended by the recorder).
 pub fn save(model: InferModel, path: &str) -> std::io::Result<()> {
     if let Some(parent) = std::path::Path::new(path).parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let recorder = BinFileRecorder::<FullPrecisionSettings>::new();
+    let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
     model
         .save_file(path, &recorder)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))

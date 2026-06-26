@@ -25,12 +25,13 @@
 
 pub mod corpus;
 pub mod model;
+pub mod postcard_recorder;
 pub mod realize;
 pub mod train;
 
 use lexicon_grammaticae::WordType;
 
-/// Where the trained weights are written (BinFileRecorder appends `.bin`).
+/// Where the trained weights are written (PostcardFileRecorder appends `.postcard`).
 pub const MODEL_PATH: &str = "src/textgen/model/skeleton";
 
 /// How many previous tags condition the next one (the neural n-gram order).

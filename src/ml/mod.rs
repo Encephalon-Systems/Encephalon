@@ -25,7 +25,8 @@
 pub mod features;
 pub mod data;
 pub mod model;
+pub mod postcard_recorder;
 pub mod train;
 
-/// Where the trained weights are written (BinFileRecorder appends `.bin`).
+/// Where the trained weights are written (PostcardFileRecorder appends `.postcard`).
 pub const MODEL_PATH: &str = "src/ml/model/grammar";

@@ -112,7 +112,7 @@ fn main() {
 
     // 5. Persist the learned weights into the model folder (its only output).
     match train::save(model, ml::MODEL_PATH) {
-        Ok(()) => println!("\nSaved weights to {}.bin", ml::MODEL_PATH),
+        Ok(()) => println!("\nSaved weights to {}.postcard", ml::MODEL_PATH),
         Err(e) => eprintln!("\nCould not save weights: {e}"),
     }
 }

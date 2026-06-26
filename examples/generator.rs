@@ -1505,9 +1505,12 @@ fn main() {
 
     // Fixed object-selection cases over the newly-mapped vocabulary: a verb with
     // a hard object requirement (eat → edible) paired with a sensible and a
-    // nonsensical object.
+    // nonsensical object. The last pair shows coordinated objects — every
+    // conjunct is checked, so a single bad one ("a cake and a wrench") is caught
+    // while two good ones pass.
     for (i, s) in ["The carpenter eats an apple", "The man eats a trumpet",
-        "The chef bakes the bread"].iter().enumerate() {
+        "The chef bakes the bread", "The man eats a cake and a wrench",
+        "The child eats rice and an apple"].iter().enumerate() {
         show_sense(sense_sentences.len() + i, s);
     }
 
@@ -1551,6 +1554,7 @@ fn main() {
     println!("{}", "✓ Symbolic algebra & calculus (diff/integrate/solve/lim/taylor)".cyan());
     println!("{}", "✓ Thesaurus lookup (definitions, synonyms, antonyms across domains)".cyan());
     println!("{}", "✓ Tag-aware semantic sense checking (inanimate-subject anomalies)".cyan());
+    println!("{}", "✓ Object selectional restrictions, incl. coordinated objects (eat → edible)".cyan());
     println!("{}", "✓ Compositional sentences (sub-pattern slots → many sentences)".cyan());
     println!();
 }

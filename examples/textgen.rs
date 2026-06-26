@@ -76,7 +76,7 @@ fn main() {
 
     // 5. Persist the weights.
     match train::save(model, MODEL_PATH) {
-        Ok(()) => println!("\nSaved skeleton model to {}.bin", MODEL_PATH),
+        Ok(()) => println!("\nSaved skeleton model to {}.postcard", MODEL_PATH),
         Err(e) => eprintln!("\nCould not save weights: {e}"),
     }
 }

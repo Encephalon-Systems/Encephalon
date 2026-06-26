@@ -49,7 +49,7 @@ fn coarse(t: &WordType) -> usize {
     match t {
         Determiner => 0,
         QuestionWord => 1,
-        NounSg | NounPl => 2,
+        NounSg | NounPl | ProperNoun => 2,
         VerbSg | VerbPl | VerbBase | VerbPast | VerbIng => 3,
         VerbBe => 4,
         PronounSubj | PronounObj | PronounSg3 => 5,
@@ -71,17 +71,17 @@ fn is_finite(t: &WordType) -> bool {
     matches!(t, VerbSg | VerbPl | VerbBe | VerbPast)
 }
 fn is_subject(t: &WordType) -> bool {
-    matches!(t, NounSg | NounPl | PronounSubj | PronounSg3)
+    matches!(t, NounSg | NounPl | ProperNoun | PronounSubj | PronounSg3)
 }
 fn is_noun(t: &WordType) -> bool {
-    matches!(t, NounSg | NounPl)
+    matches!(t, NounSg | NounPl | ProperNoun)
 }
 fn is_verb_any(t: &WordType) -> bool {
     matches!(t, VerbSg | VerbPl | VerbBase | VerbPast | VerbIng | VerbBe)
 }
 /// Something that can head/fill an NP slot after a preposition or determiner.
 fn is_np_filler(t: &WordType) -> bool {
-    matches!(t, NounSg | NounPl | PronounObj | PronounSg3 | Adjective | Number | Ordinal | Determiner)
+    matches!(t, NounSg | NounPl | ProperNoun | PronounObj | PronounSg3 | Adjective | Number | Ordinal | Determiner)
 }
 
 /// Encode a tagged sentence into a fixed-length feature vector.

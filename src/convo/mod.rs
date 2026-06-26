@@ -40,9 +40,10 @@ pub mod data;
 pub mod features;
 pub mod guard;
 pub mod model;
+pub mod postcard_recorder;
 pub mod train;
 
-/// Where the trained weights are written (BinFileRecorder appends `.bin`).
+/// Where the trained weights are written (PostcardFileRecorder appends `.postcard`).
 pub const MODEL_PATH: &str = "src/convo/model/intent";
 
 /// The dialogue acts the model learns to tell apart. Order is fixed so each maps
