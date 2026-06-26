@@ -827,6 +827,27 @@ impl Lexicon {
             tags[0] = WordType::ProperNoun;
         }
 
+        // 0-pn2. Verb-homograph after an article. An article ("the"/"a"/"an") is
+        //    never directly followed by a finite or base verb, so a token in that
+        //    slot that only resolved to a verb is really the noun phrase's head or
+        //    an attributive modifier — an unregistered proper noun ("the Gage
+        //    version", "the Crafts put …") or a verb-primary common noun ("the
+        //    crafts"). Retag it to a noun (case is unavailable here — the validator
+        //    lower-cases first — so the article, not capitalization, is the signal).
+        //    Restricted to true articles, so a demonstrative pronoun subject ("this
+        //    varies", "these differ") is untouched; VerbPast is excluded so an "-ed"
+        //    nominalized participle / reduced relative ("the accused", "the
+        //    enslaved") keeps its existing handling.
+        const ARTICLES: [&str; 3] = ["the", "a", "an"];
+        for i in 1..words.len() {
+            if ARTICLES.contains(&words[i - 1].as_str())
+                && matches!(tags[i - 1], WordType::Determiner)
+                && matches!(tags[i], WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+            {
+                tags[i] = noun_form(&words[i]);
+            }
+        }
+
         // 0. Relative clauses. A relative pronoun (who/which/that/whom) directly
         //    after a noun introduces a clause. When the next word is (or can be) a
         //    verb it is a subject relative ("the dog that barks", "the man who

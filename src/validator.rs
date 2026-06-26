@@ -1342,7 +1342,7 @@ impl<'a> Validator<'a> {
             // resolver) so it never perturbs flat-pattern tagging or the catalogue
             // ratchet, only rescues an otherwise-grammatical clause.
             for k in 1..words.len() - 1 {
-                if matches!(tags[k], WordType::NounSg | WordType::NounPl)
+                if matches!(tags[k], WordType::NounSg | WordType::NounPl | WordType::ProperNoun)
                     && matches!(tags[k + 1], WordType::NounSg | WordType::NounPl)
                     && matches!(tags[k - 1],
                         WordType::Determiner | WordType::Adjective
