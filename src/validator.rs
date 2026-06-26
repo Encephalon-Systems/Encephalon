@@ -575,6 +575,36 @@ impl<'a> Validator<'a> {
                 break; // one pre-verbal run is enough
             }
         }
+        // Emphatic reflexive intensifier ("Calhoun was HIMSELF a planter", "the
+        // king HIMSELF led the army", "he HIMSELF wrote it"). Unlike a reflexive
+        // OBJECT ("he hurt himself"), an intensifier sits right after the subject
+        // or the copula and is not clause-final; it is optional. Drop it and
+        // re-check. The prev-token gate (subject or "be", never a lexical verb)
+        // keeps a true reflexive object ("hurt himself", "gave himself a gift")
+        // untouched. Accept-only, self-guarding; break bounds the cost.
+        {
+            const REFLEX: &[&str] = &[
+                "himself", "herself", "themselves", "itself", "myself",
+                "ourselves", "yourself", "yourselves", "oneself",
+            ];
+            let tags = self.lexicon.resolve_sentence(words);
+            for i in 1..words.len().saturating_sub(1) {
+                if REFLEX.contains(&words[i].as_str())
+                    && matches!(tags[i - 1],
+                        WordType::PronounSubj | WordType::PronounSg3 | WordType::NounSg
+                        | WordType::NounPl | WordType::ProperNoun | WordType::VerbBe)
+                {
+                    let mut spliced: Vec<String> = words[..i].to_vec();
+                    spliced.extend_from_slice(&words[i + 1..]);
+                    if spliced.len() >= 2
+                        && self.clause_is_valid_depth(&spliced, depth - 1)
+                    {
+                        return true;
+                    }
+                    break;
+                }
+            }
+        }
         // A main clause followed by a trailing subordinate clause ("X because Y"),
         // either half of which may itself be coordinated/subordinated.
         if let Some((head, tail)) = Self::split_trailing_subordination(words) {
