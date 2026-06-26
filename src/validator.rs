@@ -528,37 +528,51 @@ impl<'a> Validator<'a> {
                 }
             }
         }
-        // Sentence-medial adverb between the subject and the verb ("they ALSO
-        // exposed him to recapture", "he LATER became a judge", "she OFTEN visited
-        // the sick"). An adverb is optional, but inserted between subject and verb
-        // it breaks the flatter verb-frame patterns that the bare form matches.
-        // Drop one such adverb and re-check. Accept-only, self-guarding.
+        // A contiguous run of sentence-medial adverbs sitting between the subject
+        // (or an auxiliary/modal) and the verb ("they ALSO exposed him", "he LATER
+        // became a judge", "she could SOMETIMES watch", "she ALSO FAMOUSLY
+        // challenged"). Adverbs are optional but break the flatter verb-frame
+        // patterns. Drop the WHOLE run in one splice and re-check ONCE — peeling
+        // per-adverb with recursion blew up on adverb-dense long sentences.
+        // Accept-only, self-guarding. The run is anchored on the left by a subject
+        // or auxiliary (not another adverb, so we start at the run's head).
         {
             let tags = self.lexicon.resolve_sentence(words);
-            // The adverb may sit after the subject OR an auxiliary/modal, and a
-            // run of adverbs ("also famously") is peeled one at a time via the
-            // recursive re-check, so allow an adverb on either side too.
-            let is_subj = |t: &WordType| matches!(t,
-                WordType::PronounSubj | WordType::PronounSg3
-                | WordType::NounSg | WordType::NounPl | WordType::ProperNoun
-                | WordType::Auxiliary | WordType::Adverb);
+            let left_anchor = |t: &WordType| matches!(t,
+                WordType::PronounSubj | WordType::PronounSg3 | WordType::NounSg
+                | WordType::NounPl | WordType::ProperNoun | WordType::Auxiliary);
             let is_verbal = |t: &WordType| matches!(t,
                 WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
-                | WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary
-                | WordType::Adverb);
+                | WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary);
+            // Only the adverb run between the subject and the clause's FIRST verb
+            // matters; scanning past that verb makes the peel fire on every
+            // post-verbal adverb of a long sentence, each spawning a full
+            // re-validation (a 15x slowdown on 40-word prose). Embedded clauses
+            // reach their own subject-verb gap through recursion, so stop at the
+            // first main verb.
             for i in 1..words.len().saturating_sub(1) {
-                if matches!(tags[i], WordType::Adverb)
-                    && is_subj(&tags[i - 1])
-                    && is_verbal(&tags[i + 1])
+                if matches!(tags[i], WordType::VerbSg | WordType::VerbPl
+                    | WordType::VerbBase | WordType::VerbPast | WordType::VerbBe)
                 {
+                    break; // reached the verb; no pre-verbal adverb run found
+                }
+                if !matches!(tags[i], WordType::Adverb) || !left_anchor(&tags[i - 1]) {
+                    continue;
+                }
+                let mut j = i;
+                while j < words.len() && matches!(tags[j], WordType::Adverb) {
+                    j += 1;
+                }
+                if j < words.len() && is_verbal(&tags[j]) {
                     let mut spliced: Vec<String> = words[..i].to_vec();
-                    spliced.extend_from_slice(&words[i + 1..]);
+                    spliced.extend_from_slice(&words[j..]);
                     if spliced.len() >= 2
                         && self.clause_is_valid_depth(&spliced, depth - 1)
                     {
                         return true;
                     }
                 }
+                break; // one pre-verbal run is enough
             }
         }
         // A main clause followed by a trailing subordinate clause ("X because Y"),
@@ -1355,23 +1369,26 @@ impl<'a> Validator<'a> {
     }
 
     fn is_np_tail(tags: &[WordType]) -> bool {
-        !tags.is_empty()
-            // Must contain a nominal head (noun/proper/number/pronoun, or a gerund
-            // heading a gerund phrase), so a run of bare modifiers ("nearly") is
-            // not mistaken for a noun phrase.
-            && tags.iter().any(|t| matches!(t,
-                WordType::NounSg | WordType::NounPl | WordType::ProperNoun
-                | WordType::Number | WordType::PronounObj | WordType::VerbIng))
-            && tags.iter().all(|t| matches!(t,
-                WordType::Determiner | WordType::Adjective | WordType::NounSg
-                | WordType::NounPl | WordType::ProperNoun | WordType::Number
-                | WordType::Ordinal | WordType::PronounObj
-                // A gerund + its object form a nominal gerund phrase ("leading the
-                // people", "giving instructions", "breaking laws").
-                | WordType::VerbIng
-                // A degree/measure adverb modifying the head ("nearly two decades",
-                // "almost a year", "about thirty people").
-                | WordType::Adverb))
+        if tags.is_empty() {
+            return false;
+        }
+        // Plain noun-phrase constituents (determiner, modifiers, nominal heads, and
+        // a degree/measure adverb like "nearly two decades", "about thirty people").
+        let np_tok = |t: &WordType| matches!(t,
+            WordType::Determiner | WordType::Adjective | WordType::NounSg
+            | WordType::NounPl | WordType::ProperNoun | WordType::Number
+            | WordType::Ordinal | WordType::PronounObj | WordType::Adverb);
+        let np_head = |t: &WordType| matches!(t,
+            WordType::NounSg | WordType::NounPl | WordType::ProperNoun
+            | WordType::Number | WordType::PronounObj);
+        // A gerund phrase ("leading the people", "giving instructions", "breaking
+        // laws") is nominal: the VerbIng heads it and the rest is plain NP material.
+        // Restricting the gerund to the HEAD (not anywhere in the span) keeps the
+        // adjunct peels that call this from matching far more spans than needed.
+        if matches!(tags[0], WordType::VerbIng) {
+            return tags[1..].iter().all(np_tok);
+        }
+        tags.iter().any(np_head) && tags.iter().all(np_tok)
     }
 
     /// Whether a comma-delimited sentence is valid: some subset of the segments,

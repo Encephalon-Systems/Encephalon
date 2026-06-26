@@ -1,7 +1,7 @@
-audio_enabled = true
+audio_enabled = false
 volume_percent = 50
-sync_color_sound = true
-pulse_with_beeps = true
+sync_color_sound = false
+pulse_with_beeps = false
 pulse_speed_ms = 300
 beep_interval_ms = 50
 spinner_speed_ms = 100
