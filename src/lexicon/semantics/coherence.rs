@@ -135,6 +135,14 @@ impl CoherenceChecker {
                     if let Some(base) = animate_verb_base(&verb) {
                         violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
                         score -= 0.6;
+                    } else if let Some(base) = locomotion_verb_base(&verb) {
+                        // Self-propelled gaits need a moving body; an inanimate
+                        // subject can't perform them — unless it is an artifact
+                        // built to walk (a robot, a puppet).
+                        if !is_self_mobile_artifact(&subject) {
+                            violations.push(format!("'{}' (inanimate) can't '{}'", subject, base));
+                            score -= 0.6;
+                        }
                     }
                 }
             }
@@ -452,6 +460,14 @@ static ANIMATE_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
         "listen", "stare", "gaze", "giggle", "chuckle", "sob", "blush",
         "flinch", "shrug", "gasp", "panic", "rejoice", "forgive", "thank",
         "congratulate", "envy", "pity",
+        // animal vocalizations — a cry only a living animal makes. Each has no
+        // concrete-inanimate idiom (unlike bark/growl/purr/hiss/howl, which
+        // engines, stomachs, steam and wind take, and so are excluded).
+        "moo", "neigh", "whinny", "oink", "bray", "bleat", "quack", "cluck",
+        // animal behaviours — bodily acts that need a living creature. Excluded:
+        // prowl ("the car prowled"), creep/crawl (traffic), migrate (data/birds
+        // both), nest ("nested data"), which have inanimate/abstract idioms.
+        "graze", "forage", "hibernate", "slither", "molt", "moult", "scavenge",
     ]
     .into_iter()
     .collect()
@@ -486,6 +502,64 @@ fn human_verb_base(verb: &str) -> Option<&'static str> {
     verb_lemmas(verb)
         .iter()
         .find_map(|l| HUMAN_VERBS.get(l.as_str()).copied())
+}
+
+/// Verbs of *self-propelled, limb-based locomotion* — gaits a body with legs (or
+/// a swimmer's limbs) performs under its own power. An inanimate subject is
+/// flagged ("the pencil walks", "the spoon gallops"): unlike generic motion
+/// (flow / move / roll / slide), these require a moving body, so they are a
+/// stronger signal than the movement verbs deliberately left out of
+/// `ANIMATE_VERBS`.
+///
+/// Curated to stay false-positive-averse. Verbs whose inanimate use is idiomatic
+/// are EXCLUDED on purpose: run/race/sail/cruise (engines/trains/boats), roll/
+/// slide/spin/turn (wheels/balls), crawl/creep/limp (traffic, "the car crept"),
+/// climb/jump/leap (aircraft climb, "prices leap"), march ("time marches on"),
+/// skip ("the CD skips"), dance ("flames dance"), drift/float/glide (clouds,
+/// leaves). What remains has no common vehicle/nature/abstract metaphor for a
+/// *concrete inanimate* subject.
+static LOCOMOTION_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    [
+        "walk", "jog", "stroll", "saunter", "amble", "traipse", "trudge",
+        "plod", "trek", "hike", "tiptoe", "wade", "swim",
+        // animal gaits — no concrete-inanimate idiom
+        "gallop", "trot", "canter", "waddle", "scamper", "scurry", "scuttle",
+        // human styled gaits
+        "prance", "strut", "swagger", "sashay",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// If `verb` (in any common inflection) is a self-propelled locomotion verb,
+/// return its canonical base form; otherwise None.
+fn locomotion_verb_base(verb: &str) -> Option<&'static str> {
+    verb_lemmas(verb)
+        .iter()
+        .find_map(|l| LOCOMOTION_VERBS.get(l.as_str()).copied())
+}
+
+/// Artifacts built to move under their own power on legs, so a locomotion verb is
+/// NOT anomalous for them ("the robot walks", "the puppet danced"). They are the
+/// one inanimate class exempt from the locomotion check; the animacy/sentience
+/// tiers still apply ("the robot sleeps" is still flagged).
+static SELF_MOBILE_ARTIFACTS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    [
+        "robot", "android", "automaton", "droid", "cyborg", "golem",
+        "doll", "puppet", "marionette", "mannequin",
+    ]
+    .into_iter()
+    .collect()
+});
+
+/// Whether `word` (singular or regular plural) names a self-mobile artifact.
+fn is_self_mobile_artifact(word: &str) -> bool {
+    let w = word.to_lowercase();
+    if SELF_MOBILE_ARTIFACTS.contains(w.as_str()) {
+        return true;
+    }
+    w.strip_suffix('s')
+        .is_some_and(|s| SELF_MOBILE_ARTIFACTS.contains(s))
 }
 
 /// A verb that constrains the semantic kind of its direct object. `allowed`
@@ -724,6 +798,26 @@ static ADJECTIVE_SELECTION: Lazy<Vec<AdjSel>> = Lazy::new(|| {
             exempt: &[Nature],
             label: "a species",
         },
+        // Ripeness — only produce ripens. The figurative uses ("a ripe old age",
+        // "the time is ripe", "ripe for change") all attach to abstract nouns,
+        // which the concreteness gate already exempts, so flagging a concrete
+        // inanimate ("the chair is ripe", "an overripe phone") stays
+        // false-positive-averse.
+        AdjSel {
+            adjs: &["ripe", "unripe", "overripe"],
+            allowed: &[Food, Plant],
+            exempt: &[],
+            label: "produce",
+        },
+        // Literacy — only a person reads and writes. "an illiterate scrawl" and
+        // "a literate culture" attach to abstract nouns (gated), so the residue
+        // left to flag is a concrete inanimate ("the literate chair").
+        AdjSel {
+            adjs: &["literate", "illiterate"],
+            allowed: &[Human, Family],
+            exempt: &[],
+            label: "a person",
+        },
     ]
 });
 
@@ -841,7 +935,7 @@ fn verb_lemmas(word: &str) -> Vec<String> {
         ("understood", "understand"), ("dreamt", "dream"), ("told", "tell"),
         ("rode", "ride"), ("bit", "bite"), ("wrote", "write"),
         ("wept", "weep"), ("chose", "choose"), ("forgot", "forget"),
-        ("grew", "grow"), ("became", "become"),
+        ("grew", "grow"), ("became", "become"), ("swam", "swim"),
     ];
     for (form, base) in IRREGULAR {
         if w == *form {
@@ -935,6 +1029,88 @@ mod tests {
     fn inanimate_subject_with_neutral_verb_is_fine() {
         // "the river flows" — movement is not an animacy violation
         let r = check(&["the", "river", "flows"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+    }
+
+    #[test]
+    fn inanimate_subject_with_locomotion_verb_is_flagged() {
+        // Load the per-noun animacy registry so "pencil"/"spoon" resolve Inanimate.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        // "the pencil walks" — pencils have no body to walk with.
+        let r = check(&["the", "pencil", "walks"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations[0].contains("pencil") && r.violations[0].contains("walk"));
+        // past tense via lemmatization: "the spoon galloped"
+        let r = check(&["the", "spoon", "galloped"], vec![Determiner, NounSg, VerbPast]).unwrap();
+        assert!(!r.plausible);
+    }
+
+    #[test]
+    fn generic_motion_verb_stays_unflagged() {
+        // Excluded-by-design motion verbs must not trip the locomotion tier:
+        // wheels turn, rivers run, cars roll — all coherent for inanimates.
+        for (subj, verb) in [("wheel", "turns"), ("river", "runs"), ("ball", "rolls")] {
+            let r = check(&["the", subj, verb], vec![Determiner, NounSg, VerbSg]).unwrap();
+            assert!(r.plausible, "'{subj} {verb}' should not be flagged");
+        }
+    }
+
+    #[test]
+    fn self_mobile_artifact_may_walk() {
+        // A robot is built to walk, so locomotion is fine — but it still can't
+        // sleep (the sentience tier is unaffected by the exemption).
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all(); // so "robot" resolves Inanimate
+        let r = check(&["the", "robot", "walks"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible, "a robot can walk");
+        let r = check(&["the", "robot", "sleeps"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible, "a robot still can't sleep");
+    }
+
+    #[test]
+    fn animate_subject_walks_fine() {
+        // "the cat walks" — animate subject, no violation.
+        let r = check(&["the", "cat", "walks"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+    }
+
+    #[test]
+    fn inanimate_subject_with_animal_verb_is_flagged() {
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all(); // so "table"/"bottle" resolve Inanimate
+        // Only a living animal moos or grazes.
+        let r = check(&["the", "table", "moos"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations[0].contains("table") && r.violations[0].contains("moo"));
+        let r = check(&["the", "bottle", "grazes"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible);
+        // An animal subject is fine — the cow really does moo.
+        let r = check(&["the", "cow", "moos"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+    }
+
+    #[test]
+    fn ripeness_requires_produce() {
+        // "the chair is ripe" — only produce ripens.
+        let r = check(&["the", "chair", "is", "ripe"], vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations.iter().any(|v| v.contains("produce")));
+        // A banana is produce — no violation.
+        let r = check(&["the", "banana", "is", "ripe"], vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(r.plausible);
+        // Attributive over a non-produce concrete noun is flagged too.
+        let r = check(&["an", "overripe", "phone"], vec![Determiner, Adjective, NounSg]).unwrap();
+        assert!(!r.plausible);
+    }
+
+    #[test]
+    fn literacy_requires_a_person() {
+        // "the chair is literate" — only a person reads and writes.
+        let r = check(&["the", "chair", "is", "literate"], vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(!r.plausible);
+        // A person is literate — no violation.
+        let r = check(&["the", "teacher", "is", "literate"], vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
         assert!(r.plausible);
     }
 
