@@ -491,6 +491,14 @@ static HUMAN_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
         "apologize", "apologise", "promise", "negotiate", "resign", "testify",
         "sue", "hire", "graduate", "retire", "confess", "vow", "enroll",
         "legislate", "campaign", "donate",
+        // speech / instruction acts no animal performs. Excluded: verbs with a
+        // machine sense (sew/knit/embroider — machines do these), a science/law
+        // *process* sense (mediate/govern — "the enzyme mediates", "gravity
+        // governs"), or a figurative inanimate subject ("chaos reigns").
+        "preach", "lecture", "tutor", "recite", "proofread", "gossip", "haggle",
+        // legal / civic acts — a person (or, via the institution exemption, a
+        // body of people), never an animal or object.
+        "litigate", "bequeath", "prosecute", "arbitrate", "officiate", "audition",
     ]
     .into_iter()
     .collect()
@@ -818,6 +826,23 @@ static ADJECTIVE_SELECTION: Lazy<Vec<AdjSel>> = Lazy::new(|| {
             exempt: &[],
             label: "a person",
         },
+        // Wildness — feral describes a creature that has gone wild (a feral cat,
+        // a feral child), so a concrete inanimate ("a feral lamp") is anomalous.
+        AdjSel {
+            adjs: &["feral"],
+            allowed: &[Animal, Human, Family],
+            exempt: &[],
+            label: "a creature",
+        },
+        // Age — only a living being is elderly or teenage. The figurative uses
+        // ("teenage angst", "an elderly institution") attach to abstract nouns
+        // (gated), so a concrete inanimate ("the teenage car") is the residue.
+        AdjSel {
+            adjs: &["elderly", "teenage", "teenaged"],
+            allowed: &[Animal, Human, Family],
+            exempt: &[],
+            label: "a living being",
+        },
     ]
 });
 
@@ -1111,6 +1136,37 @@ mod tests {
         assert!(!r.plausible);
         // A person is literate — no violation.
         let r = check(&["the", "teacher", "is", "literate"], vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(r.plausible);
+    }
+
+    #[test]
+    fn human_only_verb_tier_flags_animal_and_inanimate() {
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        // An object can't preach, and an animal can't litigate — only a person.
+        let r = check(&["the", "table", "preaches"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations[0].contains("only a person"));
+        let r = check(&["the", "dog", "litigates"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(!r.plausible);
+        // A person lectures — fine. An institution prosecutes — exempt.
+        let r = check(&["the", "teacher", "lectures"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+        let r = check(&["the", "state", "prosecutes"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+    }
+
+    #[test]
+    fn wildness_and_age_adjectives_require_a_living_being() {
+        // "a feral lamp" / "the teenage car" — only a creature is feral or teenage.
+        let r = check(&["a", "feral", "lamp"], vec![Determiner, Adjective, NounSg]).unwrap();
+        assert!(!r.plausible);
+        let r = check(&["the", "car", "is", "teenage"], vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(!r.plausible);
+        // A feral cat and an elderly woman are fine.
+        let r = check(&["the", "cat", "is", "feral"], vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(r.plausible);
+        let r = check(&["the", "elderly", "woman", "sleeps"], vec![Determiner, Adjective, NounSg, VerbSg]).unwrap();
         assert!(r.plausible);
     }
 

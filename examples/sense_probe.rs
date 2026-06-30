@@ -89,6 +89,32 @@ fn main() {
     ] {
         report(&validator, &analyzer, s, false);
     }
+    // Human-only verb tier.
+    println!("-- human-only verbs: should FLAG --");
+    for s in [
+        "the table preaches", "the dog litigates", "the rock lectures",
+        "the spoon gossips", "the cat auditions",
+    ] {
+        report(&validator, &analyzer, s, true);
+    }
+    println!("-- human-only verbs: should NOT flag --");
+    for s in [
+        "the teacher lectures", "the lawyer litigates", "the priest preaches",
+        "the state prosecutes", "the committee arbitrates",
+    ] {
+        report(&validator, &analyzer, s, false);
+    }
+    // Wildness / age adjective tiers.
+    println!("-- wildness/age: should FLAG --");
+    for s in ["the lamp is feral", "the car is teenage", "the elderly box rusts"] {
+        report(&validator, &analyzer, s, true);
+    }
+    println!("-- wildness/age: should NOT flag --");
+    for s in [
+        "the cat is feral", "the elderly woman sleeps", "the teenage boy runs",
+    ] {
+        report(&validator, &analyzer, s, false);
+    }
     println!();
 
     // Coverage scan: everyday inanimate subjects + a clearly-animate verb.
