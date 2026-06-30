@@ -219,11 +219,18 @@ fn generate<R: Rng>(
             if !validator.is_valid(&sentence) {
                 continue;
             }
-            // Reject implausible compositions; None means the checker had no
-            // opinion, which we accept.
-            if let Some(res) = coherence.check_tagged(&words, &skel) {
-                if !res.plausible {
-                    continue;
+            // Reject implausible compositions. Judge against the validator's
+            // *resolved* tags, not the sampled skeleton: a realized word can be a
+            // homograph the validator tags differently than the slot it filled
+            // (e.g. "stone" → Adjective), and the coherence checker must see the
+            // same subject/verb the rest of the engine does or it would miss the
+            // anomaly. None means the checker had no opinion, which we accept.
+            let tags = validator.get_tags(&sentence);
+            if tags.len() == words.len() {
+                if let Some(res) = coherence.check_tagged(&words, &tags) {
+                    if !res.plausible {
+                        continue;
+                    }
                 }
             }
             return Some(capitalize(&sentence));
