@@ -460,6 +460,18 @@ static ANIMATE_VERBS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
         "listen", "stare", "gaze", "giggle", "chuckle", "sob", "blush",
         "flinch", "shrug", "gasp", "panic", "rejoice", "forgive", "thank",
         "congratulate", "envy", "pity",
+        // more emotion / volition (no inanimate idiom)
+        "adore", "loathe", "detest", "cherish", "resent", "despise", "yearn",
+        "sulk", "gloat", "scowl", "grimace",
+        // more communication. Excluded: babble (a brook babbles), chatter
+        // (teeth chatter), recount (a vote recount).
+        "mutter", "mumble", "stutter", "rant", "quip", "retort", "confide",
+        // more cognition. Excluded: hallucinate (AI models hallucinate),
+        // calculate/reason/infer (machines do these).
+        "reminisce", "daydream",
+        // more bodily life — acts that need a living body.
+        "wince", "squint", "swoon", "faint", "vomit", "puke", "drool",
+        "salivate", "perspire",
         // animal vocalizations — a cry only a living animal makes. Each has no
         // concrete-inanimate idiom (unlike bark/growl/purr/hiss/howl, which
         // engines, stomachs, steam and wind take, and so are excluded).
@@ -1097,6 +1109,20 @@ mod tests {
     fn animate_subject_walks_fine() {
         // "the cat walks" — animate subject, no violation.
         let r = check(&["the", "cat", "walks"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+    }
+
+    #[test]
+    fn expanded_animate_verbs_flag_inanimate_subjects() {
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        // emotion / communication / bodily verbs added to ANIMATE_VERBS.
+        for verb in ["adores", "mutters", "faints", "yearns", "daydreams"] {
+            let r = check(&["the", "table", verb], vec![Determiner, NounSg, VerbSg]).unwrap();
+            assert!(!r.plausible, "'the table {verb}' should be flagged");
+        }
+        // animate subject is fine.
+        let r = check(&["the", "man", "adores"], vec![Determiner, NounSg, VerbSg]).unwrap();
         assert!(r.plausible);
     }
 
