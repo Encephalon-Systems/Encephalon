@@ -21,9 +21,15 @@ pub fn load(lexicon: &mut Lexicon) {
     // particle taggings observed from the resolver
     let particles = [("pbase", VerbBase), ("ppl", VerbPl), ("padv", Adverb)];
     // object realizations after the preposition
-    let objects: [(&str, Vec<Slot>); 4] = [
+    // A preposition takes an OBJECT, so the pronoun object is realized as an
+    // object pronoun ("look forward to it/them"). An earlier "pronsubj" variant
+    // rested on a false premise — that a case-ambiguous "it" tags PronounSubj
+    // after a preposition — but the resolver tags a post-prepositional "it" as
+    // PronounObj, so that variant matched only the ungrammatical "look forward to
+    // they", which the validator's preposition-object-case check now rejects.
+    // Dropped: the "pron" variant already covers the real "…to it".
+    let objects: [(&str, Vec<Slot>); 3] = [
         ("pron", vec![r(PronounObj)]),
-        ("pronsubj", vec![r(PronounSubj)]),   // "it" tags as PronounSubj
         ("detnoun", vec![r(Determiner), r(NounSg)]),
         ("noun", vec![r(NounSg)]),
     ];

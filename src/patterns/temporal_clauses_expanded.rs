@@ -83,20 +83,16 @@ pub fn load(lexicon: &mut Lexicon) {
     // =========================================================
     // PREPOSITIONAL SUBORDINATORS: before / after / until + clause
     // =========================================================
-
-    lexicon.add_pattern_with_purpose("tempx_main_vpast_prep_subj_vpast", vec![
-        r(PronounSubj), r(VerbPast), r(Preposition), r(PronounSubj), r(VerbPast),
-    ], s.clone());
-
-    lexicon.add_pattern_with_purpose("tempx_main_vpast_prep_det_noun_vpast", vec![
-        r(PronounSubj), r(VerbPast), r(Preposition), r(Determiner), r(NounSg), r(VerbPast),
-    ], s.clone());
-
-    lexicon.add_pattern_with_purpose("tempx_main_be_ing_prep_subj_vpast", vec![
-        r(PronounSubj), r(VerbBe), r(VerbIng), r(Preposition), r(PronounSubj), r(VerbPast),
-    ], s.clone());
-
-    lexicon.add_pattern_with_purpose("tempx_main_vpast_obj_prep_subj_vpast", vec![
-        r(PronounSubj), r(VerbPast), r(PronounObj), r(Preposition), r(PronounSubj), r(VerbPast),
-    ], s);
+    //
+    // A "main clause PREP clause" family is deliberately NOT emitted here. The
+    // slot system is POS-only, so `r(Preposition)` matches ANY preposition
+    // between two finite clauses and validates ungrammatical strings — a
+    // preposition takes a noun-phrase object, not a finite clause ("they slept
+    // IN the dog ran", "they heightened IN her castanet photoed"). Only true
+    // temporal subordinators ("after"/"before"/"until"/"once") introduce a
+    // clause, and those are handled precisely BY WORD by the validator's
+    // trailing-subordination split (its SUBORDINATORS list), which accepts the
+    // legitimate cases ("they slept after they ran") without the false positives.
+    // This mirrors the same removal in patterns/advanced/multi_clause.rs.
+    let _ = s;
 }

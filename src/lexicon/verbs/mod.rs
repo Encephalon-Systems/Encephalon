@@ -12,6 +12,7 @@ use sublexicon::load_sublexicons;
 
 // Re-export from rules
 pub use rules::get_base_verbs_for_debug;
+pub use irregular::is_simple_past_only;
 
 pub fn load_verbs(lexicon: &mut Lexicon) {
     println!("   Loading verbs...");

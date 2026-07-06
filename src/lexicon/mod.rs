@@ -29,6 +29,7 @@ pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
 pub use verbs::transitivity::intransitive_prep;
+pub use verbs::is_simple_past_only;
 pub use thesaurus::LexicalEntry;
 
 use std::collections::HashMap;

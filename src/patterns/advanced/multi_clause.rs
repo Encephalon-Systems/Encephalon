@@ -106,11 +106,14 @@ pub fn load(lexicon: &mut Lexicon) {
             coord.extend(cj.iter().cloned());
             emit(lexicon, &mut seen, coord, &mut n);
 
-            // clause PREP clause   ("X slept after Y ran.")
-            let mut trail = ci.clone();
-            trail.push(r(Preposition));
-            trail.extend(cj.iter().cloned());
-            emit(lexicon, &mut seen, trail, &mut n);
+            // NOTE: a "clause PREP clause" family is deliberately NOT emitted.
+            // The slot system is POS-only, so `r(Preposition)` would match ANY
+            // preposition between two clauses and validate ungrammatical strings
+            // ("the dog slept by the cat ran", "survivors bisected it by they are
+            // embodying"). A preposition takes a noun-phrase object, not a finite
+            // clause; only true subordinators ("after"/"before"/"until"/…) do, and
+            // those are handled precisely (by word) by the validator's
+            // trailing-subordination split via its SUBORDINATORS list.
         }
     }
 

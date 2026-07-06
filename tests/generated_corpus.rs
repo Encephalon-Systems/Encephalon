@@ -203,6 +203,25 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         let next = types.get(i + 1);
         let prev = i.checked_sub(1).map(|j| &types[j]);
         let prev2 = i.checked_sub(2).map(|j| &types[j]);
+        // A finite verb slot immediately before a past participle (or "been"
+        // before a gerund) is an AUXILIARY position — a perfect, get-passive, or
+        // perfect-continuous ("have made", "has walked", "had married", "had
+        // been eating"). Filling it with a plain lexical verb would emit two
+        // finite verbs in a row ("they eat made"), which the validator now
+        // rejects as a serial-verb error, so emit the matching auxiliary. These
+        // resolve to exactly the finite tag the slot expects (have→VerbPl,
+        // has→VerbSg, had/been→VerbPast), so the tag check still passes.
+        let aux: Option<&str> = match (t, next) {
+            (VerbPast, Some(VerbPast)) => Some("had"),
+            (VerbPl, Some(VerbPast)) => Some("have"),
+            (VerbSg, Some(VerbPast)) => Some("has"),
+            (VerbPast, Some(VerbIng)) if matches!(prev, Some(VerbPast)) => Some("been"),
+            _ => None,
+        };
+        if let Some(a) = aux {
+            out.push(a.to_string());
+            continue;
+        }
         let word = match t {
             // A PronounSubj right after a verb is ambiguous: it is the clause's
             // object (an object pronoun like "them" validates via the transitive
@@ -275,6 +294,11 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                 Some(VerbIng) => pick(&["in", "on", "by"], i),
                 // A preposition joining two clauses needs a clause-taking word.
                 _ if introduces_clause(types, i) => pick(&["before", "after", "until"], i),
+                // A clause-final nominative pronoun after a preposition is only
+                // grammatical under comparative "than" ("bigger than they"); any
+                // ordinary preposition would take an object pronoun, which the
+                // validator's preposition-object-case check requires.
+                Some(PronounSubj) => "than".to_string(),
                 _ => pick(&["in", "on", "at", "with", "near"], i),
             },
             // Past tense: the default "walked" is intransitive, so a transitive
@@ -429,7 +453,7 @@ fn every_pattern_has_a_validating_instance() {
     // tagger improves. A NEW failure — a pattern that used to be satisfiable — pushes
     // the count over budget and fails the test. If you legitimately drive the count
     // lower, lower the budget to match so it keeps its teeth.
-    const FAILURE_BUDGET: usize = 67;
+    const FAILURE_BUDGET: usize = 62;
     assert!(
         total_fail <= FAILURE_BUDGET,
         "generate->validate failures rose to {} (budget {}). A pattern that used to \

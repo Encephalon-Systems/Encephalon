@@ -1,19 +1,33 @@
 // examples/textgen.rs - Train Lexi's neural sentence-skeleton generator.
 //
 // Run with:   cargo run --release --example textgen --features ml
+// Learn from a Markdown corpus too:
+//             cargo run --release --example textgen --features ml -- <corpus-dir>
 //
 // This is the trainer for the quarantined `src/textgen/` model. It learns POS-tag
 // skeletons from the engine's own grammar patterns, then generates fresh
 // sentences by sampling a skeleton, realizing it with lexicon words, and keeping
 // only those the Validator certifies grammatical. Nothing here mutates the
 // engine; the model's only output is its own weights under src/textgen/model/.
+//
+// When a corpus path is given, the (dependency-free) `src/markdown/` reader —
+// pulled in via #[path] — extracts sentences from every *.md file under it; the
+// Validator tags each and the grammatical ones contribute real-prose skeletons
+// that are folded in alongside the pattern-derived ones, so the generator learns
+// sentence shapes drawn from actual writing.
 
 #[path = "../src/textgen/mod.rs"]
 mod textgen;
 
+// Include the quarantined Markdown reader the same way (pure std, no extra deps).
+#[path = "../src/markdown/mod.rs"]
+mod markdown;
+
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::Validator;
 use lexicon_grammaticae::Lexicon;
+
+use std::collections::HashSet;
 
 use textgen::realize::Realizer;
 use textgen::{corpus, train, MODEL_PATH};
@@ -28,8 +42,19 @@ fn main() {
     let validator = Validator::new(&lexicon);
 
     // 2. Skeleton corpus from the declarative pattern catalogue.
-    let skeletons = corpus::skeletons(&lexicon);
-    println!("Learned from {} distinct sentence skeletons.\n", skeletons.len());
+    let mut skeletons = corpus::skeletons(&lexicon);
+    println!("Learned from {} distinct pattern skeletons.", skeletons.len());
+
+    // 2b. Optionally fold in real-prose skeletons from a Markdown corpus (first
+    //     CLI argument): every *.md under the path is read, split into sentences,
+    //     tagged by the Validator, and the grammatical structures are added —
+    //     deduplicated against the pattern skeletons we already have.
+    if let Some(corpus_dir) = std::env::args().nth(1) {
+        fold_in_corpus(&validator, &mut skeletons, &corpus_dir);
+    } else {
+        println!("  (pass a corpus directory as an argument to also learn from Markdown files)");
+    }
+    println!("Training on {} distinct skeletons total.\n", skeletons.len());
     if skeletons.len() < 20 {
         eprintln!("Too few skeletons to train; aborting.");
         return;
@@ -79,6 +104,51 @@ fn main() {
         Ok(()) => println!("\nSaved skeleton model to {}.postcard", MODEL_PATH),
         Err(e) => eprintln!("\nCould not save weights: {e}"),
     }
+}
+
+/// Read every Markdown file under `corpus_dir`, tag its sentences with the
+/// Validator, and fold the grammatical structures into `skeletons` (deduplicated
+/// against what is already there). Read-only with respect to the engine.
+fn fold_in_corpus(validator: &Validator, skeletons: &mut Vec<Vec<usize>>, corpus_dir: &str) {
+    let path = std::path::Path::new(corpus_dir);
+    if !path.exists() {
+        eprintln!("  corpus path not found: {corpus_dir} (skipping)");
+        return;
+    }
+
+    println!("  reading Markdown corpus from {corpus_dir} ...");
+    let docs = match markdown::read_dir(path) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("  could not read corpus: {e} (skipping)");
+            return;
+        }
+    };
+
+    let mut sentences: Vec<String> = Vec::new();
+    for (_, doc) in &docs {
+        sentences.extend(doc.sentences.iter().cloned());
+    }
+    let (n_files, n_sentences) = (docs.len(), sentences.len());
+
+    let (prose_skeletons, n_valid, n_tagged) =
+        corpus::skeletons_from_sentences(validator, sentences);
+    println!(
+        "  corpus: {n_files} files, {n_sentences} sentences -> {n_tagged} tagged, \
+         {n_valid} grammatical -> {} distinct prose skeletons",
+        prose_skeletons.len()
+    );
+
+    // Add only structures we don't already know from the pattern catalogue.
+    let mut have: HashSet<Vec<usize>> = skeletons.iter().cloned().collect();
+    let mut added = 0usize;
+    for sk in prose_skeletons {
+        if have.insert(sk.clone()) {
+            skeletons.push(sk);
+            added += 1;
+        }
+    }
+    println!("  folded in {added} new prose skeletons not already in the catalogue");
 }
 
 /// A skeleton is a clause if a subject precedes a finite verb.

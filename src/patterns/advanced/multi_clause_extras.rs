@@ -3,9 +3,11 @@
 // Extends multi_clause.rs with a richer clause inventory: adjective-modified
 // subject NPs ("the big dog"), bare-plural subjects ("dogs"), plural
 // progressives ("the dogs were running"), and pronoun predicate adjectives
-// ("he was cold"). The same three frame shapes are crossed:
+// ("he was cold"). The frame shapes crossed (the "clause PREP clause" shape was
+// removed — see multi_clause.rs — because POS-only Preposition matching accepted
+// any preposition between two clauses):
 //   - two-clause coordination          clause CONJ clause
-//   - trailing adverbial subordination clause PREP clause
+//   - coordination + final PP adjunct  clause CONJ clause PREP NP
 //   - three-clause polysyndetic chains clause CONJ clause CONJ clause
 //
 // Same construction discipline as multi_clause.rs: every member clause is a
@@ -69,10 +71,10 @@ pub fn load(lexicon: &mut Lexicon) {
             coord.extend(cj.iter().cloned());
             emit(lexicon, &mut seen, coord, &mut n);
 
-            let mut trail = ci.clone();
-            trail.push(r(Preposition));
-            trail.extend(cj.iter().cloned());
-            emit(lexicon, &mut seen, trail, &mut n);
+            // The "clause PREP clause" frame is deliberately omitted — see
+            // multi_clause.rs: a POS-only `r(Preposition)` accepts any preposition
+            // between two clauses ("…slept by the cat ran"), which is ungrammatical.
+            // Real subordinators are handled by word in the validator.
         }
     }
 

@@ -88,9 +88,15 @@ impl<'a> Validator<'a> {
     /// Subordinators that introduce a trailing adverbial clause. Shared by the
     /// top-level `validate` split and the recursive `clause_is_valid` so the two
     /// agree on what counts as subordination.
-    const SUBORDINATORS: [&'static str; 11] = [
+    const SUBORDINATORS: [&'static str; 14] = [
         "because", "since", "although", "though", "while", "when",
         "if", "unless", "whereas", "as", "before",
+        // also tag as prepositions but introduce a finite adverbial clause
+        // ("the dog slept after the cat ran"); listed here so the word-based
+        // subordination split handles them precisely, instead of the POS-only
+        // "clause Preposition clause" pattern that also accepted any preposition
+        // ("…slept by the cat ran").
+        "after", "until", "once",
     ];
 
     /// Split a clause at its FIRST trailing subordinator into (main, subordinate)
@@ -149,9 +155,16 @@ impl<'a> Validator<'a> {
     }
 
     fn clause_is_valid_inner(&self, words: &[String], depth: usize) -> bool {
-        // Base case: a single clause spanned by one pattern.
-        if !self.lexicon.match_sentence_pattern(words).is_empty()
-            || !self.lexicon.match_negative_pattern(words).is_empty()
+        // Base case: a single clause spanned by one pattern. A flat pattern is
+        // POS-only, so it can wave through a string that a hard grammatical
+        // constraint forbids (an intransitive verb with a direct object, two
+        // finite verbs run together, a preposition + subject pronoun). `validate`
+        // applies those reject checks at the top level; apply them here too so a
+        // peel that reduces to such a string ("they slept in the dog ran" →
+        // "they slept the dog ran", matching a causative pattern) is not rescued.
+        if (!self.lexicon.match_sentence_pattern(words).is_empty()
+            || !self.lexicon.match_negative_pattern(words).is_empty())
+            && !self.violates_hard_constraint(words)
         {
             return true;
         }
@@ -752,6 +765,15 @@ impl<'a> Validator<'a> {
             let is_finite_tensed = |t: &WordType| matches!(t,
                 WordType::VerbSg | WordType::VerbPl
                 | WordType::VerbBe | WordType::Auxiliary);
+            // Whether a tag span still carries a verb that can head a predicate —
+            // any tensed form, INCLUDING simple past ("the man hired yesterday
+            // quit"). A peel that removes a participial / infinitival *modifier*
+            // must leave one of these behind; if it doesn't, the phrase it removed
+            // was the clause's only verb (its real predicate), not a modifier —
+            // so "the dog barked" must not be reduced to the verbless "the dog".
+            let has_predicate_verb = |span: &[WordType]| span.iter().any(|t| matches!(t,
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbBe
+                | WordType::Auxiliary | WordType::VerbPast | WordType::VerbBase));
             // Trailing participial adjunct ("She became a teacher, opening schools
             // for children.", "He pressed forward, issuing revised editions."):
             // peel a clause-final phrase that opens with an -ing participle and
@@ -856,11 +878,44 @@ impl<'a> Validator<'a> {
                     WordType::NounSg | WordType::NounPl | WordType::ProperNoun) {
                     continue;
                 }
+                // A past-tense verb taking its own object pronoun ("survivors
+                // bisected IT", "the dog chased THEM") is a finite ACTIVE verb — the
+                // clause's predicate, not a passive reduced relative. Peeling it
+                // would wrongly reduce "survivors bisected it … are embodying" to
+                // "survivors are embodying". (A real reduced relative is passive and
+                // objectless: "a woman called Nancy".)
+                if matches!(tags[k], WordType::VerbPast)
+                    && matches!(tags.get(k + 1), Some(WordType::PronounObj))
+                {
+                    continue;
+                }
+                // A past-participle reduced relative is PASSIVE, so its verb must
+                // be able to head a passive. Two forms cannot, and betray a stray
+                // finite verb wrongly read as a modifier:
+                //   * a simple-past-only strong form ("the dog RAN", "the men
+                //     SANG") — the participle would be "run"/"sung", not "ran"/
+                //     "sang"; the tagger conflates them as VerbPast.
+                //   * a strictly intransitive verb ("the cat SLEPT", "she SNORED")
+                //     — no object to promote, so no passive.
+                // Either way this VerbPast is the clause's own predicate, not a
+                // reduced relative ("they walked by the cat slept" stays rejected).
+                if matches!(tags[k], WordType::VerbPast)
+                    && (crate::lexicon::is_simple_past_only(&words[k])
+                        || crate::lexicon::intransitive_prep(&words[k]).is_some())
+                {
+                    continue;
+                }
                 let mut m = k + 1;
                 while m < words.len() && !is_finite_tensed(&tags[m]) {
                     m += 1;
                 }
                 for end in (k + 1)..=m {
+                    // The remainder must keep its own predicate verb; otherwise the
+                    // participle being peeled was the clause's only verb, not a
+                    // reduced relative ("the dog barked" ↛ verbless "the dog").
+                    if !has_predicate_verb(&tags[..k]) && !has_predicate_verb(&tags[end..]) {
+                        continue;
+                    }
                     let mut spliced: Vec<String> = words[..k].to_vec();
                     spliced.extend_from_slice(&words[end..]);
                     if spliced.len() >= 2
@@ -891,6 +946,11 @@ impl<'a> Validator<'a> {
                     m += 1;
                 }
                 for end in (k + 2)..=m {
+                    // Same guard as the participial peel: don't strip the clause's
+                    // only verb ("the dog to run" ↛ verbless "the dog").
+                    if !has_predicate_verb(&tags[..k]) && !has_predicate_verb(&tags[end..]) {
+                        continue;
+                    }
                     let mut spliced: Vec<String> = words[..k].to_vec();
                     spliced.extend_from_slice(&words[end..]);
                     if spliced.len() >= 2
@@ -1798,7 +1858,15 @@ impl<'a> Validator<'a> {
                 matches!(t, NounSg | NounPl | ProperNoun));
             let has_connector = tagged.iter().any(|t|
                 matches!(t, Conjunction | Preposition));
-            if np_only && has_head && has_connector {
+            // A real noun-phrase fragment/caption ends in a HEAD ("…Years a
+            // Slave", "…Flight to England"), never a dangling determiner,
+            // adjective, or coordinator. Requiring a nominal final token rejects
+            // a finite clause with a stranded tail that only looks NP-shaped
+            // because its past-tense verb tags VerbPast ("the dog barked but the",
+            // "…transformed a phone or the").
+            let ends_in_head = matches!(tagged.last(),
+                Some(NounSg | NounPl | ProperNoun | PronounObj | Number | Ordinal));
+            if np_only && has_head && has_connector && ends_in_head {
                 pattern_matches.push("np_fragment".to_string());
                 has_match = true;
             }
@@ -1921,6 +1989,16 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let prep_case_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_preposition_object_case(&words, &tagged)
+        } else {
+            None
+        };
+        let serial_verb_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_serial_finite_verbs(&words, &tagged)
+        } else {
+            None
+        };
 
         // Collect grammar issues
         let mut grammar_issues = Vec::new();
@@ -1939,7 +2017,7 @@ impl<'a> Validator<'a> {
                 grammar_issues.push(format!("Did you mean: \"{}\"?", s));
             }
         }
-        for opt in [&modal_issue, &pronoun_issue, &be_agreement_issue] {
+        for opt in [&modal_issue, &pronoun_issue, &be_agreement_issue, &prep_case_issue, &serial_verb_issue] {
             if let Some((issue, suggestion)) = opt {
                 grammar_issues.push(issue.clone());
                 if let Some(s) = suggestion {
@@ -1958,6 +2036,8 @@ impl<'a> Validator<'a> {
                 || modal_issue.is_some()
                 || pronoun_issue.is_some()
                 || be_agreement_issue.is_some()
+                || prep_case_issue.is_some()
+                || serial_verb_issue.is_some()
             {
                 ValidationResult::Error
             } else {
@@ -2072,6 +2152,19 @@ impl<'a> Validator<'a> {
             ),
             Some(Self::recapitalize(&fixed)),
         ))
+    }
+
+    /// Whether `words` trips a hard, context-free grammatical constraint — an
+    /// intransitive verb taking a direct object, two finite verbs run together, or
+    /// a preposition followed by a subject pronoun. Used to stop the recursive
+    /// clause checker's flat-pattern base case from accepting a POS-shaped but
+    /// ungrammatical string that a peel produced. Mirrors the reject checks
+    /// `validate` runs at the top level, so the two agree on what is grammatical.
+    fn violates_hard_constraint(&self, words: &[String]) -> bool {
+        let tags = self.lexicon.resolve_sentence(words);
+        Self::check_intransitive_object(words, &tags).is_some()
+            || Self::check_serial_finite_verbs(words, &tags).is_some()
+            || Self::check_preposition_object_case(words, &tags).is_some()
     }
 
     /// Detect a bare direct object placed after a strictly intransitive verb,
@@ -2259,6 +2352,100 @@ impl<'a> Validator<'a> {
             ),
             Some(Self::recapitalize(&fixed)),
         ))
+    }
+
+    /// A preposition takes an object, so a *subject* pronoun right after it is
+    /// wrong ("by they" → by them, "with he" → with him). This also rejects the
+    /// ungrammatical "preposition + finite clause" strings the permissive
+    /// clause-peeling heuristics would otherwise wave through ("survivors bisected
+    /// it by they are embodying"). Subordinating conjunctions that merely *tag* as
+    /// prepositions ("after"/"before"/"until"/… — the `SUBORDINATORS` list) DO
+    /// take a clause, so a following subject pronoun is correct there ("after they
+    /// ran") and is left alone. "it"/"you" are case-ambiguous and ignored.
+    fn check_preposition_object_case(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 0..tags.len().saturating_sub(1) {
+            if !matches!(tags[i], Preposition) {
+                continue;
+            }
+            let prep = words[i].to_lowercase();
+            // Words that take a finite clause (subordinators / comparatives) and so
+            // correctly precede a subject pronoun.
+            if Self::SUBORDINATORS.contains(&prep.as_str())
+                || matches!(prep.as_str(), "than" | "after" | "before" | "until" | "once")
+            {
+                continue;
+            }
+            let obj = match words[i + 1].to_lowercase().as_str() {
+                "i" => "me",
+                "he" => "him",
+                "she" => "her",
+                "we" => "us",
+                "they" => "them",
+                _ => continue,
+            };
+            let mut fixed = words.to_vec();
+            fixed[i + 1] = obj.to_string();
+            return Some((
+                format!(
+                    "'{}' takes an object pronoun, not the subject pronoun '{}' — use '{}'",
+                    prep,
+                    words[i + 1].to_lowercase(),
+                    obj
+                ),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// Reject two finite verbs run together after a pronoun subject when the
+    /// first is not an auxiliary that licenses the second — "they jumped slept",
+    /// "she sang danced", "they walk jumped". A pronoun + finite verb + past
+    /// participle is grammatical ONLY as a perfect ("they HAD jumped", "they HAVE
+    /// jumped") or a get-passive ("they GOT married", "they GET distracted"); the
+    /// auxiliary is the lexical hinge. But the POS-only pattern catalogue tags
+    /// "had"/"got"/"have"/"has"/"get"/"gets" as ordinary verbs, so its perfect /
+    /// get-passive patterns (`Pronoun Verb VerbPast`) also wave through two plain
+    /// verbs in a row. A pronoun cannot host a reduced relative (unlike a noun:
+    /// "the man hired quit"), so for a pronoun subject the auxiliary reading is the
+    /// only grammatical one — reject when the first verb is not one of those
+    /// auxiliaries. Restricted to a pronoun that heads its clause (sentence-initial
+    /// or just after a coordinator) so a mid-clause pronoun is never misread.
+    fn check_serial_finite_verbs(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        // Verbs that legitimately fill the first slot, taking a following past
+        // participle: perfect have/has/had and get-passive get/gets/got.
+        const AUX: [&str; 6] = ["had", "have", "has", "got", "get", "gets"];
+        for i in 0..tags.len().saturating_sub(2) {
+            if !matches!(tags[i], PronounSubj | PronounSg3) {
+                continue;
+            }
+            // Only when the pronoun actually heads the clause: at the start, or
+            // immediately after a coordinator ("they ran and they jumped slept").
+            if i != 0 && !matches!(tags[i - 1], Conjunction) {
+                continue;
+            }
+            // first verb finite (present or past), second a past participle (VerbPast)
+            if !matches!(tags[i + 1], VerbPl | VerbSg | VerbPast)
+                || !matches!(tags[i + 2], VerbPast)
+            {
+                continue;
+            }
+            if AUX.contains(&words[i + 1].to_lowercase().as_str()) {
+                continue;
+            }
+            return Some((
+                format!(
+                    "'{} {}' runs two verbs together with no auxiliary — a perfect or \
+                     passive needs an auxiliary like 'had', 'have', or 'got'",
+                    words[i + 1].to_lowercase(),
+                    words[i + 2].to_lowercase(),
+                ),
+                None,
+            ));
+        }
+        None
     }
 
     /// Detect subject–copula number/person disagreement on a be-form, e.g.

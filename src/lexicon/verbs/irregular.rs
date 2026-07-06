@@ -1,9 +1,13 @@
 // lexicon/verbs/irregular.rs - Irregular verb table (expanded comprehensive)
 
 use super::super::{Lexicon, WordType};
+use std::collections::HashSet;
+use once_cell::sync::Lazy;
 
-pub fn load_irregular_verbs(lexicon: &mut Lexicon) {
-    let irregulars: Vec<(&str, &str, &str)> = vec![
+// ("base", "third_person_sg", "past"). Lifted to module scope so the past-tense
+// forms can also feed `is_simple_past_only` below, which distinguishes a
+// simple-past form ("ran") from a true past participle ("run").
+const IRREGULARS: &[(&str, &str, &str)] = &[
         // ("base", "third_person_sg", "past")
         
         // A
@@ -432,17 +436,12 @@ pub fn load_irregular_verbs(lexicon: &mut Lexicon) {
         ("rewed",    "reweds",    "rewed"),
         ("unmake",   "unmakes",   "unmade"),
         ("unshoe",   "unshoes",   "unshod"),
-    ];
+];
 
-    for (base, third, past) in irregulars {
-        lexicon.add_word(base,  WordType::VerbBase);
-        lexicon.add_word(base,  WordType::VerbPl);
-        lexicon.add_word(third, WordType::VerbSg);
-        lexicon.add_word(past,  WordType::VerbPast);
-    }
-    
-    // Past participles that differ from simple past
-    let past_participles: Vec<(&str, &str)> = vec![
+// Past participles that differ from simple past. When a verb is absent here its
+// participle equals its simple past ("slept"/"slept"), so that shared form is a
+// legitimate participle.
+const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("abide", "abidden"),
         ("arise", "arisen"),
         ("awake", "awoken"),
@@ -779,9 +778,69 @@ pub fn load_irregular_verbs(lexicon: &mut Lexicon) {
         ("rewed",    "rewed"),
         ("unmake",   "unmade"),
         ("unshoe",   "unshod"),
-    ];
-    
-    for (base, participle) in past_participles {
+];
+
+pub fn load_irregular_verbs(lexicon: &mut Lexicon) {
+    for &(base, third, past) in IRREGULARS {
+        // A slash entry ("was/were", "bid/bade") lists two surface forms.
+        lexicon.add_word(base,  WordType::VerbBase);
+        lexicon.add_word(base,  WordType::VerbPl);
+        lexicon.add_word(third, WordType::VerbSg);
+        for p in past.split('/') {
+            lexicon.add_word(p, WordType::VerbPast);
+        }
+    }
+
+    for &(_base, participle) in PAST_PARTICIPLES {
         lexicon.add_word(participle, WordType::VerbPast);
     }
+}
+
+/// Every irregular past-participle surface form (the forms that can head a
+/// passive / perfect and thus a reduced relative). A verb missing from the
+/// participle-differs table shares its simple-past form, so that form is
+/// included too.
+static PARTICIPLE_FORMS: Lazy<HashSet<String>> = Lazy::new(|| {
+    let mut differs: HashSet<&str> = HashSet::new();
+    let mut set: HashSet<String> = HashSet::new();
+    for &(base, participle) in PAST_PARTICIPLES {
+        differs.insert(base);
+        for p in participle.split('/') {
+            set.insert(p.to_string());
+        }
+    }
+    // For verbs whose participle is NOT separately listed, the simple past IS
+    // the participle ("slept", "sold", "kept"), so treat those past forms as
+    // participles.
+    for &(base, _third, past) in IRREGULARS {
+        if !differs.contains(base) {
+            for p in past.split('/') {
+                set.insert(p.to_string());
+            }
+        }
+    }
+    set
+});
+
+/// Simple-past forms of strong verbs whose participle differs ("ran"→"run",
+/// "sang"→"sung", "wrote"→"written"). Built as the past forms that are NOT
+/// participle forms.
+static SIMPLE_PAST_ONLY: Lazy<HashSet<String>> = Lazy::new(|| {
+    let mut set: HashSet<String> = HashSet::new();
+    for &(_base, _third, past) in IRREGULARS {
+        for p in past.split('/') {
+            if !PARTICIPLE_FORMS.contains(p) {
+                set.insert(p.to_string());
+            }
+        }
+    }
+    set
+});
+
+/// True when `word` is an irregular SIMPLE-PAST form that is not also a valid
+/// past participle — e.g. "ran", "sang", "wrote", "drank", "began". Such a form
+/// cannot head a passive reduced relative ("the dog ran" is not "the dog [that
+/// was] ran"), unlike a real participle ("the man hired", "the book written").
+pub fn is_simple_past_only(word: &str) -> bool {
+    SIMPLE_PAST_ONLY.contains(&word.to_lowercase())
 }
