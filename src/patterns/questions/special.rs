@@ -7,23 +7,14 @@ pub fn load(lexicon: &mut Lexicon) {
     // =====================================================
     // HOW COME QUESTIONS (informal alternative to "why")
     // =====================================================
-    
-    lexicon.add_pattern_slots("q_how_come_pronoun_verb", vec![
-        r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPl)
-    ]);
-    
-    lexicon.add_pattern_slots("q_how_come_sg3_verb", vec![
-        r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSg3), r(WordType::VerbPl)
-    ]);
-    
-    lexicon.add_pattern_slots("q_how_come_noun_sg_verb", vec![
-        r(WordType::Determiner), r(WordType::VerbPl), r(WordType::NounSg), r(WordType::VerbPl)
-    ]);
-    
-    lexicon.add_pattern_slots("q_how_come_pronoun_past_verb", vec![
-        r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPast)
-    ]);
-    
+    // (Removed: the q_how_come_* frames were authored as [Determiner, VerbPl, …]
+    // on the premise that "how" tags Determiner. It tags QuestionWord, and a
+    // genuine Determiner + plural-verb opening is unreachable — the resolver
+    // retags a verb-homograph after an article as a noun — so the frames could
+    // never fire. Real "How come they eat?" input resolves [QuestionWord,
+    // VerbPl, PronounSubj, VerbPl] and validates via the q_*_do_pronoun_verb
+    // wh-question frames.)
+
     // =====================================================
     // WHAT IF QUESTIONS
     // =====================================================
@@ -127,13 +118,16 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSubj), r(WordType::VerbPl)
     ]);
     
+    // "How many times has he walked?" — "how" resolves QuestionWord (the old
+    // Determiner-headed sigs never fired on real input); the wh-object-fronting
+    // guard in the matcher keeps "times has/have" from failing agreement.
     lexicon.add_pattern_slots("q_how_many_times_has_sg3_pastpart", vec![
-        r(WordType::Determiner), r(WordType::Determiner), r(WordType::NounPl), 
+        r(WordType::QuestionWord), r(WordType::Determiner), r(WordType::NounPl),
         r(WordType::VerbSg), r(WordType::PronounSg3), r(WordType::VerbPast)
     ]);
-    
+
     lexicon.add_pattern_slots("q_how_many_times_have_pronoun_pastpart", vec![
-        r(WordType::Determiner), r(WordType::Determiner), r(WordType::NounPl), 
+        r(WordType::QuestionWord), r(WordType::Determiner), r(WordType::NounPl),
         r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::VerbPast)
     ]);
     
@@ -165,30 +159,22 @@ pub fn load(lexicon: &mut Lexicon) {
     // =====================================================
     
     lexicon.add_pattern_slots("prep_strand_q_who_did_pronoun_verb_with", vec![
-        r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), 
+        r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj),
         r(WordType::VerbPl), r(WordType::Preposition)
     ]);
-    
-    lexicon.add_pattern_slots("prep_strand_q_what_are_pronoun_looking_for", vec![
-        r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), 
-        r(WordType::VerbIng), r(WordType::Preposition)
-    ]);
-    
+
     lexicon.add_pattern_slots("prep_strand_q_where_did_pronoun_come_from", vec![
-        r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj), 
+        r(WordType::Determiner), r(WordType::VerbPast), r(WordType::PronounSubj),
         r(WordType::VerbPl), r(WordType::Preposition)
     ]);
-    
-    lexicon.add_pattern_slots("prep_strand_q_who_do_pronoun_work_for", vec![
-        r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), 
-        r(WordType::VerbPl), r(WordType::Preposition)
-    ]);
-    
-    lexicon.add_pattern_slots("prep_strand_q_what_are_pronoun_talking_about", vec![
-        r(WordType::Determiner), r(WordType::VerbPl), r(WordType::PronounSubj), 
-        r(WordType::VerbIng), r(WordType::Preposition)
-    ]);
-    
+
+    // (Removed: the three [Determiner, VerbPl, …]-headed prep-stranding frames
+    // (what_are_looking_for, who_do_work_for, what_are_talking_about) were stale
+    // duplicates of the QuestionWord-headed versions in preposition_stranding.rs,
+    // which are the shapes real input actually resolves to. A sentence-initial
+    // Determiner + plural verb is unreachable — the resolver retags a
+    // verb-homograph after an article as a noun — so these could never fire.)
+
     // Short preposition stranding forms
     lexicon.add_pattern_slots("prep_strand_with_who", vec![r(WordType::Preposition), r(WordType::Determiner)]);
     lexicon.add_pattern_slots("prep_strand_to_whom", vec![r(WordType::Preposition), r(WordType::Determiner)]);

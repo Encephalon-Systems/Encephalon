@@ -26,10 +26,10 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Adjective), r(WordType::Preposition), r(WordType::VerbPl), r(WordType::PronounObj)
     ], valid_fragment.clone());
     
-    // Long time no see
-    lexicon.add_pattern_with_purpose("formula_long_time_no_see", vec![
-        r(WordType::Adjective), r(WordType::NounSg), r(WordType::Adverb), r(WordType::VerbPl)
-    ], valid_fragment.clone());
+    // (Removed: formula_long_time_no_see [Adjective, NounSg, Adverb, VerbPl] —
+    // the agreement walk rejects the singular noun + plural verb pairing for any
+    // fill, so the frame could never fire. "Long time no see" is accepted
+    // lexically by the validator's fixed-formula route.)
     
     // What's up?
     lexicon.add_pattern_with_purpose("formula_whats_up", vec![

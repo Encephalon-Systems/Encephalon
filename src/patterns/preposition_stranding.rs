@@ -9,10 +9,12 @@ pub fn load(lexicon: &mut Lexicon) {
     // SHORT PREPOSITION STRANDING (echo responses) - FRAGMENTS
     // =====================================================
     
-    lexicon.add_pattern_with_purpose("prep_strand_with_who", vec![
-        r(WordType::Preposition), r(WordType::PronounSubj)
-    ], PatternPurpose::ValidFragment);
-    
+    // (Removed: a [Preposition, PronounSubj] echo fragment ("With who?") is
+    // unreachable — after a preposition "who"/"whom" tag QuestionWord (covered by
+    // the prep_strand_for_what frame below), "it"/"you" tag PronounObj (covered
+    // by prep_strand_to_whom), and a true nominative ("with they") is rejected by
+    // the validator's preposition-object-case check.)
+
     lexicon.add_pattern_with_purpose("prep_strand_to_whom", vec![
         r(WordType::Preposition), r(WordType::PronounObj)
     ], PatternPurpose::ValidFragment);

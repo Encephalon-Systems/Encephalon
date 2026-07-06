@@ -121,10 +121,10 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Adverb), r(WordType::Preposition), r(WordType::VerbPl)
     ], valid_fragment.clone());
 
-    // "Come to think of it"
-    lexicon.add_pattern_with_purpose("disc_come_to_think_of_it", vec![
-        r(WordType::VerbPl), r(WordType::Preposition), r(WordType::VerbPl), r(WordType::Preposition), r(WordType::PronounSg3)
-    ], valid_fragment.clone());
+    // (Removed: disc_come_to_think_of_it wanted a clause-final PronounSg3, but a
+    // post-prepositional "it" resolves to PronounObj, so the frame could never
+    // fire on the real phrase. "Come to think of it" is accepted lexically by
+    // the validator's fixed-formula route.)
 
     // "Come to that" (British English for "come to think of it")
     lexicon.add_pattern_with_purpose("disc_come_to_that", vec![

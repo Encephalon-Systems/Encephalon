@@ -142,10 +142,13 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::VerbPast), r(WordType::Determiner), r(WordType::NounSg)
     ], sentence.clone());
     
-    // "The cat's toy belongs to the dog" - COMPLETE SENTENCE with preposition
+    // "The cat's toy belongs to the dog" - COMPLETE SENTENCE with preposition.
+    // (Re-slotted to match its own gloss: the old sig had a doubled head noun
+    // and a PLURAL verb after the singular head — unsatisfiable under the
+    // agreement walk for any fill.)
     lexicon.add_pattern_with_purpose("poss_sentence_det_noun_apos_s_noun_verb_prep_det_noun", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Apostrophe), 
-        r(WordType::NounSg), r(WordType::NounSg), r(WordType::VerbPl), 
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::Apostrophe),
+        r(WordType::NounSg), r(WordType::VerbSg),
         r(WordType::Preposition), r(WordType::Determiner), r(WordType::NounSg)
     ], sentence.clone());
     

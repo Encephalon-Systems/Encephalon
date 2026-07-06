@@ -310,19 +310,20 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Number), r(WordType::Preposition), r(WordType::Number), r(WordType::VerbBe), r(WordType::Number)
     ], sentence_purpose.clone());
     
-    // Ten times two equals twenty
+    // Ten times two equals twenty. "times" resolves NounPl (not NounSg); the
+    // matcher's operator-noun exemption keeps it out of subject agreement.
     lexicon.add_pattern_with_purpose("math_multiplication_sentence", vec![
-        r(WordType::Number), r(WordType::NounSg), r(WordType::Number), r(WordType::VerbSg), r(WordType::Number)
+        r(WordType::Number), r(WordType::NounPl), r(WordType::Number), r(WordType::VerbSg), r(WordType::Number)
     ], sentence_purpose.clone());
-    
+
     // Twenty divided by four is five
     lexicon.add_pattern_with_purpose("math_division_sentence", vec![
         r(WordType::Number), r(WordType::VerbPast), r(WordType::Preposition), r(WordType::Number), r(WordType::VerbBe), r(WordType::Number)
     ], sentence_purpose.clone());
-    
-    // 2 + 2 = 4
+
+    // 2 + 2 = 4 (spelled "two plus two equals four" — same NounPl operator shape)
     lexicon.add_pattern_with_purpose("math_symbolic_addition", vec![
-        r(WordType::Number), r(WordType::NounSg), r(WordType::Number), r(WordType::VerbSg), r(WordType::Number)
+        r(WordType::Number), r(WordType::NounPl), r(WordType::Number), r(WordType::VerbSg), r(WordType::Number)
     ], sentence_purpose.clone());
     
     // The sum of 5 and 3 is 8

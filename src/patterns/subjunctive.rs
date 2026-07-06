@@ -51,21 +51,18 @@ pub fn load(lexicon: &mut Lexicon) {
     // FORMULAIC SUBJUNCTIVE (fixed expressions)
     // =====================================================
     
-    // God bless you
-    lexicon.add_pattern_with_purpose("subj_god_bless", vec![
-        r(WordType::NounSg), r(WordType::VerbPl), r(WordType::PronounObj)
-    ], sentence_purpose.clone());
-    
+    // (Removed: subj_god_bless [NounSg, VerbPl, PronounObj] and
+    // subj_heaven_forbid [NounSg, VerbPl] — a frozen subjunctive pairs a
+    // singular noun with a plural verb, which the agreement walk rejects for
+    // any fill, so the POS frames could never fire. "God bless them" /
+    // "Heaven forbid" are accepted lexically by the validator's fixed-formula
+    // route, where memorized forms belong.)
+
     // Long live the king
     lexicon.add_pattern_with_purpose("subj_long_live", vec![
         r(WordType::Adverb), r(WordType::VerbPl), r(WordType::Determiner), r(WordType::NounSg)
     ], sentence_purpose.clone());
-    
-    // Heaven forbid
-    lexicon.add_pattern_with_purpose("subj_heaven_forbid", vec![
-        r(WordType::NounSg), r(WordType::VerbPl)
-    ], sentence_purpose.clone());
-    
+
     // Suffice it to say
     lexicon.add_pattern_with_purpose("subj_suffice_it_to_say", vec![
         r(WordType::VerbPl), r(WordType::PronounSg3), r(WordType::Preposition), r(WordType::VerbPl)

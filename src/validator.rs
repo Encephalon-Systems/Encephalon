@@ -1715,10 +1715,24 @@ impl<'a> Validator<'a> {
                 if !echo.is_empty() {
                     echo
                 } else {
-                    // Short questions like "Why?" or "Who?" are valid fragments
-                    let vf = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment);
-                    if !vf.is_empty() { vf } else {
-                        self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+                    // A wh-INITIAL DECLARATIVE — no question mark, routed here only
+                    // by its opening word — may be a pseudo-cleft ("What he is is
+                    // big.", "What they eat is what they eat."), which is a plain
+                    // sentence with a free-relative subject. Try sentence patterns
+                    // before falling back to fragments.
+                    let s_matches = if !has_question_mark {
+                        self.lexicon.match_sentence_pattern(&words)
+                    } else {
+                        vec![]
+                    };
+                    if !s_matches.is_empty() {
+                        s_matches
+                    } else {
+                        // Short questions like "Why?" or "Who?" are valid fragments
+                        let vf = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment);
+                        if !vf.is_empty() { vf } else {
+                            self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment)
+                        }
                     }
                 }
             }
@@ -1766,6 +1780,38 @@ impl<'a> Validator<'a> {
         let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
         let mut pattern_matches = pattern_matches;
         let mut has_match = !pattern_matches.is_empty();
+
+        // Fixed formulae / frozen subjunctives. Non-compositional set phrases no
+        // POS pattern can license: "God bless them" pairs a singular noun with a
+        // PLURAL (subjunctive) verb, which the agreement walk correctly rejects
+        // for ordinary sentences, and "long time no see" has no predicate at
+        // all. Idioms are memorized forms, so match them lexically — an exact
+        // set, plus subjunctive openers that may take an object noun phrase
+        // ("God bless the child", "long live the king").
+        if !has_match {
+            const FORMULAE: &[&str] = &[
+                "long time no see", "come to think of it", "heaven forbid",
+                "god forbid", "be that as it may", "so far so good",
+                "far be it from me", "suffice it to say", "perish the thought",
+            ];
+            const SUBJUNCTIVE_OPENERS: &[&str] = &[
+                "god bless", "god save", "god help", "heaven help", "long live",
+            ];
+            let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+            let norm = lower.join(" ");
+            let formula_hit = FORMULAE.contains(&norm.as_str())
+                || SUBJUNCTIVE_OPENERS.iter().any(|p| {
+                    let plen = p.split_whitespace().count();
+                    // word-boundary prefix match, so "god blesses…" stays out
+                    lower.len() >= plen
+                        && lower[..plen].join(" ") == *p
+                        && (lower.len() == plen || Self::is_np_tail(&tagged[plen..]))
+                });
+            if formula_hit {
+                pattern_matches.push("fixed_formula".to_string());
+                has_match = true;
+            }
+        }
 
         // Coordination fallback: a sentence joined by "and"/"but"/"or" is valid
         // when each coordinated clause is itself a valid sentence
@@ -2313,6 +2359,17 @@ impl<'a> Validator<'a> {
         // prescriptive copular "it is I" / "this is he" stays valid.
         let lexical_verb = matches!(tags[prev], VerbSg | VerbPl | VerbBase | VerbPast | VerbIng);
         if !lexical_verb {
+            return None;
+        }
+        // Tag question / inversion: a clause-final subject pronoun right after a
+        // form of do/have is the inverted SUBJECT, not an object ("they like
+        // them, do they?", "he can cook, can he?" — with the comma dropped by
+        // the reader). Modals and be-forms already pass (they tag Auxiliary /
+        // VerbBe, not lexical), so the gap is exactly the do/have forms, which
+        // tag as ordinary verbs.
+        if matches!(words[prev].to_lowercase().as_str(),
+            "do" | "does" | "did" | "have" | "has" | "had")
+        {
             return None;
         }
         // Require a subject earlier in the same clause, so this is genuinely SVO

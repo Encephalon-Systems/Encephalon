@@ -19,6 +19,16 @@
 use lexicon_grammaticae::{init_patterns, Lexicon, Validator, ValidationResult, WordType};
 use lexicon_grammaticae::lexicon::{Slot, PatternPurpose};
 
+/// First seed at which `instantiate` applies the auxiliary intercepts (perfect
+/// have/has/had, tag-question do-forms, do-support and inverted-perfect fills).
+/// Seeds 1..AUX_SEED are pure word rotations (pools are <= 5 candidates, so
+/// those seeds already explore every rotation).
+const AUX_SEED: usize = 6;
+
+/// First seed at which `instantiate` fills `Number` slots with digit literals
+/// instead of spelled-out numerals (see the digit-fill note in `instantiate`).
+const DIGIT_SEED: usize = 12;
+
 fn build() -> Lexicon {
     let mut lexicon = Lexicon::new();
     lexicon.load_all();
@@ -96,9 +106,15 @@ fn prev_is_verb(types: &[WordType], i: usize) -> bool {
 /// subject at `i`: VerbPl forces a plural subject ("they eat"), VerbSg/VerbBe a
 /// singular one ("he eats"/"he is"). Scans only to the end of the clause.
 fn pronoun_subject_plural(types: &[WordType], i: usize) -> bool {
+    // Mirror the matcher's agreement walk exactly: it checks the FIRST
+    // VerbSg/VerbPl/VerbBe slot after the subject — anywhere in the pattern,
+    // crossing conjunctions, and never checking a VerbBase (subjunctive /
+    // post-auxiliary base form) — so the pronoun must agree with that same
+    // verb. E.g. [P, VerbBase, Conj, Conj, P, VerbPl] needs "they" (the walk's
+    // first checked verb is the VerbPl), while [P, VerbBase, Conj, P, VerbSg]
+    // needs "he".
     for t in &types[i + 1..] {
         match t {
-            WordType::Conjunction => return false,
             WordType::VerbPl => return true,
             WordType::VerbSg | WordType::VerbBe => return false,
             _ => {}
@@ -120,6 +136,18 @@ fn clause_numbers(types: &[WordType]) -> Vec<bool> {
     let mut cur = false;          // current clause subject number
     let mut have_subject = false; // found this clause's subject yet?
     let mut in_pp = false;        // next noun is a prepositional object, skip it
+    // A gerund-initial sentence whose first finite verb is singular-agreeing
+    // (VerbBe/VerbSg) has the gerund PHRASE as its subject, which is SINGULAR
+    // regardless of any plural noun inside it ("eating men IS dangerous", not
+    // "are"). When the first finite verb is VerbPl the gerund is a fronted
+    // adjunct instead ("running quickly they eat") and the normal walk applies.
+    if matches!(types.first(), Some(VerbIng)) {
+        let first_finite = types.iter().find(|t| matches!(t,
+            VerbBe | VerbSg | VerbPl | VerbPast));
+        if matches!(first_finite, Some(VerbBe) | Some(VerbSg)) {
+            have_subject = true; // gerund subject: lock the clause to singular
+        }
+    }
     for i in 0..n {
         match types[i] {
             Conjunction => { have_subject = false; in_pp = false; }
@@ -129,9 +157,17 @@ fn clause_numbers(types: &[WordType]) -> Vec<bool> {
             Preposition if introduces_clause(types, i) => { have_subject = false; in_pp = false; }
             Preposition => { in_pp = true; }
             NounSg | NounPl | ProperNoun | PronounSubj | PronounSg3 => {
-                if in_pp {
+                // A pronoun directly followed by a finite verb is that verb's
+                // SUBJECT even when a preposition is still pending ("or at least
+                // THEY eat" — the fixed adverbial "at least" never takes the
+                // pronoun as its object).
+                let subject_of_verb = matches!(types[i], PronounSubj | PronounSg3)
+                    && matches!(types.get(i + 1),
+                        Some(VerbPl) | Some(VerbSg) | Some(VerbBe) | Some(VerbPast));
+                if in_pp && !subject_of_verb {
                     in_pp = false; // prepositional object, not a subject
                 } else if !have_subject {
+                    in_pp = false; // any pending PP never got its object
                     cur = if matches!(types[i], PronounSubj) {
                         pronoun_subject_plural(types, i)
                     } else {
@@ -184,6 +220,25 @@ fn pool(t: &WordType) -> &'static [&'static str] {
 fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
     use WordType::*;
 
+    // Digit-fill repair seeds (past the word-fill rotations): a spelled-out
+    // numeral ("three") only resolves to `Number` next to a verb/subject/noun —
+    // sentence-initial, post-conjunction, or post-noun positions re-tag it
+    // Adjective. A digit string resolves to `Number` UNCONDITIONALLY, so these
+    // seeds fill every `Number` slot with a digit literal ("1830 in 1830",
+    // "boy 1830"), rescuing the number/range/math/abbr frames the word fills
+    // cannot reach. Non-Number slots reuse the word rotations (seed - DIGIT_SEED).
+    // Auxiliary intercepts (below) only run on the LATER repair seeds, so they
+    // coexist with the plain word rotations instead of replacing them: every
+    // candidate-pool rotation (pools are <= 5 words) is fully explored by seeds
+    // 1..=5 first, then seeds AUX_SEED.. retry with the aux fills. An intercept
+    // that misreads a slot ("does" after an adjective retags as the NOUN "does",
+    // breaking a "neither does he" frame that passes on a plain rotation) then
+    // costs nothing — the rotation seeds already had their chance, and the
+    // tags_match precheck skips the bad aux fill.
+    let aux_fills = seed >= AUX_SEED;
+    let digit_numbers = seed >= DIGIT_SEED;
+    let seed = if digit_numbers { seed - DIGIT_SEED } else { seed };
+
     // Number of each clause's subject, so a later clause's `be`/pronoun agrees with
     // its own subject rather than the first subject in the sentence.
     let plural = clause_numbers(types);
@@ -211,16 +266,41 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         // rejects as a serial-verb error, so emit the matching auxiliary. These
         // resolve to exactly the finite tag the slot expects (have→VerbPl,
         // has→VerbSg, had/been→VerbPast), so the tag check still passes.
+        // A finite verb slot before a clause-FINAL subject pronoun is a tag
+        // question ("they like them, do they?" with the comma dropped) — fill the
+        // matching do-form: the pronoun check exempts a trailing nominative only
+        // after a do/have auxiliary, and "do"/"does"/"did" resolve to exactly the
+        // finite tag the slot wants.
+        let final_subj_pron = matches!(next, Some(PronounSubj) | Some(PronounSg3))
+            && i + 2 == types.len();
+        // A finite verb slot before "pronoun + past participle" is an INVERTED
+        // perfect ("how many times has he walked?") — same have/has/had story as
+        // the plain perfect below, with the subject wedged in between.
+        let inverted_perfect = matches!(next, Some(PronounSubj) | Some(PronounSg3))
+            && matches!(types.get(i + 2), Some(VerbPast));
+        // A finite verb slot before "pronoun + finite verb" is DO-SUPPORT
+        // inversion ("which boy do they like?") — the matcher's wh-route wants a
+        // real do-form there, not a lexical verb.
+        let do_support = matches!(next, Some(PronounSubj) | Some(PronounSg3))
+            && matches!(types.get(i + 2), Some(VerbPl) | Some(VerbBase));
         let aux: Option<&str> = match (t, next) {
             (VerbPast, Some(VerbPast)) => Some("had"),
             (VerbPl, Some(VerbPast)) => Some("have"),
             (VerbSg, Some(VerbPast)) => Some("has"),
             (VerbPast, Some(VerbIng)) if matches!(prev, Some(VerbPast)) => Some("been"),
+            (VerbPl, _) if final_subj_pron || do_support => Some("do"),
+            (VerbSg, _) if final_subj_pron || do_support => Some("does"),
+            (VerbPast, _) if final_subj_pron || do_support => Some("did"),
+            (VerbPl, _) if inverted_perfect => Some("have"),
+            (VerbSg, _) if inverted_perfect => Some("has"),
+            (VerbPast, _) if inverted_perfect => Some("had"),
             _ => None,
         };
         if let Some(a) = aux {
-            out.push(a.to_string());
-            continue;
+            if aux_fills {
+                out.push(a.to_string());
+                continue;
+            }
         }
         let word = match t {
             // A PronounSubj right after a verb is ambiguous: it is the clause's
@@ -233,7 +313,12 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                 if prev_is_verb(types, i) {
                     pick(&["them", "they", "he"], i)
                 } else {
-                    pick(if plural[i] { &["they", "we"] } else { &["he", "she"] }, i)
+                    // Agree with the pronoun's OWN next finite verb, not the
+                    // clause number: an embedded relative subject ("the day THEY
+                    // eat") is not the clause subject per clause_numbers (the
+                    // head noun is), but its verb still governs its number.
+                    let pl = pronoun_subject_plural(types, i);
+                    pick(if pl { &["they", "we"] } else { &["he", "she"] }, i)
                 }
             }
             VerbBe => {
@@ -258,6 +343,8 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                     pick(if plural[i] { &["are", "were"] } else { &["is", "was"] }, i)
                 }
             }
+            // Digit-fill repair seed: digits resolve to `Number` in every position.
+            Number if digit_numbers => "1830".to_string(),
             Number => {
                 // A spelled-out numeral ("three") only resolves to `Number` when
                 // it sits next to a verb/subject/noun; after a preposition or next
@@ -301,6 +388,37 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                 Some(PronounSubj) => "than".to_string(),
                 _ => pick(&["in", "on", "at", "with", "near"], i),
             },
+            // The participle of an INVERTED perfect ("quickly have they WALKED"):
+            // the aux seeds fill have/has/had two slots back, so this slot needs a
+            // form that really is a past participle — the default pool's "ran"/
+            // "saw" are simple-past-only ("have they ran" is rejected).
+            VerbPast if aux_fills && i >= 2
+                && matches!(types[i - 1], PronounSubj | PronounSg3)
+                && matches!(types[i - 2], VerbPl | VerbSg | VerbPast) =>
+            {
+                pick(&["walked", "played", "left"], i)
+            }
+            // A singular noun directly followed by "subject pronoun + finite verb"
+            // heads a temporal contact relative ("the DAY they eat", "the moment
+            // he left") — the generic "boy" reading is a reduced object relative
+            // the engine rejects as a full sentence, so try a time noun.
+            NounSg if aux_fills
+                && matches!(next, Some(PronounSubj) | Some(PronounSg3))
+                && matches!(types.get(i + 2),
+                    Some(VerbPl) | Some(VerbSg) | Some(VerbPast) | Some(VerbBe)) =>
+            {
+                pick(&["day", "moment", "year"], i)
+            }
+            // A noun slot BETWEEN two numbers is an arithmetic operator ("three
+            // POINT one four", "ten TIMES two") — the matcher exempts these words
+            // from count agreement and subjecthood, which a generic noun fill
+            // ("1830 boy 1830") would fail.
+            NounSg if matches!(prev, Some(Number)) && matches!(next, Some(Number)) => {
+                "point".to_string()
+            }
+            NounPl if matches!(prev, Some(Number)) && matches!(next, Some(Number)) => {
+                "times".to_string()
+            }
             // Past tense: the default "walked" is intransitive, so a transitive
             // verb is needed when an object NP follows ("saw the boy", not the
             // rejected "walked the boy"). Clause-final keeps the original fill.
@@ -353,9 +471,17 @@ fn tags_match(v: &Validator, words: &[String], types: &[WordType]) -> bool {
 /// Try to find a fill that the Validator accepts, searching candidate seeds.
 /// Returns the validating sentence, or the seed-0 sentence (for failure reporting).
 fn satisfy(v: &Validator, types: &[WordType], purpose: &PatternPurpose) -> Result<String, String> {
-    const MAX_SEED: usize = 12;
+    // Word-fill rotations run at seeds 0..DIGIT_SEED; seeds DIGIT_SEED.. repeat
+    // the first few rotations with every `Number` slot filled as a digit literal
+    // (see `instantiate`). Only patterns with a Number slot get the extra seeds —
+    // for the rest they are identical to the early seeds and skipped.
+    const MAX_SEED: usize = 16;
+    let has_number = types.iter().any(|t| matches!(t, WordType::Number));
     let mut first = String::new();
     for seed in 0..MAX_SEED {
+        if seed >= DIGIT_SEED && !has_number {
+            break; // digit seeds only differ for patterns with a Number slot
+        }
         let words = instantiate(types, seed);
         let sentence = render(&words, purpose);
         if seed == 0 {
@@ -436,24 +562,24 @@ fn every_pattern_has_a_validating_instance() {
     }
     println!();
 
-    // The pattern-aware generator satisfies ~99.8% of the catalogue end-to-end. The
-    // residual is a known, documented tail — NOT a generator defect — that needs an
-    // engine/tagger change to close, not a better fill:
-    //   * arithmetic / Number subsystem (num, fraction, range, abbr, math, oneof,
-    //     part): the resolver only tags a number word as `Number` adjacent to a
-    //     verb/subject/noun, so a clause-initial `Number` slot ("three minus two
-    //     is one") cannot be realised. These are exercised by the arithmetic
-    //     truth-checker, not the prose grammar.
-    //   * tagger homographs (prepg, farinst, gsubj): a gerund after a preposition
-    //     ("in eating") re-tags as a noun, so a `VerbIng` slot there is unfillable.
-    //   * tag-question / postposed-subject frames (tagq, neginv, subj): the trailing
-    //     `PronounSubj` slot re-tags as an object after a verb.
+    // The pattern-aware generator satisfies ~99.99% of the catalogue end-to-end.
+    // The residual is a known, documented tail — NOT a generator defect — that
+    // needs a tagger change to close, not a better fill: the four remaining
+    // prepg_* frames all hinge on tagger homographs. A gerund after a
+    // preposition ("in eating") re-tags as a noun, so a `VerbIng` slot there is
+    // unfillable, and the imper variants also want a post-verbal `PronounSubj`
+    // before a noun, which always re-tags as an object.
+    //
+    // (History: the tail stood at 67 before the digit-fill / auxiliary-fill
+    // repair seeds, the fixed-formula route, the wh-object-fronting and
+    // operator-noun matcher exemptions, and the removal or re-slotting of
+    // provably-dead frames brought it to 4.)
     //
     // Guard this as a ratchet: the budget may only ever move DOWN, as the engine or
     // tagger improves. A NEW failure — a pattern that used to be satisfiable — pushes
     // the count over budget and fails the test. If you legitimately drive the count
     // lower, lower the budget to match so it keeps its teeth.
-    const FAILURE_BUDGET: usize = 62;
+    const FAILURE_BUDGET: usize = 4;
     assert!(
         total_fail <= FAILURE_BUDGET,
         "generate->validate failures rose to {} (budget {}). A pattern that used to \

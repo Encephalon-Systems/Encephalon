@@ -2025,6 +2025,41 @@ impl Lexicon {
         // they wait") is not mistaken for the clause subject.
         let mut pp_object_pending = false;
 
+        // Wh-fronted object/measure phrase: "which boy DO THEY like?", "how many
+        // times HAS HE walked?" — a QuestionWord opens a fronted noun phrase, then
+        // a finite verb and ANOTHER subject candidate follow. The fronted noun is
+        // the clause's object (or a measure adverbial), not its subject: skip it in
+        // the subject search so the walk sees the do-support inversion (finite verb
+        // before the real subject) instead of failing agreement on "boy do" /
+        // "times has". Detected from the slot shape [QW, (Det,) N, V, SUBJ, …].
+        let wh_object_fronting = {
+            let ty = |k: usize| slots.get(k).map(|s| &s.word_type);
+            let is_noun = |t: Option<&WordType>| matches!(t,
+                Some(WordType::NounSg) | Some(WordType::NounPl));
+            let is_finite = |t: Option<&WordType>| matches!(t,
+                Some(WordType::VerbSg) | Some(WordType::VerbPl)
+                | Some(WordType::VerbPast) | Some(WordType::VerbBe));
+            let is_subj = |t: Option<&WordType>| matches!(t,
+                Some(WordType::PronounSubj) | Some(WordType::PronounSg3)
+                | Some(WordType::NounSg) | Some(WordType::NounPl)
+                | Some(WordType::ProperNoun) | Some(WordType::Determiner));
+            // True do-support carries a SECOND verb after the inverted subject
+            // ("which boy do they SEE?"); a subject wh-question does not ("which
+            // boy eats the food?" — the noun after the verb is the object, and
+            // the fronted noun really is the subject). Require it.
+            let second_verb_after = |k: usize| slots[k..].iter().any(|s| matches!(
+                s.word_type,
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
+                | WordType::VerbPast | WordType::VerbBe | WordType::VerbIng));
+            matches!(ty(0), Some(WordType::QuestionWord))
+                && ((is_noun(ty(1)) && is_finite(ty(2)) && is_subj(ty(3))
+                        && second_verb_after(4))
+                    || (matches!(ty(1), Some(WordType::Determiner))
+                        && is_noun(ty(2)) && is_finite(ty(3)) && is_subj(ty(4))
+                        && second_verb_after(5)))
+        };
+        let mut wh_object_pending = wh_object_fronting;
+
         // Irrealis mood licenses the past subjunctive `were` with a singular subject
         // ("If I were you", "I wish she were here"). Detected from a trigger word.
         let irrealis = words.iter().any(|w| matches!(w.to_lowercase().as_str(),
@@ -2060,10 +2095,14 @@ impl Lexicon {
             // Subject-auxiliary inversion: a finite verb before the subject is
             // do-support / copula fronting ("Does the boy eat?", "Do they eat?"),
             // which licenses a base-form main verb after the subject. Treat it like
-            // an auxiliary so the later verb is not agreement-checked.
+            // an auxiliary so the later verb is not agreement-checked. VerbBase
+            // included: a verb-initial pattern is an IMPERATIVE ("Take the
+            // umbrella in case they complain"), whose later nouns are objects —
+            // keying a subordinate verb's agreement to them is wrong.
             if subject_word.is_none()
                 && matches!(slots[si].word_type,
-                    WordType::VerbSg | WordType::VerbPl | WordType::VerbBe)
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbBe
+                    | WordType::VerbBase)
             {
                 saw_auxiliary = true;
             }
@@ -2087,6 +2126,20 @@ impl Lexicon {
                     && matches!(slots[si].word_type, WordType::NounSg | WordType::NounPl)
                 {
                     pp_object_pending = false;
+                } else if wh_object_pending
+                    && matches!(slots[si].word_type, WordType::NounSg | WordType::NounPl)
+                {
+                    // The noun of a wh-fronted object phrase ("which BOY do they
+                    // like") — not the subject; the post-verbal candidate is.
+                    wh_object_pending = false;
+                } else if matches!(slots[si].word_type, WordType::NounSg | WordType::NounPl)
+                    && matches!(words[wi].to_lowercase().as_str(),
+                        "times" | "point" | "plus" | "minus")
+                {
+                    // An arithmetic operator noun ("three TIMES three", "three
+                    // POINT one four") names the operation, not a participant —
+                    // it is never the clause subject, and the expression it sits
+                    // in agrees as a singular whole ("three times three IS nine").
                 } else if is_subject_type {
                     subject_word = Some(words[wi].clone());
                     subject_index = wi;
@@ -2170,7 +2223,13 @@ impl Lexicon {
                         WordType::VerbPl => {
                             // After any auxiliary or past tense ("did", "can", "will", etc.)
                             // the main verb is always base form — skip agreement check.
-                            if saw_auxiliary {
+                            // Likewise after the infinitive marker "to" ("the third
+                            // boy TO EAT", "the first woman TO EDIT a newspaper"):
+                            // the verb is a non-finite infinitive, not the clause's
+                            // agreeing predicate.
+                            let after_to = wi > 0
+                                && words[wi - 1].eq_ignore_ascii_case("to");
+                            if saw_auxiliary || after_to {
                                 // no check needed
                             } else {
                             let subj_lower = subj_word.to_lowercase();
@@ -2224,18 +2283,18 @@ impl Lexicon {
                 }
             }
 
-            // Number-noun agreement: Number slot followed immediately by a Noun slot
+            // Number-noun agreement: Number slot followed immediately by a Noun slot.
+            // Operator nouns are exempt — "three POINT one four" / "three TIMES
+            // three" name an operation, not a counted noun, so no count agreement
+            // applies.
             if actual == WordType::Number && slots[si].word_type == WordType::Number {
                 if let Some(next_slot) = slots.get(si + 1) {
                     if let Some(next_word) = words.get(wi + 1) {
+                        let operator_noun = matches!(next_word.to_lowercase().as_str(),
+                            "times" | "point" | "plus" | "minus");
                         let noun_type = &next_slot.word_type;
                         match noun_type {
-                            WordType::NounSg => {
-                                if !self.check_number_agreement(&words[wi], next_word, noun_type) {
-                                    return false;
-                                }
-                            }
-                            WordType::NounPl => {
+                            WordType::NounSg | WordType::NounPl if !operator_noun => {
                                 if !self.check_number_agreement(&words[wi], next_word, noun_type) {
                                     return false;
                                 }
