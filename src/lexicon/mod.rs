@@ -2046,19 +2046,37 @@ impl Lexicon {
             // True do-support carries a SECOND verb after the inverted subject
             // ("which boy do they SEE?"); a subject wh-question does not ("which
             // boy eats the food?" — the noun after the verb is the object, and
-            // the fronted noun really is the subject). Require it.
+            // the fronted noun really is the subject). Require it — EXCEPT for a
+            // copular wh-PREDICATE question ("how OLD are you?", "which BOY is
+            // he?"), where the fronted noun is the predicate complement and the
+            // post-copular PRONOUN is the subject; a pronoun is never the
+            // complement in that frame, so no second verb is needed.
             let second_verb_after = |k: usize| slots[k..].iter().any(|s| matches!(
                 s.word_type,
                 WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
                 | WordType::VerbPast | WordType::VerbBe | WordType::VerbIng));
+            let is_pron = |t: Option<&WordType>| matches!(t,
+                Some(WordType::PronounSubj) | Some(WordType::PronounSg3));
             matches!(ty(0), Some(WordType::QuestionWord))
                 && ((is_noun(ty(1)) && is_finite(ty(2)) && is_subj(ty(3))
                         && second_verb_after(4))
                     || (matches!(ty(1), Some(WordType::Determiner))
                         && is_noun(ty(2)) && is_finite(ty(3)) && is_subj(ty(4))
-                        && second_verb_after(5)))
+                        && second_verb_after(5))
+                    || (is_noun(ty(1))
+                        && matches!(ty(2), Some(WordType::VerbBe))
+                        && is_pron(ty(3))))
         };
         let mut wh_object_pending = wh_object_fronting;
+
+        // Vocative: a pattern that OPENS with a proper noun directly followed by
+        // a plural/base verb slot is an addressed imperative ("John, come here."
+        // with the comma dropped) — the name is the addressee, not the subject,
+        // so it must not capture subject agreement. One-shot, like the wh guard.
+        let mut vocative_pending = matches!(
+            slots.first().map(|s| &s.word_type), Some(WordType::ProperNoun))
+            && matches!(slots.get(1).map(|s| &s.word_type),
+                Some(WordType::VerbPl) | Some(WordType::VerbBase));
 
         // Irrealis mood licenses the past subjunctive `were` with a singular subject
         // ("If I were you", "I wish she were here"). Detected from a trigger word.
@@ -2145,6 +2163,13 @@ impl Lexicon {
                     // POINT one four") names the operation, not a participant —
                     // it is never the clause subject, and the expression it sits
                     // in agrees as a singular whole ("three times three IS nine").
+                } else if vocative_pending
+                    && slots[si].word_type == WordType::ProperNoun
+                {
+                    // The addressed name of a vocative imperative ("JOHN, come
+                    // here") — not the subject; with no subject found, the
+                    // inversion guard then treats the verb as an imperative.
+                    vocative_pending = false;
                 } else if is_subject_type {
                     subject_word = Some(words[wi].clone());
                     subject_index = wi;

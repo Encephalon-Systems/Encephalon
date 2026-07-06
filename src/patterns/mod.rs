@@ -252,6 +252,7 @@ mod prose_extra;
 mod prose_ditransitive;
 mod prose_objcomp;
 mod prose_predicative;
+mod gap_closers;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
 
@@ -546,6 +547,11 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // Predicate-nominal copular with post-copula adverb / trailing PP:
     // "Douglass was also a committed advocate for women's rights".
     prose_predicative::load(lexicon);
+
+    // Gap battery closers (examples/probe_wave.rs): vocatives, determiner-wh
+    // subject questions, wh measure questions, negative-inversion openers,
+    // polite frames, fixed minor clauses.
+    gap_closers::load(lexicon);
 
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }

@@ -1181,6 +1181,30 @@ impl<'a> Validator<'a> {
                     }
                 }
             }
+            // Mid-clause adverbial idiom ("he AS GOOD AS admitted it", "they ALL
+            // BUT abandoned the plan", "it MORE OR LESS works"): a fixed
+            // multi-word hedge modifying the verb. Splice the idiom out and
+            // re-check the bare clause. Word-anchored (an exact fixed span), so
+            // it cannot swallow arbitrary material.
+            const MID_IDIOMS: &[&[&str]] = &[
+                &["as", "good", "as"], &["all", "but"], &["more", "or", "less"],
+            ];
+            for idiom in MID_IDIOMS {
+                for k in 1..words.len().saturating_sub(idiom.len()) {
+                    if words[k..k + idiom.len()].iter()
+                        .zip(idiom.iter())
+                        .all(|(w, p)| w.eq_ignore_ascii_case(p))
+                    {
+                        let mut spliced: Vec<String> = words[..k].to_vec();
+                        spliced.extend_from_slice(&words[k + idiom.len()..]);
+                        if spliced.len() >= 2
+                            && self.clause_is_valid_depth(&spliced, depth - 1)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
             // Object-complement / depictive adjective ("made the community
             // self-sufficient", "declared the law unconstitutional", "found him
             // guilty", "he was born free", "they were raised poor"): a clause
@@ -1809,6 +1833,41 @@ impl<'a> Validator<'a> {
                 });
             if formula_hit {
                 pattern_matches.push("fixed_formula".to_string());
+                has_match = true;
+            }
+        }
+
+        // Optative "may"-inversion ("May you live long.", "May the best team
+        // win.", "May she rest in peace."): a blessing/wish fronts the modal
+        // over the subject. Un-invert — move "may" back after the subject noun
+        // phrase — and accept if some reordering is a valid clause ("you may
+        // live long", "the best team may win"). Accept-only and self-guarding:
+        // a non-optative "may"-initial string has no split whose reordering
+        // validates. Skipped for questions ("May I help you?" keeps its
+        // question route).
+        if !has_match && !is_question && words.len() >= 3
+            && words[0].eq_ignore_ascii_case("may")
+        {
+            for k in 2..words.len() {
+                let mut probe: Vec<String> = words[1..k].to_vec();
+                probe.push("may".to_string());
+                probe.extend_from_slice(&words[k..]);
+                if self.clause_is_valid(&probe) {
+                    pattern_matches.push("optative_may".to_string());
+                    has_match = true;
+                    break;
+                }
+            }
+            // Second prong: drop "may" and check the remainder directly ("may
+            // you live long" → "you live long"), for shapes where re-inserting
+            // the modal lands on a mis-tagged frame. Gated to base-form
+            // remainders — a subjunctive wish is never past tense, so "may the
+            // dog barked" stays rejected.
+            if !has_match
+                && !tagged[1..].iter().any(|t| matches!(t, WordType::VerbPast))
+                && self.clause_is_valid(&words[1..])
+            {
+                pattern_matches.push("optative_may".to_string());
                 has_match = true;
             }
         }
