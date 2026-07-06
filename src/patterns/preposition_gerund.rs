@@ -29,7 +29,10 @@ pub fn load(lexicon: &mut Lexicon) {
         ("subj_vpast", vec![r(PronounSubj), r(VerbPast)]),
         ("subj_vpast_obj", vec![r(PronounSubj), r(VerbPast), r(Determiner), r(NounSg)]),
         ("subj_vpl", vec![r(PronounSubj), r(VerbPl)]),
-        ("imper", vec![r(VerbPl), r(PronounSubj), r(NounPl)]), // wash your hands
+        // "wash your hands" — the imperative verb resolves VerbBase and "your"
+        // resolves Determiner (an earlier sig wanted [VerbPl, PronounSubj, …],
+        // which no real input produces).
+        ("imper", vec![r(VerbBase), r(Determiner), r(NounPl)]),
     ];
 
     for (hn, ht) in &heads {

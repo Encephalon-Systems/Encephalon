@@ -170,9 +170,25 @@ fn cargo_keeps_burn_optional_and_feature_gated() {
         toml.contains("[dependencies.burn]") && toml.contains("optional = true"),
         "Burn must be declared `optional = true`"
     );
+    // The `ml` feature must pull in Burn, and no OTHER feature may. Checked by
+    // intent rather than an exact list literal, so the feature can carry extra
+    // ml-only deps (e.g. `dep:postcard` for model serialization) without
+    // weakening the quarantine.
+    let feature_lines: Vec<&str> = toml
+        .lines()
+        .skip_while(|l| l.trim() != "[features]")
+        .skip(1)
+        .take_while(|l| !l.trim_start().starts_with('['))
+        .collect();
     assert!(
-        toml.contains("ml = [\"dep:burn\"]"),
-        "the `ml` feature must be the only thing that pulls in Burn"
+        feature_lines.iter().any(|l|
+            l.trim_start().starts_with("ml = [") && l.contains("\"dep:burn\"")),
+        "the `ml` feature must pull in Burn (`dep:burn`)"
+    );
+    assert!(
+        feature_lines.iter().all(|l|
+            l.trim_start().starts_with("ml = [") || !l.contains("\"dep:burn\"")),
+        "no feature other than `ml` may pull in Burn"
     );
 }
 

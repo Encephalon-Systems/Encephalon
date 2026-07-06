@@ -141,7 +141,12 @@ fn clause_numbers(types: &[WordType]) -> Vec<bool> {
     // regardless of any plural noun inside it ("eating men IS dangerous", not
     // "are"). When the first finite verb is VerbPl the gerund is a fronted
     // adjunct instead ("running quickly they eat") and the normal walk applies.
-    if matches!(types.first(), Some(VerbIng)) {
+    // An adverb-led gerund ("without eating…") counts too, mirroring the
+    // matcher's nonfinite-subject detection.
+    if matches!(types.first(), Some(VerbIng))
+        || (matches!(types.first(), Some(Adverb))
+            && matches!(types.get(1), Some(VerbIng)))
+    {
         let first_finite = types.iter().find(|t| matches!(t,
             VerbBe | VerbSg | VerbPl | VerbPast));
         if matches!(first_finite, Some(VerbBe) | Some(VerbSg)) {
@@ -562,24 +567,21 @@ fn every_pattern_has_a_validating_instance() {
     }
     println!();
 
-    // The pattern-aware generator satisfies ~99.99% of the catalogue end-to-end.
-    // The residual is a known, documented tail — NOT a generator defect — that
-    // needs a tagger change to close, not a better fill: the four remaining
-    // prepg_* frames all hinge on tagger homographs. A gerund after a
-    // preposition ("in eating") re-tags as a noun, so a `VerbIng` slot there is
-    // unfillable, and the imper variants also want a post-verbal `PronounSubj`
-    // before a noun, which always re-tags as an object.
+    // The pattern-aware generator satisfies the ENTIRE catalogue end-to-end:
+    // every registered pattern has at least one fill that assembles, re-resolves
+    // to the pattern's slot types, and validates.
     //
     // (History: the tail stood at 67 before the digit-fill / auxiliary-fill
-    // repair seeds, the fixed-formula route, the wh-object-fronting and
-    // operator-noun matcher exemptions, and the removal or re-slotting of
-    // provably-dead frames brought it to 4.)
+    // repair seeds, the fixed-formula route, the wh-object-fronting /
+    // operator-noun / fronted-participial matcher exemptions, and the removal or
+    // re-slotting of provably-dead frames drove it to 0.)
     //
-    // Guard this as a ratchet: the budget may only ever move DOWN, as the engine or
-    // tagger improves. A NEW failure — a pattern that used to be satisfiable — pushes
-    // the count over budget and fails the test. If you legitimately drive the count
-    // lower, lower the budget to match so it keeps its teeth.
-    const FAILURE_BUDGET: usize = 4;
+    // Guard this as a ratchet at zero: ANY failure is a regression — either a
+    // pattern that used to be satisfiable broke, or a new pattern was authored
+    // against tags the resolver does not actually produce (check the by-prefix
+    // histogram and sample failures above). Fix the pattern or the engine; only
+    // raise the budget as an absolute last resort, with a comment justifying it.
+    const FAILURE_BUDGET: usize = 0;
     assert!(
         total_fail <= FAILURE_BUDGET,
         "generate->validate failures rose to {} (budget {}). A pattern that used to \

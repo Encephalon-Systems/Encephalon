@@ -54,7 +54,8 @@ pub fn add_calculus_patterns(lexicon: &mut Lexicon) {
         "calc_limit_as_approaches",
         vec![
             Slot::req(WordType::Determiner),  // the
-            Slot::req(WordType::VerbBase),    // limit (resolved as base verb here)
+            Slot::req(WordType::NounSg),      // limit (verb-homograph after an
+                                              // article re-tags as a noun)
             Slot::req(WordType::Preposition), // of
             Slot::req(WordType::NounSg),      // f / x
             Slot::req(WordType::Conjunction), // as

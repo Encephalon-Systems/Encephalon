@@ -2070,9 +2070,14 @@ impl Lexicon {
         // phrase is the subject and is grammatically singular. Pre-seed a singular
         // subject so a noun *inside* that phrase (an object, as in "Reading books
         // ...") is not mistaken for the subject, and so the finite verb's agreement
-        // is checked against the (singular) phrase rather than its object.
+        // is checked against the (singular) phrase rather than its object. An
+        // adverb-led participial ("Without eating the boy, they eat", "Quickly
+        // grabbing the rope, they climbed") gets the same treatment: the noun
+        // inside the fronted -ing phrase is its object, never the matrix subject.
         let nonfinite_subject = match slots.first().map(|s| &s.word_type) {
             Some(WordType::VerbIng) => true,
+            Some(WordType::Adverb) => matches!(
+                slots.get(1).map(|s| &s.word_type), Some(WordType::VerbIng)),
             Some(WordType::Preposition) => {
                 words.first().map(|w| w.eq_ignore_ascii_case("to")).unwrap_or(false)
                     && matches!(slots.get(1).map(|s| &s.word_type),

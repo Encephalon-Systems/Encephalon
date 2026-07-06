@@ -452,10 +452,13 @@ mod tests {
 
     #[test]
     fn synthesized_gloss_closes_relation_based_gaps() {
-        // A word with only a hypernym (no authored entry) gets a "a kind of ..." gloss.
-        let salmon = define("salmon");
-        assert!(salmon.iter().any(|(_, d)| d == "a kind of fish"),
-            "salmon should fall back to a hypernym gloss, got {salmon:?}");
+        // A word with only a hypernym (no authored entry) gets a "a kind of ..."
+        // gloss. (Previously exercised with "salmon", which has since graduated
+        // to an authored food.rs definition — the exemplar must stay a word with
+        // no authored entry anywhere in the thesaurus.)
+        let caterpillar = define("caterpillar");
+        assert!(caterpillar.iter().any(|(_, d)| d == "a kind of insect"),
+            "caterpillar should fall back to a hypernym gloss, got {caterpillar:?}");
         // A word with only a part-of relation gets a "a part of ..." gloss.
         let handlebar = define("handlebar");
         assert!(handlebar.iter().any(|(_, d)| d.starts_with("a part of")),
