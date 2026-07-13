@@ -19,7 +19,33 @@ use lexicon_grammaticae::{Lexicon, WordType};
 /// (instead of leaning entirely on the post-hoc sense filter). Kept below 1.0 so
 /// the natural "the river flows" / "the engine runs" inanimate clauses still
 /// appear; the sense filter rejects the rare inanimate+sentience-verb misfire.
-const ANIMATE_SUBJECT_PROB: f64 = 0.8;
+const ANIMATE_SUBJECT_PROB: f64 = 0.9;
+
+/// What kind of object NP (if any) follows a verb slot in the skeleton.
+#[derive(Clone, Copy, PartialEq)]
+enum ObjKind {
+    None,
+    Thing,
+    Person,
+}
+
+/// One verb form's pools, split by the kind of object that follows the slot.
+struct VerbPool {
+    with_obj: Vec<String>,
+    no_obj: Vec<String>,
+    person_obj: Vec<String>,
+}
+
+impl VerbPool {
+    /// The pool for a slot, by object lookahead.
+    fn for_slot(&self, obj: ObjKind) -> &[String] {
+        match obj {
+            ObjKind::None => &self.no_obj,
+            ObjKind::Thing => &self.with_obj,
+            ObjKind::Person => &self.person_obj,
+        }
+    }
+}
 
 /// Precomputed content-word pools, drawn once from the lexicon.
 pub struct Realizer {
@@ -32,11 +58,11 @@ pub struct Realizer {
     animate_pl: Vec<String>,
     adj: Vec<String>,
     adv: Vec<String>,
-    verb_sg: Vec<String>,
-    verb_pl: Vec<String>,
-    verb_base: Vec<String>,
-    verb_past: Vec<String>,
-    verb_ing: Vec<String>,
+    verb_sg: VerbPool,
+    verb_pl: VerbPool,
+    verb_base: VerbPool,
+    verb_past: VerbPool,
+    verb_ing: VerbPool,
 }
 
 /// Whether a noun denotes a sentient/animate entity, per the per-noun animacy
@@ -63,11 +89,286 @@ fn clean(mut words: Vec<String>, cap: usize) -> Vec<String> {
     words
 }
 
+/// Lemma candidates for an inflected surface form ("walks" → walk, "hoping" →
+/// hope, "carried" → carry), so inflected pool words can be matched against the
+/// base-form-keyed curated vocabulary. Includes the word itself.
+fn lemma_candidates(w: &str) -> Vec<String> {
+    let mut out = vec![w.to_string()];
+    for (suf, reps) in [
+        ("ies", &["y"][..]),
+        ("ied", &["y"][..]),
+        ("es", &[""][..]),
+        ("ing", &["", "e"][..]),
+        ("ed", &["", "e"][..]),
+        ("s", &[""][..]),
+    ] {
+        if let Some(stem) = w.strip_suffix(suf) {
+            for r in reps {
+                out.push(format!("{stem}{r}"));
+            }
+            // Undouble a geminated stem: hopping -> hopp -> hop.
+            let b = stem.as_bytes();
+            if b.len() >= 2 && b[b.len() - 1] == b[b.len() - 2] && !b"aeiou".contains(&b[b.len() - 1]) {
+                out.push(stem[..stem.len() - 1].to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Everyday verbs comfortable with a THING as direct object ("clean the
+/// journal", "find the basket"). Used for verb slots that an object NP
+/// follows. Person-object verbs (meet/ask/tell/visit) are left out — the
+/// object pool is general nouns, and "meet the basket" reads broken.
+const OBJECT_VERBS: &[&str] = &[
+    "eat", "drink", "read", "write", "make", "buy", "drive", "clean", "wash",
+    "open", "close", "take", "hold", "find", "keep", "see", "watch", "like",
+    "love", "learn", "want", "need", "remember", "carry", "bring", "move",
+    "change", "start", "stop", "play", "sing", "paint", "cook", "follow",
+];
+
+/// Everyday verbs that stand happily WITHOUT an object ("the sculptor
+/// followed", "they waited"). Used for verb slots with no object NP after
+/// them, so obligatorily-transitive verbs are never stranded ("the defendants
+/// may like." was the failure mode). Ambitransitives appear in both lists.
+const NO_OBJECT_VERBS: &[&str] = &[
+    "sleep", "laugh", "smile", "cry", "wait", "sit", "stand", "listen", "run",
+    "walk", "work", "dance", "travel", "swim", "jump", "climb", "talk",
+    "speak", "live", "stay", "grow", "eat", "drink", "read", "write", "sing",
+    "play", "watch", "learn", "move", "change", "start", "stop", "follow",
+    "answer", "help", "cook", "paint",
+];
+
+/// Everyday verbs whose object may be a PERSON ("loved a therapist",
+/// "followed me"). Used when the object slot is a pronoun — a thing-verb
+/// there composes nonsense ("our lyricists are cooking me").
+const PERSON_OBJECT_VERBS: &[&str] = &[
+    "see", "watch", "like", "love", "help", "follow", "find", "need", "want",
+    "know", "remember", "teach",
+];
+
+/// Per-verb plausible direct objects (lemma-keyed). When the noun heading an
+/// object NP is governed by one of these verbs, it is drawn from the verb's
+/// own list — "reads a letter", never "reads a wardrobe" — which makes
+/// objects plausible by construction instead of merely legal.
+const OBJECT_OF: &[(&[&str], &[&str])] = &[
+    (&["eat"], &["apple", "cake", "bread", "rice", "soup", "dinner", "sandwich"]),
+    (&["drink"], &["water", "tea", "coffee", "milk", "juice"]),
+    (&["read"], &["book", "letter", "story", "poem", "sign", "note"]),
+    (&["write"], &["letter", "story", "poem", "note", "book", "song"]),
+    (&["buy"], &["car", "house", "book", "gift", "phone", "ticket"]),
+    (&["drive"], &["car", "truck", "bus", "van"]),
+    (&["clean", "wash"], &["room", "window", "table", "floor", "car", "dish", "cup"]),
+    (&["open", "close"], &["door", "window", "box", "book", "gate"]),
+    (&["take", "hold", "carry", "bring"], &["book", "chair", "bag", "box", "cup", "gift", "basket"]),
+    (&["find", "keep"], &["key", "book", "answer", "letter", "coin", "map"]),
+    (&["see", "watch"], &["bird", "game", "movie", "show", "sunset", "garden"]),
+    (&["like", "love", "want", "need", "remember"], &["song", "story", "garden", "house", "book", "gift"]),
+    (&["learn", "teach"], &["language", "song", "lesson", "word", "story"]),
+    (&["make", "cook"], &["dinner", "cake", "soup", "meal", "bread", "sandwich"]),
+    (&["move", "change"], &["chair", "table", "box", "plan", "picture"]),
+    (&["start", "stop"], &["car", "game", "engine", "story", "song"]),
+    (&["play", "sing"], &["song", "game", "tune"]),
+    (&["paint"], &["wall", "picture", "door", "fence", "house"]),
+    (&["follow"], &["road", "path", "river", "map", "sign"]),
+];
+
+/// Mass nouns from the object lists — excluded when a PLURAL object slot must
+/// be filled ("the milks" is not a win).
+const MASS_NOUNS: &[&str] = &[
+    "water", "tea", "coffee", "milk", "juice", "rice", "soup", "bread", "dinner",
+];
+
+/// Place-like nouns for prepositional obliques ("in the garden", not "under a
+/// quiet lasagna").
+const PLACE_NOUNS: &[&str] = &[
+    "house", "room", "garden", "city", "school", "road", "park", "kitchen",
+    "market", "office", "village", "farm", "beach", "library", "station",
+    "forest", "field", "bridge", "corner", "window",
+];
+
+/// Role/abstract nouns for predicate position after a be-form ("was a
+/// problem", not "was a pew").
+const PREDICATE_NOUNS: &[&str] = &[
+    "problem", "question", "answer", "story", "dream", "reason", "teacher",
+    "friend", "doctor", "artist", "gift", "surprise",
+];
+
+/// The curated object list for a governing verb's surface form, if any.
+fn curated_objects(verb_word: &str) -> Option<&'static [&'static str]> {
+    let lemmas = lemma_candidates(verb_word);
+    for (verbs, objs) in OBJECT_OF {
+        if lemmas.iter().any(|l| verbs.contains(&l.as_str())) {
+            return Some(objs);
+        }
+    }
+    None
+}
+
+/// Naive plural for the curated (count-safe) nouns above.
+fn pluralize(w: &str) -> String {
+    if w.ends_with('s') || w.ends_with("sh") || w.ends_with("ch") || w.ends_with('x') {
+        format!("{w}es")
+    } else if let Some(stem) = w.strip_suffix('y') {
+        if stem.ends_with(|c: char| "aeiou".contains(c)) {
+            format!("{w}s")
+        } else {
+            format!("{stem}ies")
+        }
+    } else {
+        format!("{w}s")
+    }
+}
+
+/// Mass nouns that read naturally as a BARE singular subject with a singular
+/// verb ("water flows", "music was playing").
+const MASS_SUBJECTS: &[&str] = &["water", "music", "rain", "snow", "bread", "tea", "coffee"];
+
+/// Bare locatives — the only singular nouns idiomatic after a preposition
+/// without a determiner ("at home", "in school").
+const BARE_LOCATIVES: &[&str] = &["home", "school", "work"];
+
+/// Whether the NP whose head sits at `i` carries a determiner/quantifier.
+/// A bare singular count noun in most slots reads broken ("it paints door"),
+/// so determinerless slots get mass nouns or plurals instead.
+fn np_has_det(skeleton: &[WordType], i: usize) -> bool {
+    use WordType::*;
+    let mut j = i;
+    while j > 0 && matches!(skeleton[j - 1], Adjective | Adverb) {
+        j -= 1;
+    }
+    j > 0 && matches!(skeleton[j - 1], Determiner | Number | Ordinal | Apostrophe)
+}
+
+/// The grammatical role of the noun slot at `i`, decided by what the NP hangs
+/// off: a preposition makes it an oblique, a be-form a predicate, any other
+/// verb its direct object.
+enum NounRole {
+    Object(usize),
+    Oblique,
+    Predicate,
+    Other,
+}
+
+fn noun_role(skeleton: &[WordType], i: usize) -> NounRole {
+    use WordType::*;
+    let mut j = i;
+    while j > 0 && matches!(skeleton[j - 1], Determiner | Adjective | Number | Ordinal | Adverb) {
+        j -= 1;
+    }
+    if j == 0 {
+        return NounRole::Other;
+    }
+    match skeleton[j - 1] {
+        Preposition => NounRole::Oblique,
+        VerbBe => NounRole::Predicate,
+        VerbSg | VerbPl | VerbBase | VerbPast | VerbIng => NounRole::Object(j - 1),
+        _ => NounRole::Other,
+    }
+}
+
+/// Common descriptive adjectives (same reasoning: the raw adjective list holds
+/// ~5000 entries like "gustatory" and "inchoate").
+const COMMON_ADJS: &[&str] = &[
+    "big", "small", "old", "new", "good", "bad", "happy", "sad", "tall",
+    "young", "warm", "cold", "bright", "dark", "quiet", "loud", "clean",
+    "dirty", "fast", "slow", "strong", "weak", "kind", "brave", "calm",
+    "tired", "hungry", "soft", "hard", "heavy", "light", "empty", "full",
+    "rich", "poor", "sweet", "fresh", "gentle", "proud", "friendly", "busy",
+    "early", "late", "long", "short", "nice", "great", "little", "beautiful",
+];
+
+/// Common manner/frequency/time adverbs ("fifthly" need not apply).
+const COMMON_ADVERBS: &[&str] = &[
+    "quickly", "slowly", "quietly", "carefully", "happily", "suddenly",
+    "often", "always", "never", "sometimes", "usually", "really", "certainly",
+    "probably", "finally", "already", "still", "together", "again", "soon",
+    "gently", "deeply", "clearly", "truly", "loudly", "easily", "well",
+];
+
 impl Realizer {
     pub fn from_lexicon(lex: &Lexicon) -> Self {
-        let pool = |t: WordType| clean(lex.list_words_by_type(&t), 3000);
-        let noun_sg = pool(WordType::NounSg);
-        let noun_pl = pool(WordType::NounPl);
+        // Content pools are curated, because the raw type lists are polluted
+        // two ways: ~10k bulk-imported words make raw draws obscure word salad
+        // ("our orcas psychoanalyze with that pesticide by a hugh"), and
+        // homographs registered under a verb type may RESOLVE as something
+        // else in context ("breakfast" → NounSg), which the Validator then
+        // merrily accepts in patterns the skeleton never meant. So:
+        //   - VERB pools: lexicon inflections whose lemma is a COMMON_VERBS
+        //     entry, and which resolve as the pool's type in a probe context;
+        //   - NOUN pools: words the semantic-field map can classify (the field
+        //     map is derived from the curated thesaurus taxonomy, so this IS
+        //     the common-noun subset — and it's what the coherence checker can
+        //     actually reason about), never proper-noun homographs ("a hugh");
+        //   - ADJ/ADV pools: small hand-picked lists.
+        // Surface forms whose suffix-stripped lemma falsely matches a common
+        // verb: they derive from a DIFFERENT base ("singed" → singe, not sing;
+        // "sited" → site, not sit; "seed" → its own base, not see).
+        const FALSE_LEMMAS: &[&str] = &[
+            "singed", "singes", "sited", "sites", "seed", "seeds", "seeded", "seeding",
+        ];
+        let verb_pool = |t: WordType, probe: &[&str]| -> VerbPool {
+            let mut v = clean(lex.list_words_by_type(&t), usize::MAX);
+            v.retain(|w| !FALSE_LEMMAS.contains(&w.as_str()));
+            v.retain(|w| {
+                let toks: Vec<String> =
+                    probe.iter().map(|c| c.to_string()).chain([w.clone()]).collect();
+                lex.resolve_sentence(&toks).last() == Some(&t)
+            });
+            let of = |set: &[&str]| -> Vec<String> {
+                v.iter()
+                    .filter(|w| lemma_candidates(w).iter().any(|l| set.contains(&l.as_str())))
+                    .cloned()
+                    .collect()
+            };
+            VerbPool {
+                with_obj: of(OBJECT_VERBS),
+                no_obj: of(NO_OBJECT_VERBS),
+                person_obj: of(PERSON_OBJECT_VERBS),
+            }
+        };
+        // A noun keeps its slot only when its semantic field is a THING kind —
+        // the field map also classifies verbs (Movement/Communication/...) and
+        // gradable words (Quality/Quantity), and bulk-registered homographs
+        // ride in on those ("that wander is nice", "by this early").
+        let noun_field = |w: &str| -> bool {
+            use SemanticField::*;
+            lemma_candidates(w).iter().any(|l| {
+                matches!(
+                    get_semantic_field(l),
+                    Animal | Human | Plant | Artifact | Vehicle | Building | Food | Liquid
+                        | Clothing | Tool | Text | Family | Body | Nature | Weather
+                        | Emotion | Thought | Time | Work | Education | Law | Medicine
+                )
+            })
+        };
+        let noun_pool = |t: WordType, probe: &str| -> Vec<String> {
+            let mut v = clean(lex.list_words_by_type(&t), usize::MAX);
+            v.retain(|w| {
+                noun_field(w)
+                    && !lex.has_type(w, &WordType::ProperNoun)
+                    // Verb/adverb homographs read broken in noun slots even
+                    // when the resolver tolerates them ("a dance" is fine but
+                    // "that wander" isn't; the loss of a few good homograph
+                    // nouns is worth the cleanliness).
+                    && !lex.has_type(w, &WordType::VerbBase)
+                    && !lex.has_type(w, &WordType::VerbPl)
+                    && !lex.has_type(w, &WordType::Adverb)
+                    // Over-regularized -man plurals ("mailmans").
+                    && !w.ends_with("mans")
+            });
+            v.retain(|w| {
+                let toks = vec![probe.to_string(), w.clone()];
+                lex.resolve_sentence(&toks).last() == Some(&t)
+            });
+            v.truncate(3000);
+            v
+        };
+        let list = |words: &[&str]| -> Vec<String> {
+            words.iter().map(|w| w.to_string()).collect()
+        };
+        let noun_sg = noun_pool(WordType::NounSg, "the");
+        let noun_pl = noun_pool(WordType::NounPl, "the");
         let animate_of = |ns: &[String]| -> Vec<String> {
             ns.iter().filter(|w| is_animate_noun(w)).cloned().collect()
         };
@@ -76,13 +377,13 @@ impl Realizer {
             animate_pl: animate_of(&noun_pl),
             noun_sg,
             noun_pl,
-            adj: pool(WordType::Adjective),
-            adv: pool(WordType::Adverb),
-            verb_sg: pool(WordType::VerbSg),
-            verb_pl: pool(WordType::VerbPl),
-            verb_base: pool(WordType::VerbBase),
-            verb_past: pool(WordType::VerbPast),
-            verb_ing: pool(WordType::VerbIng),
+            adj: list(COMMON_ADJS),
+            adv: list(COMMON_ADVERBS),
+            verb_sg: verb_pool(WordType::VerbSg, &["he"]),
+            verb_pl: verb_pool(WordType::VerbPl, &["they"]),
+            verb_base: verb_pool(WordType::VerbBase, &["they", "must"]),
+            verb_past: verb_pool(WordType::VerbPast, &["they"]),
+            verb_ing: verb_pool(WordType::VerbIng, &["they", "are"]),
         }
     }
 
@@ -114,10 +415,65 @@ impl Realizer {
                 }
                 NounSg => {
                     if plural.is_none() { plural = Some(false); }
-                    if Some(i) == subject_idx && animate_subject {
-                        from_pref(&self.animate_sg, &self.noun_sg, "boy", rng)
+                    let bare = !np_has_det(skeleton, i);
+                    // Mass nouns clash with the indefinite article ("a bread").
+                    let after_a = i > 0 && matches!(out[i - 1].as_str(), "a" | "an" | "one");
+                    if Some(i) == subject_idx {
+                        if bare {
+                            // A bare singular count subject reads broken
+                            // ("panda is…"); a mass subject doesn't.
+                            pick(MASS_SUBJECTS, rng)
+                        } else if animate_subject {
+                            from_pref(&self.animate_sg, &self.noun_sg, "boy", rng)
+                        } else {
+                            from(&self.noun_sg, "boy", rng)
+                        }
                     } else {
-                        from(&self.noun_sg, "boy", rng)
+                        // Non-subject nouns fill by role, so the composition is
+                        // plausible by construction (see the consts above).
+                        match noun_role(skeleton, i) {
+                            NounRole::Object(v) => {
+                                let objs = curated_objects(&out[v]);
+                                let filtered: Vec<&&str> = objs
+                                    .map(|o| {
+                                        o.iter()
+                                            .filter(|w| {
+                                                let mass = MASS_NOUNS.contains(w);
+                                                if bare { mass } else { !(after_a && mass) }
+                                            })
+                                            .collect()
+                                    })
+                                    .unwrap_or_default();
+                                match filtered.choose(rng) {
+                                    Some(w) => w.to_string(),
+                                    // No fitting curated object: a bare slot
+                                    // pluralizes a count object ("paints
+                                    // doors" — the Validator re-reads the
+                                    // realized string, so the slot's nominal
+                                    // number needn't survive).
+                                    None => match (bare, objs) {
+                                        (true, Some(o)) => {
+                                            let count: Vec<&&str> = o
+                                                .iter()
+                                                .filter(|w| !MASS_NOUNS.contains(w))
+                                                .collect();
+                                            match count.choose(rng) {
+                                                Some(w) => pluralize(w),
+                                                None => "music".to_string(),
+                                            }
+                                        }
+                                        (true, None) => "music".to_string(),
+                                        (false, _) => from(&self.noun_sg, "boy", rng),
+                                    },
+                                }
+                            }
+                            NounRole::Oblique if bare => pick(BARE_LOCATIVES, rng),
+                            NounRole::Oblique => pick(PLACE_NOUNS, rng),
+                            NounRole::Predicate if bare => pick(&["trouble", "art", "music"], rng),
+                            NounRole::Predicate => pick(PREDICATE_NOUNS, rng),
+                            NounRole::Other if bare => pick(MASS_SUBJECTS, rng),
+                            NounRole::Other => from(&self.noun_sg, "boy", rng),
+                        }
                     }
                 }
                 ProperNoun => {
@@ -127,10 +483,32 @@ impl Realizer {
                 }
                 NounPl => {
                     if plural.is_none() { plural = Some(true); }
-                    if Some(i) == subject_idx && animate_subject {
-                        from_pref(&self.animate_pl, &self.noun_pl, "boys", rng)
+                    if Some(i) == subject_idx {
+                        if animate_subject {
+                            from_pref(&self.animate_pl, &self.noun_pl, "boys", rng)
+                        } else {
+                            from(&self.noun_pl, "boys", rng)
+                        }
                     } else {
-                        from(&self.noun_pl, "boys", rng)
+                        // Same role-based fill as NounSg, pluralized; mass
+                        // nouns are excluded ("the milks"), and a verb whose
+                        // objects are all mass falls back to the general pool.
+                        match noun_role(skeleton, i) {
+                            NounRole::Object(v) => {
+                                let count_nouns: Vec<&&str> = curated_objects(&out[v])
+                                    .map(|objs| {
+                                        objs.iter().filter(|o| !MASS_NOUNS.contains(o)).collect()
+                                    })
+                                    .unwrap_or_default();
+                                match count_nouns.choose(rng) {
+                                    Some(o) => pluralize(o),
+                                    None => from(&self.noun_pl, "boys", rng),
+                                }
+                            }
+                            NounRole::Oblique => pluralize(&pick(PLACE_NOUNS, rng)),
+                            NounRole::Predicate => pluralize(&pick(PREDICATE_NOUNS, rng)),
+                            NounRole::Other => from(&self.noun_pl, "boys", rng),
+                        }
                     }
                 }
                 PronounSubj => {
@@ -144,11 +522,24 @@ impl Realizer {
                 PronounObj => pick(&["them", "him", "her", "us", "me", "it"], rng),
                 Adjective => from(&self.adj, "big", rng),
                 Adverb => from(&self.adv, "quickly", rng),
-                VerbSg => from(&self.verb_sg, "eats", rng),
-                VerbPl => from(&self.verb_pl, "eat", rng),
-                VerbBase => from(&self.verb_base, "eat", rng),
-                VerbPast => from(&self.verb_past, "walked", rng),
-                VerbIng => from(&self.verb_ing, "eating", rng),
+                // Verb slots choose by object lookahead, so an obligatorily-
+                // transitive verb is never stranded ("the defendants may
+                // like.") and no-object slots stay natural ("they waited").
+                VerbSg => from(self.verb_sg.for_slot(object_follows(skeleton, i)), "sees", rng),
+                VerbPl => from(self.verb_pl.for_slot(object_follows(skeleton, i)), "see", rng),
+                VerbBase => from(self.verb_base.for_slot(object_follows(skeleton, i)), "see", rng),
+                // A past form directly after a be-form is a PASSIVE participle:
+                // its surface subject is the underlying object, so it must be a
+                // transitive verb ("is watched", never "is listened").
+                VerbPast => {
+                    let obj = if i > 0 && matches!(skeleton[i - 1], VerbBe) {
+                        ObjKind::Thing
+                    } else {
+                        object_follows(skeleton, i)
+                    };
+                    from(self.verb_past.for_slot(obj), "walked", rng)
+                }
+                VerbIng => from(self.verb_ing.for_slot(object_follows(skeleton, i)), "walking", rng),
                 VerbBe => match plural {
                     Some(true) => pick(&["are", "were"], rng),
                     _ => pick(&["is", "was"], rng),
@@ -178,6 +569,25 @@ impl Realizer {
         }
         out
     }
+}
+
+/// What follows the verb slot at `i`: the next non-adverb tag opening a noun
+/// phrase means a direct object — a pronoun object is a PERSON ("me", "her"),
+/// anything else a thing. A preposition, conjunction, or end of clause means
+/// the verb stands without one.
+fn object_follows(skeleton: &[WordType], i: usize) -> ObjKind {
+    use WordType::*;
+    for t in &skeleton[i + 1..] {
+        match t {
+            Adverb => continue,
+            PronounObj => return ObjKind::Person,
+            Determiner | Adjective | NounSg | NounPl | ProperNoun | Number | Ordinal => {
+                return ObjKind::Thing
+            }
+            _ => return ObjKind::None,
+        }
+    }
+    ObjKind::None
 }
 
 /// Whether the noun heading the NP that starts at `i` is plural — look past

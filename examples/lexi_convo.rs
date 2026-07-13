@@ -215,6 +215,15 @@ fn generate<R: Rng>(
         }
         for _ in 0..6 {
             let words = realizer.realize(&skel, rng);
+            // No content word twice in one sentence ("followed and followed",
+            // "by her park by a park") — repetition reads mechanical.
+            let mut seen = std::collections::HashSet::new();
+            if words
+                .iter()
+                .any(|w| w.chars().count() > 3 && !seen.insert(w.to_lowercase()))
+            {
+                continue;
+            }
             let sentence = words.join(" ");
             if !validator.is_valid(&sentence) {
                 continue;
@@ -239,12 +248,146 @@ fn generate<R: Rng>(
     None
 }
 
-/// A clause has a subject before a finite verb.
+/// Whether a sampled skeleton is shaped like something worth saying:
+/// - the first clause has a subject before a finite verb;
+/// - EVERY conjunct contains a verb — a verbless trailing conjunct realizes
+///   as a dangling NP ("they were writing but her heavy opinion");
+/// - no conjunct carries two present-tense/be predicates — the matcher
+///   accepts some such strings via exotic patterns, but they read broken
+///   ("our rats meet the basket with a good cable were a pew").
 fn is_clause(skel: &[WordType]) -> bool {
     use WordType::*;
     let subj = skel.iter().position(|t| matches!(t, NounSg | NounPl | PronounSubj | PronounSg3));
     let verb = skel.iter().position(|t| matches!(t, VerbSg | VerbPl | VerbPast | VerbBe));
-    matches!((subj, verb), (Some(s), Some(v)) if s < v)
+    if !matches!((subj, verb), (Some(s), Some(v)) if s < v) {
+        return false;
+    }
+    for segment in skel.split(|t| matches!(t, Conjunction)) {
+        let any_verb = segment
+            .iter()
+            .any(|t| matches!(t, VerbSg | VerbPl | VerbBase | VerbPast | VerbIng | VerbBe));
+        if !any_verb {
+            return false;
+        }
+        // At most one finite predicate per conjunct — with a single exception
+        // for the adjacent aux+participle pair of a perfect or passive
+        // ("have eaten", "was cleaned"). Anything else ("they followed follow
+        // that cup", "…with a good cable were a pew") reads broken even when
+        // an exotic pattern matches it.
+        let finite: Vec<usize> = segment
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| matches!(t, VerbSg | VerbPl | VerbBe | VerbPast))
+            .map(|(i, _)| i)
+            .collect();
+        let ok = match finite.as_slice() {
+            [] | [_] => true,
+            [a, b] => {
+                *b == a + 1
+                    && matches!(segment[*a], VerbSg | VerbPl | VerbBe)
+                    && matches!(segment[*b], VerbPast)
+            }
+            _ => false,
+        };
+        if !ok {
+            return false;
+        }
+        // No NP pileups or misplaced subject pronouns: a noun/object-pronoun
+        // followed by a fresh determiner ("stopped that builder her pecan",
+        // "helps them a patty"), or a subject pronoun right after a noun
+        // ("her conductor they stopped…") or a verb ("were waiting they"),
+        // realizes as word salad. (Real ditransitives are sacrificed — worth
+        // it here.)
+        for w in segment.windows(2) {
+            let np_left = matches!(w[0], NounSg | NounPl | ProperNoun | PronounObj);
+            let verb_left =
+                matches!(w[0], VerbSg | VerbPl | VerbBase | VerbPast | VerbIng | VerbBe);
+            match w[1] {
+                Determiner | Number if np_left => return false,
+                PronounSubj if np_left || verb_left => return false,
+                _ => {}
+            }
+        }
+        // Never end a conjunct on a dangling preposition, determiner, or
+        // auxiliary ("…that valley with.", "…on my corner will.").
+        if matches!(
+            segment.iter().rev().find(|t| !matches!(t, Adverb)),
+            Some(Preposition) | Some(Determiner) | Some(Auxiliary)
+        ) {
+            return false;
+        }
+        // The segment's subject must be a real subject, not a PP-embedded
+        // noun ("By snow was old.").
+        if let Some(p) = segment
+            .iter()
+            .position(|t| matches!(t, NounSg | NounPl | PronounSubj | PronounSg3))
+        {
+            let mut k = p;
+            while k > 0 && matches!(segment[k - 1], Determiner | Adjective | Number | Ordinal) {
+                k -= 1;
+            }
+            if k > 0 && matches!(segment[k - 1], Preposition) {
+                return false;
+            }
+        }
+        // A predicate noun after "be" must match the subject's number
+        // ("those roosters are a doctor" reads broken even where a pattern
+        // tolerates it).
+        let subj_tag = segment
+            .iter()
+            .find(|t| matches!(t, NounSg | NounPl | PronounSubj | PronounSg3));
+        if let (Some(subj), Some(be)) =
+            (subj_tag, segment.iter().position(|t| matches!(t, VerbBe)))
+        {
+            let pred = segment[be + 1..]
+                .iter()
+                .find(|t| !matches!(t, Determiner | Adjective | Adverb | Number | Ordinal));
+            let subj_plural = matches!(subj, NounPl | PronounSubj);
+            match pred {
+                Some(NounSg) if subj_plural => return false,
+                Some(NounPl) if !subj_plural => return false,
+                _ => {}
+            }
+        }
+        // No postposed adjectives ("want that song gentle") and no headless
+        // determiner+adjective NP tails ("…in that brave").
+        for w in segment.windows(2) {
+            if matches!(w[0], NounSg | NounPl | ProperNoun) && matches!(w[1], Adjective) {
+                return false;
+            }
+        }
+        let non_adv: Vec<&WordType> = segment.iter().filter(|t| !matches!(t, Adverb)).collect();
+        if let [.., before, last] = non_adv.as_slice() {
+            if matches!(last, Adjective) && matches!(before, Determiner) {
+                return false;
+            }
+        }
+        // A clause-final finite verb must be predicated of a real subject, not
+        // the tail noun of a PP chain ("…on that closet in the sardine was.").
+        let last = segment.iter().rposition(|t| !matches!(t, Adverb));
+        if let Some(v) = last {
+            if matches!(segment[v], VerbSg | VerbPl | VerbBe | VerbPast) && v > 0 {
+                let mut i = v;
+                while i > 0 && matches!(segment[i - 1], Adverb) {
+                    i -= 1;
+                }
+                if i > 0 && matches!(segment[i - 1], NounSg | NounPl | ProperNoun) {
+                    // Walk the NP to its start; a preposition there makes the
+                    // noun an oblique, not a subject.
+                    let mut k = i - 1;
+                    while k > 0
+                        && matches!(segment[k - 1], Determiner | Adjective | Number | Ordinal)
+                    {
+                        k -= 1;
+                    }
+                    if k > 0 && matches!(segment[k - 1], Preposition) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    true
 }
 
 /// Capitalize the first letter and add a period.
