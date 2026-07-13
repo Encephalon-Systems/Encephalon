@@ -44,6 +44,61 @@ thread_local! {
     /// the per-word tagging hot path doesn't heap-allocate a fresh key string on
     /// every cache probe (only when an entry is actually inserted).
     static KEY_BUF: RefCell<String> = RefCell::new(String::with_capacity(48));
+
+    /// Per-token capitalization mask for the sentence currently being
+    /// validated (0 = lowercase, 1 = Capitalized, 2 = ACRONYM), set by the
+    /// Validator's entry points (which see the original case before
+    /// lowercasing) and consumed by `resolve_sentence`'s proper-noun
+    /// inference. Empty when nothing is being validated; length-guarded on
+    /// use, so re-resolves of inner clause segments (fewer tokens) are
+    /// unaffected.
+    static CAPS_HINT: RefCell<Vec<u8>> = RefCell::new(Vec::new());
+}
+
+/// RAII guard installing a capitalization mask for `resolve_sentence`'s
+/// proper-noun inference. The mask is cleared on drop, so a stale mask can
+/// never leak into later, unrelated resolves (e.g. the realizer's two-token
+/// pool probes).
+pub struct CapsHintGuard;
+
+impl CapsHintGuard {
+    pub fn install(mask: Vec<u8>) -> Self {
+        CAPS_HINT.with(|h| *h.borrow_mut() = mask);
+        CapsHintGuard
+    }
+}
+
+impl Drop for CapsHintGuard {
+    fn drop(&mut self) {
+        CAPS_HINT.with(|h| h.borrow_mut().clear());
+    }
+}
+
+/// Build the capitalization mask for `sentence` (0 = lowercase, 1 =
+/// Capitalized, 2 = ACRONYM), aligned with the validator's token pipeline
+/// (`expand_contractions(split_words(downcase(sentence)))`): contraction
+/// expansions contribute 0 for each expanded part (function words are never
+/// names). An acronym is a ≥2-letter all-uppercase token — but only when the
+/// sentence has SOME lowercase letters, so all-caps shouting is not read as a
+/// string of names.
+pub fn caps_mask(sentence: &str) -> Vec<u8> {
+    let any_lowercase = sentence.chars().any(|c| c.is_lowercase());
+    let mut mask = Vec::new();
+    for tok in crate::utils::split_words(sentence) {
+        let lower = crate::utils::downcase_atom(&tok);
+        match crate::utils::expand_one(&lower) {
+            Some(parts) => mask.extend(std::iter::repeat(0).take(parts.len())),
+            None => {
+                let letters: Vec<char> = tok.chars().filter(|c| c.is_alphabetic()).collect();
+                let acronym = any_lowercase
+                    && letters.len() >= 2
+                    && letters.iter().all(|c| c.is_uppercase());
+                let capped = tok.chars().next().map_or(false, |c| c.is_uppercase());
+                mask.push(if acronym { 2 } else { u8::from(capped) });
+            }
+        }
+    }
+    mask
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -467,6 +522,54 @@ impl Lexicon {
                 self.get_type_with_context(&words[i], prev, next)
             })
             .collect();
+
+        // Capitalization-driven proper-noun inference. The validator lowercases
+        // before resolving, so the one signal that reliably marks names in
+        // prose — a capital letter — normally never reaches this function. The
+        // validator's entry points record a per-token capitalization mask in a
+        // thread-local (see `CapsHintGuard`); when one is present AND aligns
+        // with this exact token count (inner segment re-resolves are shorter
+        // and quietly skip), three conservative rules apply:
+        //   (a) an UNKNOWN capitalized token is a name ("Emmett", "NAACP") —
+        //       it validated as nothing before, so this can only help;
+        //   (b) a capitalized content word directly after a proper noun
+        //       continues the name run ("Emmett TILL", "NAACP FIELD SECRETARY");
+        //   (c) right-to-left, a capitalized content word directly before a
+        //       proper noun heads it ("BULL Connor", "SELMA March").
+        // Lowercase words, function words, and solo capitalized common words
+        // (Title Case headings) are never touched.
+        CAPS_HINT.with(|hint| {
+            let caps = hint.borrow();
+            if caps.len() != words.len() {
+                return;
+            }
+            let content = |t: &WordType| {
+                matches!(
+                    t,
+                    WordType::NounSg | WordType::NounPl | WordType::Adjective
+                        | WordType::VerbBase | WordType::VerbSg | WordType::VerbPl
+                        | WordType::VerbPast | WordType::VerbIng | WordType::Unknown
+                )
+            };
+            for i in 0..words.len() {
+                // An acronym is a name even when the lowercased letters
+                // coincide with a bulk-imported word ("NAACP" — cracklib
+                // carries "naacp" as a noun).
+                if caps[i] == 2 || (caps[i] == 1 && tags[i] == WordType::Unknown) {
+                    tags[i] = WordType::ProperNoun;
+                }
+            }
+            for i in 1..words.len() {
+                if caps[i] >= 1 && tags[i - 1] == WordType::ProperNoun && content(&tags[i]) {
+                    tags[i] = WordType::ProperNoun;
+                }
+            }
+            for i in (0..words.len().saturating_sub(1)).rev() {
+                if caps[i] >= 1 && tags[i + 1] == WordType::ProperNoun && content(&tags[i]) {
+                    tags[i] = WordType::ProperNoun;
+                }
+            }
+        });
 
         // Pin lexically-plural irregular nouns to NounPl. Morphology has no "-s"
         // to key on, and the registry/context step lands several of them on

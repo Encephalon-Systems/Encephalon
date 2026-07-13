@@ -110,7 +110,23 @@ pub fn load(lexicon: &mut Lexicon) {
     // Gerund + object + PP: "Putting survivors on the witness stand".
     lexicon.add_pattern_with_purpose("hf_gerund_np_pp", vec![
         r(VerbIng), r(NounPl), r(Preposition), r(Determiner), r(NounSg), o(NounSg)
-    ], vf);
+    ], vf.clone());
+
+    // ── Name headings (wave 3: capitalization-inferred proper nouns) ─────────
+    // A multi-token name collapses to one ProperNoun before matching, so a
+    // single slot covers "Emmett Till", "William Wells Brown", "NAACP Field
+    // Secretary"; the determiner variant covers "The Witold Report".
+    let q = PatternPurpose::Question;
+    lexicon.add_pattern_with_purpose("hf_bare_name", vec![
+        r(ProperNoun)
+    ], vf.clone());
+    lexicon.add_pattern_with_purpose("hf_det_name", vec![
+        r(Determiner), r(ProperNoun)
+    ], vf.clone());
+    // "Who was Bull Connor?"
+    lexicon.add_pattern_with_purpose("hf_who_be_name", vec![
+        r(QuestionWord), r(VerbBe), r(ProperNoun)
+    ], q);
 
     // Imperative bullets (Sentence purpose): "Identify networks of homosexual
     // contacts", "Track individuals who moved between cities".

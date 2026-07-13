@@ -97,7 +97,7 @@ pub fn expand_contractions(words: Vec<String>) -> Vec<String> {
 
 /// Returns the expansion of a single contracted token, or `None` if it is not a
 /// recognised contraction (and should pass through unchanged).
-fn expand_one(w: &str) -> Option<Vec<&'static str>> {
+pub(crate) fn expand_one(w: &str) -> Option<Vec<&'static str>> {
     let parts: Vec<&'static str> = match w {
         // --- n't (negation) -------------------------------------------------
         "isn't"      => vec!["is", "not"],

@@ -1641,6 +1641,10 @@ impl<'a> Validator<'a> {
         CLAUSE_MEMO.with(|m| m.borrow_mut().clear());
         let lower = downcase_atom(sentence);
         let words = expand_contractions(split_words(&lower));
+        // Record the original capitalization for resolve_sentence's proper-noun
+        // inference ("Emmett Till") before the case information is lost. The
+        // RAII guard clears the mask whichever path returns.
+        let _caps = crate::lexicon::CapsHintGuard::install(crate::lexicon::caps_mask(sentence));
 
         if words.is_empty() {
             return ValidationDetails {

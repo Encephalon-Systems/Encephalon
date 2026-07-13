@@ -9,6 +9,10 @@ fn main() {
     let mut s = String::new(); std::io::stdin().read_to_string(&mut s).unwrap();
     for line in s.lines() { let line = line.trim(); if line.is_empty() { continue; }
         let words: Vec<String> = line.split_whitespace().map(|w| w.to_string()).collect();
+        // Mirror the validator: install the capitalization mask so the
+        // proper-noun inference is visible here too.
+        let _caps = lexicon_grammaticae::lexicon::CapsHintGuard::install(
+            lexicon_grammaticae::lexicon::caps_mask(line));
         let tags = lex.resolve_sentence(&words);
         println!("{line}\n   {:?}", tags.iter().zip(&words).map(|(t,w)| format!("{w}:{t:?}")).collect::<Vec<_>>());
     }
