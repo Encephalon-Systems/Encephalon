@@ -354,8 +354,9 @@ impl Realizer {
                     && !lex.has_type(w, &WordType::VerbBase)
                     && !lex.has_type(w, &WordType::VerbPl)
                     && !lex.has_type(w, &WordType::Adverb)
-                    // Over-regularized -man plurals ("mailmans").
+                    // Over-regularized irregular plurals ("mailmans", "godchilds").
                     && !w.ends_with("mans")
+                    && !w.ends_with("childs")
             });
             v.retain(|w| {
                 let toks = vec![probe.to_string(), w.clone()];
@@ -530,7 +531,15 @@ impl Realizer {
                 }
                 PronounObj => pick(&["them", "him", "her", "us", "me", "it"], rng),
                 Adjective => from(&self.adj, "big", rng),
-                Adverb => from(&self.adv, "quickly", rng),
+                Adverb => {
+                    let mut w = from(&self.adv, "quickly", rng);
+                    // A fronted negative adverb demands inversion ("Never did
+                    // they…") which these skeletons never supply.
+                    if i == 0 && w == "never" {
+                        w = "often".to_string();
+                    }
+                    w
+                }
                 // Verb slots choose by object lookahead, so an obligatorily-
                 // transitive verb is never stranded ("the defendants may
                 // like.") and no-object slots stay natural ("they waited").
@@ -549,6 +558,9 @@ impl Realizer {
                     from(self.verb_past.for_slot(obj), "walked", rng)
                 }
                 VerbIng => from(self.verb_ing.for_slot(object_follows(skeleton, i)), "walking", rng),
+                // After a modal the copula is uninflected: "may be stopping",
+                // never "may was stopping".
+                VerbBe if i > 0 && matches!(skeleton[i - 1], Auxiliary) => "be".to_string(),
                 VerbBe => match plural {
                     Some(true) => pick(&["are", "were"], rng),
                     _ => pick(&["is", "was"], rng),
@@ -561,7 +573,25 @@ impl Realizer {
                     // "to run" (infinitive); "in running" (gerund); else a plain PP.
                     Some(VerbBase) | Some(VerbPl) => "to".to_string(),
                     Some(VerbIng) => "in".to_string(),
-                    _ => pick(&["in", "on", "near", "with", "at", "under", "by"], rng),
+                    _ => {
+                        // Don't reuse the sentence's previous preposition
+                        // ("on a station on a school" reads mechanical).
+                        let prev = out
+                            .iter()
+                            .rev()
+                            .find(|w| {
+                                matches!(
+                                    w.as_str(),
+                                    "in" | "on" | "near" | "with" | "at" | "under" | "by"
+                                )
+                            })
+                            .cloned();
+                        let mut w = pick(&["in", "on", "near", "with", "at", "under", "by"], rng);
+                        if Some(&w) == prev.as_ref() {
+                            w = pick(&["in", "on", "near", "with", "at", "under", "by"], rng);
+                        }
+                        w
+                    }
                 },
                 Conjunction => pick(&["and", "or", "but"], rng),
                 Number => match next {

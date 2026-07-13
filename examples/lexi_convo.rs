@@ -372,6 +372,33 @@ fn is_clause(skel: &[WordType]) -> bool {
                 _ => {}
             }
         }
+        // Every gerund must be licensed: progressive ("are walking") or
+        // prepositional ("in walking"). A stray one realizes as a dangling
+        // participle ("moved the picture well watching").
+        for (k, t) in segment.iter().enumerate() {
+            if matches!(t, VerbIng) {
+                let mut j = k;
+                while j > 0 && matches!(segment[j - 1], Adverb) {
+                    j -= 1;
+                }
+                if j == 0 || !matches!(segment[j - 1], VerbBe | Preposition) {
+                    return false;
+                }
+            }
+        }
+        // A determiner or numeral must head into a noun ("ten boxes",
+        // "her hat"); one hanging free realizes headless ("these machinists
+        // are seven with my park", "helps her short in a heavy corner").
+        for (k, t) in segment.iter().enumerate() {
+            if matches!(t, Determiner | Number | Ordinal) {
+                let next = segment[k + 1..]
+                    .iter()
+                    .find(|t| !matches!(t, Adjective | Number | Ordinal));
+                if !matches!(next, Some(NounSg) | Some(NounPl)) {
+                    return false;
+                }
+            }
+        }
         // No postposed adjectives ("want that song gentle") and no headless
         // determiner+adjective NP tails ("…in that brave").
         for w in segment.windows(2) {
