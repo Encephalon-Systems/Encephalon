@@ -21,7 +21,7 @@ use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::decisions::DecisionEngine;
 use lexicon_grammaticae::math::{self, units::{convert, Unit}};
 use lexicon_grammaticae::lexicon::numbers::roman::{arabic_to_roman, roman_to_arabic};
-use lexicon_grammaticae::validator::Validator;
+use lexicon_grammaticae::validator::{ValidationResult, Validator};
 use lexicon_grammaticae::split_words;
 use rand::Rng;
 
@@ -29,8 +29,210 @@ use rand::Rng;
 /// actually matches a grammar pattern.
 const MAX_ATTEMPTS: usize = 150;
 
+/// Who can be the subject (agent) of a verb.
+#[derive(Clone, Copy, PartialEq)]
+enum SubjKind {
+    /// Only a person: read, write, talk, ...
+    Human,
+    /// Any creature: eat, sleep, see, ...
+    Animate,
+    /// No restriction: start, grow, move, ...
+    Any,
+}
+
+/// A curated verb with its inflections and a coarse selectional frame: who can
+/// be its subject, whether it takes / requires a direct object, which nouns
+/// make plausible objects (empty = any concrete noun reads fine), and whether
+/// the progressive is idiomatic (stative verbs are not: "she is knowing").
+struct VerbFrame {
+    sg: &'static str,
+    base: &'static str,
+    past: &'static str,
+    part: &'static str,
+    ing: &'static str,
+    subj: SubjKind,
+    takes_obj: bool,
+    needs_obj: bool,
+    objs: &'static [&'static str],
+    progressive: bool,
+}
+
+const fn vf(
+    sg: &'static str, base: &'static str, past: &'static str, part: &'static str,
+    ing: &'static str, subj: SubjKind, takes_obj: bool, needs_obj: bool,
+    objs: &'static [&'static str], progressive: bool,
+) -> VerbFrame {
+    VerbFrame { sg, base, past, part, ing, subj, takes_obj, needs_obj, objs, progressive }
+}
+
+/// The generator's verb inventory. Random slot filling draws verbs from here so
+/// each verb only ever appears with a subject and object it makes sense with —
+/// coherence is built in at selection time, not just filtered afterwards.
+static VERB_FRAMES: &[VerbFrame] = &[
+    // ingestion
+    vf("eats", "eat", "ate", "eaten", "eating", SubjKind::Animate, true, false,
+       &["cake", "apple", "bread", "rice"], true),
+    vf("drinks", "drink", "drank", "drunk", "drinking", SubjKind::Animate, true, false,
+       &["water", "milk", "tea", "coffee"], true),
+    // literacy / creation
+    vf("reads", "read", "read", "read", "reading", SubjKind::Human, true, false,
+       &["book", "letter", "story", "word"], true),
+    vf("writes", "write", "wrote", "written", "writing", SubjKind::Human, true, false,
+       &["book", "letter", "story", "word", "name"], true),
+    vf("makes", "make", "made", "made", "making", SubjKind::Human, true, true,
+       &["cake", "table", "chair", "garden"], true),
+    vf("buys", "buy", "bought", "bought", "buying", SubjKind::Human, true, true,
+       &["book", "car", "house", "phone"], true),
+    vf("drives", "drive", "drove", "driven", "driving", SubjKind::Human, true, false,
+       &["car"], true),
+    vf("cleans", "clean", "cleaned", "cleaned", "cleaning", SubjKind::Human, true, false,
+       &["car", "house", "room", "window", "table"], true),
+    vf("washes", "wash", "washed", "washed", "washing", SubjKind::Human, true, false,
+       &["car", "window", "door", "table"], true),
+    // manipulation
+    vf("opens", "open", "opened", "opened", "opening", SubjKind::Human, true, true,
+       &["door", "window", "letter", "book"], true),
+    vf("closes", "close", "closed", "closed", "closing", SubjKind::Human, true, true,
+       &["door", "window", "book"], true),
+    vf("takes", "take", "took", "taken", "taking", SubjKind::Human, true, true,
+       &["book", "letter", "chair", "car"], true),
+    vf("holds", "hold", "held", "held", "holding", SubjKind::Animate, true, true,
+       &["book", "letter", "phone"], true),
+    vf("finds", "find", "found", "found", "finding", SubjKind::Animate, true, true,
+       &["book", "letter", "answer", "way", "place"], true),
+    vf("keeps", "keep", "kept", "kept", "keeping", SubjKind::Animate, true, true,
+       &["book", "letter", "dog", "cat"], true),
+    // perception / cognition
+    vf("sees", "see", "saw", "seen", "seeing", SubjKind::Animate, true, false,
+       &["dog", "cat", "house", "tree", "moon", "city", "friend", "child"], false),
+    vf("watches", "watch", "watched", "watched", "watching", SubjKind::Animate, true, false,
+       &["dog", "cat", "moon", "child", "friend", "city"], true),
+    vf("knows", "know", "knew", "known", "knowing", SubjKind::Human, true, false,
+       &["answer", "story", "name", "way", "friend"], false),
+    vf("wants", "want", "wanted", "wanted", "wanting", SubjKind::Animate, true, true,
+       &[], false),
+    vf("needs", "need", "needed", "needed", "needing", SubjKind::Animate, true, true,
+       &[], false),
+    vf("likes", "like", "liked", "liked", "liking", SubjKind::Animate, true, true,
+       &[], false),
+    vf("loves", "love", "loved", "loved", "loving", SubjKind::Animate, true, true,
+       &[], false),
+    vf("learns", "learn", "learned", "learned", "learning", SubjKind::Human, true, false,
+       &["word", "story", "song", "name"], true),
+    vf("thinks", "think", "thought", "thought", "thinking", SubjKind::Human, false, false,
+       &[], true),
+    vf("hopes", "hope", "hoped", "hoped", "hoping", SubjKind::Human, false, false,
+       &[], true),
+    vf("tries", "try", "tried", "tried", "trying", SubjKind::Human, false, false,
+       &[], true),
+    // communication
+    vf("talks", "talk", "talked", "talked", "talking", SubjKind::Human, false, false,
+       &[], true),
+    vf("speaks", "speak", "spoke", "spoken", "speaking", SubjKind::Human, false, false,
+       &[], true),
+    vf("says", "say", "said", "said", "saying", SubjKind::Human, true, true,
+       &["word", "name"], false),
+    vf("tells", "tell", "told", "told", "telling", SubjKind::Human, true, true,
+       &["story", "name"], false),
+    vf("asks", "ask", "asked", "asked", "asking", SubjKind::Human, true, false,
+       &["question", "friend", "man", "woman"], true),
+    vf("calls", "call", "called", "called", "calling", SubjKind::Human, true, false,
+       &["friend", "child", "man", "woman", "dog", "cat"], true),
+    vf("helps", "help", "helped", "helped", "helping", SubjKind::Human, true, false,
+       &["friend", "child", "man", "woman", "person"], true),
+    vf("meets", "meet", "met", "met", "meeting", SubjKind::Human, true, true,
+       &["friend", "man", "woman", "teacher"], true),
+    vf("sings", "sing", "sang", "sung", "singing", SubjKind::Animate, true, false,
+       &["song"], true),
+    vf("plays", "play", "played", "played", "playing", SubjKind::Animate, true, false,
+       &["song", "game"], true),
+    // bodily / stance (intransitive)
+    vf("sleeps", "sleep", "slept", "slept", "sleeping", SubjKind::Animate, false, false,
+       &[], true),
+    vf("laughs", "laugh", "laughed", "laughed", "laughing", SubjKind::Animate, false, false,
+       &[], true),
+    vf("smiles", "smile", "smiled", "smiled", "smiling", SubjKind::Animate, false, false,
+       &[], true),
+    vf("cries", "cry", "cried", "cried", "crying", SubjKind::Animate, false, false,
+       &[], true),
+    vf("waits", "wait", "waited", "waited", "waiting", SubjKind::Animate, false, false,
+       &[], true),
+    vf("sits", "sit", "sat", "sat", "sitting", SubjKind::Animate, false, false,
+       &[], true),
+    vf("stands", "stand", "stood", "stood", "standing", SubjKind::Animate, false, false,
+       &[], true),
+    vf("listens", "listen", "listened", "listened", "listening", SubjKind::Animate, false, false,
+       &[], true),
+    vf("runs", "run", "ran", "run", "running", SubjKind::Animate, false, false,
+       &[], true),
+    vf("walks", "walk", "walked", "walked", "walking", SubjKind::Animate, false, false,
+       &[], true),
+    vf("works", "work", "worked", "worked", "working", SubjKind::Human, false, false,
+       &[], true),
+    vf("dances", "dance", "danced", "danced", "dancing", SubjKind::Animate, false, false,
+       &[], true),
+    // unrestricted-subject verbs (things start, grow, change, move too)
+    vf("starts", "start", "started", "started", "starting", SubjKind::Any, false, false,
+       &[], true),
+    vf("stops", "stop", "stopped", "stopped", "stopping", SubjKind::Any, false, false,
+       &[], true),
+    vf("changes", "change", "changed", "changed", "changing", SubjKind::Any, false, false,
+       &[], true),
+    vf("grows", "grow", "grew", "grown", "growing", SubjKind::Any, false, false,
+       &[], true),
+    vf("moves", "move", "moved", "moved", "moving", SubjKind::Any, false, false,
+       &[], true),
+];
+
+/// Subjects for verbs requiring a person.
+const HUMAN_NOUNS: &[&str] = &["person", "child", "man", "woman", "friend", "teacher", "student"];
+/// Additional subjects allowed for merely animate verbs.
+const ANIMAL_NOUNS: &[&str] = &["dog", "cat"];
+/// Nouns that read naturally inside prepositional phrases ("in the garden") —
+/// concrete locations only, so a random preposition still makes sense.
+const PLACE_NOUNS: &[&str] = &[
+    "house", "room", "garden", "city", "school", "road", "world", "place",
+    "door", "window", "table",
+];
+
+/// Whether the frame's object can be a person or animal (so a personal
+/// pronoun object/patient reads naturally: "helps them", "she is loved").
+/// An empty object list means "any concrete thing", which includes people.
+fn frame_person_object(f: &VerbFrame) -> bool {
+    f.objs.is_empty()
+        || f.objs
+            .iter()
+            .any(|o| HUMAN_NOUNS.contains(o) || ANIMAL_NOUNS.contains(o))
+}
+
+/// Regular-ish pluralization for the curated noun pools.
+fn pluralize(sg: &str) -> String {
+    match sg {
+        "person" => "people".to_string(),
+        "child" => "children".to_string(),
+        "man" => "men".to_string(),
+        "woman" => "women".to_string(),
+        _ => {
+            if let Some(stem) = sg.strip_suffix('y') {
+                let prev = stem.chars().last().unwrap_or('a');
+                if !"aeiou".contains(prev) {
+                    return format!("{}ies", stem);
+                }
+            }
+            if sg.ends_with('s') || sg.ends_with('x') || sg.ends_with("ch") || sg.ends_with("sh") {
+                format!("{}es", sg)
+            } else {
+                format!("{}s", sg)
+            }
+        }
+    }
+}
+
 struct SentenceGenerator {
-    lexicon: Lexicon,
+    lexicon: &'static Lexicon,
+    /// The real validation engine — every generated candidate must pass the
+    /// same grammar reject-checks and semantic sense stage as user input.
+    validator: Validator<'static>,
     rng: rand::rngs::ThreadRng,
 }
 
@@ -39,9 +241,16 @@ impl SentenceGenerator {
         let mut lexicon = Lexicon::new();
         lexicon.load_all();
         init_patterns(&mut lexicon);
-        
+        // The composition demo's sub-patterns must be in place before the
+        // lexicon is frozen below.
+        register_composition_demo(&mut lexicon);
+        // Leak the lexicon so a long-lived Validator can borrow it alongside
+        // the generator (it lives for the whole program run anyway).
+        let lexicon: &'static Lexicon = Box::leak(Box::new(lexicon));
+
         Self {
             lexicon,
+            validator: Validator::new(lexicon),
             rng: rand::thread_rng(),
         }
     }
@@ -100,27 +309,39 @@ impl SentenceGenerator {
                 }
             }
         }
-        // No two adjacent main verbs ("walk tell", "stop changed") unless the
-        // first is an auxiliary-like word, which keeps perfect/do forms
-        // ("have eaten", "did call") valid.
+        // No two main verbs in a row ("walk tell", "wrote almost laughed") —
+        // adverbs in between don't license the chain — unless the first is an
+        // auxiliary-like word, which keeps perfect/do forms ("have eaten",
+        // "did call") valid.
         let is_main_verb = |t: &WordType| matches!(t,
             WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast);
         let aux_like = |w: &str| matches!(w,
             "have" | "has" | "had" | "do" | "does" | "did"
             | "is" | "are" | "was" | "were" | "be" | "been" | "being" | "am");
         for i in 0..tags.len().saturating_sub(1) {
-            if is_main_verb(&tags[i]) && is_main_verb(&tags[i + 1]) && !aux_like(&words[i]) {
+            if !is_main_verb(&tags[i]) || aux_like(&words[i]) {
+                continue;
+            }
+            let mut j = i + 1;
+            while j < tags.len() && tags[j] == WordType::Adverb {
+                j += 1;
+            }
+            if j < tags.len() && is_main_verb(&tags[j]) {
                 return false;
             }
         }
         let finite_be = |w: &str| matches!(w, "is" | "am" | "are" | "was" | "were");
         for i in 0..tags.len() {
             // A modal/auxiliary must be followed by a base verb, never a
-            // conjugated form: "would is/are", "could went", "should runs".
+            // conjugated form ("would is/are", "could went", "should runs")
+            // nor another modal ("must ought").
             if tags[i] == WordType::Auxiliary {
                 if let Some(next) = words.get(i + 1) {
                     if finite_be(next)
-                        || matches!(tags[i + 1], WordType::VerbSg | WordType::VerbPast)
+                        || matches!(
+                            tags[i + 1],
+                            WordType::VerbSg | WordType::VerbPast | WordType::Auxiliary
+                        )
                     {
                         return false;
                     }
@@ -132,17 +353,29 @@ impl SentenceGenerator {
                 return false;
             }
         }
-        // A sentence may not end on a conjunction or auxiliary ("Then if",
-        // "Probably while", "...we shall").
-        if matches!(tags.last(), Some(WordType::Conjunction) | Some(WordType::Auxiliary)) {
+        // A sentence may not end on a conjunction, auxiliary, stranded
+        // preposition, or determiner ("Then if", "...we shall", "learned
+        // into.", "opened the").
+        if matches!(
+            tags.last(),
+            Some(WordType::Conjunction)
+                | Some(WordType::Auxiliary)
+                | Some(WordType::Preposition)
+                | Some(WordType::Determiner)
+        ) {
             return false;
         }
-        !self.lexicon.match_sentence_pattern(&words).is_empty()
-            || !self.lexicon.match_question_pattern(&words).is_empty()
-            || !self.lexicon.match_echo_pattern(&words).is_empty()
-            || !self.lexicon.match_negative_pattern(&words).is_empty()
-            || !self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment).is_empty()
-            || !self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment).is_empty()
+        // Full validation: the candidate must clear the same engine user input
+        // does — pattern match, every grammar reject-check ("you left she",
+        // "he do not know", intransitive + object), and the semantic sense
+        // stage ("the rock sleeps"). The tag checks above are only cheap
+        // short-circuits so most garbage never reaches this call.
+        let details = self.validator.validate(sentence);
+        if !matches!(details.result, ValidationResult::Valid) {
+            return false;
+        }
+        // sense is None when there is nothing to judge (questions, fragments).
+        details.sense.as_ref().map_or(true, |s| s.plausible)
     }
 
     /// Whether a word is a be-verb or a form of "have" (marks past-participle
@@ -176,6 +409,119 @@ impl SentenceGenerator {
         list[self.rng.gen_range(0..list.len())].to_string()
     }
 
+    /// Pick a verb frame consistent with the syntactic context: progressive
+    /// slots need a verb whose progressive is idiomatic, a passive or a direct
+    /// object needs a transitive verb, no object forbids an obligatorily-
+    /// transitive one, and a *pronoun* object ("helps them") needs a verb whose
+    /// object can be a person — never "drinks them".
+    fn pick_frame(
+        &mut self,
+        passive: bool,
+        progressive: bool,
+        has_object: bool,
+        pronoun_object: bool,
+    ) -> &'static VerbFrame {
+        let candidates: Vec<&'static VerbFrame> = VERB_FRAMES
+            .iter()
+            .filter(|f| {
+                (!progressive || f.progressive)
+                    && (if passive || has_object { f.takes_obj } else { !f.needs_obj })
+                    && (!pronoun_object || frame_person_object(f))
+            })
+            .collect();
+        candidates[self.rng.gen_range(0..candidates.len())]
+    }
+
+    /// Pick a frame satisfying an arbitrary predicate (for the curated templates).
+    fn frame_where(&mut self, pred: impl Fn(&VerbFrame) -> bool) -> &'static VerbFrame {
+        let candidates: Vec<&'static VerbFrame> =
+            VERB_FRAMES.iter().filter(|f| pred(f)).collect();
+        candidates[self.rng.gen_range(0..candidates.len())]
+    }
+
+    /// A subject the frame licenses, shaped for the slot type and agreeing with
+    /// the verb slot's form (a VerbSg needs "he", a VerbPl needs "they"). In a
+    /// passive the subject is the verb's patient, so it draws from the frame's
+    /// object nouns.
+    fn subject_for_frame(
+        &mut self,
+        frame: &VerbFrame,
+        slot: &WordType,
+        verb_slot: &WordType,
+        passive: bool,
+    ) -> String {
+        use WordType::*;
+        match slot {
+            NounSg | NounPl => {
+                let pool: Vec<&str> = if passive {
+                    if frame.objs.is_empty() {
+                        self.common_words_for_type(&NounSg)
+                    } else {
+                        frame.objs.to_vec()
+                    }
+                } else {
+                    match frame.subj {
+                        SubjKind::Human => HUMAN_NOUNS.to_vec(),
+                        SubjKind::Animate => {
+                            HUMAN_NOUNS.iter().chain(ANIMAL_NOUNS).copied().collect()
+                        }
+                        SubjKind::Any => self.common_words_for_type(&NounSg),
+                    }
+                };
+                let head = pool[self.rng.gen_range(0..pool.len())];
+                match slot {
+                    NounPl => pluralize(head),
+                    _ => head.to_string(),
+                }
+            }
+            PronounSubj => {
+                let pool: Vec<&str> = if passive {
+                    // The passive subject is the PATIENT: a person only if the
+                    // frame's objects can be people ("she is loved"), otherwise
+                    // strictly "it" ("it is opened", never "she is opened").
+                    if frame_person_object(frame) {
+                        vec!["I", "you", "he", "she", "we", "they"]
+                    } else {
+                        vec!["it"]
+                    }
+                } else {
+                    match frame.subj {
+                        SubjKind::Human => vec!["I", "you", "he", "she", "we", "they"],
+                        _ => vec!["I", "you", "he", "she", "it", "we", "they"],
+                    }
+                };
+                // Agree with the verb form: a VerbSg slot needs a 3sg pronoun,
+                // a VerbPl slot anything BUT one.
+                let pool: Vec<&str> = match verb_slot {
+                    VerbSg => pool
+                        .into_iter()
+                        .filter(|p| matches!(*p, "he" | "she" | "it"))
+                        .collect(),
+                    VerbPl => pool
+                        .into_iter()
+                        .filter(|p| !matches!(*p, "he" | "she" | "it"))
+                        .collect(),
+                    _ => pool,
+                };
+                if pool.is_empty() {
+                    return "it".to_string();
+                }
+                pool[self.rng.gen_range(0..pool.len())].to_string()
+            }
+            PronounSg3 => {
+                let pool: &[&str] = if passive {
+                    if frame_person_object(frame) { &["he", "she"] } else { &["it"] }
+                } else if frame.subj == SubjKind::Human {
+                    &["he", "she"]
+                } else {
+                    &["he", "she", "it"]
+                };
+                pool[self.rng.gen_range(0..pool.len())].to_string()
+            }
+            _ => self.select_word(slot, None, false),
+        }
+    }
+
     // ---- word pickers for curated templates ----
     fn t_noun(&mut self) -> String { self.select_word(&WordType::NounSg, None, false) }
     fn t_noun2(&mut self) -> String { self.select_word(&WordType::NounSg, None, false) }
@@ -196,34 +542,43 @@ impl SentenceGenerator {
         }
     }
 
+    /// A living-being noun — safe with every adjective and animate verb pool.
+    fn t_being(&mut self) -> String {
+        let pool: Vec<&str> = HUMAN_NOUNS.iter().chain(ANIMAL_NOUNS).copied().collect();
+        pool[self.rng.gen_range(0..pool.len())].to_string()
+    }
+
     // ---- curated, guaranteed-grammatical fallback templates ----
     // Used when pattern-based generation cannot produce a valid sentence, so a
-    // category never degrades to garbage.
+    // category never degrades to garbage. Each one is built from a VerbFrame,
+    // so subject, verb, and object are semantically compatible by construction.
     fn template_sentence(&mut self) -> String {
-        let (n, v, a) = (self.t_noun(), self.t_verb_sg(), self.t_adv());
-        capitalize(&format!("The {} {} {}.", n, v, a))
+        let f = self.frame_where(|f| !f.takes_obj && f.subj != SubjKind::Any);
+        let n = self.subject_for_frame(f, &WordType::NounSg, &WordType::VerbSg, false);
+        let a = self.t_adv();
+        capitalize(&format!("The {} {} {}.", n, f.sg, a))
     }
     fn template_passive(&mut self) -> String {
-        let n = self.t_noun();
-        let p = self.t_pick(&["washed", "cleaned", "repaired", "painted", "built",
-            "delivered", "finished", "taken", "found", "made", "moved", "opened"]);
-        capitalize(&format!("The {} was {}.", n, p))
+        let f = self.frame_where(|f| f.takes_obj && !f.objs.is_empty());
+        let n = f.objs[self.rng.gen_range(0..f.objs.len())];
+        capitalize(&format!("The {} was {}.", n, f.part))
     }
     fn template_relative(&mut self) -> String {
-        let (n, v, a) = (self.t_noun(), self.t_verb_sg(), self.t_adj());
-        capitalize(&format!("The {} that {} is {}.", n, v, a))
+        let f = self.frame_where(|f| !f.takes_obj && f.subj != SubjKind::Any);
+        let n = self.subject_for_frame(f, &WordType::NounSg, &WordType::VerbSg, false);
+        let a = self.t_adj();
+        capitalize(&format!("The {} that {} is {}.", n, f.sg, a))
     }
     fn template_cleft(&mut self) -> String {
-        let n = self.t_noun();
-        let p = self.select_verb_past(false);
-        capitalize(&format!("It was the {} that {}.", n, p))
+        let f = self.frame_where(|f| !f.takes_obj && f.subj != SubjKind::Any);
+        let n = self.subject_for_frame(f, &WordType::NounSg, &WordType::VerbSg, false);
+        capitalize(&format!("It was the {} that {}.", n, f.past))
     }
     fn template_causative(&mut self) -> String {
         let s = self.t_subj().to_string();
-        let n = self.t_noun();
-        let p = self.t_pick(&["washed", "cleaned", "repaired", "painted", "checked",
-            "delivered", "fixed", "moved", "finished"]);
-        capitalize(&format!("{} had the {} {}.", s, n, p))
+        let f = self.frame_where(|f| f.takes_obj && !f.objs.is_empty());
+        let n = f.objs[self.rng.gen_range(0..f.objs.len())];
+        capitalize(&format!("{} had the {} {}.", s, n, f.part))
     }
     fn template_comparative(&mut self) -> String {
         let (n1, n2) = (self.t_noun(), self.t_noun2());
@@ -232,12 +587,15 @@ impl SentenceGenerator {
         capitalize(&format!("The {} is {} than the {}.", n1, c, n2))
     }
     fn template_coordinated(&mut self) -> String {
-        let (n1, v1, n2, v2) = (self.t_noun(), self.t_verb_sg(), self.t_noun2(), self.t_verb_sg());
-        capitalize(&format!("The {} {} and the {} {}.", n1, v1, n2, v2))
+        let f1 = self.frame_where(|f| !f.takes_obj && f.subj != SubjKind::Any);
+        let f2 = self.frame_where(|f| !f.takes_obj && f.subj != SubjKind::Any);
+        let n1 = self.subject_for_frame(f1, &WordType::NounSg, &WordType::VerbSg, false);
+        let n2 = self.subject_for_frame(f2, &WordType::NounSg, &WordType::VerbSg, false);
+        capitalize(&format!("The {} {} and the {} {}.", n1, f1.sg, n2, f2.sg))
     }
     fn template_existential(&mut self) -> String {
         let a = self.t_adj();
-        let n = self.t_noun();
+        let n = self.t_being();
         capitalize(&format!("There is {} {} {}.", Self::indefinite(&a), a, n))
     }
     fn template_noun_clause(&mut self) -> String {
@@ -247,9 +605,9 @@ impl SentenceGenerator {
     }
     fn template_adverbial(&mut self) -> String {
         let s = self.t_subj().to_string();
-        let v = self.t_verb_sg();
+        let f = self.frame_where(|f| !f.takes_obj && f.subj == SubjKind::Human);
         let a = self.t_adj();
-        capitalize(&format!("{} {} when she is {}.", s, v, a))
+        capitalize(&format!("{} {} when she is {}.", s, f.sg, a))
     }
     fn template_appended(&mut self) -> String {
         self.t_pick(&["Or am I?", "Or so I thought.", "Not that it matters.", "Then again."]).to_string()
@@ -258,14 +616,14 @@ impl SentenceGenerator {
         self.t_pick(&["All things considered", "Little did I know", "In other words", "By and large"]).to_string()
     }
     fn template_question(&mut self) -> String {
-        let n = self.t_noun();
+        let n = self.t_being();
         let a = self.t_adj();
         capitalize(&format!("Is the {} {}?", n, a))
     }
     fn template_echo(&mut self) -> String {
         let s = self.t_subj().to_string();
-        let v = self.t_verb_sg();
-        capitalize(&format!("{} {} what?", s, v))
+        let f = self.frame_where(|f| f.takes_obj && f.subj != SubjKind::Any);
+        capitalize(&format!("{} {} what?", s, f.sg))
     }
     fn template_negative(&mut self) -> String {
         let s = self.t_subj().to_string();
@@ -274,14 +632,19 @@ impl SentenceGenerator {
     }
     fn template_fragment(&mut self) -> String {
         let a = self.t_adj();
-        let n = self.t_noun();
+        let n = self.t_being();
         capitalize(&format!("The {} {}", a, n))
     }
 
     /// Generate a random declarative sentence
     fn generate_random_sentence(&mut self) -> String {
+        // Composition sub-patterns (category-tagged) and frames with `Slot::sub`
+        // slots are excluded: generate_from_pattern fills word slots only, and
+        // sub-patterns are phrase shapes, not sentences.
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
-            .filter(|p| p.purpose == PatternPurpose::Sentence)
+            .filter(|p| p.purpose == PatternPurpose::Sentence
+                && p.category.is_none()
+                && p.slots.iter().all(|s| s.sub.is_none()))
             .map(|p| p.name.clone())
             .collect();
         
@@ -460,7 +823,6 @@ impl SentenceGenerator {
         self.generate_from_pattern(&pattern)
     }
 
-    #[allow(dead_code)]
     /// Generate a random relative clause fragment
     fn generate_random_relative_clause(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
@@ -523,10 +885,72 @@ impl SentenceGenerator {
             .find(|p| &p.name == pattern_name)
             .expect("Pattern not found")
             .clone();
-        
-        self.generate_from_pattern(&pattern)
+
+        // A causative reads "X has the car washed" / "X makes him wash the
+        // car": the matrix verb must be a have/make-form, and the patient +
+        // participle must come from one transitive frame — otherwise random
+        // fills yield "She cleaned a car slept". Pin those slots when the
+        // pattern has that shape, plus a human matrix subject (dummy "it"
+        // can't order a car washed).
+        let is_verb = |t: &WordType| matches!(t,
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast);
+        let mut overrides: Vec<(usize, &'static str)> = Vec::new();
+        let matrix = pattern.slots.iter().position(|s| is_verb(&s.word_type));
+        if let Some(v1) = matrix {
+            if matches!(
+                pattern.slots.first().map(|s| &s.word_type),
+                Some(WordType::PronounSubj) | Some(WordType::PronounSg3)
+            ) {
+                const CAUSERS: &[&str] = &["he", "she"];
+                overrides.push((0, CAUSERS[self.rng.gen_range(0..CAUSERS.len())]));
+            }
+            // "have the <noun> <participle>" — patient must be a THING you can
+            // have serviced, so only inanimate-object frames qualify.
+            let past_clause = (v1 + 1..pattern.slots.len())
+                .find(|&j| matches!(pattern.slots[j].word_type, WordType::VerbPast))
+                .and_then(|vp| {
+                    let nn = (v1 + 1..vp).rev().find(|&j| {
+                        matches!(pattern.slots[j].word_type, WordType::NounSg | WordType::NounPl)
+                    })?;
+                    Some((nn, vp))
+                });
+            if let Some((nn, vp)) = past_clause {
+                let have = match pattern.slots[v1].word_type {
+                    WordType::VerbSg => "has",
+                    WordType::VerbPast => "had",
+                    _ => "have",
+                };
+                let frame = self
+                    .frame_where(|f| f.takes_obj && !f.objs.is_empty() && !frame_person_object(f));
+                let head = frame.objs[self.rng.gen_range(0..frame.objs.len())];
+                let noun = match pattern.slots[nn].word_type {
+                    WordType::NounPl => pluralize(head),
+                    _ => head.to_string(),
+                };
+                overrides.push((v1, have));
+                overrides.push((nn, noun.leak()));
+                overrides.push((vp, frame.part));
+            } else if (v1 + 1..pattern.slots.len()).any(|j| {
+                matches!(pattern.slots[j].word_type, WordType::PronounObj)
+                    && matches!(
+                        pattern.slots.get(j + 1).map(|s| &s.word_type),
+                        Some(WordType::VerbBase) | Some(WordType::VerbPl)
+                    )
+            }) {
+                // "makes him wash the window" — a bare-verb small clause after
+                // an object pronoun takes a make-form matrix; the embedded
+                // verb is planned as usual.
+                let make = match pattern.slots[v1].word_type {
+                    WordType::VerbSg => "makes",
+                    WordType::VerbPast => "made",
+                    _ => "make",
+                };
+                overrides.push((v1, make));
+            }
+        }
+        self.generate_from_pattern_with(&pattern, &overrides)
     }
-    
+
     /// Generate a random cleft sentence (it was X that Y)
     fn generate_random_cleft(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
@@ -545,10 +969,20 @@ impl SentenceGenerator {
             .find(|p| &p.name == pattern_name)
             .expect("Pattern not found")
             .clone();
-        
-        self.generate_from_pattern(&pattern)
+
+        // A cleft pivots on dummy "it" ("It was the dog that barked"); pin a
+        // leading pronoun slot so the sentence doesn't open with "She is the
+        // story..." instead.
+        if matches!(
+            pattern.slots.first().map(|s| &s.word_type),
+            Some(WordType::PronounSubj) | Some(WordType::PronounSg3)
+        ) {
+            self.generate_from_pattern_with(&pattern, &[(0, "it")])
+        } else {
+            self.generate_from_pattern(&pattern)
+        }
     }
-    
+
     /// Generate a random comparative sentence
     fn generate_random_comparative(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
@@ -606,15 +1040,43 @@ impl SentenceGenerator {
         
         let idx = self.rng.gen_range(0..pattern_names.len());
         let pattern_name = &pattern_names[idx];
-        
+
         let pattern = self.lexicon.patterns.iter()
             .find(|p| &p.name == pattern_name)
             .expect("Pattern not found")
             .clone();
-        
-        self.generate_from_pattern(&pattern)
+
+        // Existential patterns encode "there" as their first Adverb slot; pin
+        // it so the sentence really is existential ("There is a cat", not
+        // "Probably is a cat"). Non-be verb slots take locative-inversion
+        // verbs ("There stood a man", never "There keep the books").
+        let mut overrides: Vec<(usize, &'static str)> = Vec::new();
+        if let Some(i) = pattern
+            .slots
+            .iter()
+            .position(|s| matches!(s.word_type, WordType::Adverb))
+        {
+            overrides.push((i, "there"));
+        }
+        const INVERSION_VERBS: &[(&str, &str, &str)] = &[
+            ("stands", "stand", "stood"),
+            ("sits", "sit", "sat"),
+            ("lives", "live", "lived"),
+            ("waits", "wait", "waited"),
+        ];
+        for (i, s) in pattern.slots.iter().enumerate() {
+            let (sg, base, past) =
+                INVERSION_VERBS[self.rng.gen_range(0..INVERSION_VERBS.len())];
+            match s.word_type {
+                WordType::VerbSg => overrides.push((i, sg)),
+                WordType::VerbPl | WordType::VerbBase => overrides.push((i, base)),
+                WordType::VerbPast => overrides.push((i, past)),
+                _ => {}
+            }
+        }
+        self.generate_from_pattern_with(&pattern, &overrides)
     }
-    
+
     /// Generate a random appended clause ("Or am I?", "Or so I thought", "Not that it matters")
     fn generate_random_appended(&mut self) -> String {
         let pattern_names: Vec<String> = self.lexicon.patterns.iter()
@@ -662,39 +1124,249 @@ impl SentenceGenerator {
     /// the remaining slots — so VerbBe agreement works even in inverted patterns
     /// like "Or am I?" where the verb precedes the subject.
     fn generate_from_pattern(&mut self, pattern: &lexicon_grammaticae::lexicon::Pattern) -> String {
-        let n = pattern.slots.len();
+        self.generate_from_pattern_with(pattern, &[])
+    }
+
+    /// Like `generate_from_pattern`, but with fixed words for specific slots
+    /// (e.g. existential patterns encode "there" as a plain Adverb slot, which
+    /// must not be filled with a random adverb).
+    fn generate_from_pattern_with(
+        &mut self,
+        pattern: &lexicon_grammaticae::lexicon::Pattern,
+        overrides: &[(usize, &str)],
+    ) -> String {
+        use WordType::*;
+        let slots = &pattern.slots;
+        let n = slots.len();
         let mut words: Vec<Option<String>> = vec![None; n];
-
-        // Pass 1: find the first subject-type slot and fill it
-        let mut subject: Option<String> = None;
-        let mut subject_index: Option<usize> = None;
-
-        for (idx, slot) in pattern.slots.iter().enumerate() {
-            if slot.optional { continue; }
-            let is_subject = matches!(slot.word_type,
-                WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3);
-            if is_subject && subject.is_none() {
-                // Route through select_word so NounSg/NounPl use common word lists
-                let word = self.select_word(&slot.word_type, None, false);
-                subject = Some(word.clone());
-                subject_index = Some(idx);
-                words[idx] = Some(word);
+        for (idx, w) in overrides {
+            if *idx < n {
+                words[*idx] = Some(w.to_string());
             }
         }
 
-        // Pass 2: fill every remaining slot (subject slot already has a value)
-        for (idx, slot) in pattern.slots.iter().enumerate() {
-            if words[idx].is_some() { continue; }
-            if slot.optional && self.rng.gen_bool(0.2) { continue; }
+        // Decide up front which optional slots are realized, so the frame
+        // planning below sees the sentence's actual shape. Overridden slots
+        // are always realized.
+        let included: Vec<bool> = slots
+            .iter()
+            .enumerate()
+            .map(|(i, s)| words[i].is_some() || !s.optional || self.rng.gen_bool(0.8))
+            .collect();
+
+        let is_verb_slot =
+            |t: &WordType| matches!(t, VerbSg | VerbPl | VerbBase | VerbPast | VerbIng);
+        let is_subject_slot =
+            |t: &WordType| matches!(t, NounSg | NounPl | PronounSubj | PronounSg3);
+
+        // Phase 1 — semantic frame planning. For every main-verb slot pick a
+        // curated VerbFrame, then fill that verb's subject and object slots
+        // with words the frame licenses, so "the rock hopes" or "eats a car"
+        // never get generated in the first place.
+        for i in 0..n {
+            if !included[i] || words[i].is_some() || !is_verb_slot(&slots[i].word_type) {
+                continue;
+            }
+            // A finite verb slot directly before a VerbPast slot is the perfect
+            // auxiliary, not a main verb: fill it with a have-form and let the
+            // participle be planned when its own slot comes up.
+            if matches!(slots[i].word_type, VerbSg | VerbPl) {
+                let next = (i + 1..n)
+                    .filter(|&j| included[j])
+                    .find(|&j| !matches!(slots[j].word_type, Adverb));
+                if next.is_some_and(|j| matches!(slots[j].word_type, VerbPast)) {
+                    words[i] = Some(
+                        if matches!(slots[i].word_type, VerbSg) { "has" } else { "have" }
+                            .to_string(),
+                    );
+                    continue;
+                }
+            }
+            // The nearest preceding realized non-adverb slot decides voice:
+            // be + VerbPast is a passive ("was washed"), so the pattern's
+            // subject is the verb's PATIENT, not its agent; have + VerbPast is
+            // a perfect and needs the participle form too.
+            let prev = (0..i)
+                .rev()
+                .filter(|&j| included[j])
+                .find(|&j| !matches!(slots[j].word_type, Adverb));
+            let prev_is_be = prev.is_some_and(|j| matches!(slots[j].word_type, VerbBe));
+            let perfect = prev.is_some_and(|j| {
+                matches!(words[j].as_deref(), Some("has") | Some("have") | Some("had"))
+            });
+            let passive = prev_is_be && matches!(slots[i].word_type, VerbPast);
+            let progressive = matches!(slots[i].word_type, VerbIng);
+            // This verb's subject: the nearest preceding realized subject slot.
+            let subj_slot = (0..i)
+                .rev()
+                .filter(|&j| included[j])
+                .find(|&j| is_subject_slot(&slots[j].word_type));
+            // Direct object: the first noun / object pronoun after the verb,
+            // reached through NP-internal slots only (a preposition, clause
+            // boundary, or verb in between means there is no direct object).
+            let mut obj_slot = None;
+            for j in i + 1..n {
+                if !included[j] {
+                    continue;
+                }
+                match slots[j].word_type {
+                    Adverb | Determiner | Adjective | Number | Ordinal => continue,
+                    NounSg | NounPl | PronounObj => {
+                        obj_slot = Some(j);
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            let pronoun_object =
+                obj_slot.is_some_and(|o| matches!(slots[o].word_type, PronounObj));
+            let frame = self.pick_frame(passive, progressive, obj_slot.is_some(), pronoun_object);
+            words[i] = Some(
+                match slots[i].word_type {
+                    VerbSg => frame.sg,
+                    VerbPl | VerbBase => frame.base,
+                    VerbPast => if passive || perfect { frame.part } else { frame.past },
+                    VerbIng => frame.ing,
+                    _ => unreachable!(),
+                }
+                .to_string(),
+            );
+            if let Some(s) = subj_slot {
+                if words[s].is_none() {
+                    words[s] = Some(self.subject_for_frame(
+                        frame,
+                        &slots[s].word_type,
+                        &slots[i].word_type,
+                        passive,
+                    ));
+                }
+            }
+            if let Some(o) = obj_slot {
+                if words[o].is_none()
+                    && matches!(slots[o].word_type, NounSg | NounPl)
+                    && !frame.objs.is_empty()
+                {
+                    let head = frame.objs[self.rng.gen_range(0..frame.objs.len())];
+                    words[o] = Some(match slots[o].word_type {
+                        NounPl => pluralize(head),
+                        _ => head.to_string(),
+                    });
+                }
+            }
+        }
+
+        let subject_index = (0..n).find(|&j| included[j] && is_subject_slot(&slots[j].word_type));
+
+        // Phase 2 — fill every remaining realized slot in order. Because the
+        // fill is in order, a slot's clause subject is already known when a
+        // be-verb needs to agree with it.
+        for idx in 0..n {
+            if words[idx].is_some() || !included[idx] {
+                continue;
+            }
+            let slot = &slots[idx];
             let after_subject = subject_index.map(|si| idx > si).unwrap_or(false);
-            let word = if slot.word_type == WordType::VerbPast {
+            // The nearest preceding filled subject word, for be-agreement.
+            let mut clause_subject = (0..idx)
+                .rev()
+                .filter(|&j| included[j] && is_subject_slot(&slots[j].word_type))
+                .find_map(|j| words[j].clone());
+            // Inverted clause ("Is the teacher happy?", "There is a cat"): a
+            // be-verb with no preceding subject agrees with the subject that
+            // FOLLOWS it — fill that slot now so the be-form can be chosen.
+            if matches!(slot.word_type, VerbBe) && clause_subject.is_none() {
+                if let Some(j) = (idx + 1..n)
+                    .filter(|&j| included[j])
+                    .find(|&j| is_subject_slot(&slots[j].word_type))
+                {
+                    if words[j].is_none() {
+                        words[j] = Some(self.select_word(&slots[j].word_type, None, true));
+                    }
+                    clause_subject = words[j].clone();
+                }
+            }
+            // The nearest preceding realized slot outside the current NP,
+            // for the predicate/oblique noun heuristics below.
+            let np_anchor = (0..idx)
+                .rev()
+                .filter(|&j| included[j])
+                .find(|&j| {
+                    !matches!(
+                        slots[j].word_type,
+                        Determiner | Adjective | Adverb | Number | Ordinal
+                    )
+                })
+                .map(|j| &slots[j].word_type);
+            let word = if slot.word_type == VerbPast {
                 // Past participle only when directly preceded by a be-verb or
                 // "have" form (passive / perfect); otherwise a simple past.
                 let participle = idx > 0
                     && words[idx - 1].as_deref().map_or(false, Self::is_be_or_have);
                 self.select_verb_past(participle)
+            } else if matches!(slot.word_type, VerbBe)
+                && matches!(np_anchor, Some(Auxiliary))
+            {
+                // A be-verb after a modal is uninflected: "will be taken",
+                // never "will is taken".
+                "be".to_string()
+            } else if matches!(slot.word_type, NounSg | NounPl)
+                && matches!(np_anchor, Some(Preposition))
+            {
+                // A noun reached from a preposition (through NP-internal
+                // slots) is an oblique — use a place-like noun so the PP
+                // reads naturally ("in the garden", not "in the person").
+                let head = PLACE_NOUNS[self.rng.gen_range(0..PLACE_NOUNS.len())];
+                match slot.word_type {
+                    NounPl => pluralize(head),
+                    _ => head.to_string(),
+                }
+            } else if matches!(slot.word_type, NounSg | NounPl)
+                && matches!(np_anchor, Some(VerbBe))
+                && clause_subject.is_some()
+            {
+                // A predicate noun ("the friends are the ___") equates with the
+                // subject; abstract role nouns read naturally with anything.
+                const PREDICATE_NOUNS: &[&str] =
+                    &["problem", "question", "answer", "story", "dream", "reason"];
+                let head = PREDICATE_NOUNS[self.rng.gen_range(0..PREDICATE_NOUNS.len())];
+                match slot.word_type {
+                    NounPl => pluralize(head),
+                    _ => head.to_string(),
+                }
+            } else if matches!(slot.word_type, Adverb)
+                && matches!(np_anchor, Some(VerbBe))
+                && (idx + 1..n).all(|j| !included[j])
+            {
+                // A lone sentence-final adverb after "be" must be predicative:
+                // "He is here.", never "He is very."
+                const BE_FINAL_ADVERBS: &[&str] = &["here", "there", "away", "alone", "well"];
+                BE_FINAL_ADVERBS[self.rng.gen_range(0..BE_FINAL_ADVERBS.len())].to_string()
+            } else if matches!(slot.word_type, Adverb) && {
+                let next = (idx + 1..n).find(|&j| included[j]);
+                matches!(
+                    next.map(|j| &slots[j].word_type),
+                    Some(VerbSg | VerbPl | VerbBase | VerbPast | VerbIng | VerbBe)
+                )
+            } {
+                // An adverb right before a verb sits mid-position; place/degree
+                // words don't ("It is *away* said"). Use manner/frequency ones.
+                const MID_ADVERBS: &[&str] = &[
+                    "quietly", "slowly", "carefully", "certainly", "probably",
+                    "finally", "already", "still", "just", "often", "never",
+                    "always", "sometimes", "suddenly",
+                ];
+                MID_ADVERBS[self.rng.gen_range(0..MID_ADVERBS.len())].to_string()
+            } else if matches!(slot.word_type, Adverb) && {
+                let next = (idx + 1..n).find(|&j| included[j]);
+                matches!(next.map(|j| &slots[j].word_type), Some(Adjective))
+            } {
+                // An adverb grading an adjective must be a degree word
+                // ("really useful", not "loudly useful").
+                const DEGREE_ADVERBS: &[&str] =
+                    &["very", "quite", "really", "truly", "almost", "nearly"];
+                DEGREE_ADVERBS[self.rng.gen_range(0..DEGREE_ADVERBS.len())].to_string()
             } else {
-                self.select_word(&slot.word_type, subject.as_deref(), after_subject)
+                self.select_word(&slot.word_type, clause_subject.as_deref(), after_subject)
             };
             words[idx] = Some(word);
         }
@@ -708,7 +1380,7 @@ impl SentenceGenerator {
                         let next_word = (idx + 1..n)
                             .find_map(|j| words[j].as_deref());
                         if let Some(next) = next_word {
-                            let decisions = DecisionEngine::new(&self.lexicon);
+                            let decisions = DecisionEngine::new(self.lexicon);
                             words[idx] = Some(
                                 decisions.determiner.select_article_for_word(
                                     Some(next),
@@ -779,7 +1451,7 @@ impl SentenceGenerator {
 
         // Correct a/an now that the following words are known (disjoint field
         // borrows: DecisionEngine reads the lexicon, rng is borrowed mutably).
-        let decisions = DecisionEngine::new(&self.lexicon);
+        let decisions = DecisionEngine::new(self.lexicon);
         for i in 0..words.len() {
             if matches!(words[i].as_str(), "a" | "an") {
                 if let Some(next) = words.get(i + 1).cloned() {
@@ -797,7 +1469,7 @@ impl SentenceGenerator {
 
     /// Select a word based on its type, with agreement rules
     fn select_word(&mut self, word_type: &WordType, subject: Option<&str>, after_subject: bool) -> String {
-        let decisions = DecisionEngine::new(&self.lexicon);
+        let decisions = DecisionEngine::new(self.lexicon);
         
         match word_type {
             WordType::VerbBe => {
@@ -805,29 +1477,27 @@ impl SentenceGenerator {
             }
             // Patterns encode the required verb form in the slot type, so trust it directly.
             // VerbSg = 3rd-person singular ("runs"), VerbPl = base/plural form ("run").
-            WordType::VerbSg => {
-                let common = vec![
-                    "runs", "walks", "talks", "eats", "sings", "goes", "sees",
-                    "comes", "stops", "plays", "works", "sleeps", "reads", "writes",
-                    "thinks", "knows", "wants", "needs", "likes", "helps", "makes",
-                    "says", "tells", "asks", "calls", "starts", "finishes",
-                    "changes", "grows", "keeps", "opens", "finds", "tries",
-                    "loves", "watches", "waits", "laughs", "sits", "stands",
-                    "listens", "smiles", "hopes", "moves", "stays", "learns",
-                ];
-                common[self.rng.gen_range(0..common.len())].to_string()
-            }
-            WordType::VerbPl => {
-                let common = vec![
-                    "run", "walk", "talk", "eat", "sing", "go", "see",
-                    "come", "stop", "play", "work", "sleep", "read", "write",
-                    "think", "know", "want", "need", "like", "help", "make",
-                    "say", "tell", "ask", "call", "start", "finish",
-                    "change", "grow", "keep", "open", "find", "try",
-                    "love", "watch", "wait", "laugh", "sit", "stand",
-                    "listen", "smile", "hope", "move", "stay", "learn",
-                ];
-                common[self.rng.gen_range(0..common.len())].to_string()
+            // Drawn from the frame table: never an obligatorily-transitive verb
+            // (no object is guaranteed to follow here), and an inanimate known
+            // subject restricts the pool to unrestricted-subject verbs.
+            WordType::VerbSg | WordType::VerbPl => {
+                let subj_lc = subject.map(|s| s.to_lowercase());
+                let animate_subject = subj_lc.as_deref().map_or(true, |s| {
+                    HUMAN_NOUNS.contains(&s)
+                        || ANIMAL_NOUNS.contains(&s)
+                        || matches!(s, "i" | "you" | "he" | "she" | "we" | "they")
+                        || HUMAN_NOUNS
+                            .iter()
+                            .chain(ANIMAL_NOUNS)
+                            .any(|n| pluralize(n) == s)
+                });
+                let f = self.frame_where(|f| {
+                    !f.needs_obj && (animate_subject || f.subj == SubjKind::Any)
+                });
+                match word_type {
+                    WordType::VerbSg => f.sg.to_string(),
+                    _ => f.base.to_string(),
+                }
             }
             WordType::VerbPast => {
                 // Default to a simple-past form; participle position is handled
@@ -859,6 +1529,11 @@ impl SentenceGenerator {
                 let pronouns = vec!["me", "him", "her", "us", "them"];
                 let idx = self.rng.gen_range(0..pronouns.len());
                 pronouns[idx].to_string()
+            }
+            WordType::ProperNoun => {
+                // Proper nouns are title-cased wherever they appear.
+                let names = self.common_words_for_type(word_type);
+                capitalize(names[self.rng.gen_range(0..names.len())])
             }
             WordType::PronounSubj => {
                 // Subject pronouns for subject positions
@@ -909,14 +1584,16 @@ impl SentenceGenerator {
                 "trees", "roads", "walls", "tables", "chairs", "windows", "letters",
                 "phones", "gardens", "lights", "moments", "thoughts", "feelings",
             ],
+            // No statives: "she is knowing / wanting / needing / liking" is
+            // not idiomatic English, so those -ing forms are left out.
             WordType::VerbIng => vec![
                 "running", "walking", "talking", "eating", "singing", "going",
-                "seeing", "coming", "dancing", "stopping", "playing", "working",
-                "sleeping", "reading", "writing", "thinking", "knowing", "wanting",
-                "needing", "liking", "helping", "making", "saying", "telling",
+                "coming", "dancing", "stopping", "playing", "working",
+                "sleeping", "reading", "writing", "thinking",
+                "helping", "making", "telling",
                 "asking", "calling", "meeting", "leaving", "starting", "finishing",
                 "changing", "growing", "learning", "holding", "moving", "opening",
-                "finding", "trying", "loving", "watching", "waiting", "laughing",
+                "finding", "trying", "watching", "waiting", "laughing",
                 "sitting", "standing", "listening", "smiling", "crying", "hoping",
             ],
             WordType::Adjective => vec![
@@ -947,6 +1624,12 @@ impl SentenceGenerator {
             WordType::Conjunction => vec![
                 "and", "but", "or", "so", "yet", "because", "since", "if",
                 "although", "though", "when", "while", "unless", "that",
+            ],
+            // Recognizable given names / cities only — the full 774-name list
+            // includes obscure lowercase surnames ("alcorn") that read badly.
+            WordType::ProperNoun => vec![
+                "anna", "john", "emma", "james", "maria", "peter", "sarah",
+                "david", "paris", "london", "rome",
             ],
             _ => vec![],
         }
@@ -1025,7 +1708,7 @@ fn main() {
     println!();
     println!("{}", "╔══════════════════════════════════════════════════════════╗".cyan());
     println!("{}", "║         RANDOM VALID SENTENCE GENERATOR                  ║".cyan().bold());
-    println!("{}", "║  Using the lexicon and pattern system                   ║".cyan());
+    println!("{}", "║  Using the lexicon and pattern system                    ║".cyan());
     println!("{}", "╚══════════════════════════════════════════════════════════╝".cyan());
     println!();
     
@@ -1142,7 +1825,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.template_adverbial();
+        let sentence = generator.retry_valid(|g| g.generate_random_adverbial_clause(), |g| g.template_adverbial());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -1154,7 +1837,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.template_relative();
+        let sentence = generator.retry_valid(|g| g.generate_random_relative_clause(), |g| g.template_relative());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -1166,7 +1849,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.template_passive();
+        let sentence = generator.retry_valid(|g| g.generate_random_passive(), |g| g.template_passive());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -1178,7 +1861,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.template_causative();
+        let sentence = generator.retry_valid(|g| g.generate_random_causative(), |g| g.template_causative());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -1190,7 +1873,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.template_cleft();
+        let sentence = generator.retry_valid(|g| g.generate_random_cleft(), |g| g.template_cleft());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -1202,7 +1885,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.template_comparative();
+        let sentence = generator.retry_valid(|g| g.generate_random_comparative(), |g| g.template_comparative());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -1214,7 +1897,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.template_coordinated();
+        let sentence = generator.retry_valid(|g| g.generate_random_coordinated(), |g| g.template_coordinated());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -1226,7 +1909,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     
     for i in 1..=5 {
-        let sentence = generator.template_existential();
+        let sentence = generator.retry_valid(|g| g.generate_random_existential(), |g| g.template_existential());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
     
@@ -1238,7 +1921,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
 
     for i in 1..=5 {
-        let sentence = generator.template_appended();
+        let sentence = generator.retry_valid(|g| g.generate_random_appended(), |g| g.template_appended());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
 
@@ -1250,7 +1933,7 @@ fn main() {
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
 
     for i in 1..=5 {
-        let sentence = generator.template_discourse();
+        let sentence = generator.retry_valid(|g| g.generate_random_discourse_marker(), |g| g.template_discourse());
         println!("{:>2}. {}", format!("{}", i).green().bold(), sentence);
     }
 
@@ -1487,7 +2170,7 @@ fn main() {
         sense_sentences.push(capitalize(&format!("the {} {}", noun, verb)));
     }
 
-    let validator = Validator::new(&generator.lexicon);
+    let validator = Validator::new(generator.lexicon);
     let show_sense = |i: usize, s: &str| {
         let details = validator.validate(s);
         let verdict = match &details.sense {
@@ -1516,10 +2199,9 @@ fn main() {
 
     println!();
 
-    // Composed sentences (Lever C): register a tiny composition grammar now —
-    // after the other sections, so its frame isn't picked up by the random
-    // sentence generators above — then build sentences from it.
-    register_composition_demo(&mut generator.lexicon);
+    // Composed sentences (Lever C): the composition grammar was registered at
+    // construction time (the lexicon is frozen once the validator borrows it);
+    // the random sentence generator explicitly skips its frame and sub-patterns.
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
     println!("{}", " COMPOSED SENTENCES (noun-phrase sub-patterns + 1 frame)".white().bold());
     println!("{}", "════════════════════════════════════════════════════════".green().dimmed());
@@ -1556,5 +2238,6 @@ fn main() {
     println!("{}", "✓ Tag-aware semantic sense checking (inanimate-subject anomalies)".cyan());
     println!("{}", "✓ Object selectional restrictions, incl. coordinated objects (eat → edible)".cyan());
     println!("{}", "✓ Compositional sentences (sub-pattern slots → many sentences)".cyan());
+    println!("{}", "✓ Every random section is pattern-driven, validated, and coherence-gated".cyan());
     println!();
 }
