@@ -72,6 +72,17 @@ pub(crate) fn headwords() -> Vec<&'static str> {
     entries().into_iter().map(|(w, _)| w).collect()
 }
 
+/// (headword, definition) for every authored noun sense. The definition text
+/// is a usable animacy signal ("a person who ...", "a small domesticated ...")
+/// for nouns that live only in the thesaurus and so never pass through a
+/// sublexicon's animacy tagging ("voice", "stone", "job").
+pub(crate) fn definitions() -> Vec<(&'static str, String)> {
+    entries()
+        .into_iter()
+        .filter_map(|(w, s)| s.definition.map(|d| (w, d)))
+        .collect()
+}
+
 /// The taxonomic category of a noun-thesaurus domain module. This is the
 /// thesaurus's own vocabulary; `semantics` translates it into a `SemanticField`.
 /// It exists so the semantic-field map can be *derived* from the thesaurus tree

@@ -102,15 +102,22 @@ impl CoherenceChecker {
         let mut score: f32 = 1.0;
         let mut judged = false;
 
-        if let Some((subj_i, verb_i)) = find_subject_and_verb(tags) {
+        for p in find_predications(words, tags) {
             judged = true;
-            let subject = words[subj_i].to_lowercase();
-            let verb = words[verb_i].to_lowercase();
+            let subject = words[p.subj].to_lowercase();
+            let verb = words[p.verb].to_lowercase();
             let subj_field = get_semantic_field(&subject);
 
             // "the rock never sleeps" asserts the rock does NOT sleep — that is
-            // a coherent (indeed true) claim, so negation waives the checks.
-            let negated = words[subj_i + 1..verb_i]
+            // a coherent (indeed true) claim, so negation waives the checks. In
+            // an inverted clause the negator precedes the verb ("there never
+            // lived a ghost"), so scan from the clause start instead.
+            let neg_span = if p.inverted {
+                &words[p.lo..p.verb]
+            } else {
+                &words[p.subj + 1..p.verb]
+            };
+            let negated = neg_span
                 .iter()
                 .any(|w| matches!(w.to_lowercase().as_str(), "not" | "never" | "cannot"));
 
@@ -146,15 +153,23 @@ impl CoherenceChecker {
                     }
                 }
             }
-            if !negated {
-
+            // In an inverted clause the NP after the verb is the subject, not
+            // an object, so object selection has nothing to judge there.
+            if !negated && !p.inverted {
                 // Object selectional restriction: e.g. you can eat food but not a
                 // car. Every coordinated conjunct must satisfy the requirement, so
                 // "eats a cake and a wrench" flags the wrench.
                 if let Some((base, sel)) = object_selection(&verb) {
-                    for obj_i in find_objects(tags, verb_i) {
+                    for obj_i in find_objects(tags, p.verb) {
                         let object = words[obj_i].to_lowercase();
-                        let obj_field = get_semantic_field(&object);
+                        // The field map keys on singulars, so a plural surface
+                        // form must be singularized or it silently draws no
+                        // opinion ("read seven allspices" went unjudged).
+                        let obj_field = noun_singular_candidates(&object)
+                            .iter()
+                            .map(|c| get_semantic_field(c))
+                            .find(|f| *f != SemanticField::Unknown)
+                            .unwrap_or(SemanticField::Unknown);
                         // The object passes if either signal vouches for it, and
                         // is judgeable if either calls it concrete. The taxonomy
                         // both rescues sensible objects the field map missed
@@ -269,16 +284,43 @@ fn animacy(field: &SemanticField) -> Animacy {
 /// reliably `Animate`.
 fn resolved_animacy(subject: &str, field: &SemanticField) -> Animacy {
     use crate::lexicon::nouns::animacy::{lookup, Animacy as NounAnimacy};
-    match lookup(subject) {
+    let registry = |w: &str| match lookup(w) {
         Some(NounAnimacy::Animate) => Animacy::Animate,
         Some(NounAnimacy::Inanimate) => Animacy::Inanimate,
-        // Neither the per-noun tag nor the field map classified it: ask the
-        // WordNet taxonomy before giving up ("no opinion").
-        None => match animacy(field) {
-            Animacy::Unknown => taxonomy_animacy(subject),
-            decided => decided,
-        },
+        None => Animacy::Unknown,
+    };
+    match registry(subject) {
+        Animacy::Unknown => {}
+        decided => return decided,
     }
+    match animacy(field) {
+        Animacy::Unknown => {}
+        decided => return decided,
+    }
+    // A plural surface form may be keyed on its singular in both the registry
+    // and the field map ("rocks" → "rock"); try the singularized candidates
+    // before falling back to the taxonomy ("no opinion" only as last resort).
+    for cand in noun_singular_candidates(subject).into_iter().skip(1) {
+        match registry(&cand) {
+            Animacy::Unknown => {}
+            decided => return decided,
+        }
+        match animacy(&get_semantic_field(&cand)) {
+            Animacy::Unknown => {}
+            decided => return decided,
+        }
+    }
+    taxonomy_animacy(subject)
+}
+
+/// Whether the checker can already resolve `word`'s animacy from any signal it
+/// consults (registry, field map, taxonomy). Used at lexicon-load time to keep
+/// weaker heuristics (definition-text tagging) from shadowing a real signal:
+/// the registry is consulted first, so a heuristic tag would override the
+/// field map ("chair" is a known artifact — a definition mentioning "person"
+/// must not make it animate).
+pub(crate) fn has_animacy_opinion(word: &str) -> bool {
+    resolved_animacy(word, &get_semantic_field(word)) != Animacy::Unknown
 }
 
 /// Singular candidates for a noun surface form, so taxonomy lookups (keyed on the
@@ -409,23 +451,155 @@ fn taxonomy_allows(word: &str, allowed: &[SemanticField]) -> bool {
 
 /// Locate (subject-index, verb-index): the first subject noun/pronoun and the
 /// first *action* verb that follows it. A copular `be` is skipped — "the rock
-/// is heavy" ascribes a property and is perfectly coherent. A possessor noun
-/// (one followed by an apostrophe, as in "the rock's *owner*") is not the
+/// is heavy" ascribes a property and is perfectly coherent — but a progressive
+/// ("the trees are hoping") IS judged: a `VerbIng` counts as the action verb
+/// when a be-form immediately precedes it (adverbs allowed in between), so the
+/// subject really is its agent. A bare mid-sentence gerund ("the plan involves
+/// eating") never wins because a finite verb is always found first. A possessor
+/// noun (one followed by an apostrophe, as in "the rock's *owner*") is not the
 /// subject head — the noun after it is.
-fn find_subject_and_verb(tags: &[WordType]) -> Option<(usize, usize)> {
-    let subj = tags.iter().enumerate().position(|(i, t)| {
-        matches!(
-            t,
-            WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3
-        ) && !matches!(tags.get(i + 1), Some(WordType::Apostrophe))
-    })?;
-    let verb = tags[subj + 1..].iter().position(|t| {
-        matches!(
-            t,
-            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast
+/// One subject–verb predication located in the sentence. `inverted` marks an
+/// existential clause ("there live the voices") whose subject FOLLOWS the
+/// verb. `lo` is the clause start, kept for clause-local scans (negation in
+/// an inverted clause sits before the verb).
+struct Predication {
+    lo: usize,
+    subj: usize,
+    verb: usize,
+    inverted: bool,
+}
+
+/// Clause segments, split at conjunctions, so every coordinated and
+/// subordinate clause is judged on its own subject–verb pairs — not just the
+/// sentence's first ("I slept because the rock was thinking").
+fn clause_segments(tags: &[WordType]) -> Vec<(usize, usize)> {
+    let mut segs = Vec::new();
+    let mut start = 0;
+    for (i, t) in tags.iter().enumerate() {
+        if *t == WordType::Conjunction {
+            if i > start {
+                segs.push((start, i));
+            }
+            start = i + 1;
+        }
+    }
+    if tags.len() > start {
+        segs.push((start, tags.len()));
+    }
+    segs
+}
+
+/// A subject candidate is a subject-tagged word that is neither a possessor
+/// ("the rock's owner sleeps" — the owner acts) nor an oblique behind a
+/// preposition ("the color of the sky changed" — the color changes).
+fn subject_candidate(tags: &[WordType], lo: usize, i: usize) -> bool {
+    if !matches!(
+        tags[i],
+        WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3
+    ) || matches!(tags.get(i + 1), Some(WordType::Apostrophe))
+    {
+        return false;
+    }
+    // Walk left over NP-internal modifiers to the phrase start; a preposition
+    // directly before it marks the whole NP as an oblique.
+    let mut j = i;
+    while j > lo
+        && matches!(
+            tags[j - 1],
+            WordType::Determiner | WordType::Adjective | WordType::Number | WordType::Ordinal
         )
-    })?;
-    Some((subj, subj + 1 + verb))
+    {
+        j -= 1;
+    }
+    !(j > lo && tags[j - 1] == WordType::Preposition)
+}
+
+/// Whether position `i` holds an action verb worth judging. A gerund counts
+/// only as a progressive: a be-form directly before it (skipping adverbs:
+/// "the trees are quietly hoping").
+fn action_verb_at(tags: &[WordType], lo: usize, i: usize) -> bool {
+    match tags[i] {
+        WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast => true,
+        WordType::VerbIng => {
+            let mut j = i;
+            while j > lo && matches!(tags[j - 1], WordType::Adverb) {
+                j -= 1;
+            }
+            j > lo && matches!(tags[j - 1], WordType::VerbBe)
+        }
+        _ => false,
+    }
+}
+
+/// A past form directly preceded (adverb-skipping) by a be- or get-form is a
+/// passive participle: its surface subject is the patient, not the agent, so
+/// the agent-oriented selectional checks must not judge it ("the story is
+/// told", "the bread got eaten").
+fn passive_participle(words: &[String], tags: &[WordType], lo: usize, i: usize) -> bool {
+    if tags[i] != WordType::VerbPast {
+        return false;
+    }
+    let mut j = i;
+    while j > lo && matches!(tags[j - 1], WordType::Adverb) {
+        j -= 1;
+    }
+    j > lo
+        && (tags[j - 1] == WordType::VerbBe
+            || matches!(
+                words[j - 1].to_lowercase().as_str(),
+                "being" | "been" | "get" | "gets" | "got" | "gotten" | "getting"
+            ))
+}
+
+/// Every judgeable subject–verb predication in the sentence, clause by clause.
+///
+/// Each action verb pairs with the NEAREST preceding subject candidate in its
+/// clause, so an embedded subject claims its own verb ("the story he loves is
+/// old" — "he" loves; the story is judged against a later verb, if any). A
+/// verb with no preceding subject is paired:
+/// - in an existential clause ("there" among the leading adverbs), with the
+///   subject that FOLLOWS it ("there live the voices");
+/// - in a subjectless continuation clause, with the previous pairing's
+///   subject ("the rock shines and sleeps") — but never for a bare past form,
+///   which may be a conjunct sharing an earlier auxiliary ("the bread is
+///   baked and eaten");
+/// - otherwise (imperatives, fragments) not at all.
+///
+/// Passive participles are excluded outright — their subject is the patient.
+fn find_predications(words: &[String], tags: &[WordType]) -> Vec<Predication> {
+    let mut out = Vec::new();
+    let mut prev_subject: Option<usize> = None;
+    for (lo, hi) in clause_segments(tags) {
+        // Existential marker: "there" within the clause's leading adverb run.
+        let mut lead = lo;
+        let mut existential = false;
+        while lead < hi && tags[lead] == WordType::Adverb {
+            if words[lead].eq_ignore_ascii_case("there") {
+                existential = true;
+            }
+            lead += 1;
+        }
+        for v in lo..hi {
+            if !action_verb_at(tags, lo, v) || passive_participle(words, tags, lo, v) {
+                continue;
+            }
+            let before = (lo..v).rev().find(|&i| subject_candidate(tags, lo, i));
+            if let Some(s) = before {
+                out.push(Predication { lo, subj: s, verb: v, inverted: false });
+                prev_subject = Some(s);
+            } else if existential {
+                if let Some(s) = (v + 1..hi).find(|&i| subject_candidate(tags, lo, i)) {
+                    out.push(Predication { lo, subj: s, verb: v, inverted: true });
+                    prev_subject = Some(s);
+                }
+            } else if lo > 0 && tags[v] != WordType::VerbPast {
+                if let Some(s) = prev_subject {
+                    out.push(Predication { lo, subj: s, verb: v, inverted: false });
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Verbs whose subject must be a sentient/animate agent: predicates of
@@ -973,6 +1147,13 @@ fn verb_lemmas(word: &str) -> Vec<String> {
         ("rode", "ride"), ("bit", "bite"), ("wrote", "write"),
         ("wept", "weep"), ("chose", "choose"), ("forgot", "forget"),
         ("grew", "grow"), ("became", "become"), ("swam", "swim"),
+        // Participles (perfects are agent predications too: "the rock has
+        // eaten"; true passives are exempted before lemmas are consulted).
+        ("eaten", "eat"), ("drunk", "drink"), ("known", "know"),
+        ("seen", "see"), ("spoken", "speak"), ("sung", "sing"),
+        ("written", "write"), ("ridden", "ride"), ("bitten", "bite"),
+        ("chosen", "choose"), ("forgotten", "forget"), ("grown", "grow"),
+        ("woken", "wake"), ("swum", "swim"),
     ];
     for (form, base) in IRREGULAR {
         if w == *form {
@@ -1749,5 +1930,120 @@ mod tests {
                     r.violations);
             }
         }
+    }
+
+    #[test]
+    fn second_clause_predication_is_judged() {
+        // "the man sleeps because the rock thinks" — only the first clause used
+        // to be checked; the anomalous second clause must be flagged now.
+        let r = check(
+            &["the", "man", "sleeps", "because", "the", "rock", "thinks"],
+            vec![Determiner, NounSg, VerbSg, Conjunction, Determiner, NounSg, VerbSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations[0].contains("rock"), "{:?}", r.violations);
+    }
+
+    #[test]
+    fn embedded_subject_claims_its_own_verb() {
+        // "the story he loves is old" — "he" loves; the story must not be
+        // paired with the relative clause's verb.
+        let r = check(
+            &["the", "story", "he", "loves", "is", "old"],
+            vec![Determiner, NounSg, PronounSg3, VerbSg, VerbBe, Adjective],
+        );
+        if let Some(r) = r {
+            assert!(r.plausible, "head noun must not claim the relative's verb: {:?}",
+                r.violations);
+        }
+    }
+
+    #[test]
+    fn existential_inverted_subject_is_judged() {
+        // "there live the free rocks" — the subject follows the verb; it must
+        // still satisfy the verb's animacy requirement.
+        let r = check(
+            &["there", "live", "the", "free", "rocks"],
+            vec![Adverb, VerbPl, Determiner, Adjective, NounPl],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations[0].contains("rocks"), "{:?}", r.violations);
+        // A sensible existential subject passes.
+        let r = check(
+            &["there", "live", "three", "dogs"],
+            vec![Adverb, VerbPl, Number, NounPl],
+        )
+        .unwrap();
+        assert!(r.plausible, "animate existential subject is fine: {:?}", r.violations);
+    }
+
+    #[test]
+    fn negated_existential_is_waived() {
+        // "there never lived the rocks" denies the act — coherent.
+        let r = check(
+            &["there", "never", "lived", "the", "rocks"],
+            vec![Adverb, Adverb, VerbPast, Determiner, NounPl],
+        );
+        if let Some(r) = r {
+            assert!(r.plausible, "negated existential must be waived: {:?}", r.violations);
+        }
+    }
+
+    #[test]
+    fn vp_coordination_shares_the_subject() {
+        // "the rock gleams and sleeps" — the second conjunct has no subject of
+        // its own; it borrows the first clause's and is judged against it.
+        let r = check(
+            &["the", "rock", "gleams", "and", "sleeps"],
+            vec![Determiner, NounSg, VerbSg, Conjunction, VerbSg],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations[0].contains("sleep"), "{:?}", r.violations);
+    }
+
+    #[test]
+    fn oblique_noun_is_not_the_subject_head() {
+        // "the owner of the rock sleeps" — the owner sleeps; the PP-internal
+        // rock must not claim the verb.
+        let r = check(
+            &["the", "owner", "of", "the", "rock", "sleeps"],
+            vec![Determiner, NounSg, Preposition, Determiner, NounSg, VerbSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "oblique noun must not be the subject: {:?}", r.violations);
+    }
+
+    #[test]
+    fn passive_subject_is_the_patient_not_the_agent() {
+        // "the story is told" — a passive participle takes no agent check; the
+        // extended lemma table ("told" → tell) must not turn this into a
+        // violation.
+        let r = check(
+            &["the", "story", "is", "told"],
+            vec![Determiner, NounSg, VerbBe, VerbPast],
+        );
+        if let Some(r) = r {
+            assert!(r.plausible, "passive subject is a patient: {:?}", r.violations);
+        }
+        // A coordinated participle sharing the auxiliary is passive too.
+        let r = check(
+            &["the", "bread", "is", "baked", "and", "eaten"],
+            vec![Determiner, NounSg, VerbBe, VerbPast, Conjunction, VerbPast],
+        );
+        if let Some(r) = r {
+            assert!(r.plausible, "shared-aux passive conjunct: {:?}", r.violations);
+        }
+    }
+
+    #[test]
+    fn perfect_participle_is_an_agent_predication() {
+        // "the rock has eaten" — a perfect keeps its agent subject, so the
+        // participle lemma ("eaten" → eat) drives the animacy check.
+        let r = check(
+            &["the", "rock", "has", "eaten"],
+            vec![Determiner, NounSg, Auxiliary, VerbPast],
+        )
+        .unwrap();
+        assert!(!r.plausible && r.violations[0].contains("eat"), "{:?}", r.violations);
     }
 }

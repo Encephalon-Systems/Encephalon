@@ -125,6 +125,14 @@ fn main() {
         "rope", "shoe", "hat", "coat", "ring", "coin", "key", "box", "bag",
         "hammer", "nail", "wheel", "ladder", "bucket", "broom", "candle", "pillow",
         "blanket", "towel", "mountain", "valley", "desert", "cloud", "shadow",
+        // Every inanimate noun the generator's fill pools can produce — a miss
+        // here surfaces directly in generated output.
+        "book", "car", "house", "day", "time", "hand", "eye", "water",
+        "room", "word", "place", "life", "thing", "way", "year", "night",
+        "morning", "mind", "world", "city", "school", "job", "name", "story",
+        "fact", "idea", "question", "answer", "problem", "dream", "heart",
+        "voice", "sun", "moon", "tree", "road", "table", "chair", "letter",
+        "phone", "garden", "light", "moment", "thought", "feeling",
     ];
     let mut cov_flag = 0;
     let mut cov_miss = 0;
@@ -144,6 +152,35 @@ fn main() {
         }
     }
     println!("coverage: {cov_flag} flagged / {cov_miss} missed\n");
+
+    // Clause-aware predications, existential inversion, passives, perfects.
+    println!("-- clause/inversion/voice: should FLAG --");
+    for s in [
+        "the man sleeps because the rock thinks",
+        "the woman sang and the table listened",
+        "there live the free stones",
+        "the rock gleams and sleeps",
+        "the rock has eaten",
+        // small clause: the embedded subject claims the embedded verb
+        // (a verb with a noun homograph like "dream" would tag as a noun
+        // here, so use an unambiguous one)
+        "the man watched the rock eat",
+    ] {
+        report(&validator, &analyzer, s, true);
+    }
+    println!("-- clause/inversion/voice: should NOT flag --");
+    for s in [
+        "the story he loves is old",
+        "the owner of the rock sleeps",
+        "the story is told",
+        "the bread is baked and eaten",
+        "there live three dogs",
+        "there never lived the stones",
+        "the rock never sleeps and the man eats",
+    ] {
+        report(&validator, &analyzer, s, false);
+    }
+    println!();
 
     let probes = [
         // expected-implausible (should flag)

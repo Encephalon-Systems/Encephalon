@@ -27,6 +27,7 @@ pub(crate) use nouns::{NounCategory, categorized_nouns};
 // Re-exported so the POS noun loader can fill tagging gaps from the dictionary
 // rather than a parallel hand-maintained word list.
 pub(crate) use nouns::headwords as noun_headwords;
+pub(crate) use nouns::definitions as noun_definitions;
 
 use std::collections::HashMap;
 use once_cell::sync::Lazy;

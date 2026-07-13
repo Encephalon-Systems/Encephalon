@@ -26,6 +26,11 @@ pub fn load_nouns(lexicon: &mut Lexicon) {
     // lexicon had as verb-only ("the attack", "a challenge", "his experience").
     homograph_nouns::load(lexicon);
 
+    // Step 1.7: derive animacy for thesaurus-only nouns from their definitions
+    // ("voice", "stone", "job" never pass through a sublexicon's tagging).
+    // Runs after the sublexicons so their authoritative Animate tags win.
+    tag_thesaurus_animacy();
+
     // Step 2: load irregular plurals (men, children, etc.)
     load_irregular_plurals(lexicon);
 
@@ -54,6 +59,46 @@ fn load_thesaurus_gap_nouns(lexicon: &mut Lexicon) {
             continue; // already taggable as a noun
         }
         lexicon.add_word(word, WordType::NounSg);
+    }
+}
+
+/// Tag the animacy of thesaurus nouns the semantic checker cannot otherwise
+/// resolve, deriving it from their definition text: a definition that
+/// describes a living being ("a person who repairs wooden structures") marks
+/// the word animate, anything else — things, places, concepts — inanimate.
+///
+/// Strictly a gap-filler: any word the checker already has an opinion on
+/// (sublexicon registry tag, semantic-field map, WordNet taxonomy) is skipped,
+/// because the registry is consulted first at check time and a heuristic tag
+/// would shadow the stronger signal in both directions — "chair" (a known
+/// artifact whose definition mentions "a seat for one person") must not turn
+/// animate, and a species defined without a marker word must not turn
+/// inanimate. For the true blanks this fills ("voice", "stone", "job"), a
+/// falsely animate tag merely draws no opinion, so the marker list leans
+/// generous.
+fn tag_thesaurus_animacy() {
+    use crate::lexicon::semantics::has_animacy_opinion;
+    const ANIMATE_MARKERS: &[&str] = &[
+        "person", "people", "someone", "somebody", "human", "animal",
+        "creature", "being", "mammal", "bird", "fish", "insect", "reptile",
+        "rodent", "primate", "deity", "spirit", "monarch", "ruler",
+        "officer", "official", "member", "leader", "worker", "professional",
+        "expert", "specialist", " who ", " man ", " woman ", " child",
+    ];
+    for (word, def) in crate::lexicon::thesaurus::noun_definitions() {
+        if !word.bytes().all(|b| b.is_ascii_lowercase()) {
+            continue; // multi-word / hyphenated → never a subject head token
+        }
+        if has_animacy_opinion(word) {
+            continue; // a real signal exists — never shadow it
+        }
+        let d = def.to_lowercase();
+        let a = if ANIMATE_MARKERS.iter().any(|m| d.contains(m)) {
+            animacy::Animacy::Animate
+        } else {
+            animacy::Animacy::Inanimate
+        };
+        animacy::tag(word, a);
     }
 }
 
