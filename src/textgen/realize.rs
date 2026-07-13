@@ -136,7 +136,16 @@ const NO_OBJECT_VERBS: &[&str] = &[
     "walk", "work", "dance", "travel", "swim", "jump", "climb", "talk",
     "speak", "live", "stay", "grow", "eat", "drink", "read", "write", "sing",
     "play", "watch", "learn", "move", "change", "start", "stop", "follow",
-    "answer", "help", "cook", "paint",
+    "answer", "help", "cook", "paint", "fall", "rise", "shine",
+];
+
+/// Verbs an INANIMATE subject can perform without reading anomalous. The
+/// sense checker deliberately has no opinion on agentive-but-idiomatic verbs
+/// ("the engine drives"), so "old snow cooked her soup" sailed through — the
+/// realizer must respect animacy at composition time instead.
+const INANIMATE_SUBJECT_VERBS: &[&str] = &[
+    "move", "stop", "start", "change", "grow", "stay", "work", "wait",
+    "open", "close", "stand", "fall", "rise", "shine",
 ];
 
 /// Everyday verbs whose object may be a PERSON ("loved a therapist",
@@ -185,6 +194,27 @@ const PLACE_NOUNS: &[&str] = &[
     "house", "room", "garden", "city", "school", "road", "park", "kitchen",
     "market", "office", "village", "farm", "beach", "library", "station",
     "forest", "field", "bridge", "corner", "window",
+];
+
+/// Preposition-compatible place subsets: "under the bridge" reads right where
+/// "under a park" doesn't. Prepositions not listed take any PLACE noun.
+const UNDER_PLACES: &[&str] = &["table", "bridge", "tree", "window", "roof"];
+const IN_PLACES: &[&str] = &[
+    "house", "room", "garden", "city", "kitchen", "office", "village",
+    "library", "park", "market", "forest", "field",
+];
+const ON_PLACES: &[&str] = &["table", "road", "bridge", "wall", "beach", "corner", "farm"];
+const AT_PLACES: &[&str] = &[
+    "school", "market", "station", "beach", "office", "corner", "library", "park",
+];
+
+/// Physical/descriptive adjectives safe for places and inanimate subjects —
+/// no emotions ("happy rain", "sad bridge") or character traits ("brave
+/// closet").
+const PHYSICAL_ADJS: &[&str] = &[
+    "big", "small", "old", "new", "warm", "cold", "bright", "dark", "quiet",
+    "clean", "dirty", "empty", "full", "little", "great", "long", "nice",
+    "beautiful", "fresh", "soft", "heavy", "light",
 ];
 
 /// Role/abstract nouns for predicate position after a be-form ("was a
@@ -241,11 +271,12 @@ fn np_has_det(skeleton: &[WordType], i: usize) -> bool {
 }
 
 /// The grammatical role of the noun slot at `i`, decided by what the NP hangs
-/// off: a preposition makes it an oblique, a be-form a predicate, any other
+/// off: a preposition makes it an oblique (index of the preposition kept, so
+/// the place noun can be chosen to fit it), a be-form a predicate, any other
 /// verb its direct object.
 enum NounRole {
     Object(usize),
-    Oblique,
+    Oblique(usize),
     Predicate,
     Other,
 }
@@ -260,10 +291,56 @@ fn noun_role(skeleton: &[WordType], i: usize) -> NounRole {
         return NounRole::Other;
     }
     match skeleton[j - 1] {
-        Preposition => NounRole::Oblique,
+        Preposition => NounRole::Oblique(j - 1),
         VerbBe => NounRole::Predicate,
         VerbSg | VerbPl | VerbBase | VerbPast | VerbIng => NounRole::Object(j - 1),
         _ => NounRole::Other,
+    }
+}
+
+/// Whether the verb slot at `i` is governed by an INANIMATE noun subject —
+/// the nearest preceding subject-ish slot, already realized in `out`.
+/// Pronouns and proper nouns draw no restriction.
+fn inanimate_subject(skeleton: &[WordType], out: &[String], i: usize) -> bool {
+    use WordType::*;
+    (0..i)
+        .rev()
+        .find(|&j| {
+            matches!(
+                skeleton[j],
+                NounSg | NounPl | ProperNoun | PronounSubj | PronounSg3
+            )
+        })
+        .is_some_and(|j| matches!(skeleton[j], NounSg | NounPl) && !is_animate_noun(&out[j]))
+}
+
+/// Draw a verb from `pool`, restricted to inanimate-safe lemmas when the
+/// subject is a thing ("the snow fell", never "the snow cooked her soup").
+fn verb_from<R: Rng>(pool: &[String], inanimate: bool, fallback: &str, rng: &mut R) -> String {
+    if inanimate {
+        let safe: Vec<&String> = pool
+            .iter()
+            .filter(|w| {
+                lemma_candidates(w)
+                    .iter()
+                    .any(|l| INANIMATE_SUBJECT_VERBS.contains(&l.as_str()))
+            })
+            .collect();
+        if let Some(w) = safe.choose(rng) {
+            return (*w).clone();
+        }
+    }
+    from(pool, fallback, rng)
+}
+
+/// Place nouns compatible with the (already-realized) preposition at `p`.
+fn places_for(prep: &str) -> &'static [&'static str] {
+    match prep {
+        "under" => UNDER_PLACES,
+        "in" => IN_PLACES,
+        "on" => ON_PLACES,
+        "at" => AT_PLACES,
+        _ => PLACE_NOUNS,
     }
 }
 
@@ -471,14 +548,17 @@ impl Realizer {
                             // Bare locatives are only idiomatic after at/in
                             // ("at home", but never "under home") — any other
                             // preposition takes a bare plural place instead.
-                            NounRole::Oblique if bare => {
-                                if matches!(out.last().map(String::as_str), Some("at") | Some("in")) {
+                            // Determined obliques pick a place compatible with
+                            // their preposition ("under the bridge", never
+                            // "under a park").
+                            NounRole::Oblique(p) if bare => {
+                                if matches!(out[p].as_str(), "at" | "in") {
                                     pick(BARE_LOCATIVES, rng)
                                 } else {
-                                    pluralize(&pick(PLACE_NOUNS, rng))
+                                    pluralize(&pick(places_for(&out[p]), rng))
                                 }
                             }
-                            NounRole::Oblique => pick(PLACE_NOUNS, rng),
+                            NounRole::Oblique(p) => pick(places_for(&out[p]), rng),
                             NounRole::Predicate if bare => pick(&["trouble", "art", "music"], rng),
                             NounRole::Predicate => pick(PREDICATE_NOUNS, rng),
                             NounRole::Other if bare => pick(MASS_SUBJECTS, rng),
@@ -515,7 +595,7 @@ impl Realizer {
                                     None => from(&self.noun_pl, "boys", rng),
                                 }
                             }
-                            NounRole::Oblique => pluralize(&pick(PLACE_NOUNS, rng)),
+                            NounRole::Oblique(p) => pluralize(&pick(places_for(&out[p]), rng)),
                             NounRole::Predicate => pluralize(&pick(PREDICATE_NOUNS, rng)),
                             NounRole::Other => from(&self.noun_pl, "boys", rng),
                         }
@@ -530,34 +610,88 @@ impl Realizer {
                     pick(&["he", "she", "it"], rng)
                 }
                 PronounObj => pick(&["them", "him", "her", "us", "me", "it"], rng),
-                Adjective => from(&self.adj, "big", rng),
+                Adjective => {
+                    // Emotion/character adjectives only suit sentient heads;
+                    // places and inanimate subjects take physical ones ("the
+                    // quiet bridge", never "the sad bridge" / "happy rain").
+                    let mut h = i + 1;
+                    while h < skeleton.len() && matches!(skeleton[h], Adjective | Number | Ordinal)
+                    {
+                        h += 1;
+                    }
+                    let head =
+                        (h < skeleton.len() && matches!(skeleton[h], NounSg | NounPl)).then_some(h);
+                    let physical = match head {
+                        Some(hh) if Some(hh) == subject_idx => !animate_subject,
+                        Some(hh) => matches!(noun_role(skeleton, hh), NounRole::Oblique(_)),
+                        _ => false,
+                    };
+                    if physical {
+                        pick(PHYSICAL_ADJS, rng)
+                    } else {
+                        from(&self.adj, "big", rng)
+                    }
+                }
                 Adverb => {
                     let mut w = from(&self.adv, "quickly", rng);
-                    // A fronted negative adverb demands inversion ("Never did
-                    // they…") which these skeletons never supply.
-                    if i == 0 && w == "never" {
+                    // "never" only works directly before a verb ("they never
+                    // played") — fronted it demands inversion, post-verbally
+                    // it reads archaic ("see us never").
+                    if w == "never"
+                        && !(i > 0
+                            && matches!(
+                                next,
+                                Some(VerbSg | VerbPl | VerbBase | VerbPast | VerbIng | VerbBe)
+                            ))
+                    {
                         w = "often".to_string();
                     }
                     w
                 }
                 // Verb slots choose by object lookahead, so an obligatorily-
                 // transitive verb is never stranded ("the defendants may
-                // like.") and no-object slots stay natural ("they waited").
-                VerbSg => from(self.verb_sg.for_slot(object_follows(skeleton, i)), "sees", rng),
-                VerbPl => from(self.verb_pl.for_slot(object_follows(skeleton, i)), "see", rng),
-                VerbBase => from(self.verb_base.for_slot(object_follows(skeleton, i)), "see", rng),
+                // like.") and no-object slots stay natural ("they waited") —
+                // and by subject animacy, so things only do thing-verbs.
+                VerbSg => verb_from(
+                    self.verb_sg.for_slot(object_follows(skeleton, i)),
+                    inanimate_subject(skeleton, &out, i),
+                    "sees",
+                    rng,
+                ),
+                VerbPl => verb_from(
+                    self.verb_pl.for_slot(object_follows(skeleton, i)),
+                    inanimate_subject(skeleton, &out, i),
+                    "see",
+                    rng,
+                ),
+                VerbBase => verb_from(
+                    self.verb_base.for_slot(object_follows(skeleton, i)),
+                    inanimate_subject(skeleton, &out, i),
+                    "see",
+                    rng,
+                ),
                 // A past form directly after a be-form is a PASSIVE participle:
                 // its surface subject is the underlying object, so it must be a
-                // transitive verb ("is watched", never "is listened").
+                // transitive verb ("is watched", never "is listened") — and the
+                // subject is the patient, so no animacy restriction applies.
                 VerbPast => {
-                    let obj = if i > 0 && matches!(skeleton[i - 1], VerbBe) {
-                        ObjKind::Thing
+                    if i > 0 && matches!(skeleton[i - 1], VerbBe) {
+                        from(self.verb_past.for_slot(ObjKind::Thing), "walked", rng)
                     } else {
-                        object_follows(skeleton, i)
-                    };
-                    from(self.verb_past.for_slot(obj), "walked", rng)
+                        verb_from(
+                            self.verb_past.for_slot(object_follows(skeleton, i)),
+                            inanimate_subject(skeleton, &out, i),
+                            "walked",
+                            rng,
+                        )
+                    }
                 }
-                VerbIng => from(self.verb_ing.for_slot(object_follows(skeleton, i)), "walking", rng),
+                VerbIng => verb_from(
+                    self.verb_ing.for_slot(object_follows(skeleton, i)),
+                    inanimate_subject(skeleton, &out, i),
+                    "walking",
+                    rng,
+                ),
                 // After a modal the copula is uninflected: "may be stopping",
                 // never "may was stopping".
                 VerbBe if i > 0 && matches!(skeleton[i - 1], Auxiliary) => "be".to_string(),
@@ -645,12 +779,16 @@ fn head_noun_plural(skeleton: &[WordType], i: usize) -> bool {
 }
 
 /// Index of the clause's subject head noun: the first NounSg/NounPl that appears
-/// before the first verb. Returns None when no noun precedes a verb (e.g. a
-/// pronoun subject, or a fragment), in which case no slot is animacy-biased.
+/// before the first verb — skipping a possessor ("my robin's conclusion": the
+/// HEAD noun after the apostrophe is the subject, and it, not the possessor,
+/// should get the animacy bias). Returns None when no noun precedes a verb
+/// (e.g. a pronoun subject, or a fragment), in which case no slot is
+/// animacy-biased.
 fn subject_noun_index(skeleton: &[WordType]) -> Option<usize> {
     use WordType::*;
     for (i, t) in skeleton.iter().enumerate() {
         match t {
+            NounSg | NounPl if matches!(skeleton.get(i + 1), Some(Apostrophe)) => continue,
             NounSg | NounPl => return Some(i),
             VerbSg | VerbPl | VerbBase | VerbPast | VerbBe => return None,
             _ => {}
