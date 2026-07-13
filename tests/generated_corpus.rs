@@ -106,13 +106,23 @@ fn prev_is_verb(types: &[WordType], i: usize) -> bool {
 /// subject at `i`: VerbPl forces a plural subject ("they eat"), VerbSg/VerbBe a
 /// singular one ("he eats"/"he is"). Scans only to the end of the clause.
 fn pronoun_subject_plural(types: &[WordType], i: usize) -> bool {
-    // Mirror the matcher's agreement walk exactly: it checks the FIRST
+    // A directly-following finite-use VerbBase ("they make them") demands a
+    // plural subject: the validator's pronoun-verb agreement check rejects
+    // "he make". An auxiliary in between ("he will make") lifts that, and the
+    // adverb skip mirrors the check's own skip.
+    let mut j = i + 1;
+    while j < types.len() && matches!(types[j], WordType::Adverb) {
+        j += 1;
+    }
+    if matches!(types.get(j), Some(WordType::VerbBase)) {
+        return true;
+    }
+    // Otherwise mirror the matcher's agreement walk: it checks the FIRST
     // VerbSg/VerbPl/VerbBe slot after the subject — anywhere in the pattern,
     // crossing conjunctions, and never checking a VerbBase (subjunctive /
     // post-auxiliary base form) — so the pronoun must agree with that same
     // verb. E.g. [P, VerbBase, Conj, Conj, P, VerbPl] needs "they" (the walk's
-    // first checked verb is the VerbPl), while [P, VerbBase, Conj, P, VerbSg]
-    // needs "he".
+    // first checked verb is the VerbPl).
     for t in &types[i + 1..] {
         match t {
             WordType::VerbPl => return true,
@@ -308,6 +318,17 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             }
         }
         let word = match t {
+            // A conjunction slot right before "3sg pronoun + base/plural verb" is
+            // a mandative-subjunctive complementizer ("they suggest THAT he eat",
+            // "it is crucial THAT she leave") — the validator's pronoun-verb
+            // agreement check only licenses "he eat" behind "that"/"lest", so a
+            // coordinator fill ("and he eat") can never validate.
+            Conjunction
+                if matches!(next, Some(PronounSg3))
+                    && matches!(types.get(i + 2), Some(VerbPl) | Some(VerbBase)) =>
+            {
+                "that".to_string()
+            }
             // A PronounSubj right after a verb is ambiguous: it is the clause's
             // object (an object pronoun like "them" validates via the transitive
             // sibling pattern — note "it" re-tags PronounSubj here and reads as an

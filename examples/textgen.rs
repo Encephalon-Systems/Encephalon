@@ -21,6 +21,7 @@ mod textgen;
 
 // Include the quarantined Markdown reader the same way (pure std, no extra deps).
 #[path = "../src/markdown/mod.rs"]
+#[allow(dead_code)] // each example uses a different subset of the vendored module
 mod markdown;
 
 use lexicon_grammaticae::patterns::init_patterns;

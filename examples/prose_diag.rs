@@ -9,6 +9,7 @@
 // successful probe reveals the POS they need. Output is grouped per file.
 
 #[path = "../src/markdown/mod.rs"]
+#[allow(dead_code)] // each example uses a different subset of the vendored module
 mod markdown;
 
 use std::collections::BTreeMap;

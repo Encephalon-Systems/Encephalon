@@ -21,27 +21,27 @@ mod color {
         }
     }
     
-    pub fn cyan(text: &str) -> Colored {
+    pub fn cyan(text: &str) -> Colored<'_> {
         Colored { text, color: "\x1b[36m" }
     }
-    
-    pub fn green(text: &str) -> Colored {
+
+    pub fn green(text: &str) -> Colored<'_> {
         Colored { text, color: "\x1b[32m" }
     }
-    
-    pub fn red(text: &str) -> Colored {
+
+    pub fn red(text: &str) -> Colored<'_> {
         Colored { text, color: "\x1b[31m" }
     }
-    
-    pub fn yellow(text: &str) -> Colored {
+
+    pub fn yellow(text: &str) -> Colored<'_> {
         Colored { text, color: "\x1b[33m" }
     }
-    
-    pub fn bold(text: &str) -> Colored {
+
+    pub fn bold(text: &str) -> Colored<'_> {
         Colored { text, color: "\x1b[1m" }
     }
-    
-    pub fn dim(text: &str) -> Colored {
+
+    pub fn dim(text: &str) -> Colored<'_> {
         Colored { text, color: "\x1b[2m" }
     }
 }
@@ -49,12 +49,9 @@ mod color {
 #[derive(Debug, Hash, Eq, PartialEq, Clone)]
 enum IssueType {
     InvalidStart,
-    MissingPunctuation,
     SuspiciousSequence,
-    DuplicatePattern,
     TooShort,
     TooLong,
-    UnknownWordType,
     InvalidEnding,
     MissingSubject,
     MissingVerb,
@@ -64,12 +61,9 @@ impl std::fmt::Display for IssueType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             IssueType::InvalidStart => write!(f, "INVALID_START"),
-            IssueType::MissingPunctuation => write!(f, "MISSING_PUNCTUATION"),
             IssueType::SuspiciousSequence => write!(f, "SUSPICIOUS_SEQUENCE"),
-            IssueType::DuplicatePattern => write!(f, "DUPLICATE"),
             IssueType::TooShort => write!(f, "TOO_SHORT"),
             IssueType::TooLong => write!(f, "TOO_LONG"),
-            IssueType::UnknownWordType => write!(f, "UNKNOWN_TYPE"),
             IssueType::InvalidEnding => write!(f, "INVALID_ENDING"),
             IssueType::MissingSubject => write!(f, "MISSING_SUBJECT"),
             IssueType::MissingVerb => write!(f, "MISSING_VERB"),
@@ -366,6 +360,15 @@ fn print_report(report: &DiagnosticReport) {
     }
     println!();
     
+    // Most common slot types across all patterns
+    println!("🧩 TOP SLOT TYPES");
+    let mut slot_types: Vec<(&String, &usize)> = report.slot_type_frequency.iter().collect();
+    slot_types.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    for (slot_type, count) in slot_types.iter().take(15) {
+        println!("   {}: {}", slot_type, count);
+    }
+    println!();
+
     // Patterns by length
     println!("📏 PATTERNS BY LENGTH");
     let mut lengths: Vec<(&usize, &usize)> = report.patterns_by_length.iter().collect();

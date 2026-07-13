@@ -45,8 +45,20 @@ pub fn classify(word: &str) -> BulkPos {
     {
         return BulkPos::Adjective;
     }
+    // -est words in the bulk list are almost all superlatives (happiest,
+    // smartest, coldest). The handful of true -est nouns collide only by
+    // spelling, so they are pinned by exact match like the -ate sets.
+    if ends("est") && !NOUN_EST.contains(&word) {
+        return BulkPos::Adjective;
+    }
     BulkPos::Noun
 }
+
+/// `-est` words that are nouns (or proper names), not superlative adjectives.
+const NOUN_EST: &[&str] = &[
+    "almagest", "bequest", "bucharest", "budapest", "conquest", "ernest",
+    "everest", "glotest", "harvest", "incest", "keywest", "midwest", "unrest",
+];
 
 /// True when an `-ate` word is a chemistry noun (a salt/ester/ion or a lab
 /// product) rather than a verb. Detection is by unambiguous multi-character

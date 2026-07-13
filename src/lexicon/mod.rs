@@ -366,6 +366,8 @@ impl Lexicon {
             noun_type
         } else if let Some(verb_type) = tag_verb_dynamically(self, word) {
             verb_type
+        } else if let Some(adj_type) = adjectives::detect_adjective_inflection(self, word) {
+            adj_type
         } else if numbers::is_number(word) {
             WordType::Number
         } else if word.contains('-')
@@ -1568,6 +1570,27 @@ impl Lexicon {
                         return vt;
                     }
                 }
+                // Adjective/verb homograph right after the subject pronoun with a
+                // noun phrase following is the clause's verb ("you open the door",
+                // "they clean the room") — a bare adjective can't sit there.
+                let next_opens_np = next_word.map_or(false, |nw| {
+                    self.has_type(nw, &WordType::Determiner)
+                        || self.has_type(nw, &WordType::PronounObj)
+                        || self.has_type(nw, &WordType::NounSg)
+                        || self.has_type(nw, &WordType::NounPl)
+                        || matches!(self.get_type_dynamic(nw), WordType::NounSg | WordType::NounPl)
+                });
+                if !has_noun
+                    && types.iter().any(|t| *t == WordType::Adjective)
+                    && next_opens_np
+                {
+                    if let Some(vt) = types.iter()
+                        .find(|t| matches!(t, WordType::VerbBase | WordType::VerbPl | WordType::VerbSg))
+                        .cloned()
+                    {
+                        return vt;
+                    }
+                }
             }
 
             // After Auxiliary → prefer VerbBe first (for "will be", "can be"),
@@ -1584,6 +1607,32 @@ impl Lexicon {
                     return vt;
                 }
             }
+            // ── Bare locative goal after a verb stays nominal/adverbial ──
+            // "go home", "flew abroad": the marginal verb sense of these words
+            // ("to home in on") never directly follows another verb, so keep the
+            // serial-verb preference below from verbifying them.
+            const BARE_LOCATIVES: [&str; 8] = [
+                "home", "downtown", "abroad", "overseas",
+                "upstairs", "downstairs", "indoors", "outdoors",
+            ];
+            if BARE_LOCATIVES.contains(&word) {
+                let prev_is_verb = self.has_type(prev, &WordType::VerbBase)
+                    || self.has_type(prev, &WordType::VerbPl)
+                    || self.has_type(prev, &WordType::VerbSg)
+                    || self.has_type(prev, &WordType::VerbPast);
+                if prev_is_verb {
+                    if types.iter().any(|t| *t == WordType::Adverb) {
+                        return WordType::Adverb;
+                    }
+                    if let Some(nt) = types.iter()
+                        .find(|t| matches!(t, WordType::NounSg | WordType::NounPl))
+                        .cloned()
+                    {
+                        return nt;
+                    }
+                }
+            }
+
             // After VerbBase (but not after VerbBe) → prefer verb form.
             if self.has_type(prev, &WordType::VerbBase)
                 && !self.has_type(prev, &WordType::VerbBe)
@@ -2108,8 +2157,39 @@ impl Lexicon {
             subject_is_plural = Some(false);
         }
 
+        // Whether the CURRENT clause already has a verb slot: a conjunction after
+        // that point starts a new clause (see the reset below); a conjunction
+        // before it merely coordinates noun phrases ("the boy and the girl eat"),
+        // whose compound-subject plural must survive.
+        let mut clause_saw_verb = false;
+
         while si < slots.len() && wi < words.len() {
             let actual = resolved[wi].clone();
+
+            // Clause boundary: a conjunction after the clause's verb starts a NEW
+            // clause, so agreement restarts per clause — "they eat and he eats"
+            // must not key the first subject to the second clause's verb. The
+            // complementizers "that"/"lest"/"whether" are exempt: they can head a
+            // mandative-subjunctive clause ("they suggest that he EAT"), whose
+            // base-form verb must not be agreement-checked against its subject.
+            if slots[si].word_type == WordType::Conjunction
+                && clause_saw_verb
+                && !matches!(words[wi].to_lowercase().as_str(), "that" | "lest" | "whether")
+            {
+                subject_word = None;
+                subject_is_plural = None;
+                verb_found = false;
+                saw_auxiliary = false;
+                pp_object_pending = false;
+                clause_saw_verb = false;
+            }
+            if matches!(slots[si].word_type,
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
+                | WordType::VerbPast | WordType::VerbBe | WordType::VerbIng
+                | WordType::Auxiliary)
+            {
+                clause_saw_verb = true;
+            }
 
             // Track any VerbPast/Auxiliary slot seen so far — after these, base form is correct.
             if matches!(slots[si].word_type, WordType::VerbPast | WordType::Auxiliary) {

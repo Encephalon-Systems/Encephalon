@@ -2104,6 +2104,41 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let do_have_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_do_have_agreement(&words, &tagged)
+        } else {
+            None
+        };
+        let demonstrative_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_demonstrative_agreement(&words, &tagged)
+        } else {
+            None
+        };
+        let double_article_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_double_article(&words, &tagged)
+        } else {
+            None
+        };
+        let double_comparative_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_double_comparative(&words, &tagged)
+        } else {
+            None
+        };
+        let object_pronoun_subject_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_object_pronoun_subject(&words, &tagged)
+        } else {
+            None
+        };
+        let pronoun_verb_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_pronoun_verb_agreement(&words, &tagged)
+        } else {
+            None
+        };
+        let relative_agreement_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_relative_agreement(&words, &tagged)
+        } else {
+            None
+        };
 
         // Collect grammar issues
         let mut grammar_issues = Vec::new();
@@ -2122,7 +2157,20 @@ impl<'a> Validator<'a> {
                 grammar_issues.push(format!("Did you mean: \"{}\"?", s));
             }
         }
-        for opt in [&modal_issue, &pronoun_issue, &be_agreement_issue, &prep_case_issue, &serial_verb_issue] {
+        for opt in [
+            &modal_issue,
+            &pronoun_issue,
+            &be_agreement_issue,
+            &prep_case_issue,
+            &serial_verb_issue,
+            &do_have_issue,
+            &demonstrative_issue,
+            &double_article_issue,
+            &double_comparative_issue,
+            &object_pronoun_subject_issue,
+            &pronoun_verb_issue,
+            &relative_agreement_issue,
+        ] {
             if let Some((issue, suggestion)) = opt {
                 grammar_issues.push(issue.clone());
                 if let Some(s) = suggestion {
@@ -2143,6 +2191,13 @@ impl<'a> Validator<'a> {
                 || be_agreement_issue.is_some()
                 || prep_case_issue.is_some()
                 || serial_verb_issue.is_some()
+                || do_have_issue.is_some()
+                || demonstrative_issue.is_some()
+                || double_article_issue.is_some()
+                || double_comparative_issue.is_some()
+                || object_pronoun_subject_issue.is_some()
+                || pronoun_verb_issue.is_some()
+                || relative_agreement_issue.is_some()
             {
                 ValidationResult::Error
             } else {
@@ -2307,6 +2362,13 @@ impl<'a> Validator<'a> {
             // A duration/measure phrase is acceptable even after an intransitive
             // verb ("wait a minute", "slept eight hours"), so don't flag those.
             if Self::object_head_is_temporal(words, tags, j) {
+                continue;
+            }
+
+            // A bare locative goal noun functions adverbially ("go home",
+            // "walked downtown") — only the determiner-less noun reads that way,
+            // so "go the home" would still be flagged.
+            if Self::bare_locative_at(words, tags, j) {
                 continue;
             }
 
@@ -2667,6 +2729,399 @@ impl<'a> Validator<'a> {
         None
     }
 
+    /// Detect a 3rd-person-singular pronoun subject with an unagreeing "do" or
+    /// "have", e.g. "he do not know" (contractions are expanded before checks,
+    /// so "he don't know" arrives in this shape) or "she have seen the movie"
+    /// (should be "does" / "has"). Restricted to he/she/it: singular NOUNS may
+    /// take notional plural agreement ("the staff have decided"), and any
+    /// intervening auxiliary breaks the pair ("she must have gone" is fine
+    /// because "must", not "she", precedes "have").
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_do_have_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 1..words.len() {
+            let w = words[i].to_lowercase();
+            let corrected = match w.as_str() {
+                "do" => "does",
+                "have" => "has",
+                _ => continue,
+            };
+            // The subject must directly precede (skipping adverbs), and must be
+            // one of the unambiguously 3rd-singular pronouns.
+            let mut subj = None;
+            for j in (0..i).rev() {
+                if tags[j] == Adverb {
+                    continue;
+                }
+                if matches!(words[j].to_lowercase().as_str(), "he" | "she" | "it") {
+                    subj = Some(words[j].to_lowercase());
+                }
+                break;
+            }
+            let Some(sw) = subj else { continue };
+            // Inverted operator: a subject pronoun right AFTER the do/have
+            // ("they like it, do they") means the preceding pronoun was the
+            // matrix object, not this verb's subject — skip.
+            let mut k = i + 1;
+            while k < tags.len() && tags[k] == Adverb {
+                k += 1;
+            }
+            if k < tags.len() && matches!(tags[k], PronounSubj | PronounSg3) {
+                continue;
+            }
+            let mut fixed = words.to_vec();
+            fixed[i] = corrected.to_string();
+            return Some((
+                format!("subject '{sw}' disagrees with '{w}' — use '{corrected}'"),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// Detect a demonstrative whose number contradicts its head noun: "this
+    /// cats", "these cat", "those dog". Adjectives/numbers between the
+    /// demonstrative and the head are skipped ("these small cat"). "that" is
+    /// deliberately excluded — as a complementizer it legitimately precedes a
+    /// plural noun ("I know that dogs run fast"), and mis-resolution there
+    /// would cause false rejects.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_demonstrative_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 0..words.len() {
+            let w = words[i].to_lowercase();
+            let demonstrative_plural = match w.as_str() {
+                "this" => false,
+                "these" | "those" => true,
+                _ => continue,
+            };
+            if tags[i] != Determiner {
+                continue; // "these are small" — pronoun use, no head noun
+            }
+            let mut j = i + 1;
+            while j < tags.len() && matches!(tags[j], Adjective | Number | Ordinal) {
+                j += 1;
+            }
+            if j >= tags.len() {
+                continue;
+            }
+            let corrected = match (tags[j].clone(), demonstrative_plural) {
+                (NounPl, false) => "these",
+                (NounSg, true) if w == "these" => "this",
+                (NounSg, true) => "that",
+                _ => continue,
+            };
+            let mut fixed = words.to_vec();
+            fixed[i] = corrected.to_string();
+            return Some((
+                format!(
+                    "demonstrative '{w}' disagrees with the noun '{}' — use '{corrected}'",
+                    words[j].to_lowercase()
+                ),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// Detect two adjacent articles ("the the cat", "a the dog"), which are
+    /// never grammatical. Only the literal articles a/an/the are considered so
+    /// quantifier + article sequences ("all the cats") stay untouched.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_double_article(words: &[String], _tags: &[WordType]) -> Option<(String, Option<String>)> {
+        let is_article = |w: &str| matches!(w, "a" | "an" | "the");
+        for i in 0..words.len().saturating_sub(1) {
+            let w1 = words[i].to_lowercase();
+            let w2 = words[i + 1].to_lowercase();
+            if is_article(&w1) && is_article(&w2) {
+                let mut fixed = words.to_vec();
+                fixed.remove(i);
+                return Some((
+                    format!("doubled article '{w1} {w2}' — use one article"),
+                    Some(Self::recapitalize(&fixed)),
+                ));
+            }
+        }
+        None
+    }
+
+    /// Detect a double comparative/superlative: "more taller", "most fastest",
+    /// "less bigger", "more better". Matched against an explicit list of
+    /// frequent inflected forms rather than an -er/-est suffix heuristic, so
+    /// base adjectives that merely end in -er/-est ("eager", "honest",
+    /// "clever") can never misfire.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_double_comparative(words: &[String], _tags: &[WordType]) -> Option<(String, Option<String>)> {
+        const COMPARATIVES: &[&str] = &[
+            "better", "worse", "farther", "further", "elder", "taller", "shorter",
+            "faster", "slower", "bigger", "smaller", "larger", "older", "younger",
+            "newer", "longer", "stronger", "weaker", "higher", "lower", "nicer",
+            "wider", "deeper", "cheaper", "richer", "poorer", "happier", "easier",
+            "earlier", "later", "greater", "lesser", "fewer", "hotter", "colder",
+            "warmer", "cooler", "harder", "softer", "lighter", "heavier", "darker",
+            "brighter", "cleaner", "dirtier", "safer", "closer", "nearer",
+            "simpler", "smarter", "louder", "quieter", "kinder", "prettier",
+            "uglier", "luckier", "funnier", "busier", "healthier", "wealthier",
+            "wiser", "braver", "calmer", "slower", "quicker", "thicker", "thinner",
+            "tighter", "looser", "sadder", "angrier",
+        ];
+        const SUPERLATIVES: &[&str] = &[
+            "best", "worst", "farthest", "furthest", "eldest", "tallest",
+            "shortest", "fastest", "slowest", "biggest", "smallest", "largest",
+            "oldest", "youngest", "newest", "longest", "strongest", "weakest",
+            "highest", "lowest", "nicest", "widest", "deepest", "cheapest",
+            "richest", "poorest", "happiest", "easiest", "earliest", "latest",
+            "greatest", "least", "hottest", "coldest", "warmest", "coolest",
+            "hardest", "softest", "lightest", "heaviest", "darkest", "brightest",
+            "cleanest", "dirtiest", "safest", "closest", "nearest", "simplest",
+            "smartest", "loudest", "quietest", "kindest", "prettiest", "ugliest",
+            "luckiest", "funniest", "busiest", "healthiest", "wealthiest",
+            "wisest", "bravest", "calmest", "quickest", "thickest", "thinnest",
+            "tightest", "loosest", "saddest", "angriest",
+        ];
+        for i in 0..words.len().saturating_sub(1) {
+            let w1 = words[i].to_lowercase();
+            let w2 = words[i + 1].to_lowercase();
+            let doubled = match w1.as_str() {
+                "more" | "less" => COMPARATIVES.contains(&w2.as_str()),
+                "most" | "least" => SUPERLATIVES.contains(&w2.as_str()),
+                _ => false,
+            };
+            if doubled {
+                let mut fixed = words.to_vec();
+                fixed.remove(i);
+                return Some((
+                    format!("double comparative '{w1} {w2}' — '{w2}' is already inflected"),
+                    Some(Self::recapitalize(&fixed)),
+                ));
+            }
+        }
+        None
+    }
+
+    /// Detect an object pronoun in sentence-initial subject position followed
+    /// by a finite verb: "him walked to the store", "me saw the dog" (should
+    /// be "he" / "I"). "her"/"it"/"you" are ambiguous (possessive / case-
+    /// neutral) and left alone.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_object_pronoun_subject(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        if words.len() < 2 {
+            return None;
+        }
+        let corrected = match words[0].to_lowercase().as_str() {
+            "me" => "I",
+            "him" => "he",
+            "us" => "we",
+            "them" => "they",
+            _ => return None,
+        };
+        // The next content token (one adverb allowed) must be a finite verb.
+        let mut j = 1;
+        if j < tags.len() && tags[j] == Adverb {
+            j += 1;
+        }
+        if j >= tags.len()
+            || !matches!(tags[j], VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary)
+        {
+            return None;
+        }
+        let mut fixed = words.to_vec();
+        fixed[0] = corrected.to_string();
+        Some((
+            format!(
+                "'{}' is an object pronoun used as the subject — use '{corrected}'",
+                words[0].to_lowercase()
+            ),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// Detect a personal subject pronoun paired with a finite verb of the wrong
+    /// number, anywhere in the sentence — main or embedded clause: "he go to
+    /// school", "if he go home", "because they runs", "the book that she write".
+    /// Pronoun-only on purpose: noun subjects (notional plurals like "the staff
+    /// are") are left to the matcher's agreement walk. An intervening auxiliary
+    /// breaks the pair ("he must go" is untouched), and be-forms are handled by
+    /// `check_be_agreement`.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_pronoun_verb_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 0..words.len() {
+            if !matches!(tags[i], PronounSubj | PronounSg3) {
+                continue;
+            }
+            let p = words[i].to_lowercase();
+            let third_sg = matches!(p.as_str(), "he" | "she" | "it");
+            let non_third = matches!(p.as_str(), "i" | "you" | "we" | "they");
+            if !third_sg && !non_third {
+                continue;
+            }
+            // The verb must directly follow the pronoun (adverbs/negators may
+            // intervene) — anything else means the pronoun isn't this verb's
+            // subject.
+            let mut j = i + 1;
+            while j < tags.len()
+                && (tags[j] == Adverb || matches!(words[j].to_lowercase().as_str(), "not" | "never"))
+            {
+                j += 1;
+            }
+            if j >= tags.len() {
+                continue;
+            }
+            // Left context: the nearest non-adverb token before the pronoun.
+            let mut k = i;
+            let left = loop {
+                if k == 0 {
+                    break None;
+                }
+                k -= 1;
+                if tags[k] == Adverb || matches!(words[k].to_lowercase().as_str(), "not" | "never") {
+                    continue;
+                }
+                break Some(k);
+            };
+            // Subject-operator inversion licenses the base form ("will he eat",
+            // "rarely does he eat", "little did he know") — skip.
+            if let Some(k) = left {
+                if matches!(tags[k], Auxiliary | VerbSg | VerbPl | VerbPast | VerbBe) {
+                    continue;
+                }
+            }
+            // Mandative/subjunctive clause: "suggest that he eat", "lest he
+            // fail", "it is crucial that she leave" take the base form. A NOUN
+            // before "that" is a relative clause instead ("the book that she
+            // write IS long") — still flagged, unless the that-clause ends the
+            // sentence (appositive subjunctive: "on condition that he eat").
+            let subjunctive = left.is_some_and(|k| {
+                if tags[k] != Conjunction {
+                    return false;
+                }
+                match words[k].to_lowercase().as_str() {
+                    "lest" => true,
+                    "that" => {
+                        let noun_before = k > 0 && matches!(tags[k - 1], NounSg | NounPl);
+                        !noun_before
+                            || !tags[j + 1..].iter().any(|t| {
+                                matches!(t, VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary)
+                            })
+                    }
+                    _ => false,
+                }
+            });
+            let v = words[j].to_lowercase();
+            // Semi-modal negation: "he dare not speak", "she need not worry" —
+            // bare "dare"/"need" is the modal-like form and takes no -s.
+            if matches!(v.as_str(), "dare" | "need")
+                && words.get(j + 1).is_some_and(|w| w.to_lowercase() == "not")
+            {
+                continue;
+            }
+            let (issue, fixed_verb) = match tags[j] {
+                VerbPl | VerbBase if third_sg => {
+                    if subjunctive {
+                        continue;
+                    }
+                    (
+                        format!("'{p}' takes the third-person singular verb form, not '{v}'"),
+                        Self::third_sg_of_base(&v),
+                    )
+                }
+                VerbSg if non_third => (
+                    format!("'{p}' takes the plain verb form, not '{v}'"),
+                    Self::base_of_3sg(&v),
+                ),
+                _ => continue,
+            };
+            let mut fixed = words.to_vec();
+            fixed[j] = fixed_verb;
+            return Some((issue, Some(Self::recapitalize(&fixed))));
+        }
+        None
+    }
+
+    /// Detect a relative pronoun whose verb disagrees with the antecedent noun:
+    /// "the woman who sing is happy", "the man that walk is tall". Only fires
+    /// when the noun, the relative pronoun, and a finite verb are adjacent
+    /// (adverbs/negators allowed before the verb) — a following subject pronoun
+    /// means a complementizer clause ("the book that she wrote"), which is
+    /// skipped.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_relative_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 1..words.len() {
+            if !matches!(words[i].to_lowercase().as_str(), "who" | "which" | "that") {
+                continue;
+            }
+            let ante_sg = match tags[i - 1] {
+                NounSg => true,
+                NounPl => false,
+                _ => continue,
+            };
+            let mut j = i + 1;
+            while j < tags.len()
+                && (tags[j] == Adverb || matches!(words[j].to_lowercase().as_str(), "not" | "never"))
+            {
+                j += 1;
+            }
+            if j >= tags.len() {
+                continue;
+            }
+            let v = words[j].to_lowercase();
+            let (issue, fixed_verb) = match tags[j] {
+                VerbPl | VerbBase if ante_sg => (
+                    format!(
+                        "the relative clause verb '{v}' must agree with its singular antecedent '{}'",
+                        words[i - 1].to_lowercase()
+                    ),
+                    Self::third_sg_of_base(&v),
+                ),
+                VerbSg if !ante_sg => (
+                    format!(
+                        "the relative clause verb '{v}' must agree with its plural antecedent '{}'",
+                        words[i - 1].to_lowercase()
+                    ),
+                    Self::base_of_3sg(&v),
+                ),
+                _ => continue,
+            };
+            let mut fixed = words.to_vec();
+            fixed[j] = fixed_verb;
+            return Some((issue, Some(Self::recapitalize(&fixed))));
+        }
+        None
+    }
+
+    /// Best-effort 3rd-person-singular form of a base verb, for a readable
+    /// suggestion ("go" → "goes", "try" → "tries", "watch" → "watches").
+    fn third_sg_of_base(w: &str) -> String {
+        match w {
+            "have" => return "has".to_string(),
+            "do" => return "does".to_string(),
+            _ => {}
+        }
+        let bytes = w.as_bytes();
+        if let Some(stem) = w.strip_suffix('y') {
+            let before = stem.as_bytes().last().copied();
+            if !matches!(before, Some(b'a') | Some(b'e') | Some(b'i') | Some(b'o') | Some(b'u')) {
+                return format!("{stem}ies");
+            }
+        }
+        for suf in ["s", "sh", "ch", "x", "z", "o"] {
+            if w.ends_with(suf) && !bytes.is_empty() {
+                return format!("{w}es");
+            }
+        }
+        format!("{w}s")
+    }
+
     /// Whether the noun phrase beginning at `start` is headed by a time/measure
     /// noun (used to exempt "wait a minute"-style duration objects).
     fn object_head_is_temporal(words: &[String], tags: &[WordType], start: usize) -> bool {
@@ -2681,6 +3136,19 @@ impl<'a> Validator<'a> {
             k += 1;
         }
         k < words.len() && TEMPORAL.contains(&words[k].as_str())
+    }
+
+    /// Whether the token at `at` is a bare locative-goal noun ("go home",
+    /// "walked downtown"). Unlike the temporal exemption this requires the noun
+    /// itself at `at` — a determiner or adjective first means a real NP object
+    /// ("go the home" stays flagged).
+    fn bare_locative_at(words: &[String], tags: &[WordType], at: usize) -> bool {
+        const LOCATIVE: &[&str] = &[
+            "home", "downtown", "abroad", "overseas", "upstairs", "downstairs",
+            "indoors", "outdoors", "north", "south", "east", "west",
+        ];
+        matches!(tags[at], WordType::NounSg | WordType::NounPl)
+            && LOCATIVE.contains(&words[at].as_str())
     }
 
     /// Join lowercased words into a sentence with a capitalized first letter.

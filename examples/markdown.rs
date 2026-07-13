@@ -15,6 +15,7 @@
 
 // Pull in the sealed module without touching src/lib.rs.
 #[path = "../src/markdown/mod.rs"]
+#[allow(dead_code)] // each example uses a different subset of the vendored module
 mod markdown;
 
 use std::path::Path;

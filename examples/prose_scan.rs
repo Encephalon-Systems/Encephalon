@@ -9,6 +9,7 @@
 // a rejected sentence whose every token is known is a grammar-pattern gap.
 
 #[path = "../src/markdown/mod.rs"]
+#[allow(dead_code)] // each example uses a different subset of the vendored module
 mod markdown;
 
 use std::collections::BTreeMap;
@@ -206,14 +207,13 @@ fn main() {
     // mass actually is (and thus which validator generalization pays off).
     if mode == "buckets" {
         let stride: usize = maxval.max(2); // reuse the 3rd arg as stride
-        let STRIDE = stride;
         let mut all: Vec<&String> = Vec::new();
         for (_p, doc) in &files { all.extend(doc.sentences.iter()); }
         let mut tally: BTreeMap<&str, u32> = BTreeMap::new();
         let mut samples: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         let (mut rej, mut rej_known) = (0u32, 0u32);
         for (i, s) in all.iter().enumerate() {
-            if i % STRIDE != 0 { continue; }
+            if i % stride != 0 { continue; }
             if s.split_whitespace().count() < 6 { continue; }
             if matches!(v.validate(s).result, ValidationResult::Valid) { continue; }
             rej += 1;
@@ -235,7 +235,7 @@ fn main() {
             let v = samples.entry(cat).or_default();
             if v.len() < 8 { v.push(s.to_string()); }
         }
-        println!("BUCKETS (stride {STRIDE}): {rej} rejected full sentences, {rej_known} all-known\n");
+        println!("BUCKETS (stride {stride}): {rej} rejected full sentences, {rej_known} all-known\n");
         let mut rows: Vec<(&&str, &u32)> = tally.iter().collect();
         rows.sort_by(|a, b| b.1.cmp(a.1));
         for (cat, c) in &rows {

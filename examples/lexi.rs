@@ -912,7 +912,7 @@ fn print_help() {
     }
     println!("  {} - Show available grammar patterns", ":patterns".yellow());
     println!("  {} - Show pattern count", ":count".yellow());
-    println!("  {} - Define a word (definitions, synonyms, antonyms, related)", ":define <word>".yellow());
+    println!("  {} - Define a word (definitions, synonyms, antonyms, related; alias :lookup)", ":define <word>".yellow());
     println!("  {} - Algebra & calculus (diff, integrate, solve, lim, taylor)", ":calc <expr>".yellow());
     println!();
     println!("{}", "💡 THINGS TO TRY".bold().green());
