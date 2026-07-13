@@ -44,6 +44,15 @@ pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
     // single-word topics so a trailing clause doesn't masquerade as a topic.
     if let Some(target) = text::query_target(&lower) {
         if !target.contains(' ') {
+            // A plural mention should hit the singular entry ("tell me about
+            // dogs" → dog) before giving up.
+            for singular in singular_candidates(&target) {
+                if !lexicon.define(&singular).is_empty() {
+                    if let Some(r) = answer(lexicon, &lower.replace(&target, &singular)) {
+                        return r;
+                    }
+                }
+            }
             return format!("I don't have an entry for \"{}\" yet.", target);
         }
     }
@@ -65,6 +74,22 @@ pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
 
 /// Try to answer `input` from the knowledge bases. Returns the reply text, or
 /// None when the input isn't a recognised query this engine can answer.
+/// Singular candidates for a plural surface form ("dogs" → dog, "stories" →
+/// story), most-specific rule first. Empty when the word doesn't look plural.
+fn singular_candidates(word: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(stem) = word.strip_suffix("ies") {
+        out.push(format!("{stem}y"));
+    }
+    if let Some(stem) = word.strip_suffix("es") {
+        out.push(stem.to_string());
+    }
+    if let Some(stem) = word.strip_suffix('s') {
+        out.push(stem.to_string());
+    }
+    out
+}
+
 pub fn answer(lexicon: &Lexicon, input: &str) -> Option<String> {
     let lower = normalize(input);
     if lower.is_empty() {

@@ -26,6 +26,7 @@ use colored::*;
 use rand::Rng;
 
 use lexicon_grammaticae::lexicon::semantics::CoherenceChecker;
+use lexicon_grammaticae::lexicon::thesaurus;
 use lexicon_grammaticae::{answer, init_patterns, Lexicon, Validator, WordType};
 
 use convo::guard::Understanding;
@@ -87,7 +88,7 @@ fn main() {
         }
         if matches!(input.to_lowercase().as_str(), "quit" | "exit" | ":quit" | ":q") {
             // Even the farewell is self-composed.
-            speak(&textgen_model, &realizer, &validator, &mut rng, "Goodbye —", 1);
+            speak(&textgen_model, &realizer, &validator, &mut rng, "Goodbye —", 1, None);
             break;
         }
 
@@ -107,10 +108,21 @@ fn main() {
         if is_grammar_feedback(&rule_reply) {
             // The rules had no real conversational content (a bare statement or a
             // non-parse). Rather than grade the user's grammar, Lexi answers in a
-            // sentence it composes itself, framed to the dialogue act.
+            // sentence it composes itself, framed to the dialogue act — and
+            // grounded in the turn's TOPIC when the knowledge base knows one.
             let act = understanding.and_then(Understanding::confident_act);
             let (lead, count) = frame_for(act);
-            speak(&textgen_model, &realizer, &validator, &mut rng, lead, count);
+            let topic = topic_of(&lexicon, input);
+            speak(&textgen_model, &realizer, &validator, &mut rng, lead, count, topic);
+        } else if rule_reply == "Tell me more about that." {
+            // The reflective fallback carries no content — when the turn named
+            // a topic the dictionary knows, say something true about it first.
+            match topic_of(&lexicon, input)
+                .and_then(|t| say_about(&t, &validator, &mut rng))
+            {
+                Some(s) => print_reply(&format!("{s} {rule_reply}")),
+                None => print_reply(&rule_reply),
+            }
         } else {
             print_reply(&rule_reply);
         }
@@ -118,7 +130,10 @@ fn main() {
 }
 
 /// Compose `count` fresh sentences and print them behind a short `lead` framing,
-/// so the whole reply is Lexi's own generated language.
+/// so the whole reply is Lexi's own generated language. When the turn carried a
+/// TOPIC the knowledge base knows, the first sentence is composed FROM that
+/// knowledge (intent-driven) rather than sampled at random — and it clears the
+/// same validator + sense gate as everything else.
 fn speak<R: Rng>(
     model: &textgen::train::InferModel,
     realizer: &textgen::realize::Realizer,
@@ -126,11 +141,18 @@ fn speak<R: Rng>(
     rng: &mut R,
     lead: &str,
     count: usize,
+    topic: Option<Topic>,
 ) {
     let mut parts = Vec::new();
-    for _ in 0..count {
-        if let Some(s) = generate(model, realizer, validator, rng) {
+    if let Some(t) = topic {
+        if let Some(s) = say_about(&t, validator, rng) {
             parts.push(s);
+        }
+    }
+    while parts.len() < count {
+        match generate(model, realizer, validator, rng) {
+            Some(s) => parts.push(s),
+            None => break,
         }
     }
     let body = if parts.is_empty() {
@@ -139,6 +161,161 @@ fn speak<R: Rng>(
         parts.join(" ")
     };
     print_reply(&format!("{lead} {body}"));
+}
+
+// ── Intent: ground the reply in a topic instead of a random skeleton ────────
+//
+// The free generator speaks grammatically but about nothing in particular. The
+// intent layer inverts the pipeline: pick the TOPIC noun from the user's turn,
+// ask the knowledge base what it actually knows about it (taxonomy hypernyms,
+// synonyms, its semantic kind), compose candidate sentences from that
+// knowledge, and keep the first that clears the usual gate. So "i like music"
+// draws "Music is an art." — a sentence that is both well-formed and TRUE.
+
+/// A topic and what the dictionary knows about it.
+struct Topic {
+    /// Singular surface form ("dog", "music").
+    word: String,
+    entry: thesaurus::LexicalEntry,
+    /// Mass/abstract nouns take no article ("Music is an art", not "A music…").
+    mass: bool,
+}
+
+/// Extract the turn's topic: the LAST alphabetic token the lexicon knows as a
+/// noun and the dictionary has an entry for (topics tend to sit at the end of
+/// a statement: "i like music", "tell me about dogs").
+fn topic_of(lexicon: &Lexicon, input: &str) -> Option<Topic> {
+    let tokens: Vec<String> = input
+        .split_whitespace()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_ascii_alphabetic())
+                .to_lowercase()
+        })
+        .filter(|w| w.len() >= 3)
+        .collect();
+    // Two passes: prefer the last noun the taxonomy can CLASSIFY (a hypernym
+    // statement beats a personal frame — "i saw a tiger at the zoo" should
+    // pick the tiger, not the zoo), then settle for any noun with an entry.
+    for require_taxonomy in [true, false] {
+        for tok in tokens.iter().rev() {
+            // Singularize a plural mention so the lookup and the composed
+            // sentences use the lemma ("dogs" → dog).
+            let singular = if lexicon.has_type(tok, &WordType::NounSg) {
+                tok.clone()
+            } else if lexicon.has_type(tok, &WordType::NounPl) {
+                let s = tok
+                    .strip_suffix("ies")
+                    .map(|st| format!("{st}y"))
+                    .or_else(|| tok.strip_suffix("es").map(str::to_string))
+                    .or_else(|| tok.strip_suffix('s').map(str::to_string))
+                    .unwrap_or_else(|| tok.clone());
+                if lexicon.has_type(&s, &WordType::NounSg) { s } else { continue }
+            } else {
+                continue;
+            };
+            let Some(entry) = thesaurus::lookup(&singular) else { continue };
+            let has_taxonomy = !entry.hypernyms.is_empty() || !entry.ancestors.is_empty();
+            if require_taxonomy && !has_taxonomy {
+                continue;
+            }
+            if !has_taxonomy && entry.synonyms().is_empty() {
+                continue; // the dictionary has nothing to SAY about it
+            }
+            let mass = is_mass_topic(&singular);
+            return Some(Topic { word: singular, entry, mass });
+        }
+    }
+    None
+}
+
+/// Whether a topic reads as a mass/abstract noun (no indefinite article).
+fn is_mass_topic(word: &str) -> bool {
+    use lexicon_grammaticae::lexicon::semantics::{get_semantic_field, SemanticField::*};
+    matches!(
+        get_semantic_field(word),
+        Liquid | Emotion | Thought | Quality | Quantity | Time | Weather
+            | Education | Work | Law | Medicine
+    ) || matches!(
+        word,
+        "music" | "art" | "water" | "food" | "bread" | "rice" | "snow" | "rain"
+            | "furniture" | "equipment" | "clothing" | "jewelry" | "cutlery" | "luggage"
+    )
+}
+
+/// "a" or "an" by leading sound (first-letter approximation).
+fn article(word: &str) -> &'static str {
+    match word.chars().next() {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    }
+}
+
+/// Compose one sentence ABOUT the topic from what the dictionary knows,
+/// returning the first candidate that clears the validator + sense gate.
+/// Candidates, in rough order of substance:
+///   1. taxonomy:  "A dog is an animal." / "Music is an art."
+///   2. synonym:   "Valor means courage."
+///   3. personal:  "I like music." / "I like the garden."
+fn say_about<R: Rng>(topic: &Topic, validator: &Validator, rng: &mut R) -> Option<String> {
+    let t = &topic.word;
+    let mut candidates: Vec<String> = Vec::new();
+
+    // Taxonomy statements — immediate hypernyms first, then ancestors.
+    let mut kinds: Vec<&String> = topic.entry.hypernyms.iter().collect();
+    kinds.extend(topic.entry.ancestors.iter());
+    kinds.retain(|k| !k.contains(' ') && k.as_str() != t);
+    kinds.dedup();
+    if let Some(k) = kinds.first() {
+        // The hypernym needs its own mass check: "A sofa is furniture",
+        // never "a furniture".
+        let kind = if is_mass_topic(k) {
+            (*k).clone()
+        } else {
+            format!("{} {k}", article(k))
+        };
+        if topic.mass {
+            candidates.push(format!("{t} is {kind}"));
+        } else {
+            candidates.push(format!("{} {t} is {kind}", article(t)));
+        }
+    }
+
+    // Synonym gloss — single-token synonyms only.
+    if let Some(syn) = topic
+        .entry
+        .synonyms()
+        .iter()
+        .find(|s| !s.contains(' ') && s.as_str() != t)
+    {
+        candidates.push(format!("{t} means {syn}"));
+    }
+
+    // Personal frames — always sayable, lowest substance.
+    if topic.mass {
+        candidates.push(format!("i like {t}"));
+        candidates.push(format!("we love {t}"));
+    } else {
+        candidates.push(format!("i like the {t}"));
+        candidates.push(format!("i saw {} {t} today", article(t)));
+    }
+
+    let coherence = CoherenceChecker::new();
+    candidates.into_iter().find_map(|s| {
+        if !validator.is_valid(&s) {
+            return None;
+        }
+        let words: Vec<String> = s.split_whitespace().map(str::to_string).collect();
+        let tags = validator.get_tags(&s);
+        if tags.len() == words.len() {
+            if let Some(res) = coherence.check_tagged(&words, &tags) {
+                if !res.plausible {
+                    return None;
+                }
+            }
+        }
+        let _ = rng; // candidates are ordered by substance, not sampled
+        Some(capitalize(&s))
+    })
 }
 
 /// The canned grammar-feedback lines `answer::reply` falls back to when a turn
