@@ -60,6 +60,12 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("impcoord_vbase_adv_conj_subj_aux_be_adj", vec![
         r(VerbBase), r(Adverb), r(Conjunction), r(PronounSubj), r(Auxiliary), r(VerbBe), r(Adjective),
     ], s.clone());
+    // ... with an adverbial predicate ("Hurry up or we will be late" — "late"
+    // deliberately resolves as an adverb, and the particle "up" as an adverb
+    // since its spurious VerbPl sense was removed).
+    lexicon.add_pattern_with_purpose("impcoord_vbase_adv_conj_subj_aux_be_adv", vec![
+        r(VerbBase), r(Adverb), r(Conjunction), r(PronounSubj), r(Auxiliary), r(VerbBe), r(Adverb),
+    ], s.clone());
     lexicon.add_pattern_with_purpose("impcoord_vpl_obj_conj_subj_aux_vbase", vec![
         r(VerbPl), r(Determiner), r(NounSg), r(Conjunction), r(PronounSubj), r(Auxiliary), r(VerbBase),
     ], s.clone());

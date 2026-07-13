@@ -851,6 +851,110 @@ impl Lexicon {
             }
         }
 
+        // 0-pn3. Modal-noun homograph after an article. "the will", "a can",
+        //    "the might of armies": an auxiliary cannot follow an article, so
+        //    the noun reading is the only coherent one.
+        for i in 1..words.len() {
+            if ARTICLES.contains(&words[i - 1].as_str())
+                && matches!(tags[i - 1], WordType::Determiner)
+                && matches!(tags[i], WordType::Auxiliary)
+                && can_be_noun(&words[i])
+            {
+                tags[i] = noun_form(&words[i]);
+            }
+        }
+
+        // 0-pn4. Nominal coordination heading. A sentence-initial verb-tagged
+        //    noun homograph followed by a conjunction whose conjunct is a NOUN
+        //    is itself the first nominal conjunct ("Escape and Freedom",
+        //    "Arrest and Survival" — prose headings, not imperatives). Gated on
+        //    the conjunct being a noun so a genuine coordinated imperative
+        //    ("Run and hide") is untouched.
+        if words.len() >= 3
+            && matches!(tags[0], WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+            && matches!(tags[1], WordType::Conjunction)
+            && matches!(tags[2], WordType::NounSg | WordType::NounPl)
+            && can_be_noun(&words[0])
+        {
+            tags[0] = noun_form(&words[0]);
+        }
+
+        // 0-pn5. Compound-noun heading. A sentence-initial VerbBase noun
+        //    homograph directly heading a noun ("War crimes", "Key excerpts")
+        //    is the compound's modifier noun. An imperative with a bare-noun
+        //    object ("Play songs") reads the same shape; both resolutions
+        //    validate (the compound as an NP fragment), and in prose corpora
+        //    the nominal reading is overwhelmingly the intended one.
+        if words.len() == 2
+            && matches!(tags[0], WordType::VerbBase)
+            && matches!(tags[1], WordType::NounSg | WordType::NounPl)
+            && can_be_noun(&words[0])
+        {
+            tags[0] = noun_form(&words[0]);
+        }
+
+        // 0-pn4b. Nominal coordination tail — the mirror of 0-pn4. A FINAL
+        //    verb-tagged noun homograph whose conjunction coordinates it with
+        //    a preceding noun is the second nominal conjunct ("Wife and Kids",
+        //    "Verdict and Sentence").
+        {
+            let n = words.len();
+            if n >= 3
+                && matches!(tags[n - 1], WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+                && matches!(tags[n - 2], WordType::Conjunction)
+                && matches!(tags[n - 3], WordType::NounSg | WordType::NounPl)
+                && can_be_noun(&words[n - 1])
+            {
+                tags[n - 1] = noun_form(&words[n - 1]);
+            }
+        }
+
+        // 0-cmp. Compound tail. A FINAL verb-tagged noun homograph directly
+        //    after a SINGULAR noun cannot be its clause verb (number
+        //    disagreement: "the slave trade", "provenance note", "freedom
+        //    summer") — it is the compound's head noun. VerbSg after NounSg
+        //    ("the dog runs") agrees and is left alone.
+        {
+            let n = words.len();
+            if n >= 2
+                && matches!(tags[n - 1], WordType::VerbBase | WordType::VerbPl)
+                && matches!(tags[n - 2], WordType::NounSg)
+                && can_be_noun(&words[n - 1])
+            {
+                tags[n - 1] = noun_form(&words[n - 1]);
+            }
+        }
+
+        // 0-prep. Verb homograph after a preposition. Prepositions never
+        //    govern a bare finite/base verb (only "to" takes an infinitive),
+        //    so the nominal reading is the coherent one ("at last", "in
+        //    turn", "justice at last").
+        for i in 1..words.len() {
+            if matches!(tags[i - 1], WordType::Preposition)
+                && words[i - 1] != "to"
+                && matches!(tags[i], WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+                && can_be_noun(&words[i])
+            {
+                tags[i] = noun_form(&words[i]);
+            }
+        }
+
+        // 0-neg. Verb homograph after a negated auxiliary. Contraction
+        //    expansion turns "cannot"/"won't" into "<aux> not", and the token
+        //    after "not" is the clause's base verb, never a bare noun
+        //    ("we cannot turn back", "they will not return"). Only fires on a
+        //    noun-tagged verb homograph, so "is not a turn" (det-headed NP) and
+        //    verb-only words are untouched.
+        for i in 2..words.len() {
+            if words[i - 1] == "not"
+                && matches!(tags[i - 2], WordType::Auxiliary)
+                && matches!(tags[i], WordType::NounSg | WordType::NounPl)
+                && can_be_verb(&words[i])
+            {
+                tags[i] = verb_form(&words[i]);
+            }
+        }
+
         // 0. Relative clauses. A relative pronoun (who/which/that/whom) directly
         //    after a noun introduces a clause. When the next word is (or can be) a
         //    verb it is a subject relative ("the dog that barks", "the man who
@@ -1228,13 +1332,33 @@ impl Lexicon {
                     // A candidate sitting directly after a determiner or
                     // attributive adjective is the head of that noun phrase
                     // ("a mother's fight", "the slave power"), not the missing
-                    // predicate — skip it so a verbless NP (a section title)
-                    // stays verbless rather than inventing a verb.
-                    if matches!(tags[i - 1], WordType::Determiner | WordType::Adjective) {
+                    // predicate; one after a conjunction is a coordinated
+                    // conjunct ("Wife and Kids"); one after a preposition is
+                    // that preposition's object ("Justice at Last"). Skip all
+                    // three so a verbless NP (a section title) stays verbless
+                    // rather than inventing a verb.
+                    if matches!(
+                        tags[i - 1],
+                        WordType::Determiner | WordType::Adjective
+                            | WordType::Conjunction | WordType::Preposition
+                    ) {
                         continue;
                     }
                     if is_noun(&tags[i]) && can_be_verb(&words[i]) {
-                        tags[i] = verb_form(&words[i]);
+                        // The invented predicate must AGREE with the subject —
+                        // "the dogs run" (pl+pl) and "the old man walks"
+                        // (sg+sg) promote; a compound tail like "the slave
+                        // trade" (sg subject, plural/base form) does not.
+                        let form = verb_form(&words[i]);
+                        let subj_sg = matches!(tags[subj], WordType::NounSg);
+                        let agrees = match form {
+                            WordType::VerbSg => subj_sg,
+                            WordType::VerbPl | WordType::VerbBase => !subj_sg,
+                            _ => true, // past/participle forms carry no number
+                        };
+                        if agrees {
+                            tags[i] = form;
+                        }
                         break;
                     }
                 }

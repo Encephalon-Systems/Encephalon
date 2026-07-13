@@ -380,7 +380,9 @@ pub static MULTI_DEF_WORDS: Lazy<Vec<MultiDefWord>> = Lazy::new(|| vec![
     // =====================================================
     // COMMON SHORT WORDS (highly ambiguous)
     // =====================================================
-    MultiDefWord::new("up", vec![WordType::Adverb, WordType::Preposition, WordType::Adjective, WordType::VerbPl])
+    // No VerbPl sense: "to up the ante" is real but vanishingly rare, and the
+    // verb reading mis-tagged the particle in "Wake up" (wake:NounSg up:VerbPl).
+    MultiDefWord::new("up", vec![WordType::Adverb, WordType::Preposition, WordType::Adjective])
         .with_frequency(300),
 
     MultiDefWord::new("down", vec![WordType::Adverb, WordType::Preposition, WordType::Adjective, WordType::VerbPl])

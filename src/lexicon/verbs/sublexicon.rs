@@ -489,8 +489,10 @@ fn load_l_verbs(lexicon: &mut Lexicon) {
         "laugh", "launch", "launder", "laurel", "lava", "lavish", "lawn", 
         "lay", "layer", "laze", "leach", "leaf", "leaflet", "league", "leak", "lean",
         "leap", "lease", "leash", "leaven", "lecture", "leech", "leer",
-        "leg", "legacy", "legalize", "legate", "legend", "legislate", "legitimize",
-        "leisure", "lend", "length", "lens", "lent",
+        // Removed noun pollution: leg, legacy, legend, leisure, length, lens
+        // ("legacy:VerbBase" broke every "X and Legacy" heading).
+        "legalize", "legate", "legislate", "legitimize",
+        "lend", "lent",
         "lessen", "lethargize", "letter", "level", "lever",
         "levitate", "levy", "lex", "liaise", "libel", "liberalize", "liberate", "liberty",
         "librate", "license", "lick", "lid", "lieu", "lift", "light", "lighten",
@@ -938,7 +940,8 @@ fn load_u_verbs(lexicon: &mut Lexicon) {
         "unsaddle", "unscrew", "unseal", "unseat", "unsettle", "unshackle", "unshoe",
         "unsnap", "unsnarl", "unstop", "unstrap", "unsubscribe", "untangle", "untie",
         "untighten", "untuck", "untwist", "unveil", "unwind", "unwrap", "unzip", "unyoke",
-        "up", "upbraid", "update", "upend", "upgrade", "upheave", "uphold", "uplift", "upload",
+        // Removed "up" (adverb/particle; its VerbPl reading broke "Wake up").
+        "upbraid", "update", "upend", "upgrade", "upheave", "uphold", "uplift", "upload",
         "upraise", "uproot", "upset", "upshift", "upskill", "upstage", "upturn", "urbanize",
         "urge", "urinate", "use", "usher", "usurp", "utilize", "utter",
     ];
@@ -984,7 +987,8 @@ fn load_w_verbs(lexicon: &mut Lexicon) {
         "whelp", "whet", "whey", "whiff", "while", "whimper", "whine", "whinny", "whip",
         "whippet", "whirl", "whisk", "whisper", "whistle", "whiten", "whittle", "whiz",
         "whodunit", "whomp", "whoop", "whop", "whore", "whorl", "wick", "widen", "widow",
-        "width", "wield", "wife", "wig", "wiggle", "wildcat", "wile", "will",
+        // Removed noun pollution: width, wife
+        "wield", "wig", "wiggle", "wildcat", "wile", "will",
         "willing", "wilt", "wimple", "win", "wince", "winch", "wind", "window", "wine", "wing",
         "wink", "winnow", "winter", "wipe", "wire", "wise", "wish", "wisp", "wist", "wit", "witch",
         "withdraw", "wither", "withhold", "withstand", "witness", "wive", "wobble", "woe",
