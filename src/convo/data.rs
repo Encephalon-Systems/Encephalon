@@ -192,6 +192,14 @@ const S_TEMPLATES: &[&str] = &[
     "the {ns} {vpast} {prep} the {ns}",
     "my {ns} is {adj}",
     "they {vpast} {prep} the {ns}",
+    // Pronoun-subject copulars with a personal tail — absent from the original
+    // set, so "it is soothing to me" was read as THANKS (89%) instead of a
+    // statement.
+    "it is {adj}",
+    "it is {adj} to me",
+    "that is {adj} to me",
+    "it was {adj} for me",
+    "this {ns} is {adj} to me",
 ];
 
 /// Expand one `{..}`-slotted template against the vocab.

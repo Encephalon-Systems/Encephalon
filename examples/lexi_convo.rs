@@ -145,9 +145,11 @@ fn speak<R: Rng>(
 ) {
     let mut parts = Vec::new();
     if let Some(t) = topic {
-        if let Some(s) = say_about(&t, validator, rng) {
-            parts.push(s);
-        }
+        // Fill the whole reply from knowledge about the topic when possible —
+        // a random filler sentence after a grounded one ("Forest means woods.
+        // Certainly my ten mechanics should be by a garden…") re-seeds the
+        // very noise the intent layer exists to remove.
+        parts.extend(say_many(&t, validator, count));
     }
     while parts.len() < count {
         match generate(model, realizer, validator, rng) {
@@ -239,6 +241,7 @@ fn is_mass_topic(word: &str) -> bool {
         word,
         "music" | "art" | "water" | "food" | "bread" | "rice" | "snow" | "rain"
             | "furniture" | "equipment" | "clothing" | "jewelry" | "cutlery" | "luggage"
+            | "nature" | "wildlife" | "scenery" | "weather"
     )
 }
 
@@ -250,22 +253,30 @@ fn article(word: &str) -> &'static str {
     }
 }
 
-/// Compose one sentence ABOUT the topic from what the dictionary knows,
-/// returning the first candidate that clears the validator + sense gate.
-/// Candidates, in rough order of substance:
+/// Compose one sentence ABOUT the topic (the most substantial gated candidate).
+fn say_about<R: Rng>(topic: &Topic, validator: &Validator, _rng: &mut R) -> Option<String> {
+    say_many(topic, validator, 1).into_iter().next()
+}
+
+/// Compose up to `n` DISTINCT sentences about the topic from what the
+/// dictionary knows, each clearing the validator + sense gate. Candidates, in
+/// rough order of substance:
 ///   1. taxonomy:  "A dog is an animal." / "Music is an art."
 ///   2. synonym:   "Valor means courage."
-///   3. personal:  "I like music." / "I like the garden."
-fn say_about<R: Rng>(topic: &Topic, validator: &Validator, rng: &mut R) -> Option<String> {
+///   3. antonym:   "The opposite of courage is cowardice."
+///   4. personal:  "I like music." / "I like the garden."
+fn say_many(topic: &Topic, validator: &Validator, n: usize) -> Vec<String> {
     let t = &topic.word;
     let mut candidates: Vec<String> = Vec::new();
 
-    // Taxonomy statements — immediate hypernyms first, then ancestors.
+    // Taxonomy statements — immediate hypernyms first, then ancestors, so a
+    // two-sentence reply can climb the tree ("A lion is a mammal. A lion is
+    // an animal.").
     let mut kinds: Vec<&String> = topic.entry.hypernyms.iter().collect();
     kinds.extend(topic.entry.ancestors.iter());
     kinds.retain(|k| !k.contains(' ') && k.as_str() != t);
     kinds.dedup();
-    if let Some(k) = kinds.first() {
+    for k in kinds.iter().take(2) {
         // The hypernym needs its own mass check: "A sofa is furniture",
         // never "a furniture".
         let kind = if is_mass_topic(k) {
@@ -290,6 +301,16 @@ fn say_about<R: Rng>(topic: &Topic, validator: &Validator, rng: &mut R) -> Optio
         candidates.push(format!("{t} means {syn}"));
     }
 
+    // Antonym gloss.
+    if let Some(ant) = topic
+        .entry
+        .antonyms()
+        .iter()
+        .find(|s| !s.contains(' ') && s.as_str() != t)
+    {
+        candidates.push(format!("the opposite of {t} is {ant}"));
+    }
+
     // Personal frames — always sayable, lowest substance.
     if topic.mass {
         candidates.push(format!("i like {t}"));
@@ -300,22 +321,26 @@ fn say_about<R: Rng>(topic: &Topic, validator: &Validator, rng: &mut R) -> Optio
     }
 
     let coherence = CoherenceChecker::new();
-    candidates.into_iter().find_map(|s| {
+    let mut out = Vec::new();
+    for s in candidates {
+        if out.len() >= n {
+            break;
+        }
         if !validator.is_valid(&s) {
-            return None;
+            continue;
         }
         let words: Vec<String> = s.split_whitespace().map(str::to_string).collect();
         let tags = validator.get_tags(&s);
         if tags.len() == words.len() {
             if let Some(res) = coherence.check_tagged(&words, &tags) {
                 if !res.plausible {
-                    return None;
+                    continue;
                 }
             }
         }
-        let _ = rng; // candidates are ordered by substance, not sampled
-        Some(capitalize(&s))
-    })
+        out.push(capitalize(&s));
+    }
+    out
 }
 
 /// The canned grammar-feedback lines `answer::reply` falls back to when a turn
