@@ -308,13 +308,36 @@ fn is_clause(skel: &[WordType]) -> bool {
                 _ => {}
             }
         }
-        // Never end a conjunct on a dangling preposition, determiner, or
-        // auxiliary ("…that valley with.", "…on my corner will.").
+        // Never end a conjunct on a dangling preposition, determiner,
+        // auxiliary, or bare copula ("…that valley with.", "…on my corner
+        // will.", "that panther is.").
         if matches!(
             segment.iter().rev().find(|t| !matches!(t, Adverb)),
-            Some(Preposition) | Some(Determiner) | Some(Auxiliary)
+            Some(Preposition) | Some(Determiner) | Some(Auxiliary) | Some(VerbBe)
         ) {
             return false;
+        }
+        // Skeleton-level subject-verb number agreement: a singular subject
+        // with a VerbPl slot (or plural with VerbSg) realizes as "my plumber
+        // play songs" — sometimes the resolver even re-reads such a string as
+        // a different (valid) parse, so it must never be generated at all.
+        // Skipped when an auxiliary intervenes (the base form is correct
+        // there: "the plumber may play").
+        if let Some(s) = segment
+            .iter()
+            .position(|t| matches!(t, NounSg | NounPl | PronounSubj | PronounSg3))
+        {
+            if let Some(vk) = segment[s + 1..]
+                .iter()
+                .position(|t| matches!(t, VerbSg | VerbPl | Auxiliary))
+            {
+                let sg = matches!(segment[s], NounSg | PronounSg3);
+                match segment[s + 1 + vk] {
+                    VerbSg if !sg => return false,
+                    VerbPl if sg => return false,
+                    _ => {} // Auxiliary governs the verb form; no opinion.
+                }
+            }
         }
         // The segment's subject must be a real subject, not a PP-embedded
         // noun ("By snow was old.").

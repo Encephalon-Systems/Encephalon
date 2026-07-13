@@ -467,7 +467,16 @@ impl Realizer {
                                     },
                                 }
                             }
-                            NounRole::Oblique if bare => pick(BARE_LOCATIVES, rng),
+                            // Bare locatives are only idiomatic after at/in
+                            // ("at home", but never "under home") — any other
+                            // preposition takes a bare plural place instead.
+                            NounRole::Oblique if bare => {
+                                if matches!(out.last().map(String::as_str), Some("at") | Some("in")) {
+                                    pick(BARE_LOCATIVES, rng)
+                                } else {
+                                    pluralize(&pick(PLACE_NOUNS, rng))
+                                }
+                            }
                             NounRole::Oblique => pick(PLACE_NOUNS, rng),
                             NounRole::Predicate if bare => pick(&["trouble", "art", "music"], rng),
                             NounRole::Predicate => pick(PREDICATE_NOUNS, rng),

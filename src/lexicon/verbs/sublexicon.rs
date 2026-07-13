@@ -832,7 +832,10 @@ fn load_s_verbs(lexicon: &mut Lexicon) {
         "snuffle", "snuggle", "soak", "soap", "soar", "sob", "sober", "socialize", "sock",
         "socket", "sod", "sodomize", "soften", "soil", "solace", "solarize", "solder",
         "soldier", "sole", "solemnize", "solicit", "solidify", "soliloquize", "solo", "solve",
-        "son", "song", "sonic", "soothe", "sop", "sophisticate", "sorb", "sort", "sough", "soul", "sound", "sour", "source",
+        // Removed noun/adjective pollution: "son", "song", "sonic", "soul"
+        // (mistagged verbs let "…play songs" validate as noun-compound +
+        // "songs:VerbSg", hiding a real agreement violation).
+        "soothe", "sop", "sophisticate", "sorb", "sort", "sough", "sound", "sour", "source",
         "souse", "souvenir", "sow", "space", "spade", "spam", "span", "spangle", "spank",
         "spar", "spare", "spark", "sparkle", "spasm", "spat", "spatchcock",
         "spate", "spatter", "spawn", "spear", "specialize", "specify", "speck", "speckle",
