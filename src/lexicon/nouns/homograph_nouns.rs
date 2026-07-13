@@ -19,6 +19,7 @@
 use super::super::{Lexicon, WordType};
 
 const HOMOGRAPH_NOUNS: &[&str] = &[
+    "abuse", "arrest", "disgrace", "escape", "transfer", "neglect", "misuse",
     "attack", "balance", "battle", "beat", "bid", "boost", "burst", "catch",
     "challenge", "clash", "climb", "clutch", "comment", "conduct", "contact",
     "crash", "credit", "cross", "cry", "cure", "decline", "desire", "dispute",

@@ -925,18 +925,73 @@ impl Lexicon {
             }
         }
 
-        // 0-prep. Verb homograph after a preposition. Prepositions never
-        //    govern a bare finite/base verb (only "to" takes an infinitive),
-        //    so the nominal reading is the coherent one ("at last", "in
-        //    turn", "justice at last").
+        // 0-for. "for" as a preposition. Its conjunction reading ("for he was
+        //    tired") is archaic; after a noun, with no finite clause following,
+        //    "for" heads a PP ("sources for further research", "abuse of power
+        //    for personal protection").
         for i in 1..words.len() {
-            if matches!(tags[i - 1], WordType::Preposition)
-                && words[i - 1] != "to"
+            if words[i] == "for"
+                && matches!(tags[i], WordType::Conjunction)
+                && matches!(tags[i - 1], WordType::NounSg | WordType::NounPl)
+                && !tags[i + 1..].iter().any(|t| {
+                    matches!(
+                        t,
+                        WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBe
+                    )
+                })
+            {
+                tags[i] = WordType::Preposition;
+            }
+        }
+
+        // 0-prep. Verb homograph inside a prepositional phrase. Prepositions
+        //    never govern a bare finite/base verb (only "to" takes an
+        //    infinitive), so the nominal reading is the coherent one ("at
+        //    last", "in turn", "for further research") — looking through
+        //    NP-internal modifiers to the phrase head.
+        for i in 1..words.len() {
+            if !matches!(tags[i - 1], WordType::Preposition) || words[i - 1] == "to" {
+                continue;
+            }
+            let mut j = i;
+            while j < words.len()
+                && matches!(
+                    tags[j],
+                    WordType::Determiner | WordType::Adjective | WordType::Adverb
+                        | WordType::Number | WordType::Ordinal
+                )
+            {
+                j += 1;
+            }
+            if j < words.len()
+                && matches!(tags[j], WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+                && can_be_noun(&words[j])
+            {
+                tags[j] = noun_form(&words[j]);
+            }
+        }
+
+        // 0-adj. Verb homograph directly after an attributive adjective. An
+        //    adjective modifies a nominal, never a bare verb ("temporary
+        //    disgrace", "personal transfer") — retag to the noun reading.
+        for i in 1..words.len() {
+            if matches!(tags[i - 1], WordType::Adjective)
                 && matches!(tags[i], WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
                 && can_be_noun(&words[i])
             {
                 tags[i] = noun_form(&words[i]);
             }
+        }
+
+        // 0-of. Sentence-initial verb homograph heading an of-phrase. No
+        //    imperative takes a bare "of" complement, so "Abuse of power",
+        //    "Use of force" open nominal fragments.
+        if words.len() >= 2
+            && words[1] == "of"
+            && matches!(tags[0], WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+            && can_be_noun(&words[0])
+        {
+            tags[0] = noun_form(&words[0]);
         }
 
         // 0-neg. Verb homograph after a negated auxiliary. Contraction

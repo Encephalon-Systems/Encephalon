@@ -12,7 +12,7 @@
 //   • modal + phrasal-adverb      — "We cannot turn back."
 
 use crate::lexicon::{Lexicon, PatternPurpose, WordType::*};
-use super::r;
+use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
     let vf = PatternPurpose::ValidFragment;
@@ -65,10 +65,62 @@ pub fn load(lexicon: &mut Lexicon) {
     ], vf.clone());
     lexicon.add_pattern_with_purpose("hf_imper_adv_base", vec![
         r(VerbBase), r(Adverb)
-    ], vf);
+    ], vf.clone());
 
     // ── Modal + phrasal adverb sentence ("We cannot turn back.") ─────────────
     lexicon.add_pattern_with_purpose("hf_modal_phrasal_adv", vec![
         r(PronounSubj), r(Auxiliary), r(VerbBase), r(Adverb)
+    ], s.clone());
+
+    // ── Wave 2 (second log round) ────────────────────────────────────────────
+    // NP + PP with plural heads and optional modifiers: "Prosecution of
+    // homosexuals", "Sources for further research" ("further" resolves as an
+    // adverb, hence the optional Adverb slot).
+    lexicon.add_pattern_with_purpose("hf_nounsg_prep_nounpl", vec![
+        r(NounSg), r(Preposition), o(Adjective), o(Adverb), r(NounPl)
+    ], vf.clone());
+    lexicon.add_pattern_with_purpose("hf_nounpl_prep_nounsg", vec![
+        r(NounPl), r(Preposition), o(Adjective), o(Adverb), r(NounSg)
+    ], vf.clone());
+    lexicon.add_pattern_with_purpose("hf_nounpl_prep_nounpl", vec![
+        r(NounPl), r(Preposition), o(Adjective), o(Adverb), r(NounPl)
+    ], vf.clone());
+    // Double PP: "Abuse of power for personal protection".
+    lexicon.add_pattern_with_purpose("hf_np_pp_pp", vec![
+        r(NounSg), r(Preposition), r(NounSg), r(Preposition), o(Adjective), r(NounSg)
+    ], vf.clone());
+    // Compound + participle postmodifier: "Key Positions Held".
+    lexicon.add_pattern_with_purpose("hf_compound_participle", vec![
+        r(NounSg), r(NounPl), r(VerbPast)
+    ], vf.clone());
+    // Reduced relative heading: "Considerations supporting this view".
+    lexicon.add_pattern_with_purpose("hf_nounpl_gerund_np", vec![
+        r(NounPl), r(VerbIng), r(Determiner), r(NounSg)
+    ], vf.clone());
+    // Participle + PP fragment: "Involved in the bureaucratic machinery"
+    // ("bureaucratic" resolves as a noun, so the head is a compound),
+    // "Kidnapped into Slavery" (bare PP object).
+    lexicon.add_pattern_with_purpose("hf_participle_pp", vec![
+        r(VerbPast), r(Preposition), o(Determiner), r(NounSg), o(NounSg)
+    ], vf.clone());
+    // Adjective-led coordination: "Temporary Disgrace and Transfer".
+    lexicon.add_pattern_with_purpose("hf_adj_noun_conj_noun", vec![
+        r(Adjective), r(NounSg), r(Conjunction), r(NounSg)
+    ], vf.clone());
+    // Gerund + object + PP: "Putting survivors on the witness stand".
+    lexicon.add_pattern_with_purpose("hf_gerund_np_pp", vec![
+        r(VerbIng), r(NounPl), r(Preposition), r(Determiner), r(NounSg), o(NounSg)
+    ], vf);
+
+    // Imperative bullets (Sentence purpose): "Identify networks of homosexual
+    // contacts", "Track individuals who moved between cities".
+    lexicon.add_pattern_with_purpose("hf_imp_obj_of_compound", vec![
+        r(VerbBase), r(NounPl), r(Preposition), r(NounSg), r(NounPl)
+    ], s.clone());
+    lexicon.add_pattern_with_purpose("hf_imp_obj_of_pl", vec![
+        r(VerbBase), r(NounPl), r(Preposition), o(Adjective), r(NounPl)
+    ], s.clone());
+    lexicon.add_pattern_with_purpose("hf_imp_obj_whorel", vec![
+        r(VerbBase), r(NounPl), r(PronounSubj), r(VerbPast), r(Preposition), r(NounPl)
     ], s);
 }
