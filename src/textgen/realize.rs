@@ -148,6 +148,20 @@ const INANIMATE_SUBJECT_VERBS: &[&str] = &[
     "open", "close", "stand", "fall", "rise", "shine",
 ];
 
+/// The subset an inanimate subject can do TO something — forces, not
+/// substances ("the storm stopped the game" works; "coffee is closing my
+/// door" doesn't, so open/close and the statives drop out here).
+const INANIMATE_OBJECT_VERBS: &[&str] = &["move", "stop", "start", "change"];
+
+/// Verbs a non-human ANIMAL subject performs naturally — no crafts or
+/// letters ("my cobras painted", "the badger writes a poem" read broken;
+/// humans keep the full pool).
+const ANIMAL_VERBS: &[&str] = &[
+    "eat", "drink", "sleep", "run", "walk", "swim", "jump", "climb", "play",
+    "wait", "sit", "stand", "watch", "see", "follow", "move", "grow", "live",
+    "stay", "travel",
+];
+
 /// Everyday verbs whose object may be a PERSON ("loved a therapist",
 /// "followed me"). Used when the object slot is a pronoun — a thing-verb
 /// there composes nonsense ("our lyricists are cooking me").
@@ -298,33 +312,69 @@ fn noun_role(skeleton: &[WordType], i: usize) -> NounRole {
     }
 }
 
-/// Whether the verb slot at `i` is governed by an INANIMATE noun subject —
-/// the nearest preceding subject-ish slot, already realized in `out`.
-/// Pronouns and proper nouns draw no restriction.
-fn inanimate_subject(skeleton: &[WordType], out: &[String], i: usize) -> bool {
-    use WordType::*;
-    (0..i)
-        .rev()
-        .find(|&j| {
-            matches!(
-                skeleton[j],
-                NounSg | NounPl | ProperNoun | PronounSubj | PronounSg3
-            )
-        })
-        .is_some_and(|j| matches!(skeleton[j], NounSg | NounPl) && !is_animate_noun(&out[j]))
+/// What kind of subject governs a verb slot — decides which verb lemmas fit.
+#[derive(Clone, Copy, PartialEq)]
+enum SubjKind {
+    Any,
+    Inanimate,
+    Animal,
 }
 
-/// Draw a verb from `pool`, restricted to inanimate-safe lemmas when the
-/// subject is a thing ("the snow fell", never "the snow cooked her soup").
-fn verb_from<R: Rng>(pool: &[String], inanimate: bool, fallback: &str, rng: &mut R) -> String {
-    if inanimate {
+/// Whether `word` names a non-human animal, per the semantic-field map
+/// (singularized — "flamingos" → flamingo).
+fn is_animal_noun(word: &str) -> bool {
+    lemma_candidates(word)
+        .iter()
+        .any(|l| get_semantic_field(l) == SemanticField::Animal)
+}
+
+/// The kind of the subject governing the verb slot at `i` — the nearest
+/// preceding subject-ish slot, already realized in `out`. Pronouns and
+/// proper nouns draw no restriction.
+fn subject_kind(skeleton: &[WordType], out: &[String], i: usize) -> SubjKind {
+    use WordType::*;
+    let Some(j) = (0..i).rev().find(|&j| {
+        matches!(
+            skeleton[j],
+            NounSg | NounPl | ProperNoun | PronounSubj | PronounSg3
+        )
+    }) else {
+        return SubjKind::Any;
+    };
+    if !matches!(skeleton[j], NounSg | NounPl) {
+        SubjKind::Any
+    } else if !is_animate_noun(&out[j]) {
+        SubjKind::Inanimate
+    } else if is_animal_noun(&out[j]) {
+        SubjKind::Animal
+    } else {
+        SubjKind::Any
+    }
+}
+
+/// Draw a verb from `pool`, restricted to lemmas the subject kind can perform
+/// ("the snow fell", never "the snow cooked her soup"; "my cobras waited",
+/// never "my cobras painted"; a thing acting ON something must be a force —
+/// "the storm stopped the game", never "coffee is closing my door"). Falls
+/// back to the full pool when the restriction empties it — the sense checker
+/// still has the last word.
+fn verb_from<R: Rng>(
+    pool: &[String],
+    kind: SubjKind,
+    has_object: bool,
+    fallback: &str,
+    rng: &mut R,
+) -> String {
+    let set: Option<&[&str]> = match kind {
+        SubjKind::Any => None,
+        SubjKind::Inanimate if has_object => Some(INANIMATE_OBJECT_VERBS),
+        SubjKind::Inanimate => Some(INANIMATE_SUBJECT_VERBS),
+        SubjKind::Animal => Some(ANIMAL_VERBS),
+    };
+    if let Some(set) = set {
         let safe: Vec<&String> = pool
             .iter()
-            .filter(|w| {
-                lemma_candidates(w)
-                    .iter()
-                    .any(|l| INANIMATE_SUBJECT_VERBS.contains(&l.as_str()))
-            })
+            .filter(|w| lemma_candidates(w).iter().any(|l| set.contains(&l.as_str())))
             .collect();
         if let Some(w) = safe.choose(rng) {
             return (*w).clone();
@@ -623,7 +673,10 @@ impl Realizer {
                         (h < skeleton.len() && matches!(skeleton[h], NounSg | NounPl)).then_some(h);
                     let physical = match head {
                         Some(hh) if Some(hh) == subject_idx => !animate_subject,
-                        Some(hh) => matches!(noun_role(skeleton, hh), NounRole::Oblique(_)),
+                        Some(hh) => matches!(
+                            noun_role(skeleton, hh),
+                            NounRole::Oblique(_) | NounRole::Object(_)
+                        ),
                         _ => false,
                     };
                     if physical {
@@ -651,25 +704,38 @@ impl Realizer {
                 // Verb slots choose by object lookahead, so an obligatorily-
                 // transitive verb is never stranded ("the defendants may
                 // like.") and no-object slots stay natural ("they waited") —
-                // and by subject animacy, so things only do thing-verbs.
-                VerbSg => verb_from(
-                    self.verb_sg.for_slot(object_follows(skeleton, i)),
-                    inanimate_subject(skeleton, &out, i),
-                    "sees",
-                    rng,
-                ),
-                VerbPl => verb_from(
-                    self.verb_pl.for_slot(object_follows(skeleton, i)),
-                    inanimate_subject(skeleton, &out, i),
-                    "see",
-                    rng,
-                ),
-                VerbBase => verb_from(
-                    self.verb_base.for_slot(object_follows(skeleton, i)),
-                    inanimate_subject(skeleton, &out, i),
-                    "see",
-                    rng,
-                ),
+                // and by subject kind, so things and animals only do verbs
+                // they plausibly can.
+                VerbSg => {
+                    let obj = object_follows(skeleton, i);
+                    verb_from(
+                        self.verb_sg.for_slot(obj),
+                        subject_kind(skeleton, &out, i),
+                        obj != ObjKind::None,
+                        "sees",
+                        rng,
+                    )
+                }
+                VerbPl => {
+                    let obj = object_follows(skeleton, i);
+                    verb_from(
+                        self.verb_pl.for_slot(obj),
+                        subject_kind(skeleton, &out, i),
+                        obj != ObjKind::None,
+                        "see",
+                        rng,
+                    )
+                }
+                VerbBase => {
+                    let obj = object_follows(skeleton, i);
+                    verb_from(
+                        self.verb_base.for_slot(obj),
+                        subject_kind(skeleton, &out, i),
+                        obj != ObjKind::None,
+                        "see",
+                        rng,
+                    )
+                }
                 // A past form directly after a be-form is a PASSIVE participle:
                 // its surface subject is the underlying object, so it must be a
                 // transitive verb ("is watched", never "is listened") — and the
@@ -678,20 +744,26 @@ impl Realizer {
                     if i > 0 && matches!(skeleton[i - 1], VerbBe) {
                         from(self.verb_past.for_slot(ObjKind::Thing), "walked", rng)
                     } else {
+                        let obj = object_follows(skeleton, i);
                         verb_from(
-                            self.verb_past.for_slot(object_follows(skeleton, i)),
-                            inanimate_subject(skeleton, &out, i),
+                            self.verb_past.for_slot(obj),
+                            subject_kind(skeleton, &out, i),
+                            obj != ObjKind::None,
                             "walked",
                             rng,
                         )
                     }
                 }
-                VerbIng => verb_from(
-                    self.verb_ing.for_slot(object_follows(skeleton, i)),
-                    inanimate_subject(skeleton, &out, i),
-                    "walking",
-                    rng,
-                ),
+                VerbIng => {
+                    let obj = object_follows(skeleton, i);
+                    verb_from(
+                        self.verb_ing.for_slot(obj),
+                        subject_kind(skeleton, &out, i),
+                        obj != ObjKind::None,
+                        "walking",
+                        rng,
+                    )
+                }
                 // After a modal the copula is uninflected: "may be stopping",
                 // never "may was stopping".
                 VerbBe if i > 0 && matches!(skeleton[i - 1], Auxiliary) => "be".to_string(),

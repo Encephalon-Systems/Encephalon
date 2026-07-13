@@ -262,6 +262,11 @@ fn is_clause(skel: &[WordType]) -> bool {
     if !matches!((subj, verb), (Some(s), Some(v)) if s < v) {
         return false;
     }
+    // Declaratives only: a question word mid-skeleton realizes as a broken
+    // pseudo-relative ("…eating bread what move my plan").
+    if skel.iter().any(|t| matches!(t, QuestionWord)) {
+        return false;
+    }
     for segment in skel.split(|t| matches!(t, Conjunction)) {
         let any_verb = segment
             .iter()
