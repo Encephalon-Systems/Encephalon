@@ -7,8 +7,9 @@
 use burn::backend::{Autodiff, NdArray};
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
-use burn::optim::{AdamConfig, GradientsParams, Optimizer};
+use burn::optim::{decay::WeightDecayConfig, AdamConfig, GradientsParams, Optimizer};
 use burn::record::{FullPrecisionSettings, Recorder};
+use rand::seq::SliceRandom;
 use super::postcard_recorder::PostcardFileRecorder;
 use burn::tensor::{backend::Backend, Int, Tensor, TensorData};
 
@@ -44,9 +45,24 @@ fn feature_tensor<B: Backend>(rows: &[Sample], dim: usize, device: &B::Device) -
     Tensor::<B, 2>::from_data(TensorData::new(flat, [n, dim]), device)
 }
 
-fn label_tensor<B: Backend>(rows: &[Sample], device: &B::Device) -> Tensor<B, 1, Int> {
-    let ys: Vec<i64> = rows.iter().map(|s| s.y).collect();
-    Tensor::<B, 1, Int>::from_data(TensorData::new(ys, [rows.len()]), device)
+/// Gather one shuffled mini-batch (by sample index) into tensors.
+fn batch_tensors<B: Backend>(
+    rows: &[Sample],
+    idx: &[usize],
+    dim: usize,
+    device: &B::Device,
+) -> (Tensor<B, 2>, Tensor<B, 1, Int>) {
+    let n = idx.len();
+    let mut flat = Vec::with_capacity(n * dim);
+    let mut ys = Vec::with_capacity(n);
+    for &i in idx {
+        flat.extend_from_slice(&rows[i].x);
+        ys.push(rows[i].y);
+    }
+    (
+        Tensor::<B, 2>::from_data(TensorData::new(flat, [n, dim]), device),
+        Tensor::<B, 1, Int>::from_data(TensorData::new(ys, [n]), device),
+    )
 }
 
 fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
@@ -97,18 +113,26 @@ where
 
     // Warm start: load prior weights into the fresh net so training continues
     // where the last run left off. A missing/unreadable file is fine — we just
-    // keep the random init.
+    // keep the random init. So is a DIMENSION mismatch (weights saved under an
+    // older feature encoding): loaded records carry their own shapes and would
+    // only blow up mid-forward, so verify before adopting them.
     if let Some(path) = resume {
         let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
         if let Ok(record) = recorder.load(path.into(), &device) {
-            model = model.load_record(record);
+            let loaded = model.clone().load_record(record);
+            if loaded.input_dim() == dim {
+                model = loaded;
+            }
         }
     }
 
-    let mut optim = AdamConfig::new().init();
+    // Weight decay regularizes the (easily-overfit) small MLP; the mini-batch
+    // noise below does the rest.
+    let mut optim = AdamConfig::new()
+        .with_weight_decay(Some(WeightDecayConfig::new(1e-4)))
+        .init();
 
     let x_train = feature_tensor::<TrainBackend>(train, dim, &device);
-    let y_train = label_tensor::<TrainBackend>(train, &device);
     let x_val = feature_tensor::<TrainBackend>(val, dim, &device);
 
     // Keep the best model seen so a late-training overfit can't degrade the
@@ -117,16 +141,32 @@ where
     let mut best_score = f32::NEG_INFINITY;
     let mut stale = 0usize;
 
-    for epoch in 1..=epochs {
-        let logits = model.forward(x_train.clone());
-        let loss = CrossEntropyLossConfig::new()
-            .init(&device)
-            .forward(logits.clone(), y_train.clone());
-        let loss_value = loss.clone().into_scalar();
+    // Mini-batch SGD: shuffled batches converge faster per epoch than one
+    // full-batch step and the gradient noise improves generalization.
+    const BATCH: usize = 256;
+    let mut order: Vec<usize> = (0..train.len()).collect();
+    let mut rng = rand::thread_rng();
+    // The learning rate halves whenever a third of the patience budget passes
+    // without improvement — plateaus get finer steps before early stop fires.
+    let mut cur_lr = lr;
+    let decay_every = (patience / 3).max(1);
 
-        let grads = loss.backward();
-        let grads = GradientsParams::from_grads(grads, &model);
-        model = optim.step(lr, model, grads);
+    for epoch in 1..=epochs {
+        order.shuffle(&mut rng);
+        let mut loss_sum = 0.0f32;
+        let mut batches = 0usize;
+        for idx in order.chunks(BATCH) {
+            let (x, y) = batch_tensors::<TrainBackend>(train, idx, dim, &device);
+            let logits = model.forward(x);
+            let loss = CrossEntropyLossConfig::new().init(&device).forward(logits, y);
+            loss_sum += loss.clone().into_scalar();
+            batches += 1;
+
+            let grads = loss.backward();
+            let grads = GradientsParams::from_grads(grads, &model);
+            model = optim.step(cur_lr, model, grads);
+        }
+        let loss_value = loss_sum / batches.max(1) as f32;
 
         // Evaluate (gradients not needed, but the train backend is fine here).
         let train_acc = accuracy(&model.forward(x_train.clone()), train);
@@ -144,6 +184,9 @@ where
             stale = 0;
         } else {
             stale += 1;
+            if patience > 0 && stale % decay_every == 0 {
+                cur_lr *= 0.5;
+            }
         }
 
         on_epoch(EpochReport {
@@ -197,14 +240,16 @@ pub fn predict_proba(model: &GrammarNet<InferBackend>, rows: &[Vec<f32>], dim: u
 }
 
 /// Load previously-trained weights from `path` (the recorder appends `.postcard`).
-/// Returns `None` if no weights file exists yet. The architecture must match
-/// what `train` produced (input `dim`, hidden `HIDDEN`, 2 classes).
+/// Returns `None` if no weights file exists yet — or if the saved weights were
+/// trained under a different feature dimension (stale encoding), since using
+/// them would panic mid-forward.
 pub fn load(path: &str, dim: usize) -> Option<GrammarNet<InferBackend>> {
     let device = Default::default();
     let model = GrammarNet::<InferBackend>::new(&device, dim, HIDDEN, 2);
     let recorder = PostcardFileRecorder::<FullPrecisionSettings>::new();
     let record = recorder.load(path.into(), &device).ok()?;
-    Some(model.load_record(record))
+    let loaded = model.load_record(record);
+    (loaded.input_dim() == dim).then_some(loaded)
 }
 
 /// Persist the trained weights to `path` (`.postcard` is appended by the recorder).

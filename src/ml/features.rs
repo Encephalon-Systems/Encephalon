@@ -19,8 +19,12 @@
 
 use lexicon_grammaticae::WordType;
 
-/// Number of coarse POS classes.
-pub const NUM_COARSE: usize = 14;
+/// Number of coarse POS classes. Nouns, finite verbs, and subject pronouns are
+/// split by grammatical NUMBER — agreement ("the dogs runs") is the most common
+/// natural negative in the training data, and with a single noun class and a
+/// single verb class it was literally invisible to the model ("the dogs run"
+/// and "the dogs runs" encoded identically).
+pub const NUM_COARSE: usize = 17;
 /// Sequences are padded with START/END pseudo-tokens so first/last position
 /// matters in the bigram features. Token alphabet size = coarse classes + 2.
 const NUM_TOKENS: usize = NUM_COARSE + 2;
@@ -31,7 +35,7 @@ const END: usize = NUM_COARSE + 1;
 const UNI: usize = NUM_COARSE;
 const BI: usize = NUM_TOKENS * NUM_TOKENS;
 /// Number of hand-built syntactic scalar features (block 5).
-const NUM_SCALAR: usize = 20;
+const NUM_SCALAR: usize = 26;
 
 const OFF_UNI: usize = 0;
 const OFF_BI: usize = OFF_UNI + UNI;
@@ -43,24 +47,34 @@ const OFF_SCALAR: usize = OFF_LAST + NUM_COARSE;
 /// Total feature-vector length.
 pub const FEATURE_DIM: usize = OFF_SCALAR + NUM_SCALAR;
 
-/// Fold a fine-grained `WordType` into a coarse POS class index.
+/// Fold a fine-grained `WordType` into a coarse POS class index. Number-bearing
+/// classes stay split (see [`NUM_COARSE`]) so bigrams can carry agreement:
+/// "NounPl→VerbSg" is its own transition, distinct from "NounPl→VerbPl".
+/// (`VerbBe` cannot be split the same way — is/are share one tag, so be-form
+/// agreement stays out of reach of a tags-only encoding.)
 fn coarse(t: &WordType) -> usize {
     use WordType::*;
     match t {
         Determiner => 0,
         QuestionWord => 1,
-        NounSg | NounPl | ProperNoun => 2,
-        VerbSg | VerbPl | VerbBase | VerbPast | VerbIng => 3,
-        VerbBe => 4,
-        PronounSubj | PronounObj | PronounSg3 => 5,
-        Auxiliary => 6,
-        Adjective => 7,
-        Preposition => 8,
-        Adverb => 9,
-        Conjunction => 10,
-        Number | Ordinal => 11,
-        Interjection => 12,
-        Apostrophe | Unknown => 13,
+        NounSg | ProperNoun => 2,
+        NounPl => 3,
+        VerbSg => 4,
+        // VerbPl doubles as the base form; they fill the same surface slot.
+        VerbPl | VerbBase => 5,
+        // Number-neutral verb forms.
+        VerbPast | VerbIng => 6,
+        VerbBe => 7,
+        // he/she/it — takes VerbSg; the other subject pronouns take VerbPl.
+        PronounSg3 => 8,
+        PronounSubj | PronounObj => 9,
+        Auxiliary => 10,
+        Adjective => 11,
+        Preposition => 12,
+        Adverb => 13,
+        Conjunction => 14,
+        Number | Ordinal => 15,
+        Interjection | Apostrophe | Unknown => 16,
     }
 }
 
@@ -83,10 +97,71 @@ fn is_verb_any(t: &WordType) -> bool {
 fn is_np_filler(t: &WordType) -> bool {
     matches!(t, NounSg | NounPl | ProperNoun | PronounObj | PronounSg3 | Adjective | Number | Ordinal | Determiner)
 }
+/// Grammatical number of a subject token, resolved from BOTH the tag and the
+/// word: the resolver tags "he" and "they" alike as `PronounSubj`, so the tag
+/// alone cannot distinguish "he runs" (fine) from "they runs" (clash) — only
+/// the word can. Without this, those two sentences encode IDENTICALLY with
+/// opposite labels and the model can never learn both.
+/// `None` = no opinion (unknown pronoun, non-subject tag).
+fn subject_number(t: &WordType, word: Option<&str>) -> Option<bool> {
+    // true = singular (takes VerbSg), false = plural/base (takes VerbPl)
+    match t {
+        NounSg | ProperNoun | PronounSg3 => Some(true),
+        NounPl => Some(false),
+        PronounSubj => {
+            let w = word?;
+            if ["he", "she", "it"].iter().any(|p| w.eq_ignore_ascii_case(p)) {
+                Some(true)
+            } else if ["i", "you", "we", "they"].iter().any(|p| w.eq_ignore_ascii_case(p)) {
+                Some(false)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
 
-/// Encode a tagged sentence into a fixed-length feature vector.
-pub fn encode(tags: &[WordType]) -> Vec<f32> {
-    let seq: Vec<usize> = tags.iter().map(coarse).collect();
+/// Judge subject-verb number agreement for the FIRST subject and the finite
+/// verb that follows it (skipping adverbs). `None` when there is no such pair,
+/// the subject's number is unknown, or the verb form is number-neutral
+/// (past/participle/be) or governed by an auxiliary ("the dog can run" — base
+/// form is required there, not a clash).
+fn agreement(tags: &[WordType], words: &[&str]) -> Option<bool> {
+    let subj = tags.iter().position(is_subject)?;
+    let mut i = subj + 1;
+    while i < tags.len() && matches!(tags[i], Adverb) {
+        i += 1;
+    }
+    let number = subject_number(&tags[subj], words.get(subj).copied())?;
+    match tags.get(i)? {
+        VerbSg => Some(number),
+        VerbPl => Some(!number),
+        _ => None,
+    }
+}
+
+/// Encode a tagged sentence into a fixed-length feature vector. `words` must
+/// be the tokens the tags were resolved from; when the two lengths disagree
+/// (e.g. a tokenizer split the caller didn't mirror), the word-aware
+/// refinements quietly degrade to tag-only behavior.
+pub fn encode(tags: &[WordType], words: &[&str]) -> Vec<f32> {
+    let words: &[&str] = if words.len() == tags.len() { words } else { &[] };
+    let word_at = |i: usize| words.get(i).copied();
+    // Word-conditional coarse class: a `PronounSubj` that is lexically 3rd-
+    // person singular ("he/she/it") belongs in the PronounSg3 class, so the
+    // bigram block can tell "he runs" from "they runs".
+    let seq: Vec<usize> = tags
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            if matches!(t, PronounSubj) && subject_number(t, word_at(i)) == Some(true) {
+                coarse(&PronounSg3)
+            } else {
+                coarse(t)
+            }
+        })
+        .collect();
     let mut v = vec![0.0f32; FEATURE_DIM];
     let n = tags.len();
     let len = n.max(1) as f32;
@@ -112,23 +187,24 @@ pub fn encode(tags: &[WordType]) -> Vec<f32> {
     // Block 3: saturating length.
     v[OFF_LEN] = (n as f32 / 10.0).min(3.0);
 
-    // Block 4: first / last coarse-tag one-hot.
-    if let Some(first) = tags.first() {
-        v[OFF_FIRST + coarse(first)] = 1.0;
+    // Block 4: first / last coarse-class one-hot (word-aware, same as block 2).
+    if let Some(&first) = seq.first() {
+        v[OFF_FIRST + first] = 1.0;
     }
-    if let Some(last) = tags.last() {
-        v[OFF_LAST + coarse(last)] = 1.0;
+    if let Some(&last) = seq.last() {
+        v[OFF_LAST + last] = 1.0;
     }
 
     // Block 5: hand-built syntactic scalars.
-    write_scalars(tags, &mut v[OFF_SCALAR..OFF_SCALAR + NUM_SCALAR]);
+    write_scalars(tags, words, &mut v[OFF_SCALAR..OFF_SCALAR + NUM_SCALAR]);
 
     v
 }
 
 /// Fill the syntactic scalar block. Each feature is a 0/1 flag or a bounded
-/// ratio; all are derived purely from the fine POS-tag sequence.
-fn write_scalars(tags: &[WordType], out: &mut [f32]) {
+/// ratio, derived from the fine POS-tag sequence plus the words where number
+/// is lexical (subject pronouns) or repetition matters ("the the").
+fn write_scalars(tags: &[WordType], words: &[&str], out: &mut [f32]) {
     let n = tags.len();
 
     let first_subject = tags.iter().position(is_subject);
@@ -149,13 +225,28 @@ fn write_scalars(tags: &[WordType], out: &mut [f32]) {
     let mut adj_then_noun = 0usize; // "big dog" — well-formed
     let mut prep_then_np = 0usize;  // "in the" / "in dogs" — well-formed PP onset
     let mut repeated = 0usize;      // adjacent identical coarse class — often noise
-    for w in tags.windows(2) {
+    let mut pl_then_sg = 0usize;    // "dogs runs" / "they runs" — number clash
+    let mut sg_then_pl = 0usize;    // "dog run" / "he run" — number clash
+    let mut det_then_det = 0usize;  // "the the" — doubled determiner
+    let mut same_word = 0usize;     // adjacent identical WORD — near-always noise
+    for (i, w) in tags.windows(2).enumerate() {
         let (a, b) = (&w[0], &w[1]);
         if matches!(a, Determiner) && is_verb_any(b) { det_then_verb += 1; }
         if matches!(a, Determiner) && is_noun(b) { det_then_noun += 1; }
         if matches!(a, Adjective) && is_noun(b) { adj_then_noun += 1; }
         if matches!(a, Preposition) && is_np_filler(b) { prep_then_np += 1; }
         if coarse(a) == coarse(b) { repeated += 1; }
+        if matches!(a, Determiner) && matches!(b, Determiner) { det_then_det += 1; }
+        match subject_number(a, words.get(i).copied()) {
+            Some(false) if matches!(b, VerbSg) => pl_then_sg += 1,
+            Some(true) if matches!(b, VerbPl) => sg_then_pl += 1,
+            _ => {}
+        }
+        if let (Some(wa), Some(wb)) = (words.get(i), words.get(i + 1)) {
+            if wa.eq_ignore_ascii_case(wb) {
+                same_word += 1;
+            }
+        }
     }
 
     let ratio = |num: usize, den: usize| if den == 0 { 0.0 } else { num as f32 / den as f32 };
@@ -186,6 +277,14 @@ fn write_scalars(tags: &[WordType], out: &mut [f32]) {
         ratio(n_verb, n),                                                // 17 verb density
         ratio(n_noun, n),                                                // 18 noun density
         ratio(n_content, n),                                             // 19 content-word density
+        // subject-verb number agreement (fine tags + pronoun words)
+        flag(agreement(tags, words) == Some(false)),                     // 20 subject-verb mismatch
+        flag(agreement(tags, words) == Some(true)),                      // 21 subject-verb match
+        ratio(pl_then_sg, n),                                            // 22 plural-subject->sg-verb rate (bad)
+        ratio(sg_then_pl, n),                                            // 23 singular-subject->pl-verb rate (bad)
+        // word-level noise cues
+        ratio(det_then_det, n),                                          // 24 doubled determiner rate (bad)
+        ratio(same_word, n),                                             // 25 adjacent same-word rate (bad)
     ];
     debug_assert_eq!(f.len(), out.len());
     for (slot, val) in out.iter_mut().zip(f.iter()) {

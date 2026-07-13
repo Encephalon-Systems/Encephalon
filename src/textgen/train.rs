@@ -1,14 +1,15 @@
 // src/textgen/train.rs - Train / sample the POS-skeleton language model.
 //
-// Hand-written full-batch Adam loop over Burn's autodiff CPU backend, mirroring
+// Hand-written mini-batch Adam loop over Burn's autodiff CPU backend, mirroring
 // src/ml/train.rs. Training maximises next-tag likelihood; sampling walks the
 // model autoregressively with temperature to draw fresh skeletons.
 
 use burn::backend::{Autodiff, NdArray};
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
-use burn::optim::{AdamConfig, GradientsParams, Optimizer};
+use burn::optim::{decay::WeightDecayConfig, AdamConfig, GradientsParams, Optimizer};
 use burn::record::{FullPrecisionSettings, Recorder};
+use rand::seq::SliceRandom;
 use super::postcard_recorder::PostcardFileRecorder;
 use burn::tensor::{backend::Backend, Int, Tensor, TensorData};
 use rand::Rng;
@@ -70,36 +71,84 @@ fn accuracy<B: Backend>(logits: &Tensor<B, 2>, targets: &[i64]) -> f32 {
     correct as f32 / targets.len().max(1) as f32
 }
 
-/// Train a skeleton model on `skeletons`, reporting each epoch.
+/// Train a skeleton model on `skeletons`, reporting each epoch. Returns the
+/// BEST checkpoint seen (by next-tag accuracy), not the last epoch's, so a
+/// larger `epochs` budget can only help.
 pub fn train<F>(skeletons: &[Vec<usize>], epochs: usize, lr: f64, mut on_epoch: F) -> InferModel
 where
     F: FnMut(EpochReport),
 {
     let device = Default::default();
     let mut model = SkeletonNet::<TrainBackend>::new(&device, INPUT_DIM, HIDDEN, VOCAB);
-    let mut optim = AdamConfig::new().init();
+    // Weight decay regularizes the net; the mini-batch noise below does the rest.
+    let mut optim = AdamConfig::new()
+        .with_weight_decay(Some(WeightDecayConfig::new(1e-4)))
+        .init();
 
     let (xs, ys) = make_pairs(skeletons);
     let n = ys.len();
-    let x = Tensor::<TrainBackend, 2>::from_data(TensorData::new(xs, [n, INPUT_DIM]), &device);
-    let y = Tensor::<TrainBackend, 1, Int>::from_data(TensorData::new(ys.clone(), [n]), &device);
+    // Full tensor for the per-epoch accuracy eval; `xs` stays around so the
+    // mini-batch loop can gather rows without slicing tensors.
+    let x = Tensor::<TrainBackend, 2>::from_data(TensorData::new(xs.clone(), [n, INPUT_DIM]), &device);
+
+    // Mini-batch SGD over the (context -> next-tag) pairs: shuffled batches
+    // converge faster per epoch than one full-batch step, and the gradient
+    // noise improves generalization. The learning rate halves after 10 epochs
+    // without an accuracy gain, so plateaus get finer steps.
+    const BATCH: usize = 256;
+    const DECAY_EVERY: usize = 10;
+    let mut order: Vec<usize> = (0..n).collect();
+    let mut rng = rand::thread_rng();
+    let mut cur_lr = lr;
+
+    let mut best_model = model.valid();
+    let mut best_acc = f32::NEG_INFINITY;
+    let mut stale = 0usize;
 
     for epoch in 1..=epochs {
-        let logits = model.forward(x.clone());
-        let loss = CrossEntropyLossConfig::new()
-            .init(&device)
-            .forward(logits.clone(), y.clone());
-        let loss_value = loss.clone().into_scalar();
+        order.shuffle(&mut rng);
+        let mut loss_sum = 0.0f32;
+        let mut batches = 0usize;
+        for idx in order.chunks(BATCH) {
+            let m = idx.len();
+            let mut flat = Vec::with_capacity(m * INPUT_DIM);
+            let mut lab = Vec::with_capacity(m);
+            for &i in idx {
+                flat.extend_from_slice(&xs[i * INPUT_DIM..(i + 1) * INPUT_DIM]);
+                lab.push(ys[i]);
+            }
+            let xb = Tensor::<TrainBackend, 2>::from_data(
+                TensorData::new(flat, [m, INPUT_DIM]),
+                &device,
+            );
+            let yb = Tensor::<TrainBackend, 1, Int>::from_data(TensorData::new(lab, [m]), &device);
+            let loss = CrossEntropyLossConfig::new()
+                .init(&device)
+                .forward(model.forward(xb), yb);
+            loss_sum += loss.clone().into_scalar();
+            batches += 1;
 
-        let grads = loss.backward();
-        let grads = GradientsParams::from_grads(grads, &model);
-        model = optim.step(lr, model, grads);
+            let grads = loss.backward();
+            let grads = GradientsParams::from_grads(grads, &model);
+            model = optim.step(cur_lr, model, grads);
+        }
+        let loss_value = loss_sum / batches.max(1) as f32;
 
         let acc = accuracy(&model.forward(x.clone()), &ys);
+        if acc > best_acc {
+            best_acc = acc;
+            best_model = model.valid();
+            stale = 0;
+        } else {
+            stale += 1;
+            if stale % DECAY_EVERY == 0 {
+                cur_lr *= 0.5;
+            }
+        }
         on_epoch(EpochReport { epoch, loss: loss_value, acc });
     }
 
-    model.valid()
+    best_model
 }
 
 /// Softmax a logits row in-place-ish, returning probabilities.

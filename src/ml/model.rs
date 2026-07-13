@@ -29,4 +29,12 @@ impl<B: Backend> GrammarNet<B> {
         let x = self.act.forward(self.fc2.forward(x));
         self.fc3.forward(x)
     }
+
+    /// Input width of the first layer. Loaded weights carry their own shapes,
+    /// so after `load_record` this tells whether they match the expected
+    /// feature dimension — a mismatch (stale weights from an older feature
+    /// encoding) would otherwise only surface as a panic mid-forward.
+    pub fn input_dim(&self) -> usize {
+        self.fc1.weight.shape()[0]
+    }
 }

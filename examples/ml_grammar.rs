@@ -20,6 +20,7 @@ mod ml;
 
 // Include the quarantined Markdown reader the same way (pure std, no extra deps).
 #[path = "../src/markdown/mod.rs"]
+#[allow(dead_code)] // each example uses a different subset of the vendored module
 mod markdown;
 
 use lexicon_grammaticae::lexicon::Lexicon;
@@ -86,7 +87,25 @@ fn main() {
         },
     );
 
-    // 4. Show the learned model judging a few held-out sentences.
+    // 4. Generalization check: score the trained model on a FRESH dataset
+    //    (new random draws it has never seen — a truer held-out than the val
+    //    split, which came from the same draw as train).
+    let fresh = data::build(&validator, &lexicon, 1500, 0.0);
+    let rows: Vec<Vec<f32>> = fresh.train.iter().map(|s| s.x.clone()).collect();
+    let preds = train::predict(&model, &rows, fresh.feature_dim);
+    let correct = preds
+        .iter()
+        .zip(fresh.train.iter())
+        .filter(|(p, s)| **p == s.y)
+        .count();
+    println!(
+        "\nFresh-draw generalization: {:.3} over {} samples",
+        correct as f32 / fresh.train.len().max(1) as f32,
+        fresh.train.len()
+    );
+
+    // 5. Show the learned model judging a few held-out sentences — including
+    //    the minimal agreement pairs the old features could not even express.
     println!("\nLearned judgments:");
     let probes = [
         "the dog barked",
@@ -97,10 +116,20 @@ fn main() {
         "quickly she the",
         "the dogs run",
         "the dogs runs",
+        "the dog runs",
+        "the dog run",
+        "he runs",
+        "he run",
+        "they run",
+        "they runs",
+        "the the dog barked",
     ];
     let feats: Vec<Vec<f32>> = probes
         .iter()
-        .map(|s| ml::features::encode(&validator.get_tags(s)))
+        .map(|s| {
+            let words: Vec<&str> = s.split_whitespace().collect();
+            ml::features::encode(&validator.get_tags(s), &words)
+        })
         .collect();
     let preds = train::predict(&model, &feats, dataset.feature_dim);
     for (s, p) in probes.iter().zip(preds.iter()) {
@@ -110,7 +139,7 @@ fn main() {
         println!("  {} model: {:<14} (validator: {})  \"{}\"", mark, verdict, truth, s);
     }
 
-    // 5. Persist the learned weights into the model folder (its only output).
+    // 6. Persist the learned weights into the model folder (its only output).
     match train::save(model, ml::MODEL_PATH) {
         Ok(()) => println!("\nSaved weights to {}.postcard", ml::MODEL_PATH),
         Err(e) => eprintln!("\nCould not save weights: {e}"),

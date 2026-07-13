@@ -1,4 +1,4 @@
-// src/convo/train.rs - Manual training loop (full-batch Adam + cross-entropy).
+// src/convo/train.rs - Manual training loop (mini-batch Adam + cross-entropy).
 //
 // Mirrors src/ml/train.rs but for the multi-class dialogue-act net: same hand-
 // written loop over the CPU autodiff backend, printing accuracy each epoch.
@@ -6,8 +6,9 @@
 use burn::backend::{Autodiff, NdArray};
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
-use burn::optim::{AdamConfig, GradientsParams, Optimizer};
+use burn::optim::{decay::WeightDecayConfig, AdamConfig, GradientsParams, Optimizer};
 use burn::record::{FullPrecisionSettings, Recorder};
+use rand::seq::SliceRandom;
 use super::postcard_recorder::PostcardFileRecorder;
 use burn::tensor::{activation::softmax, backend::Backend, Int, Tensor, TensorData};
 
@@ -43,9 +44,24 @@ fn feature_tensor<B: Backend>(rows: &[Sample], dim: usize, device: &B::Device) -
     Tensor::<B, 2>::from_data(TensorData::new(flat, [n, dim]), device)
 }
 
-fn label_tensor<B: Backend>(rows: &[Sample], device: &B::Device) -> Tensor<B, 1, Int> {
-    let ys: Vec<i64> = rows.iter().map(|s| s.y).collect();
-    Tensor::<B, 1, Int>::from_data(TensorData::new(ys, [rows.len()]), device)
+/// Gather one shuffled mini-batch (by sample index) into tensors.
+fn batch_tensors<B: Backend>(
+    rows: &[Sample],
+    idx: &[usize],
+    dim: usize,
+    device: &B::Device,
+) -> (Tensor<B, 2>, Tensor<B, 1, Int>) {
+    let n = idx.len();
+    let mut flat = Vec::with_capacity(n * dim);
+    let mut ys = Vec::with_capacity(n);
+    for &i in idx {
+        flat.extend_from_slice(&rows[i].x);
+        ys.push(rows[i].y);
+    }
+    (
+        Tensor::<B, 2>::from_data(TensorData::new(flat, [n, dim]), device),
+        Tensor::<B, 1, Int>::from_data(TensorData::new(ys, [n]), device),
+    )
 }
 
 fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
@@ -95,26 +111,42 @@ where
         }
     }
 
-    let mut optim = AdamConfig::new().init();
-
-    let x_train = feature_tensor::<TrainBackend>(train, dim, &device);
-    let y_train = label_tensor::<TrainBackend>(train, &device);
+    // Weight decay regularizes the net; mini-batch noise does the rest.
+    let mut optim = AdamConfig::new()
+        .with_weight_decay(Some(WeightDecayConfig::new(1e-4)))
+        .init();
 
     // Track the best checkpoint so late-epoch overfitting can't degrade output.
     let mut best_model = model.valid();
     let mut best_score = f32::NEG_INFINITY;
     let mut stale = 0usize;
 
-    for epoch in 1..=epochs {
-        let logits = model.forward(x_train.clone());
-        let loss = CrossEntropyLossConfig::new()
-            .init(&device)
-            .forward(logits.clone(), y_train.clone());
-        let loss_value = loss.clone().into_scalar();
+    // Mini-batch SGD (shuffled each epoch) converges faster than one full-batch
+    // step per epoch and the gradient noise improves generalization. The
+    // learning rate halves whenever a third of the patience budget passes
+    // without improvement, so plateaus get finer steps before early stop fires.
+    const BATCH: usize = 256;
+    let mut order: Vec<usize> = (0..train.len()).collect();
+    let mut rng = rand::thread_rng();
+    let mut cur_lr = lr;
+    let decay_every = (patience / 3).max(1);
 
-        let grads = loss.backward();
-        let grads = GradientsParams::from_grads(grads, &model);
-        model = optim.step(lr, model, grads);
+    for epoch in 1..=epochs {
+        order.shuffle(&mut rng);
+        let mut loss_sum = 0.0f32;
+        let mut batches = 0usize;
+        for idx in order.chunks(BATCH) {
+            let (x, y) = batch_tensors::<TrainBackend>(train, idx, dim, &device);
+            let logits = model.forward(x);
+            let loss = CrossEntropyLossConfig::new().init(&device).forward(logits, y);
+            loss_sum += loss.clone().into_scalar();
+            batches += 1;
+
+            let grads = loss.backward();
+            let grads = GradientsParams::from_grads(grads, &model);
+            model = optim.step(cur_lr, model, grads);
+        }
+        let loss_value = loss_sum / batches.max(1) as f32;
 
         // Evaluate with the inference view so dropout is disabled.
         let eval = model.valid();
@@ -133,6 +165,9 @@ where
             stale = 0;
         } else {
             stale += 1;
+            if patience > 0 && stale % decay_every == 0 {
+                cur_lr *= 0.5;
+            }
         }
 
         on_epoch(EpochReport {
