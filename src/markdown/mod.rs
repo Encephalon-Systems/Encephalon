@@ -354,6 +354,12 @@ fn preceding_is_abbreviation(chars: &[char], dot: usize) -> bool {
         return true;
     }
 
+    // A single-letter initial ("John F. Kennedy", "Edward G. Robinson") —
+    // splitting there yields truncated fragments like "His son, Edward G.".
+    if core.len() == 1 && core.chars().next().is_some_and(|c| c.is_uppercase()) {
+        return true;
+    }
+
     // Known abbreviations (compared without the trailing dot, case-insensitively).
     const ABBR: &[&str] = &[
         "mr", "mrs", "ms", "dr", "jr", "sr", "st", "prof", "gen", "gov", "sen",
@@ -406,6 +412,16 @@ mod tests {
         let mut out2 = Vec::new();
         split_sentences_into("Martin Luther King, Jr. led the march.", &mut out2);
         assert_eq!(out2.len(), 1);
+    }
+
+    #[test]
+    fn single_letter_initials_do_not_split_sentences() {
+        // "Edward G. Robinson" used to split after "G.", leaving truncated
+        // fragments like "His son, Edward G." in the corpus.
+        let mut out = Vec::new();
+        split_sentences_into("His son, Edward G. Robinson, was famous. He acted.", &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0], "His son, Edward G. Robinson, was famous.");
     }
 
     #[test]

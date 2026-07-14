@@ -594,6 +594,26 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::VerbPast), r(WordType::Adverb), r(WordType::PronounSg3), r(WordType::VerbPl),
     ], q.clone());
 
+    // Negative copular questions with a NOUN predicate ("Isn't he a doctor?",
+    // "Aren't you a teacher?", "Ain't I a woman?" — 'ain't' expands to
+    // "is not").
+    lexicon.add_pattern_with_purpose("neg_q_be_not_pronoun_det_noun", vec![
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSubj),
+        r(WordType::Determiner), r(WordType::NounSg),
+    ], q.clone());
+    lexicon.add_pattern_with_purpose("neg_q_be_not_sg3_det_noun", vec![
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSg3),
+        r(WordType::Determiner), r(WordType::NounSg),
+    ], q.clone());
+    lexicon.add_pattern_with_purpose("neg_q_be_not_pronoun_det_adj_noun", vec![
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSubj),
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg),
+    ], q.clone());
+    lexicon.add_pattern_with_purpose("neg_q_be_not_sg3_det_adj_noun", vec![
+        r(WordType::VerbBe), r(WordType::Adverb), r(WordType::PronounSg3),
+        r(WordType::Determiner), r(WordType::Adjective), r(WordType::NounSg),
+    ], q.clone());
+
     // =========================================================
     // BLOCK 13: INFINITIVE COMPLEMENT SENTENCES
     // =========================================================

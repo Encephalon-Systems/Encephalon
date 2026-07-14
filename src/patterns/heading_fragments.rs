@@ -50,6 +50,11 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("hf_compound_sg_sg", vec![
         r(NounSg), r(NounSg)
     ], vf.clone());
+    // "Historians' Assessment" (the possessive apostrophe is stripped by the
+    // tokenizer, leaving a plural-first compound).
+    lexicon.add_pattern_with_purpose("hf_compound_pl_sg", vec![
+        r(NounPl), r(NounSg)
+    ], vf.clone());
     lexicon.add_pattern_with_purpose("hf_compound_det_sg_sg", vec![
         r(Determiner), r(NounSg), r(NounSg)
     ], vf.clone());
