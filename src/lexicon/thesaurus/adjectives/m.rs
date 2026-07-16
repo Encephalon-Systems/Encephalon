@@ -785,5 +785,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("military", adj("relating to soldiers or the armed forces",
             &["armed", "martial", "soldierly"],
             &["civilian"])),
+        ("mass", adj("affecting or involving large numbers",
+            &["widespread", "wholesale", "large-scale"],
+            &["limited", "selective"])),
     ]
 }

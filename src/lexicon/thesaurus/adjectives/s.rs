@@ -1673,5 +1673,17 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("subcutaneous", adj("situated or applied beneath the skin",
             &["under-skin", "hypodermic", "dermal"],
             &[])),
+        ("skilled", adj("having or showing the ability to do something well",
+            &["expert", "proficient", "adept", "accomplished"],
+            &["unskilled", "inept", "amateur"])),
+        ("sole", adj("one and only",
+            &["only", "single", "exclusive", "lone"],
+            &["multiple", "shared"])),
+        ("spare", adj("kept in reserve; additional to what is needed",
+            &["extra", "reserve", "surplus", "backup"],
+            &["essential", "used"])),
+        ("still", adj("not moving; motionless",
+            &["motionless", "stationary", "static", "unmoving"],
+            &["moving", "agitated"])),
     ]
 }

@@ -157,6 +157,11 @@ fn load_tools(lexicon: &mut Lexicon) {
         "brush", "broom", "mop", "duster", "sponge", "cloth",
         "shovel", "spade", "hoe", "rake", "trowel", "pickaxe",
         "axe", "hatchet", "machete", "scythe", "sickle", "pruner",
+        // Pure noun scrubbed from the verb list (2026-07-16): it was verb-only,
+        // so a weapon tagged weapon/VerbBase. The verb weaponize is untouched.
+        // (Keep example words UNQUOTED here: tests/thesaurus_coverage.rs scans
+        // quoted tokens naively and reads them as lexicon entries.)
+        "weapon",
     ]);
 }
 

@@ -13,6 +13,32 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     let mut count = 0;
     
     count += add(lexicon, &[
+        // Scrub fallout (2026-07-16): skilled used to tag only as the past form
+        // of the verb skill; scrubbing that non-verb from the verb list left it
+        // Unknown, breaking phrases like the skilled worker. Adjectives have no
+        // auto-register, so it needs an explicit home here.
+        "skilled",
+        // Lexicon/thesaurus DRIFT (2026-07-16, found by `prose_scan adjcheck`):
+        // these everyday adjectives had NO adjective reading in the lexicon —
+        // most were Unknown outright, so they validated as nothing. All but rear
+        // were already adjective headwords in the thesaurus; the word lists had
+        // simply never carried them. Batch A = the ones that were fully Unknown,
+        // so adding them cannot change any existing tagging.
+        "crazy", "dear", "handy", "holy", "lively", "obvious", "rear",
+        "strict", "stupid", "subtle", "worthy",
+        // Batch B = the same drift, but for words that already had a noun/verb/
+        // adverb reading (able/aware as NounSg is cracklib bulk-import noise).
+        // The Adjective type is only ADDED, so the existing primary reading
+        // still wins — the copula rule in resolve_with_context requires a
+        // content-word primary and excludes VerbPast, which is what keeps
+        // he is still here (Adverb), prior to the war (Adverb), absent any
+        // proof (Preposition) and the passive he is known (VerbPast) intact.
+        "able", "absent", "aware", "blind", "busy", "chief", "deaf", "direct",
+        "fancy", "fat", "fellow", "firm", "fond", "formal", "grave", "gross",
+        "harsh", "keen", "known", "lean", "live", "lone", "main", "mass",
+        "mortal", "noble", "pleasant", "prior", "pure", "remote", "safe",
+        "secure", "sheer", "slight", "slim", "sole", "sound", "spare", "stern",
+        "still", "tame", "upset", "urgent", "wealthy",
         // Vocab-dump harvest (2026-06-24): real English adjectives from the
         // history_files corpus that tagged Unknown.
         "audacious", "belated", "beloved", "bourgeois", "cancerous", "complicit",

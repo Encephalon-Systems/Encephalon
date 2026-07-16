@@ -770,5 +770,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("foundational", adj("forming a necessary base or core; fundamental",
             &["fundamental", "basic", "underlying", "elemental", "primary"],
             &["secondary", "incidental"])),
+        ("fat", adj("having excess body weight",
+            &["stout", "plump", "obese", "portly"],
+            &["thin", "slender"])),
+        ("fellow", adj("belonging to the same group or situation as oneself",
+            &["associated", "companion"],
+            &[])),
     ]
 }

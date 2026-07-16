@@ -3,7 +3,7 @@
 // subject-pronoun-as-object case. Each check must reject the clear error while
 // leaving valid constructions (including subject-auxiliary inversion) alone.
 
-use lexicon_grammaticae::{init_patterns, Lexicon, Validator};
+use lexicon_grammaticae::{init_patterns, Lexicon, Validator, WordType};
 
 fn validator(lex: &Lexicon) -> Validator<'_> {
     Validator::new(lex)
@@ -96,4 +96,183 @@ fn be_agreement_spares_subjunctive_and_gerund_subjects() {
     assert!(v.is_valid("reading books is useful"));
     // 2nd-person "you" always takes were/are.
     assert!(v.is_valid("you were late"));
+}
+
+// Capitalization rule (d) in `resolve_sentence`: a mid-sentence capitalized
+// token that the names module registers takes its name reading, even though its
+// common-word reading is primary. Before this, "the house that Jack built"
+// tagged "jack" as a verb (to jack) and the sentence was rejected.
+
+#[test]
+fn mid_sentence_capitalized_homograph_names_resolve_as_names() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // Object-gap relative: the name is the embedded subject, the position where
+    // a verb reading is locally plausible and used to win.
+    assert!(v.is_valid("The house that Jack built collapsed."));
+    assert!(v.is_valid("The book that Bill wrote sold well."));
+    assert!(v.is_valid("The dog that Mark trained won."));
+    assert!(v.is_valid("The letter that Dawn signed arrived."));
+
+    // Object position.
+    assert!(v.is_valid("She thanked Grant warmly."));
+    assert!(v.is_valid("I saw Jack yesterday."));
+}
+
+#[test]
+fn name_promotion_spares_the_ordinary_word_reading() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // Rule (d) is keyed on a mid-sentence capital, so lowercase homographs keep
+    // their common-word reading and still parse as verbs/nouns.
+    assert!(v.is_valid("the nurses chase the dog"));
+    assert!(v.is_valid("i mark the paper"));
+    assert!(v.is_valid("she rose from the chair"));
+    assert!(v.is_valid("he paid the bill today"));
+
+    // A promoted name is still a 3rd-singular subject, so it must not buy
+    // acceptance for a disagreeing verb.
+    assert!(!v.is_valid("Jack own a house."));
+    assert!(!v.is_valid("Him saw Jack yesterday."));
+}
+
+// Prepositional "for" + a plural-noun/3sg-verb homograph object. This was
+// chicken-and-egg: "details" tagged as a finite verb because "for" was still a
+// conjunction (a conjunction predicts a clause), and "for" stayed a conjunction
+// because its object did not look like a noun phrase. Rule 1c now accepts a
+// noun-capable verb-tagged object and repairs its tag.
+
+#[test]
+fn prepositional_for_takes_a_homograph_noun_object() {
+    let lex = build();
+    let v = validator(&lex);
+
+    assert!(v.is_valid("She asked for details."));
+    assert!(v.is_valid("They fought for jobs."));
+    assert!(v.is_valid("He gained vocational skills."));
+
+    // The verb reading of the same words must survive — these are homographs,
+    // and the noun reading must not become the only one.
+    assert!(v.is_valid("she details the plan"));
+    assert!(v.is_valid("he rights the wrong"));
+    assert!(v.is_valid("he acts strangely"));
+
+    // Scrub fallout guard: "skilled" must stay taggable as an adjective now
+    // that "skill" is no longer a verb it could inflect from.
+    assert!(v.is_valid("the skilled worker left"));
+}
+
+// Lexicon/thesaurus drift: 55 everyday adjectives (obvious, worthy, safe,
+// fellow, still…) had no Adjective reading in the word lists even though most
+// were already adjective headwords in the thesaurus. Adding them exposed rule
+// 0-np (headless determiner phrase) — see resolve_sentence.
+
+#[test]
+fn everyday_adjectives_have_an_adjective_reading() {
+    let lex = build();
+    let v = validator(&lex);
+
+    assert!(v.is_valid("the obvious answer arrived"));
+    assert!(v.is_valid("a worthy cause"));
+    assert!(v.is_valid("the safe place"));
+    assert!(v.is_valid("a fellow traveler arrived"));
+    assert!(v.is_valid("he is stupid"));
+    assert!(v.is_valid("a lively debate followed"));
+}
+
+#[test]
+fn a_determiner_phrase_keeps_a_head_and_a_verb() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // The adjective is the head; the word after it is the clause's verb. Both
+    // "left" and "holds" have noun senses, which is what fooled the tagger.
+    assert!(v.is_valid("the fellow left"));
+    assert!(v.is_valid("a safe holds the gold"));
+
+    // Genuinely-headed phrases must be untouched.
+    assert!(v.is_valid("the quick brown fox jumped"));
+    assert!(v.is_valid("the civil rights movement grew"));
+    assert!(v.is_valid("a box holds the gold"));
+
+    // "the + comparative" is headless BY DESIGN — rule 0-np must not nominalize
+    // the comparative here.
+    assert!(v.is_valid("The harder you work the luckier you get."));
+    assert!(v.is_valid("The taller the better."));
+
+    // The pre-existing noun/verb/adverb senses of the new adjectives survive.
+    assert!(v.is_valid("he is still here"));
+    assert!(v.is_valid("they live in london"));
+    assert!(v.is_valid("the sound carries"));
+    assert!(v.is_valid("she can direct the film"));
+}
+
+// Roman numerals read as numbers, and the postposed identifying numeral
+// ("chapter 4", "volume III") that makes them usable. The numeral is absorbed
+// into its head by collapse_np_runs, so every existing NounSg/ProperNoun slot
+// accepts a designation without the shape being re-authored per clause frame.
+
+#[test]
+fn roman_numerals_are_numbers() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // Assert the TAG, not just validity: these sentences also validate when the
+    // numeral is mis-read as a name (the caps rule would claim "IV" as an
+    // acronym), so asserting is_valid alone would pass either way and test
+    // nothing.
+    let tag_of = |s: &str, i: usize| v.validate(s).tags[i].clone();
+    assert_eq!(tag_of("Article IV protects the right.", 1), WordType::Number);
+    assert_eq!(tag_of("Chapter IV explains the method.", 1), WordType::Number);
+    assert_eq!(tag_of("The book has volume III.", 4), WordType::Number);
+    assert_eq!(tag_of("She counted to XII.", 3), WordType::Number);
+    assert_eq!(tag_of("Henry VIII had six wives.", 1), WordType::Number);
+
+    assert!(v.is_valid("Article IV protects the right."));
+    assert!(v.is_valid("The book has volume III."));
+    assert!(v.is_valid("She counted to XII."));
+    assert!(v.is_valid("Chapter IV explains the method."));
+    // A regnal number is absorbed into the name it identifies.
+    assert!(v.is_valid("Henry VIII had six wives."));
+    assert!(v.is_valid("Pope John XXIII opened the council."));
+}
+
+#[test]
+fn roman_numerals_do_not_eat_names_or_initials() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // Two-letter capitalized tokens are how novel names are inferred; "Xi" is a
+    // name, "XI" is 11. Only ALL CAPS marks the numeral, and the durable
+    // per-word path is restricted to 3+ characters.
+    assert_eq!(v.validate("Xi Jinping spoke.").tags[0], WordType::ProperNoun);
+    assert_eq!(v.validate("Li Wei arrived.").tags[0], WordType::ProperNoun);
+    assert!(v.is_valid("Xi Jinping spoke."));
+    assert!(v.is_valid("Li Wei arrived."));
+    assert!(v.is_valid("Malcolm X spoke there."));
+    assert!(v.is_valid("Martin Luther King spoke."));
+
+    // Ordinary words that happen to parse as Roman numerals keep their real
+    // reading — "mix" is MIX = 1009, but the registered lookup wins.
+    assert!(v.is_valid("she can mix the paint"));
+}
+
+#[test]
+fn a_postposed_numeral_identifies_its_head() {
+    let lex = build();
+    let v = validator(&lex);
+
+    assert!(v.is_valid("He opened volume 3."));
+    assert!(v.is_valid("The teacher explained chapter 4."));
+    assert!(v.is_valid("They boarded flight 19."));
+    assert!(v.is_valid("The soldier joined division 5."));
+
+    // A numeral that PREMODIFIES a following noun is a quantifier, not an
+    // identifier, and must not be absorbed into the preceding noun.
+    assert!(v.is_valid("She bought four books."));
+    // A spoken decimal is Number + NounSg + Number; "point three" must not
+    // collapse or the decimal patterns stop matching.
+    assert!(v.is_valid("the boy is one point three"));
 }

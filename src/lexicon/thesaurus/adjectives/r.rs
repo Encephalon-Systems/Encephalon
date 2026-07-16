@@ -725,5 +725,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("racial", adj("relating to the major divisions of humankind by physical traits",
             &["ethnic", "racially based"],
             &[])),
+        ("rear", adj("at or relating to the back of something",
+            &["back", "hind", "hindmost", "posterior"],
+            &["front", "forward"])),
     ]
 }

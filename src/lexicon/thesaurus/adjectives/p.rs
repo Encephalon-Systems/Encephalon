@@ -1094,5 +1094,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("penal", adj("relating to punishment, especially under the legal system",
             &["punitive", "correctional", "disciplinary"],
             &[])),
+        ("prior", adj("existing or coming before in time or order",
+            &["previous", "earlier", "former", "preceding"],
+            &["later", "subsequent"])),
     ]
 }

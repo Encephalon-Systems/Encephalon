@@ -62,12 +62,14 @@ mod tests {
     /// Pure nouns scrubbed from the verb sublexicon. They must tag as nouns, not
     /// verbs — a regression lock so the pollution doesn't creep back.
     const SCRUBBED_NON_VERBS: &[&str] = &[
-        "bush", "carpenter", "chord", "cuckoo", "fever", "goal", "guitar", "hut",
+        "bush", "carpenter", "chord", "cuckoo", "fever", "food", "goal", "guitar", "hut",
         "janitor", "joy", "karate", "language", "law", "lawsuit", "lesson", "life",
         "locker", "lullaby", "medicine", "peace", "racket", "rose", "rug", "science",
         "shawl", "sofa", "story", "symptom", "therapy", "throne", "tissue", "truth",
         "tuition", "turban", "turkey", "tuxedo", "violin", "virus", "vise", "wealth",
         "wellness", "xylophone",
+        // 2026-07-16 prose-scan pass.
+        "skill", "weapon",
     ];
 
     /// Pure adjectives scrubbed from the verb sublexicon (they had no verb

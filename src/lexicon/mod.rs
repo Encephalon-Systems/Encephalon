@@ -529,15 +529,25 @@ impl Lexicon {
         // validator's entry points record a per-token capitalization mask in a
         // thread-local (see `CapsHintGuard`); when one is present AND aligns
         // with this exact token count (inner segment re-resolves are shorter
-        // and quietly skip), three conservative rules apply:
+        // and quietly skip), four conservative rules apply:
         //   (a) an UNKNOWN capitalized token is a name ("Emmett", "NAACP") —
         //       it validated as nothing before, so this can only help;
+        //   (d) a capitalized NON-INITIAL token the names module registered
+        //       ("Jack", "Bill", "Rose") takes its name reading. These carry
+        //       ProperNoun only as a secondary type so their common-word
+        //       reading stays primary (see names::load_names), which leaves the
+        //       verb/noun homograph winning mid-sentence — "the house that Jack
+        //       built" tagged "jack" VerbPl and failed. A capital letter mid-
+        //       sentence is the signal that disambiguates them. Position 0 is
+        //       excluded: every sentence capitalizes its first word, so there
+        //       the capital carries no information ("Rose bloomed early");
         //   (b) a capitalized content word directly after a proper noun
         //       continues the name run ("Emmett TILL", "NAACP FIELD SECRETARY");
         //   (c) right-to-left, a capitalized content word directly before a
         //       proper noun heads it ("BULL Connor", "SELMA March").
-        // Lowercase words, function words, and solo capitalized common words
-        // (Title Case headings) are never touched.
+        // (d) runs before (b)/(c) so a promoted name seeds those runs. Lowercase
+        // words, function words, and solo capitalized common words that are not
+        // registered names (Title Case headings) are never touched.
         CAPS_HINT.with(|hint| {
             let caps = hint.borrow();
             if caps.len() != words.len() {
@@ -555,7 +565,31 @@ impl Lexicon {
                 // An acronym is a name even when the lowercased letters
                 // coincide with a bulk-imported word ("NAACP" — cracklib
                 // carries "naacp" as a noun).
-                if caps[i] == 2 || (caps[i] == 1 && tags[i] == WordType::Unknown) {
+                //
+                // Roman numerals are checked FIRST, because they are written in
+                // caps and would otherwise be swallowed as acronyms: "World War
+                // II", "Chapter IV", "Henry VIII" are numbers, not names. The
+                // all-caps requirement IS the disambiguator — it is the numeral
+                // convention, and it keeps the lowercase homographs out
+                // (cd/cm/mi/vi/xi all parse as Roman numerals but are never
+                // numbers in prose). Length >= 2 excludes the single letters
+                // I/V/X/L/C/D/M, which in running text are initials or names far
+                // more often than numerals ("Malcolm X", "Plessy v. Ferguson",
+                // "Franklin D. Roosevelt").
+                let roman = caps[i] == 2
+                    && words[i].chars().count() >= 2
+                    && crate::lexicon::numbers::is_roman_numeral(&words[i]);
+                if roman {
+                    tags[i] = WordType::Number;
+                } else if caps[i] == 2 || (caps[i] == 1 && tags[i] == WordType::Unknown) {
+                    tags[i] = WordType::ProperNoun;
+                }
+            }
+            for i in 1..words.len() {
+                if caps[i] == 1
+                    && content(&tags[i])
+                    && self.has_type(&words[i], &WordType::ProperNoun)
+                {
                     tags[i] = WordType::ProperNoun;
                 }
             }
@@ -587,6 +621,31 @@ impl Lexicon {
                 {
                     tags[i] = WordType::NounPl;
                 }
+            }
+        }
+
+        // Wh-SUBJECT question + strong past verb ("Who saw them?", "Who read the
+        // book?"). A wh subject is 3rd-singular, so a genuine present-plural
+        // verb after it is ungrammatical ("Who eat the food?"). But strong pasts
+        // that are also noun/verb homographs land on VerbPl by load order —
+        // "saw" tags VerbPl (to saw wood), not VerbPast (to see). Prefer the
+        // past reading so the wh-subject frames can require VerbSg/VerbPast and
+        // reject the plural, instead of a permissive VerbPl slot that lets
+        // "Who eat the food?" through.
+        //
+        // Guarded to the SUBJECT wh-words: "how" must keep its VerbPl reading
+        // ("How come you are late?" — "come" also has a past-participle
+        // registration and would otherwise retag).
+        {
+            // NB: at this point "saw" is still NounSg (the cutting tool) — the
+            // noun→verb promotion runs later — so the incoming tag is matched
+            // loosely and the past reading is confirmed via has_type instead.
+            if words.len() >= 2
+                && matches!(words[0].to_lowercase().as_str(), "who" | "what")
+                && matches!(tags[1], WordType::NounSg | WordType::VerbPl | WordType::VerbBase)
+                && self.has_type(&words[1].to_lowercase(), &WordType::VerbPast)
+            {
+                tags[1] = WordType::VerbPast;
             }
         }
 
@@ -1074,6 +1133,55 @@ impl Lexicon {
             }
         }
 
+        // 0-np. Headless determiner phrase. An adjective run after a determiner
+        //    needs a noun head. The per-word rule "prefer Adjective before an NP
+        //    continuation" only looks at whether the NEXT word *could* be a noun,
+        //    so a finite verb with a noun sense fools it: in "the fellow left" and
+        //    "a safe holds the gold", left (= the left) and holds (= a ship's
+        //    holds) look like heads, so fellow/safe tag Adjective and the phrase
+        //    ends up with no head at all — the clause keeps no verb of its own.
+        //    Where that happens, the last adjective carrying a noun reading IS
+        //    the head, and the word after it is the verb.
+        //
+        //    MUST run before 0-adj/0-prep/1d: those nominalize a verb that sits
+        //    after an attributive adjective, which would "repair" the phrase by
+        //    eating the clause's only finite verb ("a safe holds…" → holds/NounPl)
+        //    and leave the sentence verbless. Fixing the head first means the
+        //    adjective is gone by the time they run, so they no longer fire.
+        //
+        //    Deliberately narrow — it only fires when the word AFTER the run is
+        //    the clause's missing verb. "the + comparative" is a genuinely
+        //    headless construction ("The harder you work the luckier you get",
+        //    "The taller the better"), and there the run is followed by a new
+        //    subject / determiner / nothing, never by a bare verb.
+        for i in 0..words.len() {
+            if !matches!(tags[i], WordType::Determiner) {
+                continue;
+            }
+            let mut j = i + 1;
+            while j < words.len() && matches!(tags[j], WordType::Adjective) {
+                j += 1;
+            }
+            if j == i + 1 || j >= words.len() {
+                continue; // no adjective run, or nothing follows it
+            }
+            let clause_has_verb = tags.iter().any(|t| is_finite(t));
+            // The follower is the clause's verb when it is already tagged one,
+            // or when it is a noun-tagged verb homograph in a clause that has no
+            // verb at all — the per-word pass nominalizes a verb whenever the
+            // PREVIOUS word merely has an adjective sense, so "a safe holds the
+            // gold" arrives here as Det+Adj+NounPl. Rule 1 (missing-verb
+            // promotion) restores it once the head is fixed.
+            let follower_is_verb = is_main_verb_tag(&tags[j])
+                || (is_noun(&tags[j]) && can_be_verb(&words[j]) && !clause_has_verb);
+            if !follower_is_verb {
+                continue; // headed ("the quick brown fox jumped"), or the-comparative
+            }
+            if let Some(k) = (i + 1..j).rev().find(|&k| can_be_noun(&words[k])) {
+                tags[k] = noun_form(&words[k]);
+            }
+        }
+
         // 0-adj. Verb homograph directly after an attributive adjective. An
         //    adjective modifies a nominal, never a bare verb ("temporary
         //    disgrace", "personal transfer") — retag to the noun reading.
@@ -1333,7 +1441,21 @@ impl Lexicon {
                     | WordType::Number | WordType::VerbIng));
                 let after_adv = if matches!(tags.get(i + 1), Some(WordType::Adverb))
                     { i + 2 } else { i + 1 };
-                let next_starts_np = np_head(tags.get(after_adv));
+                // A plural-noun/3sg-verb homograph ("for details", "for jobs",
+                // "for rights") heads the object too. It is chicken-and-egg: the
+                // word tags as a verb precisely BECAUSE "for" is still a
+                // conjunction (a conjunction predicts a clause), and rule 0-prep
+                // — which would have renamed it — already ran while "for" was
+                // not yet a preposition. So accept it here and repair it below.
+                // Guard: a finite verb right after the homograph means it really
+                // is a clause subject ("I rest, for details matter"), which is
+                // the coordinator reading.
+                let homograph_obj = after_adv < words.len()
+                    && matches!(tags[after_adv],
+                        WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+                    && can_be_noun(&words[after_adv])
+                    && !tags.get(after_adv + 1).map_or(false, |t| is_finite(t));
+                let next_starts_np = np_head(tags.get(after_adv)) || homograph_obj;
                 // Prepositional "for" follows the predicate it modifies: a verb, or
                 // the object noun of a preceding prepositional phrase ("lived in
                 // Britain for two decades"). The coordinator "for" (= "because")
@@ -1364,6 +1486,11 @@ impl Lexicon {
                 });
                 if !for_to && !as_for && (next_obj_pron || (prev_verbish && next_starts_np)) {
                     tags[i] = WordType::Preposition;
+                    // Apply rule 0-prep's repair to the object it now governs: a
+                    // preposition never governs a bare finite verb.
+                    if homograph_obj {
+                        tags[after_adv] = noun_form(&words[after_adv]);
+                    }
                 }
             }
         }
@@ -1586,7 +1713,7 @@ impl Lexicon {
         //    primary in isolation, but when it directly follows another proper
         //    noun it is the surname tail of a full name — "Martin Luther *King*",
         //    "Henry *Box* Brown". Promote it so the whole run is one proper-noun
-        //    span (collapsed for matching in `collapse_proper_runs`). Walk left to
+        //    span (collapsed for matching in `collapse_np_runs`). Walk left to
         //    right so an earlier promotion feeds the next token's check.
         //    A name token can also resolve to a verb homograph ("Brown", "King"
         //    as an object, "Wells"): promote those too, but only when another
@@ -2112,7 +2239,7 @@ impl Lexicon {
         // ProperNoun token so the bare-name subject/object patterns — which lead
         // with a single ProperNoun slot — match full names without per-pattern
         // variants. A no-op (None) unless two proper nouns sit adjacent.
-        let collapsed = collapse_proper_runs(words, &resolved);
+        let collapsed = collapse_np_runs(words, &resolved);
         let (words, resolved): (&[String], &[WordType]) = match &collapsed {
             Some((w, r)) => (w.as_slice(), r.as_slice()),
             None => (words, resolved.as_slice()),
@@ -2232,7 +2359,7 @@ impl Lexicon {
     /// Match patterns excluding error patterns (for cleaner validation)
     pub fn match_non_error_pattern(&self, words: &[String]) -> Vec<String> {
         let resolved = self.resolve_sentence(words);
-        let collapsed = collapse_proper_runs(words, &resolved);
+        let collapsed = collapse_np_runs(words, &resolved);
         let (words, resolved): (&[String], &[WordType]) = match &collapsed {
             Some((w, r)) => (w.as_slice(), r.as_slice()),
             None => (words, resolved.as_slice()),
@@ -3032,31 +3159,68 @@ fn is_possessive_clitic(word: &str) -> bool {
     matches!(stem, Some(s) if s.len() >= 2)
 }
 
-fn collapse_proper_runs(
+/// Collapse multi-token noun phrases into one token each, so the pattern matcher
+/// sees the phrase's head type instead of its internal structure.
+///
+/// Two shapes collapse:
+///   * a **proper-noun run** — "Martin Luther King" → one ProperNoun; and
+///   * a **postposed identifying numeral** — "chapter 4", "volume III",
+///     "Henry VIII" → one token of the HEAD's type (NounSg / ProperNoun).
+///
+/// The numeral case is what lets ordinary designations parse at all: the tagger
+/// already resolves "chapter 4" to NounSg+Number correctly, but no pattern
+/// carries that shape in object position, so every "he opened volume 3" was
+/// rejected. Collapsing means each existing NounSg/ProperNoun slot accepts a
+/// designation for free, rather than needing the shape re-authored across every
+/// clause frame.
+fn collapse_np_runs(
     words: &[String],
     resolved: &[WordType],
 ) -> Option<(Vec<String>, Vec<WordType>)> {
-    let has_run = resolved
+    // A Number is an identifying numeral only when it does NOT premodify a
+    // following noun: "chapter 4" / "room 3 is empty" collapse, but the second
+    // object of a ditransitive must not ("he gave the man 5 dollars" — 5
+    // quantifies dollars, it does not identify the man).
+    //
+    // A designation head is also never itself preceded by a numeral: that shape
+    // is a spoken decimal, where the noun is the separator ("one point three" =
+    // Number + NounSg + Number). Without this guard "point three" collapses and
+    // the decimal patterns stop matching.
+    let designation_at = |i: usize| {
+        matches!(resolved[i], WordType::NounSg | WordType::ProperNoun)
+            && matches!(resolved.get(i + 1), Some(WordType::Number))
+            && !matches!(
+                resolved.get(i + 2),
+                Some(WordType::NounSg | WordType::NounPl | WordType::Adjective)
+            )
+            && !(i > 0 && resolved[i - 1] == WordType::Number)
+    };
+    let has_pn_run = resolved
         .windows(2)
         .any(|w| w[0] == WordType::ProperNoun && w[1] == WordType::ProperNoun);
-    if !has_run {
+    let has_designation = (0..resolved.len()).any(designation_at);
+    if !has_pn_run && !has_designation {
         return None;
     }
     let mut cw: Vec<String> = Vec::with_capacity(words.len());
     let mut cr: Vec<WordType> = Vec::with_capacity(resolved.len());
     let mut i = 0;
     while i < resolved.len() {
-        if resolved[i] == WordType::ProperNoun {
-            let start = i;
+        let start = i;
+        let tag = if resolved[i] == WordType::ProperNoun {
             while i + 1 < resolved.len() && resolved[i + 1] == WordType::ProperNoun {
                 i += 1;
             }
-            cw.push(words[start..=i].join(" "));
-            cr.push(WordType::ProperNoun);
+            WordType::ProperNoun
         } else {
-            cw.push(words[i].clone());
-            cr.push(resolved[i].clone());
+            resolved[i].clone()
+        };
+        // Absorb the numeral into the head it identifies.
+        if designation_at(i) {
+            i += 1;
         }
+        cw.push(words[start..=i].join(" "));
+        cr.push(tag);
         i += 1;
     }
     Some((cw, cr))

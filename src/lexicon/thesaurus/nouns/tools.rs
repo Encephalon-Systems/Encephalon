@@ -103,5 +103,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("wrench", noun("a tool for gripping and turning bolts and nuts",
             &["spanner"],
             &[])),
+        ("weapon", noun("an instrument used to inflict harm or to defend",
+            &["arm", "armament"],
+            &[])),
     ]
 }

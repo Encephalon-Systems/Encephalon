@@ -527,5 +527,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("bavarian", adj("relating to Bavaria, a state in southern Germany",
             &["munichois"],
             &[])),
+        ("blind", adj("unable to see",
+            &["sightless", "unseeing"],
+            &["sighted"])),
     ]
 }

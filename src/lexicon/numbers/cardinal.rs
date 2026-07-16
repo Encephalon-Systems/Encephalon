@@ -62,7 +62,32 @@ pub fn is_number(word: &str) -> bool {
             && parse_number_value(parts[0]).is_some()
             && parse_number_value(parts[1]).is_some()
     }) ||
-    is_digit_numeral(&word_lower)
+    is_digit_numeral(&word_lower) ||
+    is_roman_word(&word_lower)
+}
+
+/// Recognise Roman numerals ("II", "IV", "XIV", "MCMXLV") as numbers.
+///
+/// This is the per-word path, so it survives the clause re-resolves that peel
+/// adjuncts — the capitalization mask does NOT (it is length-guarded, so a
+/// shorter segment silently loses it, and "IV" would flip back to Unknown
+/// mid-validation). `is_number` is only consulted after the registered-word and
+/// dynamic noun/verb/adjective lookups have all missed, so ordinary words that
+/// happen to parse as numerals ("mix" = MIX = 1009, "dim", "civil") keep their
+/// real reading and never reach here.
+///
+/// Length >= 3 is the guard that matters, and it is deliberately stricter than
+/// it looks. One- and two-letter numerals are exactly the tokens the tagger
+/// relies on to infer NAMES: an unknown capitalized token becomes a ProperNoun,
+/// which is how "Xi Jinping", "Li Wei" and the initials in "Plessy v. Ferguson"
+/// / "Malcolm X" resolve. Claiming those here as numbers measurably broke all of
+/// them. Short numerals are still read as numbers when they are written in ALL
+/// CAPS ("World War II", "Chapter IV") — see the Roman branch of the
+/// capitalization rules in resolve_sentence, where all-caps IS the evidence that
+/// distinguishes the numeral XI from the name Xi. This function only claims what
+/// no reasonable name looks like: III, VIII, XIV, MCMXLV.
+fn is_roman_word(w: &str) -> bool {
+    w.chars().count() >= 3 && super::roman::is_roman_numeral(w)
 }
 
 /// Recognise written numerals: bare digit strings ("1830", "28"), comma- or

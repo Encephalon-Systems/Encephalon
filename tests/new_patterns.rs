@@ -856,3 +856,85 @@ fn probe_resolve() {
     }
 }
 
+
+/// Wh-SUBJECT questions ("Who ate the food?") — added with
+/// src/patterns/wh_subject_questions.rs. A wh subject is 3rd-singular, so the
+/// accept/reject pair matters: the frames must take VerbSg/VerbPast and must
+/// NOT take a present-plural verb. "Who saw them?" only resolves to VerbPast
+/// via the wh-subject retag rule in `resolve_sentence` ("saw" first tags NounSg
+/// — the cutting tool), so it guards that rule too.
+#[test]
+fn wh_subject_questions_accept_and_reject() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let good = [
+        "Who ate the food?",
+        "What broke the window?",
+        "Who eats the food?",
+        "Who saw them?",
+        "Who will eat the food?",
+    ];
+    for s in good {
+        assert!(
+            matches!(v.validate(s).result, ValidationResult::Valid),
+            "should validate: {:?} (tags={:?})",
+            s,
+            v.validate(s).tags
+        );
+    }
+
+    // A 3sg wh subject must not take a plural verb.
+    let bad = ["Who eat the food?", "Who see them?"];
+    for s in bad {
+        assert!(
+            !matches!(v.validate(s).result, ValidationResult::Valid),
+            "should NOT validate: {:?} (tags={:?})",
+            s,
+            v.validate(s).tags
+        );
+    }
+}
+
+/// Present-perfect continuous and the other gap_closers2 families. These are
+/// the intransitive tails ("They have been waiting.") that the transitive
+/// frames never covered, plus agreement guards on the perfect stack.
+#[test]
+fn gap_closers2_families() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let good = [
+        "They have been waiting.",
+        "She has been waiting.",
+        "Only then did he realize the truth.",
+        "Never have I seen such a thing.",
+        "They go where the food is.",
+        "Reading books improves the mind.",
+        "Either he leaves or I do.",
+        "He ate more food than she did.",
+        "He ate as many apples as she did.",
+    ];
+    for s in good {
+        assert!(
+            matches!(v.validate(s).result, ValidationResult::Valid),
+            "should validate: {:?} (tags={:?})",
+            s,
+            v.validate(s).tags
+        );
+    }
+
+    let bad = [
+        "They has been waiting.",
+        "She have been waiting.",
+        "Reading books improve the mind.",
+    ];
+    for s in bad {
+        assert!(
+            !matches!(v.validate(s).result, ValidationResult::Valid),
+            "should NOT validate: {:?} (tags={:?})",
+            s,
+            v.validate(s).tags
+        );
+    }
+}

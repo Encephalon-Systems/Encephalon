@@ -71,6 +71,9 @@ fn load_extra_verbs(lexicon: &mut Lexicon) {
 
 fn load_a_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        // British spelling of an existing verb (apologize) — the tier lists
+        // name it, but it was Unknown to the tagger.
+        "apologise",
         "acculturate", "actuate", "adjure", "apostrophize", "appertain",
         "aspirate", "atomize", "attune", "auscultate",
         "accede", "acclimate", "adduce", "adulterate", "adumbrate", "aggrandize",
@@ -335,7 +338,7 @@ fn load_f_verbs(lexicon: &mut Lexicon) {
         "flog", "flood", "floor", "flop", "floss", "flounce", "flounder", "flour", "flourish",
         "flout", "flow", "flower", "fluctuate", "fluff", "fluidize", "fluke", "flummox", "flunk",
         "flush", "fluster", "flute", "flutter", "foam", "fob", "focus", "fog",
-        "foil", "fold", "foliate", "follow", "foment", "fondle", "food", "fool", "foot", "footnote",
+        "foil", "fold", "foliate", "follow", "foment", "fondle", "fool", "foot", "footnote",
         "forage", "foray", "forbid", "force", "ford", "forecast", "foreclose", "foredoom",
         "foreground", "foreknow", "foretell", "forfeit", "forfend", "forge", "forget",
         "forgive", "forgo", "fork", "form", "formalize", "format", "formulate", "forsake", "fortify",
@@ -355,6 +358,10 @@ fn load_f_verbs(lexicon: &mut Lexicon) {
 
 fn load_g_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        // Real verbs that were registered as nouns ONLY, so "she guesses the
+        // answer" / "the horse gallops" failed GRAMMAR. The noun senses ("a
+        // guess", "at a gallop") are registered separately and still resolve.
+        "guess", "gallop",
         "gourmandize", "garrote",
         "gab", "gabble", "gad", "gag", "gage", "gain", "gainsay", "gall", "galley", "gallivant",
         "galore", "galvanize", "gamble", "gambol", "game", "gang", "gape", "garbage",
@@ -514,6 +521,7 @@ fn load_l_verbs(lexicon: &mut Lexicon) {
 
 fn load_m_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "moult",  // British spelling of molt
         "maunder", "meliorate", "mulct", "mystify", "misprize",
         "macadamize", "mace", "macerate", "machinate", "machine", "mack", "madden",
         "magic", "magnetize", "magnify", "mail", "maim", "mainline", "maintain", "major",
@@ -695,6 +703,7 @@ fn load_q_verbs(lexicon: &mut Lexicon) {
 
 fn load_r_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "realise",  // British spelling of realize
         "regiment", "remediate", "reprobate", "reticulate", "rusticate",
         "rebuff", "reciprocate", "recuperate", "remonstrate",
         "rabble", "race", "rack", "radicalize", "radiate", "radio",
@@ -819,7 +828,7 @@ fn load_s_verbs(lexicon: &mut Lexicon) {
         "sieve", "sift", "sigh", "sight", "sign", "signal", "signify", "silence", "silhouette",
         "sill", "silt", "silver", "simmer", "simper", "simplify", "simulate", "sin",
         "singe", "single", "sip", "sire", "sister", "site", "situate", "size", "sizzle", "skate",
-        "skedaddle", "skein", "sketch", "skew", "ski", "skid", "skiff", "skill", "skim", "skimp",
+        "skedaddle", "skein", "sketch", "skew", "ski", "skid", "skiff", "skim", "skimp",
         "skin", "skip", "skirmish", "skirt", "skit", "skitter", "skulk", "skull", "skunk",
         "skylark", "skydive", "skylight", "skype", "slab", "slack", "slacken", "slag", "slake",
         "slam", "slander", "slang", "slant", "slap", "slash", "slat", "slate", "slather", "slaughter",
@@ -884,6 +893,7 @@ fn load_s_verbs(lexicon: &mut Lexicon) {
 
 fn load_t_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
+        "tiptoe",  // was Unknown to the tagger entirely
         "tergiversate", "traduce", "tessellate", "titrate", "transmogrify",
         "trephine", "truckle",
         "tab", "taboo", "tabulate", "tack", "tackle", "tag", "tail", "tailgate", "tailor",
@@ -980,7 +990,7 @@ fn load_w_verbs(lexicon: &mut Lexicon) {
         "wallow", "waltz", "wand", "wander", "wane", "wangle", "want", "war", "ward", "ware",
         "warm", "warn", "warp", "warrant", "warren", "wash", "waste",
         "watch", "water", "waterproof", "watershed", "watermark", "waver", "wax", "way", "waylay",
-        "weaken", "weal", "wean", "weapon", "weaponize", "weary", "weasel", "weather", "weave",
+        "weaken", "weal", "wean", "weaponize", "weary", "weasel", "weather", "weave",
         "web", "wed", "wedge", "wee", "weed", "weep", "weigh", "weight", "welcome",
         "weld", "welfare", "well", "welt", "wen", "wend", "were", "wet",
         "whack", "whale", "wham", "whap", "wheedle", "wheel", "wheeze",

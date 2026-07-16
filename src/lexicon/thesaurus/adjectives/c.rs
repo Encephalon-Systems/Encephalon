@@ -1055,5 +1055,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("congressional", adj("relating to a congress, especially a legislature",
             &["legislative", "parliamentary"],
             &[])),
+        ("chief", adj("highest in rank or most important",
+            &["principal", "foremost", "leading", "main"],
+            &["minor", "subordinate"])),
     ]
 }

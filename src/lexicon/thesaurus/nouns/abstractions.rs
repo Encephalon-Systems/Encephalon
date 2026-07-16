@@ -2114,5 +2114,21 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("last", noun("the final one of a series",
             &["end", "finale"],
             &["first"])),
+        // Verb-homograph nouns whose noun reading had no entry (2026-07-16).
+        ("skill", noun("the ability to do something well, gained through practice",
+            &["ability", "expertise", "proficiency", "craft"],
+            &["ineptitude", "clumsiness"])),
+        ("detail", noun("an individual fact or item considered separately",
+            &["particular", "specific", "point", "feature"],
+            &["overview", "generality"])),
+        ("rumor", noun("an unverified story passed from person to person",
+            &["gossip", "hearsay", "whisper", "report"],
+            &["fact", "certainty"])),
+        ("act", noun("a thing done; a formal decision or law",
+            &["deed", "action", "statute", "measure"],
+            &["inaction"])),
+        ("refrain", noun("a phrase or line repeated through a song or speech",
+            &["chorus", "burden", "repetition"],
+            &[])),
     ]
 }

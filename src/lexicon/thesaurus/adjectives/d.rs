@@ -779,5 +779,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("dorsal", adj("relating to the upper side or back",
             &["posterior", "back", "rear"],
             &["ventral"])),
+        ("deaf", adj("unable to hear",
+            &["hearing-impaired"],
+            &["hearing"])),
     ]
 }

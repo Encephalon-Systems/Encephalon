@@ -146,6 +146,29 @@ const ORGANIZATIONS: &[&str] = &[
 /// outright and stay inside the collapsed name run that heads a subject NP.
 const NAME_SUFFIXES: &[&str] = &["jr", "sr"];
 
+/// Common given names/surnames that are ALSO ordinary English words. These need
+/// no special handling to be *known* — but they only resolve as names once
+/// `resolve_sentence`'s rule (d) sees a mid-sentence capital, since their
+/// common-word reading stays primary. Without the registry entry that rule has
+/// nothing to fire on, so "the book that Bill wrote" tagged "bill" as a verb.
+///
+/// Membership is deliberately limited to tokens whose PERSON reading dominates
+/// when capitalized mid-sentence. Ordinary words that are merely *also* names
+/// ("field", "stone", "long", "rich", "hill", "star", "summer") are excluded:
+/// they turn up capitalized in Title Case prose and headings as themselves, so
+/// registering them would trade one mis-tag for another.
+const HOMOGRAPH_NAMES: &[&str] = &[
+        // Given names.
+        "bill", "art", "dawn", "joy", "hope", "faith", "victor", "guy", "rob",
+        "nick", "drew", "bob", "tim", "don", "chuck", "dean", "earl", "miles",
+        "ruby", "pearl", "iris", "holly", "ivy", "amber", "crystal", "daisy",
+        "lily", "olive", "heather", "jade",
+        // Surnames (occupational/topographic, still overwhelmingly names when
+        // capitalized mid-sentence).
+        "mason", "cooper", "parker", "chase", "hunter", "reed", "wade", "cliff",
+        "dale", "glen", "heath",
+];
+
 /// Sole-blocker name harvest (2026-06-24): tokens that were the ONLY Unknown word
 /// in an otherwise-fully-known English sentence and were Capitalized in the source
 /// — i.e. proper nouns (people, places, camps, German institutions/agencies, org
@@ -218,9 +241,9 @@ const CORPUS_NAMES_3: &[&str] = &[
 /// secondary type, so its primary reading is untouched. Returns the number of
 /// distinct tokens that carry a ProperNoun reading afterwards.
 pub fn load_names(lexicon: &mut Lexicon) {
-    let groups: [&[&str]; 10] =
+    let groups: [&[&str]; 11] =
         [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, DAYS, CORPUS_FIGURES, ORGANIZATIONS,
-         NAME_SUFFIXES, CORPUS_NAMES_2, CORPUS_NAMES_3];
+         NAME_SUFFIXES, CORPUS_NAMES_2, CORPUS_NAMES_3, HOMOGRAPH_NAMES];
     for group in groups {
         for &name in group {
             // Don't stack duplicate ProperNoun tags when a token appears in more

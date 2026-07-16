@@ -515,5 +515,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("long-standing", adj("having existed or continued for a long time",
             &["enduring", "established", "longstanding"],
             &["recent", "new"])),
+        ("live", adj("broadcast or performed at the time of occurrence; living",
+            &["living", "alive", "real-time"],
+            &["recorded", "dead"])),
+        ("lone", adj("having no companions; solitary",
+            &["solitary", "single", "sole", "lonely"],
+            &["accompanied"])),
     ]
 }

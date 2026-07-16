@@ -253,6 +253,8 @@ mod prose_ditransitive;
 mod prose_objcomp;
 mod prose_predicative;
 mod gap_closers;
+mod gap_closers2;
+mod wh_subject_questions;
 mod heading_fragments;
 
 use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
@@ -553,6 +555,8 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // subject questions, wh measure questions, negative-inversion openers,
     // polite frames, fixed minor clauses.
     gap_closers::load(lexicon);
+    gap_closers2::load(lexicon);
+    wh_subject_questions::load(lexicon);
 
     // Log-mined heading/NP fragments (coordinated bare nouns, gerund titles,
     // noun compounds, imperative+adverb) + the modal-phrasal sentence shape

@@ -689,5 +689,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("argentine", adj("relating to Argentina or its people",
             &["argentinian"],
             &[])),
+        ("aware", adj("having knowledge or perception of a situation",
+            &["conscious", "cognizant", "mindful", "informed"],
+            &["unaware", "oblivious"])),
     ]
 }

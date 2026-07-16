@@ -70,6 +70,20 @@ fn load_corpus_extra(lexicon: &mut Lexicon) {
         // Verb-list noun pollution fix: "version" was registered only as a verb,
         // so "the Gage version" mis-tagged version/VerbBase.
         "version",
+        // Prose-scan harvest (2026-07-16): verb-list-only words whose noun
+        // reading is the common one, so "asked for details" / "gained skills"
+        // tagged the object as a finite verb and the sentence was rejected. A
+        // noun reading is what lets the nominal-repair rules (0-prep, 0-adj,
+        // 0-pre, 1c) fire at all — they all gate on `can_be_noun`. The verb
+        // reading stays primary for the genuine homographs (act/detail/paste/
+        // refrain/rumor), so "she details the plan" still parses as a verb.
+        // (paste was considered and REJECTED: in the corpus it is a genuine
+        // imperative verb — Paste an authoritative transcript below — so a noun
+        // reading would be the mis-tag.)
+        "detail", "rumor", "act", "refrain",
+        // Pure nouns scrubbed from the verb list in the same pass ("to skill"
+        // is not English) — see verbs::tests::scrubbed_words_are_nouns_not_verbs.
+        "skill",
     ]);
 }
 

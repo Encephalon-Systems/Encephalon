@@ -1,6 +1,12 @@
 // examples/prose_scan.rs - Fast corpus diagnostic.
 //
-//   cargo run --example prose_scan --features markdown -- history_files [maxval]
+//   cargo run --example prose_scan --features markdown -- <path> [mode] [maxval]
+//   cargo run --example prose_scan --features markdown -- history_files gaps 2872
+//
+// `maxval` is the THIRD arg — passing it second silently sets `mode` instead and
+// leaves maxval at its 400 default, which makes before/after comparisons look
+// identical. Modes: gaps (default), and the sampling modes keyed off maxval
+// further down (see `stride`/`nfiles`).
 //
 // VOCAB gaps use only the tagger (resolve_sentence) — no pattern matcher — so the
 // whole corpus is swept cheaply: any word that tags Unknown is missing vocabulary,

@@ -162,14 +162,7 @@ impl CoherenceChecker {
                 if let Some((base, sel)) = object_selection(&verb) {
                     for obj_i in find_objects(tags, p.verb) {
                         let object = words[obj_i].to_lowercase();
-                        // The field map keys on singulars, so a plural surface
-                        // form must be singularized or it silently draws no
-                        // opinion ("read seven allspices" went unjudged).
-                        let obj_field = noun_singular_candidates(&object)
-                            .iter()
-                            .map(|c| get_semantic_field(c))
-                            .find(|f| *f != SemanticField::Unknown)
-                            .unwrap_or(SemanticField::Unknown);
+                        let obj_field = resolved_field(&object);
                         // The object passes if either signal vouches for it, and
                         // is judgeable if either calls it concrete. The taxonomy
                         // both rescues sensible objects the field map missed
@@ -184,6 +177,34 @@ impl CoherenceChecker {
                                 base, indefinite_article(&object), object, object, sel.label
                             ));
                             score -= 0.6;
+                        }
+                    }
+                }
+
+                // Oblique (prepositional) selectional restriction: "cut the
+                // bread with the cloud", "slept for three cars". Judged like an
+                // object — the taxonomy may vouch for a noun the field map never
+                // classified — but with the entry's exempt fields waived, since
+                // a preposition usually has a rival reading.
+                if let Some((base, sel)) = pp_selection(&verb) {
+                    if let Some((pp_i, had_number)) = find_pp_object(words, tags, p.verb, sel.prep)
+                    {
+                        if had_number || !sel.require_number {
+                            let pobj = words[pp_i].to_lowercase();
+                            let field = resolved_field(&pobj);
+                            let allowed = sel.allowed.contains(&field)
+                                || taxonomy_allows(&pobj, sel.allowed);
+                            let exempt = sel.exempt.contains(&field);
+                            let judgeable = is_concrete(&field)
+                                || taxonomy_concrete(&pobj)
+                                || matches!(field, SemanticField::Weather);
+                            if judgeable && !allowed && !exempt {
+                                violations.push(format!(
+                                    "can't '{}' {} '{}' — '{}' isn't {}",
+                                    base, sel.prep, pobj, pobj, sel.label
+                                ));
+                                score -= 0.6;
+                            }
                         }
                     }
                 }
@@ -331,6 +352,12 @@ fn noun_singular_candidates(word: &str) -> Vec<String> {
     let mut out = vec![w.clone()];
     if let Some(s) = w.strip_suffix("ies") {
         out.push(format!("{}y", s));
+    } else if let Some(s) = w.strip_suffix("ves") {
+        // -ves plurals reach neither singular by suffix-stripping alone
+        // ("knives" → "kniv"/"knive", never "knife"), so the word silently drew
+        // no opinion. Both endings occur: knife/wife → -fe, leaf/thief → -f.
+        out.push(format!("{}fe", s));
+        out.push(format!("{}f", s));
     } else if let Some(s) = w.strip_suffix("es") {
         out.push(s.to_string());
     }
@@ -843,6 +870,123 @@ static OBJECT_SELECTION: Lazy<Vec<ObjSel>> = Lazy::new(|| {
 
 /// If `verb` (in any common inflection) constrains its object, return
 /// (canonical base, restriction); otherwise None.
+/// A verb whose *oblique* (prepositional) argument is semantically constrained:
+/// you cut something WITH a tool, you sleep FOR a length of time. This is the
+/// third argument position the checker judges, after subject and direct object.
+struct PpSel {
+    verbs: &'static [&'static str],
+    /// The preposition that heads the constrained phrase.
+    prep: &'static str,
+    allowed: &'static [SemanticField],
+    /// Fields waived because the preposition has a second, innocent reading
+    /// with them (see each entry).
+    exempt: &'static [SemanticField],
+    /// When true, only judge a *measure* phrase — one containing a numeral
+    /// ("for three hours"). Without a numeral, "for" is usually benefactive
+    /// ("slept for his country"), which constrains nothing.
+    require_number: bool,
+    label: &'static str,
+}
+
+/// Deliberately tiny and false-positive-averse, in the same spirit as
+/// OBJECT_SELECTION. Prepositions are massively polysemous, so each entry pairs
+/// ONE preposition with a verb set for which that preposition has exactly one
+/// sensible reading, and waives the fields where a rival reading survives.
+static PP_SELECTION: Lazy<Vec<PpSel>> = Lazy::new(|| {
+    use SemanticField::*;
+    vec![
+        // Instrument: separating/striking verbs take a physical implement.
+        // Human/Family/Animal are exempt because "with" is comitative there
+        // ("carved the turkey with his father"), and Clothing/Text/Building are
+        // left out of `allowed` on purpose — cutting with a shirt is odd enough
+        // to flag, but a cloud or milk is the uncontroversial case.
+        PpSel {
+            verbs: &[
+                "cut", "slice", "chop", "carve", "stab", "sever", "whittle",
+                "mince", "shred", "hammer", "pry", "unscrew",
+            ],
+            prep: "with",
+            allowed: &[Tool, Artifact, Body],
+            exempt: &[Human, Family, Animal],
+            require_number: false,
+            label: "a tool",
+        },
+        // Duration: sleeping lasts an amount of TIME. Restricted to numeral
+        // measure phrases so only the durational reading of "for" is judged.
+        PpSel {
+            verbs: &["sleep", "nap", "doze", "slumber"],
+            prep: "for",
+            allowed: &[Time],
+            exempt: &[],
+            require_number: true,
+            label: "a length of time",
+        },
+    ]
+});
+
+fn pp_selection(verb: &str) -> Option<(&'static str, &'static PpSel)> {
+    for lemma in verb_lemmas(verb) {
+        for sel in PP_SELECTION.iter() {
+            if let Some(base) = sel.verbs.iter().find(|v| **v == lemma) {
+                return Some((base, sel));
+            }
+        }
+    }
+    None
+}
+
+/// Head noun of the phrase headed by `prep` after `verb_i`, plus whether that
+/// phrase contains a numeral. Scans only within the predication: it stops at a
+/// verb (a following clause is not this verb's argument) and at a conjunction,
+/// so "slept and read for three hours" can't hand the PP to the wrong verb.
+/// Returns None when the preposition or its noun head is absent.
+fn find_pp_object(
+    words: &[String],
+    tags: &[WordType],
+    verb_i: usize,
+    prep: &str,
+) -> Option<(usize, bool)> {
+    use WordType::*;
+    let mut i = verb_i + 1;
+    // Locate the preposition itself.
+    while i < tags.len() {
+        match tags[i] {
+            VerbBase | VerbSg | VerbPl | VerbPast | VerbBe | VerbIng | Conjunction => return None,
+            Preposition if words[i].to_lowercase() == prep => {
+                i += 1;
+                break;
+            }
+            _ => i += 1,
+        }
+    }
+    // Parse the prepositional NP up to its noun head.
+    let mut had_number = false;
+    while i < tags.len() {
+        match tags[i] {
+            NounSg | NounPl => return Some((i, had_number)),
+            Number | Ordinal => {
+                had_number = true;
+                i += 1;
+            }
+            Determiner | Adjective | Adverb | Apostrophe => i += 1,
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// The semantic field of a noun's surface form. The field map keys on
+/// singulars, so a plural must be singularized or it silently draws no opinion
+/// ("read seven allspices" went unjudged; "for three hours" — "hours" — reads
+/// Unknown while "hour" reads Time).
+fn resolved_field(word: &str) -> SemanticField {
+    noun_singular_candidates(word)
+        .iter()
+        .map(|c| get_semantic_field(c))
+        .find(|f| *f != SemanticField::Unknown)
+        .unwrap_or(SemanticField::Unknown)
+}
+
 fn object_selection(verb: &str) -> Option<(&'static str, &'static ObjSel)> {
     for lemma in verb_lemmas(verb) {
         for sel in OBJECT_SELECTION.iter() {
@@ -870,8 +1014,12 @@ fn is_concrete(field: &SemanticField) -> bool {
     use SemanticField::*;
     matches!(
         field,
-        Animal | Human | Plant | Artifact | Vehicle | Building | Food | Liquid
-            | Clothing | Tool | Body | Nature | Text
+        // Family belongs here for the same reason Human does — a mother is as
+        // concrete as a man. Without it "drink the wives" drew no opinion while
+        // "drink the women" was flagged. The adjective tiers already list Family
+        // wherever they list Human, so this only enables genuine flags.
+        Animal | Human | Family | Plant | Artifact | Vehicle | Building | Food
+            | Liquid | Clothing | Tool | Body | Nature | Text
     )
 }
 
@@ -1202,9 +1350,114 @@ mod tests {
     use super::*;
     use crate::lexicon::WordType::*;
 
+    /// AUDIT: every verb named in a selectional tier must actually TAG as a
+    /// verb, or the tier entry is dead code — the sentence fails GRAMMAR before
+    /// the sense stage ever runs ("the horse gallops" was rejected because
+    /// "gallop" was registered NounSg-only). Prints the dead entries.
+    #[test]
+    fn every_tier_verb_is_taggable_as_a_verb() {
+        use crate::lexicon::Lexicon;
+        let mut lex = Lexicon::new();
+        lex.load_all();
+        let mut dead: Vec<String> = Vec::new();
+        for (tier, set) in [
+            ("ANIMATE", &*ANIMATE_VERBS),
+            ("HUMAN", &*HUMAN_VERBS),
+            ("LOCOMOTION", &*LOCOMOTION_VERBS),
+        ] {
+            for v in set.iter() {
+                let base_ok = lex.has_type(v, &WordType::VerbBase)
+                    || lex.has_type(v, &WordType::VerbPl);
+                if !base_ok {
+                    dead.push(format!("{tier}: {v} (base not a verb)"));
+                }
+            }
+        }
+        dead.sort();
+        assert!(dead.is_empty(), "dead tier entries ({}): \n  {}", dead.len(), dead.join("\n  "));
+    }
+
     fn check(words: &[&str], tags: Vec<WordType>) -> Option<CoherenceResult> {
         let ws: Vec<String> = words.iter().map(|w| w.to_string()).collect();
         CoherenceChecker::new().check_tagged(&ws, &tags)
+    }
+
+    #[test]
+    fn instrument_pp_requires_a_tool() {
+        // "he cut the bread with the cloud" — a cloud is no implement.
+        let r = check(
+            &["he", "cut", "the", "bread", "with", "the", "cloud"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Preposition, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+        assert!(r.violations.iter().any(|v| v.contains("isn't a tool")));
+
+        // A real tool passes.
+        let r = check(
+            &["he", "cut", "the", "bread", "with", "a", "knife"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Preposition, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "violations: {:?}", r.violations);
+    }
+
+    #[test]
+    fn comitative_with_phrase_is_exempt() {
+        // "with" is comitative for a person — not a claim about instruments.
+        let r = check(
+            &["he", "carved", "the", "turkey", "with", "the", "father"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Preposition, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(r.plausible, "violations: {:?}", r.violations);
+    }
+
+    #[test]
+    fn duration_pp_requires_a_length_of_time() {
+        // "he slept for three cars"
+        let r = check(
+            &["he", "slept", "for", "three", "cars"],
+            vec![PronounSubj, VerbPast, Preposition, Number, NounPl],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+        assert!(r.violations.iter().any(|v| v.contains("length of time")));
+
+        // A real duration passes — "hours" must singularize to reach Time.
+        let r = check(
+            &["he", "slept", "for", "three", "hours"],
+            vec![PronounSubj, VerbPast, Preposition, Number, NounPl],
+        )
+        .unwrap();
+        assert!(r.plausible, "violations: {:?}", r.violations);
+    }
+
+    #[test]
+    fn benefactive_for_phrase_without_a_numeral_is_not_judged() {
+        // "he slept for the country" — benefactive, constrains nothing.
+        let r = check(
+            &["he", "slept", "for", "the", "country"],
+            vec![PronounSubj, VerbPast, Preposition, Determiner, NounSg],
+        );
+        assert!(
+            !matches!(&r, Some(x) if !x.plausible),
+            "should draw no violation: {:?}",
+            r
+        );
+    }
+
+    #[test]
+    fn ves_plural_singularizes_for_field_lookup() {
+        // "knives" reaches "knife" only via the -ves rule; without it the object
+        // drew no opinion at all.
+        let r = check(
+            &["he", "ate", "the", "knives"],
+            vec![PronounSubj, VerbPast, Determiner, NounPl],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+        assert!(r.violations.iter().any(|v| v.contains("isn't edible")));
     }
 
     #[test]
