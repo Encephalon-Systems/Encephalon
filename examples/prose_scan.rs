@@ -13,6 +13,20 @@
 // ranked by how many sentences it blocks. PATTERN gaps need the (heavy) validator,
 // so we only run it on the first `maxval` all-known-word sentences (default 400):
 // a rejected sentence whose every token is known is a grammar-pattern gap.
+//
+// Every sweep resolves through `resolve_like_validator`, so the tags here are the
+// tags the engine really produces. Until 2026-07-16 they were not: the caps mask
+// was omitted, so names/acronyms/Roman numerals all tagged Unknown. That one
+// missing line cost ~9 points of apparent coverage (72% → 81% all-known), listed
+// 483 phantom "missing" words (1221 → 738), and hid 340 sentences from the
+// pattern sample. If you change the resolve path, keep it identical to
+// Validator::validate or the whole diagnostic lies in the engine's favour — or
+// against it.
+//
+// Measurement gotcha: `gaps` validates the FIRST `maxval` all-known sentences, so
+// vocabulary work changes WHICH sentences are in the sample. Pass a maxval above
+// the corpus size (`… gaps 4000`) when comparing before/after, and prefer reject
+// counts over percentages.
 
 #[path = "../src/markdown/mod.rs"]
 #[allow(dead_code)] // each example uses a different subset of the vendored module
@@ -21,10 +35,27 @@ mod markdown;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use lexicon_grammaticae::lexicon::{Lexicon, WordType};
+use lexicon_grammaticae::lexicon::{caps_mask, CapsHintGuard, Lexicon, WordType};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::utils::{expand_contractions, split_words};
 use lexicon_grammaticae::validator::{Validator, ValidationResult};
+
+/// Resolve `sentence` the way `Validator::validate` does — lowercase, split off
+/// punctuation, expand contractions, AND install the capitalization mask.
+///
+/// The mask is the step that is easy to forget and expensive to omit: without
+/// it, `resolve_sentence` never sees the capital that marks a name, so every
+/// novel proper noun ("Himmler"), acronym ("NAACP") and Roman numeral ("II")
+/// tags Unknown. That inflates the VOCAB gap list with tokens the engine
+/// actually resolves fine, and — because only all-known sentences are fed to the
+/// matcher — silently shrinks the pattern-gap sample. Roman numerals topping the
+/// "missing vocabulary" list was this bug, not a real gap.
+fn resolve_like_validator(lex: &Lexicon, sentence: &str) -> (Vec<String>, Vec<WordType>) {
+    let words = expand_contractions(split_words(&sentence.to_lowercase()));
+    let _caps = CapsHintGuard::install(caps_mask(sentence));
+    let tags = lex.resolve_sentence(&words);
+    (words, tags)
+}
 
 fn engine() -> (&'static Lexicon, Validator<'static>) {
     let lexicon: &'static Lexicon = Box::leak(Box::new({
@@ -147,9 +178,8 @@ fn main() {
             let rel = p.strip_prefix(&path).unwrap_or(p);
             let mut rows: Vec<String> = Vec::new();
             for s in &doc.sentences {
-                let words: Vec<String> = expand_contractions(split_words(&s.to_lowercase()));
+                let (words, tags) = resolve_like_validator(lex, s);
                 if words.len() < 6 || words.len() > 45 { continue; }
-                let tags = lex.resolve_sentence(&words);
                 if words.iter().zip(&tags).any(|(_, t)| matches!(t, WordType::Unknown)) { continue; }
                 if matches!(v.validate(s).result, ValidationResult::Valid) { continue; }
                 let toks: Vec<String> = words.iter().zip(&tags)
@@ -198,8 +228,7 @@ fn main() {
             if i % STRIDE != 0 { continue; }
             if s.split_whitespace().count() < 6 { continue; }
             if matches!(v.validate(s).result, ValidationResult::Valid) { continue; }
-            let words: Vec<String> = expand_contractions(split_words(&s.to_lowercase()));
-            let tags = lex.resolve_sentence(&words);
+            let (words, tags) = resolve_like_validator(lex, s);
             if words.iter().zip(&tags).any(|(_, t)| matches!(t, WordType::Unknown)) { continue; }
             n += 1;
             println!("   - {s}");
@@ -223,8 +252,7 @@ fn main() {
             if s.split_whitespace().count() < 6 { continue; }
             if matches!(v.validate(s).result, ValidationResult::Valid) { continue; }
             rej += 1;
-            let words: Vec<String> = expand_contractions(split_words(&s.to_lowercase()));
-            let tags = lex.resolve_sentence(&words);
+            let (words, tags) = resolve_like_validator(lex, s);
             if words.iter().zip(&tags).any(|(_, t)| matches!(t, WordType::Unknown)) { continue; }
             rej_known += 1;
             let lw = s.to_lowercase();
@@ -263,13 +291,11 @@ fn main() {
 
     for (_p, doc) in &files {
         for s in &doc.sentences {
-            // Mirror Validator::validate normalization: lowercase, split off
-            // punctuation, expand contractions — otherwise sentence-initial "The"
-            // and trailing "1915." count as false unknowns.
-            let words: Vec<String> = expand_contractions(split_words(&s.to_lowercase()));
+            // Resolve exactly as the validator does — including the caps mask,
+            // without which every name/acronym/numeral is a false unknown.
+            let (words, tags) = resolve_like_validator(lex, s);
             if words.len() < 6 || words.len() > 40 { continue; }
             total += 1;
-            let tags = lex.resolve_sentence(&words);
             let unknown: Vec<&String> = words.iter().zip(tags.iter())
                 .filter(|(_, t)| matches!(t, WordType::Unknown))
                 .map(|(w, _)| w)
