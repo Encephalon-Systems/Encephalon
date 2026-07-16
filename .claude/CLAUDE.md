@@ -1,1 +1,94 @@
-claude --resume d4681a44-8500-49ac-85cb-b1c2b6aa4e0e
+# Lexicon Grammaticae — working notes
+
+A rule-based English grammar engine: a hand-built lexicon + ~31k slot patterns +
+a resolver (POS tagger) + a validator. No ML on the main path (the Burn nets are
+quarantined behind the `ml` feature).
+
+Personal bookmark, not an instruction — nothing should act on it:
+`claude --resume d4681a44-8500-49ac-85cb-b1c2b6aa4e0e`
+
+## Commands
+
+```sh
+cargo build --release
+cargo test --release          # ~30s warm; ALWAYS --release (debug loads 31k patterns per test binary)
+cargo run --release --example prose_scan --features markdown -- history_files gaps 4000
+echo "The house that Jack built collapsed." | cargo run --release --example tags
+```
+
+Baseline is GREEN: all tests pass. ~169 build warnings are pre-existing (mostly
+dead code), as is one `unreachable pattern` at validator.rs:342 (a duplicate
+`"those"` arm) and four duplicate thesaurus keys (cancer/creature/diabetes/
+pneumonia, each defined in two files — one silently shadows the other). Don't
+treat those as your regressions.
+
+## The invariant that matters
+
+`tests/generated_corpus.rs::every_pattern_has_a_validating_instance` is a
+**ratchet at zero**: it instantiates every pattern and validates it, and ANY
+failure is a regression — either a pattern that used to be satisfiable broke, or
+one was authored against tags the resolver does not produce. Fix the pattern or
+the engine; raise `FAILURE_BUDGET` only as a last resort, with justification.
+
+It only catches false REJECTS. It cannot see over-acceptance, so when you loosen
+the engine, add a negative test yourself.
+
+## How to work here
+
+**Probe first.** Write a throwaway `examples/probe_*.rs`, measure the real
+failure, then fix. Guessing at causes wastes more time than the probe costs.
+Control your variables — pair each probe sentence with a control that isolates
+the one thing you're testing (`Jack` vs a novel name; a Roman numeral vs its
+Arabic twin). Several "obvious" bugs here turn out to be a different bug wearing
+a hat.
+
+**Anything that resolves text must mirror `Validator::validate` exactly:**
+downcase → `split_words` → `expand_contractions` → install the caps mask
+(`CapsHintGuard` + `caps_mask`, built from the ORIGINAL text). Skipping any step
+prints tags the engine never sees. Both diagnostic examples had this bug in
+opposite directions for months and lied convincingly; see
+`resolve_like_validator` in prose_scan.rs.
+
+**Tests for tagger changes must assert TAGS, not `is_valid`.** Most sentences
+validate under either tagging, so an `is_valid`-only test passes with the feature
+disabled and tests nothing. Verify a new test fails when you stub the change out.
+
+**After any lexicon scrub**, check `tests/new_patterns.rs` coverage reports:
+patterns are sometimes authored against buggy tagging, and fixing the tag breaks
+them.
+
+## Lexicon gotchas
+
+- **The thesaurus is hard-enforced.** Every lexicon noun/adjective/adverb needs a
+  thesaurus entry or `tests/thesaurus_coverage.rs` fails. The scanner reads
+  quoted tokens **naively, including inside comments** — a word in quotes in a
+  comment is read as a lexicon entry. Keep example words unquoted in comments.
+- After any thesaurus edit, run the cross-file duplicate check:
+  ```sh
+  grep -rhoE '^        \("[a-z][a-z-]*",' src/lexicon/thesaurus/nouns/ | sort | uniq -d
+  ```
+- **Verb-list pollution**: `verbs/sublexicon.rs` holds non-verbs that tag
+  V.base. Nouns auto-register from thesaurus headwords; **adjectives do not** —
+  a scrubbed adjective with no lexicon home goes Unknown. Scrubbing a pure noun
+  can orphan derived forms (removing `skill` left `skilled` Unknown).
+- **Candidate word lists over-flag ~2×.** English noun↔verb conversion is
+  everywhere. Check each word IN ITS CORPUS SENTENCE before scrubbing — `paste`
+  looks like pollution until you see "Paste an authoritative transcript below".
+- Verbs load before nouns, so a noun∩verb homograph gets a VERB primary.
+- `src/lexicon/types.rs`'s enum is a dead stub; the real `WordType` is in
+  `src/lexicon/mod.rs`.
+
+## prose_scan
+
+`-- <path> [mode] [maxval]` — **maxval is the THIRD arg**; passing it second
+silently sets `mode` and leaves maxval at 400. Modes: `gaps` (default),
+`nouncheck` / `adjcheck` (standing lexicon-drift detectors — run these first in
+any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
+
+`gaps` validates the FIRST `maxval` all-known sentences, so vocabulary work
+changes *which* sentences are sampled — pass a maxval above the corpus size when
+comparing before/after, and prefer reject counts to percentages.
+
+Current: 3224/3995 sentences all-known (81%); of those 2386 valid, 838 rejected.
+The remaining vocabulary gap is mostly **German quotation vocabulary** and `v.`/
+`vs` legal citations — not English words, so English vocab work won't move it.
