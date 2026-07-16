@@ -17,8 +17,12 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["ague", "marsh fever"], &[])),
         ("influenza", noun("a contagious viral infection of the respiratory passages",
             &["flu", "grippe"], &[])),
-        ("pneumonia", noun("inflammation of the lungs caused by infection",
-            &["pleurisy"], &[])),
+        // Definition merged from the former duplicate in health.rs (the more
+        // specific of the two). "pleurisy" was listed as a synonym and is not
+        // one — it inflames the pleura, not the air sacs — so it is dropped
+        // rather than carried over.
+        ("pneumonia", noun("an infection that inflames the air sacs of the lungs",
+            &[], &[])),
         ("typhoid", noun("an infectious bacterial fever spread by contaminated food or water",
             &["enteric fever"], &[])),
         ("dysentery", noun("infection of the intestines causing severe diarrhea",

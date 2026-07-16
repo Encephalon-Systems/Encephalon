@@ -29,8 +29,12 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("herbivore", noun("an animal that feeds on plants",
             &[],
             &["carnivore"])),
+        // Keep this entry, not the former history.rs duplicate: animals::entries()
+        // is what living_things::categorized_nouns() maps to NounCategory::Animal,
+        // so this file — not the richer-looking one — is what classifies creature
+        // as animate for the sense checker. Synonyms merged in from that copy.
         ("creature", noun("a living being, especially an animal",
-            &["beast", "animal"],
+            &["beast", "animal", "being", "organism"],
             &[])),
     ];
     v.extend(birds::entries());

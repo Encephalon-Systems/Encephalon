@@ -281,3 +281,47 @@ fn report_thesaurus_coverage() {
         );
     }
 }
+
+/// A duplicate thesaurus key does NOT shadow — `THESAURUS` maps each word to a
+/// `Vec<WordSense>` and pushes, so a word defined in two files ends up with two
+/// near-identical senses and `lookup` reports both. That is invisible at a
+/// glance and was only ever caught by remembering to run a grep by hand, so it
+/// accumulated (cancer/diabetes/pneumonia were duplicated between health.rs and
+/// diseases.rs; creature between history.rs and living_things/animals).
+///
+/// Note when fixing one: the copy to KEEP is not always the richer-looking one.
+/// `living_things::categorized_nouns()` classifies whatever is in
+/// `animals::entries()` as an Animal, so deleting that copy of "creature" would
+/// silently drop it to SemanticField::Unknown and change the sense checker's
+/// animacy verdict.
+#[test]
+fn no_duplicate_thesaurus_keys() {
+    for area in ["nouns", "verbs", "adjectives", "adverbs"] {
+        let dir = root().join("src/lexicon/thesaurus").join(area);
+        if !dir.exists() {
+            continue;
+        }
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut dups: BTreeSet<String> = BTreeSet::new();
+        for path in rs_files_recursive(&dir) {
+            for line in fs::read_to_string(&path).unwrap().lines() {
+                // Entry lines are indented exactly 8 spaces; a one-word gloss
+                // like ("yummy", adj("delicious", … must not read as a key.
+                let Some(rest) = line.strip_prefix("        (\"") else { continue };
+                let Some(end) = rest.find('"') else { continue };
+                let key = &rest[..end];
+                if key.is_empty() || !rest[end..].starts_with("\", ") {
+                    continue;
+                }
+                if !seen.insert(key.to_string()) {
+                    dups.insert(key.to_string());
+                }
+            }
+        }
+        assert!(
+            dups.is_empty(),
+            "duplicate {area} thesaurus keys (each yields a second redundant sense \
+             from lookup): {dups:?}"
+        );
+    }
+}

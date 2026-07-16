@@ -40,9 +40,9 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("burn", noun("an injury caused by heat, fire, or radiation",
             &["scald", "scorch"],
             &[])),
-        ("cancer", noun("a disease caused by uncontrolled division of cells",
-            &["malignancy"],
-            &[])),
+        // cancer/diabetes/pneumonia live in diseases.rs — a duplicate key here
+        // does not shadow, it appends a SECOND near-identical sense to the same
+        // word (THESAURUS maps word -> Vec<WordSense>), so lookup printed both.
         ("capsule", noun("a small soluble case containing a dose of medicine",
             &["pill", "tablet"],
             &[])),
@@ -72,9 +72,6 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &[])),
         ("cut", noun("a wound made by a sharp edge",
             &["gash", "laceration", "nick"],
-            &[])),
-        ("diabetes", noun("a disease marked by excessive sugar in the blood",
-            &[],
             &[])),
         ("diagnosis", noun("the identification of a disease from its symptoms",
             &[],
@@ -186,9 +183,6 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &[])),
         ("pill", noun("a small tablet of medicine swallowed whole",
             &["tablet", "capsule"],
-            &[])),
-        ("pneumonia", noun("an infection that inflames the air sacs of the lungs",
-            &[],
             &[])),
         ("pregnancy", noun("the condition of carrying a developing baby in the womb",
             &["gestation"],

@@ -18,9 +18,7 @@ echo "The house that Jack built collapsed." | cargo run --release --example tags
 
 Baseline is GREEN: all tests pass. ~169 build warnings are pre-existing (mostly
 dead code), as is one `unreachable pattern` at validator.rs:342 (a duplicate
-`"those"` arm) and four duplicate thesaurus keys (cancer/creature/diabetes/
-pneumonia, each defined in two files — one silently shadows the other). Don't
-treat those as your regressions.
+`"those"` arm). Don't treat those as your regressions.
 
 ## The invariant that matters
 
@@ -63,10 +61,13 @@ them.
   thesaurus entry or `tests/thesaurus_coverage.rs` fails. The scanner reads
   quoted tokens **naively, including inside comments** — a word in quotes in a
   comment is read as a lexicon entry. Keep example words unquoted in comments.
-- After any thesaurus edit, run the cross-file duplicate check:
-  ```sh
-  grep -rhoE '^        \("[a-z][a-z-]*",' src/lexicon/thesaurus/nouns/ | sort | uniq -d
-  ```
+- **A duplicate key does NOT shadow** — `THESAURUS` maps word → `Vec<WordSense>`
+  and pushes, so a word defined twice gets two near-identical senses and
+  `lookup` reports both. `no_duplicate_thesaurus_keys` now guards this; when it
+  fires, the copy to KEEP is not always the richer one. Some files are
+  load-bearing for classification (`animals::entries()` is what makes a word an
+  Animal via `living_things::categorized_nouns()`), so check
+  `categorized_nouns()` before deleting a copy.
 - **Verb-list pollution**: `verbs/sublexicon.rs` holds non-verbs that tag
   V.base. Nouns auto-register from thesaurus headwords; **adjectives do not** —
   a scrubbed adjective with no lexicon home goes Unknown. Scrubbing a pure noun

@@ -752,8 +752,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["last hours"], &[])),
         ("beast", noun("an animal, especially a large or dangerous one; a brutal person",
             &["animal", "creature", "brute"], &[])),
-        ("creature", noun("a living being, especially an animal",
-            &["animal", "being", "organism", "beast"], &[])),
+        // creature lives in living_things/animals/mod.rs, which is also what
+        // classifies it as an animal; its synonyms were merged there.
         ("apostle", noun("an early follower who spreads an important teaching; a leading advocate",
             &["disciple", "evangelist", "advocate", "champion"], &[])),
         ("archbishop", noun("a bishop of the highest rank, overseeing a province",
