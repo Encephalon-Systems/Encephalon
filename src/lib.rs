@@ -11,6 +11,7 @@ pub mod decisions;
 pub mod validator;
 pub mod math;
 pub mod science;
+pub mod function_words;
 pub mod answer;
 
 // Re-export commonly used items for convenience

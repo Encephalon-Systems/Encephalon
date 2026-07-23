@@ -783,19 +783,33 @@ impl SentenceGenerator {
             .filter(|p| p.name.starts_with("adv_"))
             .map(|p| p.name.clone())
             .collect();
-        
+
         if pattern_names.is_empty() {
             return "when I arrive".to_string();
         }
-        
+
         let idx = self.rng.gen_range(0..pattern_names.len());
         let pattern_name = &pattern_names[idx];
-        
+
         let pattern = self.lexicon.patterns.iter()
             .find(|p| &p.name == pattern_name)
             .expect("Pattern not found")
             .clone();
-        
+
+        // The conjunction that opens an adverbial clause must be a subordinator
+        // ("when", "because", "unless") — never a coordinator ("and", "so"). The
+        // generic Conjunction pool mixes both, so pin the leading conjunction to
+        // a KB-vetted adverbial subordinator instead of leaving it to chance.
+        let subordinators = DecisionEngine::new(self.lexicon)
+            .function_word
+            .adverbial_subordinators();
+        let conj_slot = pattern.slots.iter()
+            .position(|s| !s.optional && s.word_type == WordType::Conjunction);
+        if let (Some(slot), false) = (conj_slot, subordinators.is_empty()) {
+            let chosen = subordinators[self.rng.gen_range(0..subordinators.len())];
+            return self.generate_from_pattern_with(&pattern, &[(slot, chosen)]);
+        }
+
         self.generate_from_pattern(&pattern)
     }
     

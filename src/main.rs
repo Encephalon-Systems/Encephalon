@@ -4,6 +4,7 @@ mod lexicon;
 mod patterns;
 mod utils;
 mod math;
+mod function_words;
 mod decisions;
 mod validator;
 mod validator_cli;
@@ -527,6 +528,12 @@ fn run(lexicon: &Lexicon) {
                         let arg = input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
                         show_element(&arg);
                     }
+                    cmd if cmd == ":function" || cmd == ":functions"
+                        || cmd.starts_with(":function ") || cmd.starts_with(":functions ") =>
+                    {
+                        let arg = input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
+                        show_function(&arg);
+                    }
                     ":->console" => {
                         pulse_custom("🎮 Entering console mode...", Color::Cyan, SoundType::Beep, 1);
                         let mut console = Console::new();
@@ -983,6 +990,50 @@ fn show_element(arg: &str) {
     }
 }
 
+/// `:function` — explain a function word, or list the closed-class inventory by
+/// category. Shows the word's grammatical job, what it licenses, and its
+/// near-synonyms/contrasts, so a reader can see WHY the engine would choose it.
+fn show_function(arg: &str) {
+    use lexicon_grammaticae::function_words::{self, Category};
+
+    if arg.is_empty() {
+        println!("  {}", "Function words in the knowledge base".cyan().bold());
+        let groups = [
+            (Category::Modal, "Modals"),
+            (Category::Coordinator, "Coordinating conjunctions"),
+            (Category::Subordinator, "Subordinating conjunctions"),
+            (Category::Determiner, "Determiners / quantifiers"),
+            (Category::Preposition, "Prepositions"),
+            (Category::Degree, "Degree words"),
+            (Category::Negator, "Negators"),
+            (Category::InfinitiveMarker, "Infinitive marker"),
+            (Category::WhWord, "Wh-words"),
+        ];
+        for (cat, title) in groups {
+            let ws = function_words::by_category(cat);
+            if ws.is_empty() {
+                continue;
+            }
+            println!("  {}", title.yellow());
+            let joined: Vec<&str> = ws.iter().map(|w| w.word).collect();
+            println!("    {}", joined.join(", ").green());
+        }
+        println!("  {} {}", "→".dimmed(), "':function <word>' for details (e.g. :function unless)".dimmed());
+        return;
+    }
+
+    let readings = function_words::get_all(arg);
+    if readings.is_empty() {
+        message(&format!("Not a function word: '{}'", arg)).color(Color::Yellow).send();
+        message("Type ':function' to list them. (Open-class words like 'return' aren't function words — try :define.)")
+            .color(Color::Cyan).send();
+        return;
+    }
+    for r in readings {
+        println!("  🔧 {}", r.describe().replace('\n', "\n  "));
+    }
+}
+
 fn print_help() {
     println!();
     println!("{}", "════════════════════════════════════════════════════════".cyan());
@@ -1023,6 +1074,7 @@ fn print_help() {
     println!("  {} :calc      — algebraic calculator + calculus (type :calc for help)", "▶".green());
     println!("  {} :particle  — list particles, or ':particle <name>' for details", "▶".green());
     println!("  {} :element   — periodic table; ':element <symbol|name|number>' for details", "▶".green());
+    println!("  {} :function  — list function words, or ':function <word>' for its grammatical job", "▶".green());
     println!("  {} :->console — enter console mode", "▶".green());
     println!("  {} :quit      — exit", "▶".green());
     println!();
