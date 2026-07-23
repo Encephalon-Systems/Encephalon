@@ -1000,11 +1000,17 @@ fn show_function(arg: &str) {
         println!("  {}", "Function words in the knowledge base".cyan().bold());
         let groups = [
             (Category::Modal, "Modals"),
+            (Category::Auxiliary, "Auxiliaries (do / have / be)"),
             (Category::Coordinator, "Coordinating conjunctions"),
             (Category::Subordinator, "Subordinating conjunctions"),
+            (Category::Correlative, "Correlative conjunctions"),
+            (Category::ConjunctiveAdverb, "Conjunctive adverbs"),
             (Category::Determiner, "Determiners / quantifiers"),
             (Category::Preposition, "Prepositions"),
+            (Category::Pronoun, "Pronouns"),
+            (Category::Expletive, "Expletives"),
             (Category::Degree, "Degree words"),
+            (Category::FocusAdverb, "Focusing adverbs"),
             (Category::Negator, "Negators"),
             (Category::InfinitiveMarker, "Infinitive marker"),
             (Category::WhWord, "Wh-words"),

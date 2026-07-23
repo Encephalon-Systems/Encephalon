@@ -44,6 +44,18 @@ pub enum Category {
     InfinitiveMarker,
     /// Wh-word: "who", "which", "when" — questions or relativises.
     WhWord,
+    /// Auxiliary verb: "do", "have", "be" — carries tense/aspect/voice.
+    Auxiliary,
+    /// Pronoun: "she", "myself", "someone" — stands in for a noun phrase.
+    Pronoun,
+    /// Expletive / dummy subject: existential "there", anticipatory "it".
+    Expletive,
+    /// Conjunctive adverb: "however", "therefore" — links to the previous clause.
+    ConjunctiveAdverb,
+    /// Focusing adverb: "only", "even", "also" — narrows or adds focus.
+    FocusAdverb,
+    /// Correlative conjunction: "either…or", "neither…nor" — a paired connective.
+    Correlative,
 }
 
 impl Category {
@@ -58,6 +70,12 @@ impl Category {
             Category::Negator => "negator",
             Category::InfinitiveMarker => "infinitive marker",
             Category::WhWord => "wh-word",
+            Category::Auxiliary => "auxiliary verb",
+            Category::Pronoun => "pronoun",
+            Category::Expletive => "expletive / dummy subject",
+            Category::ConjunctiveAdverb => "conjunctive adverb",
+            Category::FocusAdverb => "focusing adverb",
+            Category::Correlative => "correlative conjunction",
         }
     }
 }
@@ -132,6 +150,27 @@ pub enum Function {
     // --- Wh ---
     Interrogative, // "who", "what", "when": asks.
     RelativeLink,  // "who", "which", "that": relativises.
+
+    // --- Auxiliary (tense / aspect / voice) ---
+    DoSupport,        // "do", "does", "did": carries tense in Qs/negatives/emphasis.
+    PerfectAspect,    // "have", "has", "had": forms the perfect.
+    ProgressiveAspect,// "be" + -ing: forms the progressive.
+    PassiveVoice,     // "be" + past participle: forms the passive.
+    Copula,           // "be": links subject to predicate.
+
+    // --- Pronoun reference ---
+    PersonalReference,  // "she", "him", "they": stands for a known referent.
+    PossessiveReference,// "mine", "theirs", "my": marks a possessor.
+    ReflexiveReference, // "myself", "themselves": co-refers with the subject.
+    IndefinitePronoun,  // "someone", "nothing": an unspecified referent.
+    ReciprocalReference,// "each other": mutual reference.
+
+    // --- Expletive ---
+    ExistentialThere, // "there is/are ...": introduces existence.
+    DummyIt,          // "it is raining": a subjectless-clause placeholder.
+
+    // --- Focus ---
+    Focus, // "only", "even", "just": narrows or adds emphasis to a constituent.
 }
 
 impl Function {
@@ -187,6 +226,19 @@ impl Function {
             TemporalRelation => "temporal relation",
             Interrogative => "interrogative",
             RelativeLink => "relative link",
+            DoSupport => "do-support",
+            PerfectAspect => "perfect aspect",
+            ProgressiveAspect => "progressive aspect",
+            PassiveVoice => "passive voice",
+            Copula => "copula (linking verb)",
+            PersonalReference => "personal reference",
+            PossessiveReference => "possessive reference",
+            ReflexiveReference => "reflexive reference",
+            IndefinitePronoun => "indefinite pronoun",
+            ReciprocalReference => "reciprocal reference",
+            ExistentialThere => "existential 'there'",
+            DummyIt => "dummy 'it'",
+            Focus => "focus",
         }
     }
 }
@@ -211,6 +263,16 @@ pub enum Frame {
     GradableWord,
     /// A verb phrase / clause, whose polarity it scopes: "does **not** run".
     Clause,
+    /// A past participle: "have **eaten**", "was **taken**".
+    PastParticiple,
+    /// A predicate — adjective, noun, participle, or PP: "is **happy**".
+    Predicate,
+    /// Nothing further: the word fills a noun-phrase slot on its own (pronouns).
+    Standalone,
+    /// A clause, linked to the preceding sentence: "**however**, it failed".
+    SentenceLink,
+    /// The constituent it focuses: "**only** on Monday".
+    FocusedConstituent,
 }
 
 impl Frame {
@@ -224,6 +286,11 @@ impl Frame {
             Frame::NounPhrase => "a noun phrase: \"in the house\"",
             Frame::GradableWord => "a gradable adjective or adverb: \"very tall\"",
             Frame::Clause => "a verb phrase / clause, whose polarity it scopes",
+            Frame::PastParticiple => "a past participle: \"have eaten\", \"was taken\"",
+            Frame::Predicate => "a predicate — adjective, noun, participle, or PP: \"is happy\"",
+            Frame::Standalone => "nothing further — it fills a noun-phrase slot on its own",
+            Frame::SentenceLink => "a clause, linked to the preceding sentence: \"however, ...\"",
+            Frame::FocusedConstituent => "the constituent it focuses: \"only on Monday\"",
         }
     }
 }
@@ -614,6 +681,290 @@ static FUNCTION_WORDS: Lazy<Vec<FunctionWord>> = Lazy::new(|| {
         fw("how", WhWord, &[F::Interrogative], FiniteClause, Neutral,
            "asks about manner, means, or degree",
            &[], &[]),
+
+        // ========================= AUXILIARIES =========================
+        // Tense/aspect/voice carriers. "do" takes a bare infinitive; "have" a
+        // past participle; "be" a predicate (adjective, -ing, participle, or PP).
+        fw("do", Auxiliary, &[F::DoSupport], BareInfinitive, Neutral,
+           "carries tense/agreement in questions, negatives, and emphasis when no other auxiliary is present",
+           &["does", "did"], &[]),
+        fw("does", Auxiliary, &[F::DoSupport], BareInfinitive, Neutral,
+           "third-person-singular do-support ('does she know?')",
+           &["do"], &[]),
+        fw("did", Auxiliary, &[F::DoSupport], BareInfinitive, Neutral,
+           "past-tense do-support ('did they leave?')",
+           &["do"], &[]),
+        fw("have", Auxiliary, &[F::PerfectAspect], PastParticiple, Neutral,
+           "forms the perfect: completed action with present relevance ('have eaten')",
+           &["has", "had"], &[]),
+        fw("has", Auxiliary, &[F::PerfectAspect], PastParticiple, Neutral,
+           "third-person-singular perfect ('she has gone')",
+           &["have"], &[]),
+        fw("had", Auxiliary, &[F::PerfectAspect], PastParticiple, Neutral,
+           "past perfect: an event before another past event ('had eaten')",
+           &["have"], &[]),
+        fw("be", Auxiliary, &[F::Copula, F::ProgressiveAspect, F::PassiveVoice], Predicate, Neutral,
+           "links a subject to a predicate, or forms the progressive (+ -ing) / passive (+ participle)",
+           &["is", "are", "was", "were", "am"], &[]),
+        fw("am", Auxiliary, &[F::Copula, F::ProgressiveAspect], Predicate, Neutral,
+           "first-person-singular present of 'be'",
+           &["be", "is", "are"], &[]),
+        fw("is", Auxiliary, &[F::Copula, F::ProgressiveAspect, F::PassiveVoice], Predicate, Neutral,
+           "third-person-singular present of 'be'",
+           &["be", "are", "am"], &[]),
+        fw("are", Auxiliary, &[F::Copula, F::ProgressiveAspect, F::PassiveVoice], Predicate, Neutral,
+           "plural / second-person present of 'be'",
+           &["be", "is", "am"], &[]),
+        fw("was", Auxiliary, &[F::Copula, F::ProgressiveAspect, F::PassiveVoice], Predicate, Neutral,
+           "singular past of 'be'",
+           &["were", "is"], &[]),
+        fw("were", Auxiliary, &[F::Copula, F::ProgressiveAspect, F::PassiveVoice], Predicate, Neutral,
+           "plural past of 'be' (and the subjunctive 'if I were')",
+           &["was", "are"], &[]),
+
+        // =================== PREPOSITIONS (top-up) ===================
+        fw("above", Preposition, &[F::Location], NounPhrase, Neutral,
+           "higher than, in space", &["over"], &["below", "under"]),
+        fw("below", Preposition, &[F::Location], NounPhrase, Neutral,
+           "lower than, in space", &["under", "beneath"], &["above", "over"]),
+        fw("under", Preposition, &[F::Location], NounPhrase, Neutral,
+           "directly beneath / covered by", &["beneath", "below"], &["over", "above"]),
+        fw("over", Preposition, &[F::Location, F::TemporalRelation], NounPhrase, Neutral,
+           "above and across, or throughout a span ('over the weekend')", &["above"], &["under"]),
+        fw("beneath", Preposition, &[F::Location], NounPhrase, Neutral,
+           "underneath (formal)", &["under", "below"], &["above"]),
+        fw("between", Preposition, &[F::Location], NounPhrase, Neutral,
+           "in the space or relation separating two things", &["amid"], &["among"]),
+        fw("among", Preposition, &[F::Location], NounPhrase, Neutral,
+           "surrounded by (three or more)", &["amid", "amongst"], &["between"]),
+        fw("against", Preposition, &[F::Direction], NounPhrase, Neutral,
+           "in contact with, or in opposition to", &[], &["for", "with"]),
+        fw("toward", Preposition, &[F::Direction], NounPhrase, Neutral,
+           "in the direction of", &["towards", "to"], &["away from"]),
+        fw("towards", Preposition, &[F::Direction], NounPhrase, Neutral,
+           "in the direction of (British spelling)", &["toward", "to"], &["away from"]),
+        fw("upon", Preposition, &[F::Location], NounPhrase, Neutral,
+           "on (formal or after certain verbs)", &["on"], &[]),
+        fw("within", Preposition, &[F::Location, F::TemporalRelation], NounPhrase, Neutral,
+           "inside the limits of (space, time, or a set)", &["inside", "in"], &["beyond", "outside"]),
+        fw("beyond", Preposition, &[F::Location], NounPhrase, Neutral,
+           "on the far side of; past the limit of", &["past"], &["within"]),
+        fw("beside", Preposition, &[F::Location], NounPhrase, Neutral,
+           "next to", &["next to", "by"], &[]),
+        fw("behind", Preposition, &[F::Location], NounPhrase, Neutral,
+           "at the back of", &[], &["in front of", "before"]),
+        fw("across", Preposition, &[F::Direction], NounPhrase, Neutral,
+           "from one side to the other of", &["over"], &[]),
+        fw("along", Preposition, &[F::Direction], NounPhrase, Neutral,
+           "following the length of", &[], &[]),
+        fw("around", Preposition, &[F::Location, F::Direction], NounPhrase, Neutral,
+           "surrounding, or in a circular path", &["round", "about"], &[]),
+        fw("near", Preposition, &[F::Location], NounPhrase, Neutral,
+           "close to", &["by", "beside"], &["far from"]),
+        fw("off", Preposition, &[F::Source], NounPhrase, Neutral,
+           "away from a surface or position", &["from"], &["on", "onto"]),
+        fw("past", Preposition, &[F::Direction, F::TemporalRelation], NounPhrase, Neutral,
+           "beyond a point in space or time ('past noon')", &["beyond", "after"], &["before"]),
+        fw("like", Preposition, &[F::Manner, F::Comparison], NounPhrase, Neutral,
+           "resembling; in the manner of", &["as"], &["unlike"]),
+        fw("unlike", Preposition, &[F::Comparison], NounPhrase, Negative,
+           "different from; in contrast to", &[], &["like"]),
+        fw("despite", Preposition, &[F::Concession], NounPhrase, Neutral,
+           "in spite of — concession before a noun phrase", &["in spite of", "notwithstanding"], &[]),
+        fw("besides", Preposition, &[F::Addition], NounPhrase, Neutral,
+           "in addition to; apart from", &["in addition to"], &[]),
+        fw("via", Preposition, &[F::Direction, F::Instrument], NounPhrase, Neutral,
+           "by way of; by means of", &["through", "by"], &[]),
+        fw("because of", Preposition, &[F::Cause], NounPhrase, Neutral,
+           "the reason, before a noun phrase ('because of the rain')", &["due to", "owing to"], &[]),
+        fw("due to", Preposition, &[F::Cause], NounPhrase, Neutral,
+           "caused by; because of", &["because of", "owing to"], &[]),
+        fw("instead of", Preposition, &[F::Alternative], NounPhrase, Neutral,
+           "in place of; as a substitute for", &["rather than", "in place of"], &[]),
+        fw("out of", Preposition, &[F::Source], NounPhrase, Neutral,
+           "from the inside of; from a source", &["from"], &["into"]),
+
+        // =================== SUBORDINATORS (top-up) ===================
+        fw("even if", Subordinator, &[F::Condition, F::Concession], FiniteClause, Neutral,
+           "a condition granted for the sake of argument ('even if it fails')",
+           &["if"], &[]),
+        fw("even though", Subordinator, &[F::Concession], FiniteClause, Neutral,
+           "a stronger, emphatic 'although'",
+           &["although", "though"], &[]),
+        fw("as if", Subordinator, &[F::Manner], FiniteClause, Neutral,
+           "in the way it would be if — a hypothetical manner ('acts as if he knows')",
+           &["as though", "like"], &[]),
+        fw("as though", Subordinator, &[F::Manner], FiniteClause, Neutral,
+           "as if — hypothetical manner",
+           &["as if"], &[]),
+        fw("so that", Subordinator, &[F::Purpose, F::Result], FiniteClause, Neutral,
+           "in order that; with the result that",
+           &["in order that"], &["lest"]),
+        fw("in order that", Subordinator, &[F::Purpose], FiniteClause, Neutral,
+           "for the purpose that (formal)",
+           &["so that"], &["lest"]),
+        fw("in case", Subordinator, &[F::Condition], FiniteClause, Neutral,
+           "as a precaution against the possibility that",
+           &["lest"], &[]),
+        fw("as long as", Subordinator, &[F::Condition, F::Time], FiniteClause, Neutral,
+           "provided that; for the whole time that",
+           &["provided", "so long as", "if"], &["unless"]),
+        fw("now that", Subordinator, &[F::Cause, F::Time], FiniteClause, Neutral,
+           "given the new fact that ('now that you're here')",
+           &["since", "because"], &[]),
+        fw("rather than", Subordinator, &[F::Alternative], FiniteClause, Neutral,
+           "in preference to; instead of",
+           &["instead of", "sooner than"], &[]),
+
+        // ===================== PRONOUNS + EXPLETIVES =====================
+        // Personal (subject / object). "you" and "it" serve both roles.
+        fw("i", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "first-person-singular subject", &["me"], &[]),
+        fw("you", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "second person, subject or object, singular or plural", &[], &[]),
+        fw("he", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "third-person-singular masculine subject", &["him"], &["she", "they"]),
+        fw("she", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "third-person-singular feminine subject", &["her"], &["he", "they"]),
+        fw("it", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "third-person-singular neuter subject or object", &[], &[]),
+        fw("we", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "first-person-plural subject", &["us"], &[]),
+        fw("they", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "third-person-plural (or singular epicene) subject", &["them"], &[]),
+        fw("me", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "first-person-singular object", &["i"], &[]),
+        fw("him", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "third-person-singular masculine object", &["he"], &["her", "them"]),
+        fw("her", Pronoun, &[F::PersonalReference, F::PossessiveReference], Standalone, Neutral,
+           "third-person-singular feminine object, or possessive determiner ('her book')",
+           &["she", "hers"], &[]),
+        fw("us", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "first-person-plural object", &["we"], &[]),
+        fw("them", Pronoun, &[F::PersonalReference], Standalone, Neutral,
+           "third-person-plural object", &["they"], &[]),
+        // Possessive pronouns (independent).
+        fw("mine", Pronoun, &[F::PossessiveReference], Standalone, Neutral,
+           "belonging to me (independent possessive)", &["my"], &[]),
+        fw("yours", Pronoun, &[F::PossessiveReference], Standalone, Neutral,
+           "belonging to you", &[], &[]),
+        fw("hers", Pronoun, &[F::PossessiveReference], Standalone, Neutral,
+           "belonging to her", &[], &[]),
+        fw("ours", Pronoun, &[F::PossessiveReference], Standalone, Neutral,
+           "belonging to us", &[], &[]),
+        fw("theirs", Pronoun, &[F::PossessiveReference], Standalone, Neutral,
+           "belonging to them", &[], &[]),
+        // Reflexive / emphatic.
+        fw("myself", Pronoun, &[F::ReflexiveReference], Standalone, Neutral,
+           "reflexive of 'I' — co-refers with the subject", &[], &[]),
+        fw("yourself", Pronoun, &[F::ReflexiveReference], Standalone, Neutral,
+           "reflexive of singular 'you'", &[], &[]),
+        fw("himself", Pronoun, &[F::ReflexiveReference], Standalone, Neutral,
+           "reflexive of 'he'", &[], &[]),
+        fw("herself", Pronoun, &[F::ReflexiveReference], Standalone, Neutral,
+           "reflexive of 'she'", &[], &[]),
+        fw("itself", Pronoun, &[F::ReflexiveReference], Standalone, Neutral,
+           "reflexive of 'it'", &[], &[]),
+        fw("ourselves", Pronoun, &[F::ReflexiveReference], Standalone, Neutral,
+           "reflexive of 'we'", &[], &[]),
+        fw("themselves", Pronoun, &[F::ReflexiveReference], Standalone, Neutral,
+           "reflexive of 'they'", &[], &[]),
+        // Indefinite.
+        fw("someone", Pronoun, &[F::IndefinitePronoun], Standalone, Neutral,
+           "an unspecified person (assertive)", &["somebody"], &["no one", "anyone"]),
+        fw("something", Pronoun, &[F::IndefinitePronoun], Standalone, Neutral,
+           "an unspecified thing (assertive)", &[], &["nothing", "anything"]),
+        fw("anyone", Pronoun, &[F::IndefinitePronoun], Standalone, Neutral,
+           "any person (non-assertive: questions, negatives)", &["anybody"], &["no one"]),
+        fw("anything", Pronoun, &[F::IndefinitePronoun], Standalone, Neutral,
+           "any thing (non-assertive)", &[], &["nothing"]),
+        fw("everyone", Pronoun, &[F::IndefinitePronoun, F::UniversalQuantity], Standalone, Neutral,
+           "every person", &["everybody"], &["no one"]),
+        fw("everything", Pronoun, &[F::IndefinitePronoun, F::UniversalQuantity], Standalone, Neutral,
+           "every thing", &[], &["nothing"]),
+        fw("nobody", Pronoun, &[F::IndefinitePronoun, F::NegativeQuantity], Standalone, Negative,
+           "no person", &["no one"], &["everyone", "somebody"]),
+        fw("nothing", Pronoun, &[F::IndefinitePronoun, F::NegativeQuantity], Standalone, Negative,
+           "no thing", &[], &["everything", "something"]),
+        fw("none", Pronoun, &[F::IndefinitePronoun, F::NegativeQuantity], Standalone, Negative,
+           "not any of a set", &["no one"], &["all", "some"]),
+        fw("one", Pronoun, &[F::IndefinitePronoun], Standalone, Neutral,
+           "a generic person, or a substitute for a countable noun ('the red one')",
+           &["you"], &[]),
+        // Reciprocal.
+        fw("each other", Pronoun, &[F::ReciprocalReference], Standalone, Neutral,
+           "mutual reference between two parties", &["one another"], &[]),
+        // Expletives.
+        fw("there", Expletive, &[F::ExistentialThere], Standalone, Neutral,
+           "existential subject placeholder ('there is a problem'); not the place adverb",
+           &[], &[]),
+        fw("it", Expletive, &[F::DummyIt], Standalone, Neutral,
+           "dummy subject for weather/time/distance or an extraposed clause ('it is raining', 'it seems that ...')",
+           &[], &[]),
+
+        // ==================== CONJUNCTIVE ADVERBS ====================
+        fw("however", ConjunctiveAdverb, &[F::Contrast], SentenceLink, Neutral,
+           "links with a contrast to the previous sentence", &["nevertheless", "but"], &["therefore"]),
+        fw("therefore", ConjunctiveAdverb, &[F::Result], SentenceLink, Neutral,
+           "links a conclusion to its premise", &["thus", "hence", "so"], &["however"]),
+        fw("thus", ConjunctiveAdverb, &[F::Result], SentenceLink, Neutral,
+           "as a result; in this way", &["therefore", "hence"], &[]),
+        fw("hence", ConjunctiveAdverb, &[F::Result], SentenceLink, Neutral,
+           "for this reason (formal)", &["therefore", "thus"], &[]),
+        fw("moreover", ConjunctiveAdverb, &[F::Addition], SentenceLink, Neutral,
+           "adds a further, reinforcing point", &["furthermore", "besides"], &[]),
+        fw("furthermore", ConjunctiveAdverb, &[F::Addition], SentenceLink, Neutral,
+           "adds a further point (formal)", &["moreover"], &[]),
+        fw("nevertheless", ConjunctiveAdverb, &[F::Concession], SentenceLink, Neutral,
+           "concedes the previous point yet asserts the main one", &["nonetheless", "still"], &[]),
+        fw("nonetheless", ConjunctiveAdverb, &[F::Concession], SentenceLink, Neutral,
+           "in spite of that", &["nevertheless"], &[]),
+        fw("otherwise", ConjunctiveAdverb, &[F::Condition], SentenceLink, Neutral,
+           "or else — the consequence if the condition fails", &["or else"], &[]),
+        fw("instead", ConjunctiveAdverb, &[F::Alternative], SentenceLink, Neutral,
+           "as an alternative to what was said", &["rather"], &[]),
+        fw("meanwhile", ConjunctiveAdverb, &[F::Time], SentenceLink, Neutral,
+           "at the same time; in the interim", &["in the meantime"], &[]),
+        fw("consequently", ConjunctiveAdverb, &[F::Result], SentenceLink, Neutral,
+           "as a consequence", &["therefore", "as a result"], &[]),
+
+        // ====================== FOCUSING ADVERBS ======================
+        fw("only", FocusAdverb, &[F::Focus], FocusedConstituent, Neutral,
+           "restricts focus to the marked constituent and no other", &["just", "merely"], &[]),
+        fw("even", FocusAdverb, &[F::Focus], FocusedConstituent, Neutral,
+           "marks the focus as surprising or extreme", &[], &[]),
+        fw("also", FocusAdverb, &[F::Focus, F::Addition], FocusedConstituent, Neutral,
+           "adds the focus to what was already asserted", &["too", "as well"], &[]),
+        fw("just", FocusAdverb, &[F::Focus], FocusedConstituent, Neutral,
+           "exactly / only — a restrictive focus", &["only", "simply"], &[]),
+        fw("merely", FocusAdverb, &[F::Focus], FocusedConstituent, Neutral,
+           "only; nothing more than", &["just", "only", "simply"], &[]),
+        fw("simply", FocusAdverb, &[F::Focus], FocusedConstituent, Neutral,
+           "just; plainly", &["merely", "just"], &[]),
+        fw("hardly", FocusAdverb, &[F::Negation], FocusedConstituent, Negative,
+           "almost not — an approximate negator", &["scarcely", "barely"], &[]),
+        fw("barely", FocusAdverb, &[F::Negation], FocusedConstituent, Negative,
+           "only just; almost not", &["hardly", "scarcely"], &[]),
+        fw("scarcely", FocusAdverb, &[F::Negation], FocusedConstituent, Negative,
+           "almost not (formal)", &["hardly", "barely"], &[]),
+        fw("seldom", FocusAdverb, &[F::Negation, F::Time], FocusedConstituent, Negative,
+           "almost never; rarely", &["rarely"], &["often"]),
+        fw("rarely", FocusAdverb, &[F::Negation, F::Time], FocusedConstituent, Negative,
+           "not often", &["seldom"], &["often"]),
+
+        // ======================== CORRELATIVES ========================
+        fw("either...or", Correlative, &[F::Alternative], Coordinand, Neutral,
+           "paired connective offering two alternatives ('either stay or go')",
+           &["or"], &["neither...nor"]),
+        fw("neither...nor", Correlative, &[F::NegativeAlternative], Coordinand, Negative,
+           "paired connective excluding both alternatives ('neither here nor there')",
+           &["nor"], &["either...or"]),
+        fw("both...and", Correlative, &[F::Addition], Coordinand, Neutral,
+           "paired connective joining two elements emphatically",
+           &["and"], &[]),
+        fw("not only...but also", Correlative, &[F::Addition], Coordinand, Neutral,
+           "paired connective adding an emphatic second element",
+           &["and", "as well as"], &[]),
     ]
 });
 
@@ -759,5 +1110,65 @@ mod tests {
     fn by_function_puts_primary_senses_first() {
         let obligation = by_function(Function::Obligation);
         assert_eq!(obligation[0].word, "must", "must is the primary obligation word");
+    }
+
+    #[test]
+    fn auxiliaries_carry_tense_aspect_voice() {
+        assert_eq!(get("do").unwrap().primary(), Function::DoSupport);
+        assert!(get("have").unwrap().serves(Function::PerfectAspect));
+        assert_eq!(get("have").unwrap().frame, Frame::PastParticiple);
+        let be = get("be").unwrap();
+        assert!(be.serves(Function::ProgressiveAspect));
+        assert!(be.serves(Function::PassiveVoice));
+        assert!(be.serves(Function::Copula));
+    }
+
+    #[test]
+    fn pronouns_and_expletives_are_present() {
+        assert_eq!(get("she").unwrap().category, Category::Pronoun);
+        assert_eq!(get("myself").unwrap().primary(), Function::ReflexiveReference);
+        assert_eq!(get("someone").unwrap().primary(), Function::IndefinitePronoun);
+        assert_eq!(get("each other").unwrap().primary(), Function::ReciprocalReference);
+        // "it" is both a personal pronoun and a dummy expletive.
+        let it = get_all("it");
+        assert!(it.iter().any(|r| r.category == Category::Pronoun));
+        assert!(it.iter().any(|r| r.category == Category::Expletive));
+        assert_eq!(get("there").unwrap().primary(), Function::ExistentialThere);
+    }
+
+    #[test]
+    fn negative_indefinites_and_approximators_are_negative() {
+        for w in ["nobody", "nothing", "none", "hardly", "barely", "scarcely", "seldom"] {
+            assert_eq!(
+                get(w).unwrap().polarity, Polarity::Negative,
+                "{} should be negative polarity", w,
+            );
+        }
+    }
+
+    #[test]
+    fn conjunctive_and_focus_adverbs_reuse_clause_functions() {
+        assert_eq!(get("however").unwrap().category, Category::ConjunctiveAdverb);
+        assert!(get("however").unwrap().serves(Function::Contrast));
+        assert!(get("therefore").unwrap().serves(Function::Result));
+        assert_eq!(get("only").unwrap().primary(), Function::Focus);
+    }
+
+    #[test]
+    fn multiword_function_words_resolve() {
+        assert_eq!(get("because of").unwrap().primary(), Function::Cause);
+        assert_eq!(get("so that").unwrap().category, Category::Subordinator);
+        assert_eq!(get("either...or").unwrap().category, Category::Correlative);
+        assert!(get("neither...nor").unwrap().serves(Function::NegativeAlternative));
+    }
+
+    #[test]
+    fn canonical_selections_survive_the_expansion() {
+        // The core words were authored before the batches, so `select` must still
+        // return them as canonical rather than a newly-added synonym.
+        assert_eq!(select(Function::Obligation).unwrap().word, "must");
+        assert_eq!(select(Function::Contrast).unwrap().word, "but");
+        assert_eq!(select(Function::Result).unwrap().word, "so");
+        assert_eq!(select(Function::Addition).unwrap().word, "and");
     }
 }

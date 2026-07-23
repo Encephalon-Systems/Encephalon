@@ -800,9 +800,14 @@ impl SentenceGenerator {
         // ("when", "because", "unless") — never a coordinator ("and", "so"). The
         // generic Conjunction pool mixes both, so pin the leading conjunction to
         // a KB-vetted adverbial subordinator instead of leaving it to chance.
-        let subordinators = DecisionEngine::new(self.lexicon)
+        // Single-word subordinators only: a slot holds one token, so multiword
+        // KB entries ("so that", "as long as") can't fill a lone conjunction slot.
+        let subordinators: Vec<&str> = DecisionEngine::new(self.lexicon)
             .function_word
-            .adverbial_subordinators();
+            .adverbial_subordinators()
+            .into_iter()
+            .filter(|s| !s.contains(' '))
+            .collect();
         let conj_slot = pattern.slots.iter()
             .position(|s| !s.optional && s.word_type == WordType::Conjunction);
         if let (Some(slot), false) = (conj_slot, subordinators.is_empty()) {
