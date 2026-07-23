@@ -57,22 +57,42 @@ pub fn load(lexicon: &mut Lexicon) {
 
     // =========================================================
     // OUGHT TO (modal auxiliary "ought" + "to" + bare infinitive)
-    // "You ought to rest", "She ought to apologize"
+    // "You ought to rest", "She ought to apologize", "He ought not to stay".
+    // "ought" is the one modal whose infinitive is a TO-infinitive, so these
+    // patterns route the Auxiliary through "to"; the validator's function-word
+    // frame check rejects any bare-infinitive modal ("will/can") that reaches
+    // these shapes ("he will to rest"), so a generic Auxiliary slot is safe.
+    // Both subject persons are covered — PronounSubj (I/you/we/they) and
+    // PronounSg3 (he/she/it) — because "she ought to apologize" is exactly the
+    // case the earlier PronounSubj-only patterns missed.
     // =========================================================
 
-    lexicon.add_pattern_with_purpose("semi_ought_to_verb", vec![
-        r(PronounSubj), r(Auxiliary), r(Preposition), r(VerbPl),
-    ], s.clone());
+    for (suffix, subj) in [("", PronounSubj), ("_sg3", PronounSg3)] {
+        // "You ought to rest" / "She ought to apologize"
+        lexicon.add_pattern_with_purpose(&format!("semi_ought{suffix}_to_verb"), vec![
+            r(subj.clone()), r(Auxiliary), r(Preposition), r(VerbPl),
+        ], s.clone());
 
-    lexicon.add_pattern_with_purpose("semi_ought_to_verb_det_noun", vec![
-        r(PronounSubj), r(Auxiliary), r(Preposition), r(VerbPl), r(Determiner), r(NounSg),
-    ], s.clone());
+        // + direct object: "You ought to read a book"
+        lexicon.add_pattern_with_purpose(&format!("semi_ought{suffix}_to_verb_det_noun"), vec![
+            r(subj.clone()), r(Auxiliary), r(Preposition), r(VerbPl), r(Determiner), r(NounSg),
+        ], s.clone());
 
-    lexicon.add_pattern_with_purpose("semi_ought_to_verb_adv", vec![
-        r(PronounSubj), r(Auxiliary), r(Preposition), r(VerbPl), r(Adverb),
-    ], s.clone());
+        // + adverb (incl. bare adverbial noun "home"): "You ought to leave now"
+        lexicon.add_pattern_with_purpose(&format!("semi_ought{suffix}_to_verb_adv"), vec![
+            r(subj.clone()), r(Auxiliary), r(Preposition), r(VerbPl), r(Adverb),
+        ], s.clone());
 
-    lexicon.add_pattern_with_purpose("semi_ought_to_be_adj", vec![
-        r(PronounSubj), r(Auxiliary), r(Preposition), r(VerbBe), r(Adjective),
-    ], s);
+        // + copular complement: "You ought to be careful"
+        lexicon.add_pattern_with_purpose(&format!("semi_ought{suffix}_to_be_adj"), vec![
+            r(subj.clone()), r(Auxiliary), r(Preposition), r(VerbBe), r(Adjective),
+        ], s.clone());
+
+        // Negation: "He ought not to stay" ("not" tags Adverb between the modal
+        // and "to"). Bare-infinitive modals in this shape ("he should not to
+        // stay") are still rejected by the frame check.
+        lexicon.add_pattern_with_purpose(&format!("semi_ought{suffix}_not_to_verb"), vec![
+            r(subj.clone()), r(Auxiliary), r(Adverb), r(Preposition), r(VerbPl),
+        ], s.clone());
+    }
 }

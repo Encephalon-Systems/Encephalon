@@ -61,6 +61,35 @@ fn bare_infinitive_modal_rejects_stray_to() {
 }
 
 #[test]
+fn to_infinitive_modal_requires_its_to() {
+    // The mirror of the bare-infinitive rule: "ought", whose KB frame IS a
+    // to-infinitive, must NOT appear with a bare verb — "he ought go" is a frame
+    // violation, rejected with the "to" restored.
+    let lex = build();
+    let v = validator(&lex);
+
+    // Bare verb after "ought" is rejected (both subject persons, incl. an adverb).
+    assert!(!v.is_valid("they ought eat"));
+    assert!(!v.is_valid("he ought run"));
+    assert!(!v.is_valid("they ought eat quickly"));
+
+    // With "to" it validates — for I/you/we/they AND he/she/it, and under
+    // negation. ("she ought to apologize" is the case the PronounSubj-only
+    // patterns used to miss.)
+    assert!(v.is_valid("they ought to eat"));
+    assert!(v.is_valid("he ought to eat"));
+    assert!(v.is_valid("she ought to apologize"));
+    assert!(v.is_valid("they ought not to eat"));
+    assert!(v.is_valid("he ought not to eat"));
+
+    // The added "ought to" patterns use a generic Auxiliary slot, but a
+    // bare-infinitive modal in that same shape stays rejected by the frame check
+    // — the acceptance did not open a hole for "will to" / "should not to".
+    assert!(!v.is_valid("he will to eat"));
+    assert!(!v.is_valid("he should not to eat"));
+}
+
+#[test]
 fn subject_pronoun_as_object_is_rejected() {
     let lex = build();
     let v = validator(&lex);

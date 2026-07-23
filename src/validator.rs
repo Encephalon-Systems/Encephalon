@@ -2475,15 +2475,18 @@ impl<'a> Validator<'a> {
     /// base (`crate::function_words`) for the syntactic frame a closed-class word
     /// licenses, and reject a violation the pattern layer let through.
     ///
-    /// Enforced here: the modal frame. A modal whose KB frame is a *bare*
-    /// infinitive (can/could/will/would/shall/should/may/might/must) combines
-    /// with a base verb directly and never with the infinitive marker "to", so
-    /// "you can to swim" / "it must to work" are rejected. This is driven by the
-    /// KB's per-word `frame`, not a hardcoded modal list: "ought", whose frame is
-    /// a *to*-infinitive, is exempt, so "ought to go" is never flagged here.
+    /// Enforced here: the modal frame, in both directions, driven entirely by the
+    /// KB's per-word `frame` rather than a hardcoded modal list:
+    /// * A *bare*-infinitive modal (can/could/will/would/shall/should/may/might/
+    ///   must) combines with a base verb directly and never with the infinitive
+    ///   marker "to" — "you can to swim" / "it must to work" are rejected.
+    /// * A *to*-infinitive modal ("ought") requires that "to" — "he ought go" is
+    ///   rejected with the "to" restored ("he ought to go").
     ///
-    /// Reject-only, like the sibling checks: only runs on a sentence that already
-    /// matched a pattern, so it can reject but never accept.
+    /// The two rules are the same fact seen from opposite sides, and only the KB's
+    /// frame distinguishes "can" (bare) from "ought" (to). Reject-only, like the
+    /// sibling checks: only runs on a sentence that already matched a pattern, so
+    /// it can reject but never accept.
     fn check_function_word_frames(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
         use WordType::*;
         use crate::function_words as fw;
@@ -2492,15 +2495,12 @@ impl<'a> Validator<'a> {
                 continue;
             }
             let lw = words[i].to_lowercase();
-            // Only bare-infinitive modals: the KB's frame distinction is what
-            // keeps "ought to" (a to-infinitive modal) out of this rule.
-            match fw::get(&lw) {
-                Some(e) if e.category == fw::Category::Modal
-                    && e.frame == fw::Frame::BareInfinitive => {}
+            let frame = match fw::get(&lw) {
+                Some(e) if e.category == fw::Category::Modal => e.frame,
                 _ => continue,
-            }
+            };
             // The first contentful token after the modal, skipping adverbs and
-            // negators ("could not to", "would really to").
+            // negators ("could not to", "ought never to", "would really run").
             let mut j = i + 1;
             while j < tags.len()
                 && (tags[j] == Adverb
@@ -2508,19 +2508,40 @@ impl<'a> Validator<'a> {
             {
                 j += 1;
             }
-            if j >= tags.len() || words[j].to_lowercase() != "to" {
+            if j >= tags.len() {
                 continue;
             }
-            // "can to swim" -> "can swim": drop the stray infinitive marker.
-            let mut fixed = words.to_vec();
-            fixed.remove(j);
-            return Some((
-                format!(
-                    "a modal ('{}') is followed directly by a base verb, not by 'to'",
-                    lw
-                ),
-                Some(Self::recapitalize(&fixed)),
-            ));
+            let next = words[j].to_lowercase();
+            match frame {
+                // Bare-infinitive modal directly before "to": drop the stray marker.
+                fw::Frame::BareInfinitive if next == "to" => {
+                    let mut fixed = words.to_vec();
+                    fixed.remove(j);
+                    return Some((
+                        format!(
+                            "a modal ('{}') is followed directly by a base verb, not by 'to'",
+                            lw
+                        ),
+                        Some(Self::recapitalize(&fixed)),
+                    ));
+                }
+                // To-infinitive modal ("ought") before a bare verb: restore "to".
+                fw::Frame::ToInfinitive
+                    if next != "to"
+                        && matches!(tags[j], VerbPl | VerbSg | VerbBase | VerbPast | VerbBe) =>
+                {
+                    let mut fixed = words.to_vec();
+                    fixed.insert(j, "to".to_string());
+                    return Some((
+                        format!(
+                            "'{}' takes a to-infinitive: '{} to {}'",
+                            lw, lw, next
+                        ),
+                        Some(Self::recapitalize(&fixed)),
+                    ));
+                }
+                _ => {}
+            }
         }
         None
     }
