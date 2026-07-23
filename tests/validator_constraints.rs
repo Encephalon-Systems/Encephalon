@@ -225,6 +225,34 @@ fn prepositional_for_takes_a_homograph_noun_object() {
 // 0-np (headless determiner phrase) — see resolve_sentence.
 
 #[test]
+fn infinitival_to_retags_a_noun_verb_homograph_as_a_verb() {
+    // Resolver rule 0-inf: after an infinitival "to", a noun/verb homograph
+    // ("run", "work") that used to default to its NOUN reading — silently
+    // breaking the infinitive — now tags as a verb. Assert the TAGS, not
+    // is_valid: most of these validate either way, so only a tag check proves the
+    // rule fires. (v.validate re-resolves via the exact validator path.)
+    use WordType::*;
+    let lex = build();
+    let v = validator(&lex);
+
+    // Licensed by a modal / verb / predicate adjective -> "run" is a verb.
+    assert_eq!(v.validate("they ought to run").tags[3], VerbPl, "ought to RUN");
+    assert_eq!(v.validate("they want to run").tags[3], VerbPl, "want to RUN");
+    assert_eq!(v.validate("he tries to run").tags[3], VerbPl, "tries to RUN");
+    assert_eq!(v.validate("it is easy to run").tags[4], VerbPl, "easy to RUN");
+
+    // A pure verb after "to" was already a verb — unchanged.
+    assert_eq!(v.validate("they want to eat").tags[3], VerbPl, "want to EAT");
+
+    // Guard 1: a determiner right after "to" keeps the prepositional noun reading.
+    assert_eq!(v.validate("he went to the store").tags[4], NounSg, "to the STORE");
+
+    // Guard 2: a noun before "to" is not an infinitive licensor, so the SAME
+    // homograph stays a noun ("the key to run" = a prepositional phrase).
+    assert_eq!(v.validate("the key to run").tags[3], NounSg, "the key to RUN");
+}
+
+#[test]
 fn everyday_adjectives_have_an_adjective_reading() {
     let lex = build();
     let v = validator(&lex);

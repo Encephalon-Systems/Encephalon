@@ -1133,6 +1133,45 @@ impl Lexicon {
             }
         }
 
+        // 0-inf. Infinitival "to" governs a base verb, not a noun — the inverse of
+        //    0-prep. The prep→noun rules above exempt "to", but per-word
+        //    resolution still defaults a noun/verb homograph to its NOUN reading
+        //    after "to" ("to run", "to work"), which silently breaks the
+        //    infinitive ("want to run", "ought to run", "easy to run"): the verb
+        //    tags NounSg and the clause loses its non-finite verb. A pure verb
+        //    ("to eat") and a verb-primary homograph ("the road to ruin") already
+        //    tag as verbs here, so this only reconciles the noun-primary
+        //    homographs with them.
+        //
+        //    Fires only where "to" is LICENSED as an infinitive marker — at the
+        //    start of the clause, or right after a verb, a modal, or a predicate
+        //    adjective (the licensors of a to-infinitive). A determiner/noun/
+        //    pronoun before "to" leaves it prepositional ("the road to ruin",
+        //    "give it to me"), and a determiner/adjective right after "to" keeps
+        //    the noun reading ("to the store"), since only the IMMEDIATELY
+        //    following homograph is flipped.
+        for i in 0..words.len() {
+            if words[i] != "to" || !matches!(tags[i], WordType::Preposition) {
+                continue;
+            }
+            let j = i + 1;
+            if j >= words.len() || !matches!(tags[j], WordType::NounSg | WordType::NounPl) {
+                continue;
+            }
+            let can_be_base_verb = self.words.get(&words[j]).map_or(false, |ts| {
+                ts.iter().any(|t| matches!(t,
+                    WordType::VerbPl | WordType::VerbBase | WordType::VerbSg))
+            });
+            let licensed = i == 0
+                || matches!(tags[i - 1],
+                    WordType::VerbPl | WordType::VerbSg | WordType::VerbBase
+                    | WordType::VerbPast | WordType::VerbIng | WordType::Auxiliary
+                    | WordType::Adjective);
+            if can_be_base_verb && licensed {
+                tags[j] = verb_form(&words[j]);
+            }
+        }
+
         // 0-np. Headless determiner phrase. An adjective run after a determiner
         //    needs a noun head. The per-word rule "prefer Adjective before an NP
         //    continuation" only looks at whether the NEXT word *could* be a noun,
