@@ -464,6 +464,18 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             VerbSg if object_follows(types, i) => {
                 pick(&["makes", "takes", "builds", "likes", "sees"], i)
             }
+            // An Auxiliary slot before an infinitival "to" (a Preposition slot
+            // that heads a base/plural verb) is the "ought to" construction the
+            // semi_ought_to_* patterns model. Only "ought" — the sole modal whose
+            // KB frame is a to-infinitive — licenses "to" here; every other modal
+            // ("will to eat") is a frame violation the validator now rejects, so
+            // fill with "ought" to reach the pattern's genuine validating instance.
+            Auxiliary
+                if matches!(next, Some(Preposition))
+                    && matches!(types.get(i + 2), Some(VerbPl) | Some(VerbBase)) =>
+            {
+                "ought".to_string()
+            }
             Apostrophe => "'s".to_string(),
             other => pick(pool(other), i),
         };

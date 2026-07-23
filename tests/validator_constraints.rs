@@ -35,6 +35,32 @@ fn modal_requires_base_form() {
 }
 
 #[test]
+fn bare_infinitive_modal_rejects_stray_to() {
+    // KB-driven frame check: a modal whose function-word frame is a *bare*
+    // infinitive (can/could/will/would/shall/should/may/might/must) never
+    // combines with the infinitive marker "to".
+    let lex = build();
+    let v = validator(&lex);
+
+    // "will to eat" / "can to swim" are frame violations — rejected.
+    assert!(!v.is_valid("they will to eat"));
+    assert!(!v.is_valid("you can to swim"));
+
+    // "ought" is exempt: its KB frame IS a to-infinitive, so "ought to" is fine
+    // and must not be swept up by the same check.
+    assert!(v.is_valid("they ought to eat"));
+
+    // Plain bare-infinitive modals are unaffected (no "to" after the modal).
+    assert!(v.is_valid("they can eat"));
+    assert!(v.is_valid("she must go"));
+    assert!(v.is_valid("we should be ready"));
+
+    // The infinitive marker is only flagged directly after the modal: a modal +
+    // verb + "to"-infinitive elsewhere in the clause is fine.
+    assert!(v.is_valid("they will want to eat"));
+}
+
+#[test]
 fn subject_pronoun_as_object_is_rejected() {
     let lex = build();
     let v = validator(&lex);

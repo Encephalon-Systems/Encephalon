@@ -2088,6 +2088,11 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let frame_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_function_word_frames(&words, &tagged)
+        } else {
+            None
+        };
         let pronoun_issue = if has_match && !is_question && !has_unknowns {
             Self::check_pronoun_case(&words, &tagged)
         } else {
@@ -2163,6 +2168,7 @@ impl<'a> Validator<'a> {
         }
         for opt in [
             &modal_issue,
+            &frame_issue,
             &pronoun_issue,
             &be_agreement_issue,
             &prep_case_issue,
@@ -2191,6 +2197,7 @@ impl<'a> Validator<'a> {
                 || intransitive_issue.is_some()
                 || existential_issue.is_some()
                 || modal_issue.is_some()
+                || frame_issue.is_some()
                 || pronoun_issue.is_some()
                 || be_agreement_issue.is_some()
                 || prep_case_issue.is_some()
@@ -2462,6 +2469,60 @@ impl<'a> Validator<'a> {
             }
         }
         w.strip_suffix('s').unwrap_or(w).to_string()
+    }
+
+    /// KB-driven function-word frame check: consult the function-word knowledge
+    /// base (`crate::function_words`) for the syntactic frame a closed-class word
+    /// licenses, and reject a violation the pattern layer let through.
+    ///
+    /// Enforced here: the modal frame. A modal whose KB frame is a *bare*
+    /// infinitive (can/could/will/would/shall/should/may/might/must) combines
+    /// with a base verb directly and never with the infinitive marker "to", so
+    /// "you can to swim" / "it must to work" are rejected. This is driven by the
+    /// KB's per-word `frame`, not a hardcoded modal list: "ought", whose frame is
+    /// a *to*-infinitive, is exempt, so "ought to go" is never flagged here.
+    ///
+    /// Reject-only, like the sibling checks: only runs on a sentence that already
+    /// matched a pattern, so it can reject but never accept.
+    fn check_function_word_frames(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        use crate::function_words as fw;
+        for i in 0..words.len() {
+            if tags[i] != Auxiliary {
+                continue;
+            }
+            let lw = words[i].to_lowercase();
+            // Only bare-infinitive modals: the KB's frame distinction is what
+            // keeps "ought to" (a to-infinitive modal) out of this rule.
+            match fw::get(&lw) {
+                Some(e) if e.category == fw::Category::Modal
+                    && e.frame == fw::Frame::BareInfinitive => {}
+                _ => continue,
+            }
+            // The first contentful token after the modal, skipping adverbs and
+            // negators ("could not to", "would really to").
+            let mut j = i + 1;
+            while j < tags.len()
+                && (tags[j] == Adverb
+                    || matches!(words[j].to_lowercase().as_str(), "not" | "never"))
+            {
+                j += 1;
+            }
+            if j >= tags.len() || words[j].to_lowercase() != "to" {
+                continue;
+            }
+            // "can to swim" -> "can swim": drop the stray infinitive marker.
+            let mut fixed = words.to_vec();
+            fixed.remove(j);
+            return Some((
+                format!(
+                    "a modal ('{}') is followed directly by a base verb, not by 'to'",
+                    lw
+                ),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
     }
 
     /// Detect a subject-form pronoun used as a verb's object, e.g.
