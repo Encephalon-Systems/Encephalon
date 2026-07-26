@@ -5,7 +5,7 @@
 // the dictionary and tagger never disagree. The glosses are generic placeholders
 // — these words were imported in bulk and have no authored definitions.
 
-use super::{adj, noun, verb, WordSense};
+use super::{adj, adv, noun, verb, WordSense};
 use crate::lexicon::bulk_vocab::{self, BulkPos};
 
 fn noun_gloss(word: &str) -> String {
@@ -24,6 +24,10 @@ fn adj_gloss(word: &str) -> String {
     format!("having the quality of being {word}")
 }
 
+fn adv_gloss(word: &str) -> String {
+    format!("in a manner that is {word}")
+}
+
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     bulk_vocab::WORDS
         .iter()
@@ -32,6 +36,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
                 BulkPos::Noun => noun(&noun_gloss(w), &[], &[]),
                 BulkPos::Verb => verb(&verb_gloss(w), &[], &[]),
                 BulkPos::Adjective => adj(&adj_gloss(w), &[], &[]),
+                BulkPos::Adverb => adv(&adv_gloss(w), &[], &[]),
             };
             (w, sense)
         })

@@ -95,11 +95,24 @@ const MUST_REJECT: &[(&str, &str)] = &[
 /// validates today. Each is a precision defect to be fixed and then PROMOTED to
 /// MUST_REJECT. Do not add "fixes" that merely reject one string; fix the class.
 ///
-/// EMPTY as of 2026-07-26: every seeded over-acceptance — invented-plural,
-/// det-noun-number, perfect-participle, bare-participle-past — has been fixed and
-/// promoted into MUST_REJECT. Add the next over-acceptance you find here, with a
+/// The four seeded over-acceptances (invented-plural, det-noun-number,
+/// perfect-participle, bare-participle-past) were all fixed and promoted into
+/// MUST_REJECT on 2026-07-26. Add the next over-acceptance you find here, with a
 /// one-line note on the class, so it stays visible until the engine catches it.
-const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[];
+///
+/// OPEN: the "the-the" correlative pattern accepts any Det+Adj+Det+Noun. It is
+/// meant for comparative correlatives ("The harder you work, the luckier you
+/// get"), where both halves are comparatives and the second is a clause. As
+/// written it also swallows a bare adjective plus an unrelated noun phrase.
+/// Found while bulk-importing vocabulary — the import made many more words reach
+/// the pattern — but it is NOT caused by the import: these seeds use adjectives
+/// the authored lexicon has always had. Fix the pattern to require comparative
+/// forms, then promote all three.
+const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
+    ("The happy the dog.", "the-the-correlative"),
+    ("The red the house.", "the-the-correlative"),
+    ("The humid the climate.", "the-the-correlative"),
+];
 
 #[test]
 fn must_reject_all() {

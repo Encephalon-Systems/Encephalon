@@ -8,7 +8,21 @@ mod frequency;
 mod connective;
 mod affirmation;
 
-use super::Lexicon;
+use super::{Lexicon, WordType};
+
+/// Register the adverb-classified bulk vocabulary (unambiguously adverb-forming
+/// endings like -ically/-ably/-ously). See `crate::lexicon::bulk_vocab`.
+fn load_bulk(lexicon: &mut Lexicon) -> usize {
+    use crate::lexicon::bulk_vocab::{self, BulkPos};
+    let mut n = 0;
+    for &w in bulk_vocab::WORDS {
+        if bulk_vocab::classify(w) == BulkPos::Adverb {
+            lexicon.add_word(w, WordType::Adverb);
+            n += 1;
+        }
+    }
+    n
+}
 
 pub fn load_adverbs(lexicon: &mut Lexicon) {
     println!("   Loading adverbs...");
@@ -21,10 +35,12 @@ pub fn load_adverbs(lexicon: &mut Lexicon) {
     let connective_count = connective::load(lexicon);
     let affirmation_count = affirmation::load(lexicon);
     
-    let total = manner_count + time_count + place_count + degree_count + 
-                frequency_count + connective_count + affirmation_count;
-    
-    println!("   ✓ Loaded {} adverbs (manner: {}, time: {}, place: {}, degree: {}, frequency: {}, connective: {}, affirmation: {})",
-             total, manner_count, time_count, place_count, degree_count, 
-             frequency_count, connective_count, affirmation_count);
+    let bulk_count = load_bulk(lexicon);
+
+    let total = manner_count + time_count + place_count + degree_count +
+                frequency_count + connective_count + affirmation_count + bulk_count;
+
+    println!("   ✓ Loaded {} adverbs (manner: {}, time: {}, place: {}, degree: {}, frequency: {}, connective: {}, affirmation: {}, bulk: {})",
+             total, manner_count, time_count, place_count, degree_count,
+             frequency_count, connective_count, affirmation_count, bulk_count);
 }

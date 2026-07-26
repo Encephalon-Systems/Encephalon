@@ -90,6 +90,8 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3224/3995 sentences all-known (81%); of those 2386 valid, 838 rejected.
+Current: 3240/3995 sentences all-known (81%); of those 2385 valid, 855 rejected.
+The 40k bulk-vocabulary import moved all-known by only +16 sentences, confirming
+the note below — the residual gap is not English words.
 The remaining vocabulary gap is mostly **German quotation vocabulary** and `v.`/
 `vs` legal citations — not English words, so English vocab work won't move it.
