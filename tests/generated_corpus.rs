@@ -213,7 +213,13 @@ fn pool(t: &WordType) -> &'static [&'static str] {
         VerbSg       => &["eats", "runs", "sees", "likes", "plays"],
         VerbPl       => &["eat", "run", "see", "like", "play"],
         VerbBase     => &["eat", "run", "see", "go", "play"],
-        VerbPast     => &["walked", "ran", "saw", "played", "left"],
+        // Participle-safe pasts only (past form == past participle: walked,
+        // made, told, played, left). A simple-past-only strong form ("ran",
+        // "saw") is a valid bare past but a WRONG perfect after the tag-question
+        // aux-fill ("had ran"/"had saw"), which the perfect-participle reject
+        // check correctly forbids — so those fills leave certain frames with no
+        // validating instance. These five work both bare and after "had".
+        VerbPast     => &["walked", "made", "told", "played", "left"],
         VerbIng      => &["eating", "running", "playing", "sleeping"],
         Adjective    => &["big", "small", "happy", "red", "old"],
         Adverb       => &["quickly", "slowly", "soon", "often", "gladly"],
@@ -298,8 +304,14 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         // real do-form there, not a lexical verb.
         let do_support = matches!(next, Some(PronounSubj) | Some(PronounSg3))
             && matches!(types.get(i + 2), Some(VerbPl) | Some(VerbBase));
+        // When the NEXT VerbPast slot is a tag-question do-operator (it sits right
+        // before a clause-final subject pronoun — "they left, did they"), THIS
+        // slot is the lexical statement verb, not a perfect "had": emitting "had"
+        // would make "had did", which the perfect-participle check rejects.
+        let next_is_tag_do = matches!(types.get(i + 2), Some(PronounSubj) | Some(PronounSg3))
+            && i + 3 == types.len();
         let aux: Option<&str> = match (t, next) {
-            (VerbPast, Some(VerbPast)) => Some("had"),
+            (VerbPast, Some(VerbPast)) if !next_is_tag_do => Some("had"),
             (VerbPl, Some(VerbPast)) => Some("have"),
             (VerbSg, Some(VerbPast)) => Some("has"),
             (VerbPast, Some(VerbIng)) if matches!(prev, Some(VerbPast)) => Some("been"),

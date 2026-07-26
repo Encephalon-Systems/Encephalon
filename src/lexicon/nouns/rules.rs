@@ -49,6 +49,22 @@ const IRREGULAR_PLURALS: &[(&str, &str)] = &[
     ("scarves",    "scarf"),
 ];
 
+// Singulars whose regular "-s" form is a NON-WORD because the only correct
+// plural is a native mutation/suppletive irregular ("child" -> "children", not
+// "childs"; "foot" -> "feet", not "foots"). The dynamic plural detector strips
+// "-s" and finds the registered singular, so without this guard it would wave
+// through "childs"/"womans"/"foots" as valid plurals.
+//
+// Deliberately EXCLUDES irregulars that ALSO take a regular plural, so their
+// valid "-s"/"-es" form still resolves: person->people/persons,
+// cactus->cacti/cactuses, fungus->fungi/funguses, nucleus->nucleuses,
+// medium->media/mediums, and the -ves/-es nouns whose "-s" form is a real
+// alternative or a distinct word (leaf, half, fish, ...).
+const NO_S_PLURAL: &[&str] = &[
+    "man", "klansman", "woman", "child",
+    "tooth", "foot", "goose", "mouse", "louse", "ox",
+];
+
 // Common noun-forming suffixes — unknown words with these are likely NounSg
 const NOUN_SUFFIXES: &[&str] = &[
     "tion", "sion", "ness", "ment", "ity", "ism", "ist",
@@ -143,6 +159,26 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
     println!("   ✓ Generated {} plural noun forms", generated);
 }
 
+/// True when `word` is the (invalid) regular "-s" plural of a native suppletive
+/// noun — "childs", "mans", "foots", "mouses". Its "-s"-stripped stem has a
+/// mutation plural ("children", "men", "feet", "mice"), so `word` is a non-word,
+/// not a real plural noun. Used by the resolver to stop homograph rules (e.g.
+/// article + "-s" verb form -> plural noun) from manufacturing it.
+pub fn is_invalid_s_plural(word: &str) -> bool {
+    word.to_lowercase()
+        .strip_suffix('s')
+        .map_or(false, |stem| NO_S_PLURAL.contains(&stem))
+}
+
+/// True for invariant / pluralia-tantum / uncountable nouns that have no
+/// regular "-s" plural ("species", "means", "crossroads", "series", "sheep",
+/// "news"). Several of these carry a plural-form surface ("species", "means")
+/// and tag NounPl, yet legitimately take the singular article ("a species", "a
+/// means to an end"), so a determiner-number check must exempt them.
+pub fn takes_no_regular_plural(word: &str) -> bool {
+    NO_REGULAR_PLURAL.contains(&word.to_lowercase().as_str())
+}
+
 /// Generate the plural form of a singular noun.
 pub fn make_plural(word: &str) -> String {
     let w = word.to_lowercase();
@@ -224,6 +260,12 @@ pub fn detect_noun_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
         candidates.push(word_lower[..word_lower.len() - 1].to_string());
     }
     for sg in &candidates {
+        // A native mutation plural ("child" -> "children") makes the regular
+        // "-s" form a non-word: don't let "childs"/"womans"/"foots" strip back
+        // to their registered singular and pass as a plural.
+        if NO_S_PLURAL.contains(&sg.as_str()) {
+            continue;
+        }
         // The singular is registered ("cats" -> "cat").
         let registered = lexicon.has_type(sg, &WordType::NounSg);
         // …or the singular is itself recognizable as a noun by a noun-forming
@@ -349,6 +391,33 @@ mod tests {
         // Count -ness nouns still pluralise (not over-skipped).
         for good in ["businesses", "illnesses", "kindnesses", "witnesses"] {
             assert!(is_pl(good), "'{good}' should still pluralise");
+        }
+    }
+
+    #[test]
+    fn suppletive_s_plurals_are_not_valid_plurals() {
+        use super::{detect_noun_form, is_invalid_s_plural};
+        use crate::lexicon::{Lexicon, WordType};
+        let mut lex = Lexicon::new();
+        lex.load_all();
+
+        // The predicate flags the invalid "-s" plural of a suppletive noun...
+        for bad in ["childs", "womans", "foots", "tooths", "mouses", "mans", "gooses"] {
+            assert!(is_invalid_s_plural(bad), "'{bad}' should be flagged invalid");
+        }
+        // ...but NOT regular plurals or irregular nouns that also take "-s".
+        for ok in ["dogs", "persons", "cats", "cactuses", "buses", "children"] {
+            assert!(!is_invalid_s_plural(ok), "'{ok}' should NOT be flagged");
+        }
+
+        // The dynamic detector no longer strips "childs" -> "child" and calls it
+        // a plural. (These words are unregistered, so the detector is their only
+        // route to a NounPl tag.)
+        for bad in ["childs", "womans", "tooths"] {
+            assert_ne!(
+                detect_noun_form(&lex, bad), Some(WordType::NounPl),
+                "'{bad}' must not be detected as a plural noun"
+            );
         }
     }
 }

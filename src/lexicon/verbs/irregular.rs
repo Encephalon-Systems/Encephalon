@@ -1,7 +1,7 @@
 // lexicon/verbs/irregular.rs - Irregular verb table (expanded comprehensive)
 
 use super::super::{Lexicon, WordType};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use once_cell::sync::Lazy;
 
 // ("base", "third_person_sg", "past"). Lifted to module scope so the past-tense
@@ -843,4 +843,78 @@ static SIMPLE_PAST_ONLY: Lazy<HashSet<String>> = Lazy::new(|| {
 /// was] ran"), unlike a real participle ("the man hired", "the book written").
 pub fn is_simple_past_only(word: &str) -> bool {
     SIMPLE_PAST_ONLY.contains(&word.to_lowercase())
+}
+
+/// Participle surface forms of strong verbs whose participle DIFFERS from the
+/// simple past AND is not itself a valid simple-past form of any verb — e.g.
+/// "seen", "gone", "eaten", "taken", "written", "begun", "done", "been". Such a
+/// form cannot stand as a finite past-tense verb on its own ("I seen it" is
+/// wrong for "I saw it" / "I have seen it"); it requires a perfect/passive
+/// auxiliary. Forms whose participle equals the simple past ("slept", "bent",
+/// "bet") are excluded, so they remain legitimate finite pasts.
+static PARTICIPLE_ONLY: Lazy<HashSet<String>> = Lazy::new(|| {
+    let mut past_forms: HashSet<String> = HashSet::new();
+    for &(_base, _third, past) in IRREGULARS {
+        for p in past.split('/') {
+            past_forms.insert(p.to_string());
+        }
+    }
+    let mut set: HashSet<String> = HashSet::new();
+    for &(base, participle) in PAST_PARTICIPLES {
+        for p in participle.split('/') {
+            // Exclude a participle that is ALSO the base/present form ("become",
+            // "come", "run", "overcome"): "we become silent", "they run daily"
+            // are valid PRESENT tense, so such a form must never be flagged as a
+            // stranded participle even when the resolver tags it VerbPast.
+            if !past_forms.contains(p) && p != base {
+                set.insert(p.to_string());
+            }
+        }
+    }
+    set
+});
+
+/// True when `word` is a participle-only form (see `PARTICIPLE_ONLY`): a past
+/// participle that is never a valid simple past NOR a base/present form, so it
+/// needs an auxiliary.
+pub fn is_participle_only(word: &str) -> bool {
+    PARTICIPLE_ONLY.contains(&word.to_lowercase())
+}
+
+// base -> simple past (first slash variant), from the IRREGULARS table.
+static BASE_TO_PAST: Lazy<HashMap<&'static str, &'static str>> = Lazy::new(|| {
+    let mut m = HashMap::new();
+    for &(base, _third, past) in IRREGULARS {
+        let first = past.split('/').next().unwrap_or(past);
+        m.entry(base).or_insert(first);
+    }
+    m
+});
+
+/// The past participle a mis-used simple past should have become in a perfect:
+/// "saw" -> "seen", "went" -> "gone", "ate" -> "eaten". None when unknown.
+pub fn participle_of_past(word: &str) -> Option<&'static str> {
+    let w = word.to_lowercase();
+    for &(base, participle) in PAST_PARTICIPLES {
+        if let Some(past) = BASE_TO_PAST.get(base) {
+            if past.split('/').any(|p| p == w) {
+                return participle.split('/').next();
+            }
+        }
+    }
+    None
+}
+
+/// The simple past a bare participle should have been: "seen" -> "saw",
+/// "gone" -> "went", "eaten" -> "ate". None when unknown.
+pub fn past_of_participle(word: &str) -> Option<&'static str> {
+    let w = word.to_lowercase();
+    for &(base, participle) in PAST_PARTICIPLES {
+        if participle.split('/').any(|p| p == w) {
+            if let Some(past) = BASE_TO_PAST.get(base) {
+                return Some(past);
+            }
+        }
+    }
+    None
 }

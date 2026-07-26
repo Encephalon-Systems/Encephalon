@@ -10,6 +10,8 @@ use rules::{apply_plural_rules, load_irregular_plurals};
 use sublexicon::load_sublexicon;
 
 pub use rules::detect_noun_form;
+pub use rules::is_invalid_s_plural;
+pub use rules::takes_no_regular_plural;
 
 pub fn load_nouns(lexicon: &mut Lexicon) {
     // Step 1: load singular base forms from all domain sublexicons

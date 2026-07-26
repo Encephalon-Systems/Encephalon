@@ -25,11 +25,13 @@ pub use multi_def_speech::{
 pub use nouns::animacy;
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
+pub use nouns::takes_no_regular_plural;
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
 pub use verbs::transitivity::intransitive_prep;
 pub use verbs::is_simple_past_only;
+pub use verbs::{is_participle_only, participle_of_past, past_of_participle};
 pub use thesaurus::LexicalEntry;
 
 use std::collections::HashMap;
@@ -1008,6 +1010,10 @@ impl Lexicon {
             if ARTICLES.contains(&words[i - 1].as_str())
                 && matches!(tags[i - 1], WordType::Determiner)
                 && matches!(tags[i], WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+                // "the foots", "a mouses": the "-s" verb form's stem is a
+                // suppletive noun (foot->feet, mouse->mice), so nominalizing it
+                // would manufacture an invalid plural. Leave it as the verb.
+                && !nouns::is_invalid_s_plural(&words[i])
             {
                 tags[i] = noun_form(&words[i]);
             }

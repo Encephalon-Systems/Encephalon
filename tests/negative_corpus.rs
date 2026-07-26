@@ -1,0 +1,180 @@
+// Negative ratchet: known-UNGRAMMATICAL sentences the validator must REJECT.
+//
+// This is the companion to `generated_corpus.rs`. That test is a ratchet at
+// zero for FALSE REJECTS — it instantiates every pattern and fails if a
+// satisfiable one stops validating. But, as CLAUDE.md notes, it "cannot see
+// over-acceptance": nothing there fails when the engine starts waving GARBAGE
+// through. This file closes that blind spot from the other side.
+//
+// A probe pass (mirroring Validator::validate exactly — downcase, split_words,
+// expand_contractions, caps mask, via `is_valid`) found the engine wrongly
+// ACCEPTS a real fraction of plainly-ungrammatical sentences. So there are two
+// lists, and the test treats them differently:
+//
+//   MUST_REJECT       — the enforced ratchet at zero. Every sentence here is
+//                       ungrammatical and is rejected today. If ANY of them
+//                       starts validating, precision has regressed: a
+//                       constraint check weakened, or a new/loosened pattern now
+//                       matches junk. Fix the engine, not this list.
+//
+//   KNOWN_OVER_ACCEPTED — a documented QUARANTINE of sentences the engine
+//                       wrongly accepts *right now* (open precision bugs). The
+//                       test asserts each one still accepts, so the suite stays
+//                       green — but the moment one starts rejecting (i.e. you
+//                       fixed the bug), the test FAILS and tells you to PROMOTE
+//                       it into MUST_REJECT. The quarantine can therefore only
+//                       ever shrink; it is a to-do list with teeth.
+//
+// Every sentence uses only common, in-lexicon words, so a rejection reflects a
+// GRAMMAR verdict, not an unknown-word artifact.
+
+use lexicon_grammaticae::{init_patterns, Lexicon, Validator};
+
+fn build() -> Lexicon {
+    let mut lexicon = Lexicon::new();
+    lexicon.load_all();
+    init_patterns(&mut lexicon);
+    lexicon
+}
+
+/// Ungrammatical sentences the validator correctly rejects today.
+/// (sentence, error-category). Ratcheted at zero — see `must_reject_all`.
+const MUST_REJECT: &[(&str, &str)] = &[
+    ("The dog eat the bone.", "subj-verb-agreement"),
+    ("The cats is hungry.", "subj-verb-agreement"),
+    ("He walk to school every day.", "3sg-agreement"),
+    ("The women is here.", "irregular-plural-agreement"),
+    ("She have three cat.", "have-agreement"),
+    ("She don't likes it.", "do-support-agreement"),
+    ("They doesn't know.", "do-support-agreement"),
+    ("He did not went home.", "do-support-tense"),
+    ("Him went to the store.", "subj-pronoun-case"),
+    ("Me and him is friends.", "coord-subject-case"),
+    ("Between you and I this works.", "coord-pronoun-case"),
+    ("Whom shall dance tonight?", "wh-subject-case"),
+    ("The man who run the shop is kind.", "relative-agreement"),
+    ("The books on the shelf is dusty.", "pp-separated-agreement"),
+    ("She wants to goes home.", "infinitive-finite"),
+    ("He is more taller than me.", "double-comparative"),
+    ("They was walking slowly.", "was-were-agreement"),
+    ("There is many problems.", "existential-agreement"),
+    ("A information about the case is needed.", "mass-noun-article"),
+    ("The the dog ran.", "doubled-determiner"),
+    // invented-plural: the regular "-s" plural of a native suppletive noun is a
+    // non-word (child->children, foot->feet). Fixed 2026-07-26 by guarding both
+    // the dynamic plural detector and the article+"-s"-verb nominalization rule
+    // with nouns::is_invalid_s_plural; promoted here from KNOWN_OVER_ACCEPTED.
+    ("The childs played outside.", "invented-plural"),
+    ("The womans left.", "invented-plural"),
+    ("The foots hurt.", "invented-plural"),
+    ("The tooths ache.", "invented-plural"),
+    ("The mouses ran.", "invented-plural"),
+    ("The mans worked.", "invented-plural"),
+    // det-noun-number: a singular indefinite article cannot head a plural noun.
+    // Fixed 2026-07-26 by Validator::check_det_noun_number (exempts invariant
+    // nouns "a species"/"a means" and premodifiers "a police officer");
+    // promoted here from KNOWN_OVER_ACCEPTED.
+    ("A dogs ran fast.", "det-noun-number"),
+    ("An apples fell.", "det-noun-number"),
+    ("A cats slept.", "det-noun-number"),
+    // perfect-participle: perfect aspect needs the past participle, not the
+    // simple past. Fixed 2026-07-26 (Validator::check_perfect_participle);
+    // promoted from KNOWN_OVER_ACCEPTED. ("...ate the meal", not "...ate lunch",
+    // to dodge a separate pre-existing bare-object pattern gap.)
+    ("I have saw that movie.", "perfect-participle"),
+    ("She has went home.", "perfect-participle"),
+    ("They had ate the meal.", "perfect-participle"),
+    // bare-participle-past: a participle-only form as a finite past-tense verb
+    // needs an auxiliary. Fixed 2026-07-26 (Validator::check_bare_participle_past).
+    ("I seen it yesterday.", "bare-participle-past"),
+    ("She gone home.", "bare-participle-past"),
+    ("They done it.", "bare-participle-past"),
+];
+
+/// KNOWN OVER-ACCEPTANCE BUGS: ungrammatical sentences the engine wrongly
+/// validates today. Each is a precision defect to be fixed and then PROMOTED to
+/// MUST_REJECT. Do not add "fixes" that merely reject one string; fix the class.
+///
+/// EMPTY as of 2026-07-26: every seeded over-acceptance — invented-plural,
+/// det-noun-number, perfect-participle, bare-participle-past — has been fixed and
+/// promoted into MUST_REJECT. Add the next over-acceptance you find here, with a
+/// one-line note on the class, so it stays visible until the engine catches it.
+const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[];
+
+#[test]
+fn must_reject_all() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut leaked: Vec<(&str, &str)> = Vec::new();
+    for &(sentence, category) in MUST_REJECT {
+        if v.is_valid(sentence) {
+            leaked.push((category, sentence));
+        }
+    }
+
+    if !leaked.is_empty() {
+        eprintln!("\n=== OVER-ACCEPTANCE REGRESSION: {} garbage sentence(s) now validate ===", leaked.len());
+        for (cat, s) in &leaked {
+            eprintln!("  [{}] {:?}", cat, s);
+        }
+        eprintln!(
+            "\nThese are ungrammatical and used to be rejected. Some constraint check \n\
+             weakened, or a pattern was loosened enough to match junk. Fix the engine \n\
+             (find the responsible check/pattern) rather than deleting the seed."
+        );
+    }
+
+    // Ratchet at zero: every MUST_REJECT sentence must stay rejected.
+    assert!(
+        leaked.is_empty(),
+        "{} known-bad sentence(s) wrongly validated (budget 0) — see stderr above.",
+        leaked.len()
+    );
+}
+
+#[test]
+fn known_over_acceptance_quarantine_is_honest() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    // Each quarantined sentence must STILL wrongly accept. If one now rejects,
+    // the underlying precision bug was (at least partly) fixed — great — but the
+    // ratchet has to record that: promote it to MUST_REJECT so a future
+    // regression is caught.
+    let mut fixed: Vec<(&str, &str)> = Vec::new();
+    for &(sentence, category) in KNOWN_OVER_ACCEPTED {
+        if !v.is_valid(sentence) {
+            fixed.push((category, sentence));
+        }
+    }
+
+    if !fixed.is_empty() {
+        eprintln!("\n=== GOOD NEWS: {} quarantined sentence(s) now correctly REJECT ===", fixed.len());
+        for (cat, s) in &fixed {
+            eprintln!("  [{}] {:?}", cat, s);
+        }
+        eprintln!(
+            "\nMove each of these from KNOWN_OVER_ACCEPTED into MUST_REJECT so the \n\
+             gain is protected as a ratchet. The quarantine only ever shrinks."
+        );
+    }
+
+    assert!(
+        fixed.is_empty(),
+        "{} quarantined over-acceptance(s) are now fixed — promote them to MUST_REJECT (see stderr).",
+        fixed.len()
+    );
+}
+
+#[test]
+fn lists_are_disjoint() {
+    // Hygiene: a sentence cannot be both an enforced reject and a known bug.
+    for &(bad, _) in KNOWN_OVER_ACCEPTED {
+        assert!(
+            !MUST_REJECT.iter().any(|&(s, _)| s == bad),
+            "{:?} appears in both MUST_REJECT and KNOWN_OVER_ACCEPTED",
+            bad
+        );
+    }
+}

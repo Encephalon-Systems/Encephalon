@@ -2133,6 +2133,21 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let det_noun_number_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_det_noun_number(&words, &tagged)
+        } else {
+            None
+        };
+        let perfect_participle_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_perfect_participle(&words, &tagged)
+        } else {
+            None
+        };
+        let bare_participle_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_bare_participle_past(&words, &tagged)
+        } else {
+            None
+        };
         let object_pronoun_subject_issue = if has_match && !is_question && !has_unknowns {
             Self::check_object_pronoun_subject(&words, &tagged)
         } else {
@@ -2177,6 +2192,9 @@ impl<'a> Validator<'a> {
             &demonstrative_issue,
             &double_article_issue,
             &double_comparative_issue,
+            &det_noun_number_issue,
+            &perfect_participle_issue,
+            &bare_participle_issue,
             &object_pronoun_subject_issue,
             &pronoun_verb_issue,
             &relative_agreement_issue,
@@ -2206,6 +2224,9 @@ impl<'a> Validator<'a> {
                 || demonstrative_issue.is_some()
                 || double_article_issue.is_some()
                 || double_comparative_issue.is_some()
+                || det_noun_number_issue.is_some()
+                || perfect_participle_issue.is_some()
+                || bare_participle_issue.is_some()
                 || object_pronoun_subject_issue.is_some()
                 || pronoun_verb_issue.is_some()
                 || relative_agreement_issue.is_some()
@@ -2336,6 +2357,9 @@ impl<'a> Validator<'a> {
         Self::check_intransitive_object(words, &tags).is_some()
             || Self::check_serial_finite_verbs(words, &tags).is_some()
             || Self::check_preposition_object_case(words, &tags).is_some()
+            || Self::check_det_noun_number(words, &tags).is_some()
+            || Self::check_perfect_participle(words, &tags).is_some()
+            || Self::check_bare_participle_past(words, &tags).is_some()
     }
 
     /// Detect a bare direct object placed after a strictly intransitive verb,
@@ -2699,6 +2723,17 @@ impl<'a> Validator<'a> {
             if AUX.contains(&words[i + 1].to_lowercase().as_str()) {
                 continue;
             }
+            // Tag question, not a serial verb: the SECOND verb is a do-operator
+            // sitting directly before a clause-final subject pronoun ("they left,
+            // did they" → "they left did they"). The first verb is the statement;
+            // the do-form is the tag. The pronoun-case check already treats this
+            // exact shape as an inverted tag subject, so accept it here too.
+            if matches!(words[i + 2].to_lowercase().as_str(), "do" | "does" | "did")
+                && i + 3 == tags.len() - 1
+                && matches!(tags[i + 3], PronounSubj | PronounSg3)
+            {
+                continue;
+            }
             return Some((
                 format!(
                     "'{} {}' runs two verbs together with no auxiliary — a perfect or \
@@ -2930,6 +2965,166 @@ impl<'a> Validator<'a> {
                     Some(Self::recapitalize(&fixed)),
                 ));
             }
+        }
+        None
+    }
+
+    /// Detect a singular indefinite article on a plural head noun: "a dogs",
+    /// "an apples". "a"/"an" are singular determiners and cannot head a plural
+    /// noun phrase; "the"/"some"/"these" (number-neutral or plural) are untouched.
+    ///
+    /// Three guards keep it reject-only and precise:
+    ///   - the plural must be a GENUINE regular plural, not an invariant /
+    ///     uncountable noun that carries a plural-form surface yet takes "a"
+    ///     ("a species", "a means to an end", "a crossroads").
+    ///   - the plural must be the NP HEAD, not a premodifier of a following noun
+    ///     ("a police officer", "a sports car", "a systems analyst").
+    ///   - a quantifier between the article and the noun ("a few dogs", "a dozen
+    ///     eggs") means the article does not directly head the plural — the token
+    ///     right after "a"/"an" is then not tagged NounPl, so the check never fires.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks. The
+    /// suggested fix drops the article, yielding a grammatical bare plural.
+    fn check_det_noun_number(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        for i in 0..words.len().saturating_sub(1) {
+            let art = words[i].to_lowercase();
+            if art != "a" && art != "an" {
+                continue;
+            }
+            if !matches!(tags[i], WordType::Determiner) {
+                continue;
+            }
+            if !matches!(tags[i + 1], WordType::NounPl) {
+                continue;
+            }
+            let head = words[i + 1].to_lowercase();
+            // Invariant / uncountable nouns that legitimately take "a".
+            if crate::lexicon::takes_no_regular_plural(&head) {
+                continue;
+            }
+            // Collective irregular plurals with a distinct SINGULAR count sense:
+            // "a people" (a nation — "we, as a people"), "a folk". (Unlike "a
+            // persons", which stays a reject.) "people" is the plural of "person"
+            // and tags NounPl, so it needs an explicit exemption here.
+            if matches!(head.as_str(), "people" | "folk") {
+                continue;
+            }
+            // Premodifier, not the head: "a police officer", "a sports car".
+            if matches!(tags.get(i + 2), Some(WordType::NounSg) | Some(WordType::NounPl)) {
+                continue;
+            }
+            let mut fixed = words.to_vec();
+            fixed.remove(i);
+            return Some((
+                format!("singular article '{art}' on plural noun '{head}' — drop the article or use the singular"),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// Perfect aspect requires the past participle, not the simple past: "I have
+    /// saw", "she has went", "they had ate" are rejected (seen / gone / eaten).
+    /// Fires only when "have"/"has"/"had" is followed — past any "not"/"never" or
+    /// adverb — by an irregular SIMPLE-PAST-ONLY form (see
+    /// `lexicon::is_simple_past_only`), so a correct perfect ("have seen") or a
+    /// possessive "have" + noun is never touched. Reject-only, like the siblings.
+    fn check_perfect_participle(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        for i in 0..words.len() {
+            if !matches!(words[i].to_lowercase().as_str(), "have" | "has" | "had") {
+                continue;
+            }
+            let mut j = i + 1;
+            while j < words.len()
+                && (matches!(tags[j], WordType::Adverb)
+                    || matches!(words[j].to_lowercase().as_str(), "not" | "never"))
+            {
+                j += 1;
+            }
+            if j >= words.len() {
+                continue;
+            }
+            let form = words[j].to_lowercase();
+            if !crate::lexicon::is_simple_past_only(&form) {
+                continue;
+            }
+            // "have got" / "has got" / "'ve got" is a standard idiom (possession
+            // and the "have got to" obligation sense); "got" is an accepted
+            // participle, so never demand "gotten".
+            if form == "got" {
+                continue;
+            }
+            let part = crate::lexicon::participle_of_past(&form);
+            let suggestion = part.map(|p| {
+                let mut fixed = words.to_vec();
+                fixed[j] = p.to_string();
+                Self::recapitalize(&fixed)
+            });
+            let msg = match part {
+                Some(p) => format!("perfect tense needs the past participle '{p}', not the simple past '{form}'"),
+                None => format!("perfect tense needs a past participle, not the simple past '{form}'"),
+            };
+            return Some((msg, suggestion));
+        }
+        None
+    }
+
+    /// A bare past participle standing as a finite past-tense verb: "I seen it",
+    /// "she gone home", "they done it". A participle-only form (seen / gone /
+    /// eaten / done / begun — see `lexicon::is_participle_only`) needs a perfect
+    /// or passive auxiliary. Restricted to a PRONOUN subject directly before the
+    /// participle (past any adverb / "not"), with no auxiliary between — this
+    /// nails the error while staying clear of reduced relatives ("the book seen
+    /// by many is old"), which never place a subject pronoun there. Reject-only.
+    fn check_bare_participle_past(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        const SUBJ_PRON: &[&str] = &["i", "he", "she", "we", "they", "you", "it"];
+        const BE_HAVE_AUX: &[&str] = &[
+            "have", "has", "had", "is", "are", "was", "were", "am", "be", "been", "being",
+        ];
+        for i in 0..words.len() {
+            if !matches!(tags[i], WordType::VerbPast) {
+                continue;
+            }
+            let form = words[i].to_lowercase();
+            if !crate::lexicon::is_participle_only(&form) {
+                continue;
+            }
+            let mut k = i;
+            while k > 0
+                && (matches!(tags[k - 1], WordType::Adverb)
+                    || matches!(words[k - 1].to_lowercase().as_str(), "not" | "never"))
+            {
+                k -= 1;
+            }
+            if k == 0 {
+                continue;
+            }
+            let prev = words[k - 1].to_lowercase();
+            // A perfect/passive auxiliary before it makes it grammatical.
+            if BE_HAVE_AUX.contains(&prev.as_str()) {
+                continue;
+            }
+            // Only a subject pronoun triggers the reject (reduced-relative safety).
+            if !(SUBJ_PRON.contains(&prev.as_str()) || matches!(tags[k - 1], WordType::PronounSubj)) {
+                continue;
+            }
+            // Subject-auxiliary inversion: "Never have I seen ...", "Rarely had
+            // she gone" — the perfect/be auxiliary sits BEFORE the inverted
+            // subject pronoun, so the participle is licensed after all.
+            if k >= 2 && BE_HAVE_AUX.contains(&words[k - 2].to_lowercase().as_str()) {
+                continue;
+            }
+            let past = crate::lexicon::past_of_participle(&form);
+            let suggestion = past.map(|p| {
+                let mut fixed = words.to_vec();
+                fixed[i] = p.to_string();
+                Self::recapitalize(&fixed)
+            });
+            let msg = match past {
+                Some(p) => format!("past participle '{form}' needs an auxiliary — use the simple past '{p}' or 'have {form}'"),
+                None => format!("past participle '{form}' needs an auxiliary (a form of have or be)"),
+            };
+            return Some((msg, suggestion));
         }
         None
     }

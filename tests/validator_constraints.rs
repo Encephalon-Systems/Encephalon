@@ -359,3 +359,97 @@ fn a_postposed_numeral_identifies_its_head() {
     // collapse or the decimal patterns stop matching.
     assert!(v.is_valid("the boy is one point three"));
 }
+
+#[test]
+fn singular_article_on_plural_noun_is_rejected() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // "a"/"an" cannot head a plural noun phrase.
+    assert!(!v.is_valid("a dogs ran fast"));
+    assert!(!v.is_valid("an apples fell"));
+    assert!(!v.is_valid("a cats slept"));
+    // Also caught inside a coordinated clause (the multi-clause reject gate).
+    assert!(!v.is_valid("the cat slept and a dogs ran"));
+
+    // Invariant / uncountable nouns carry a plural-form surface but take "a":
+    // these must NOT be swept up.
+    assert!(v.is_valid("a species survived"));
+    assert!(v.is_valid("a crossroads appeared"));
+    // A collective irregular plural with a singular count sense — "a people" (a
+    // nation) — is valid; "people" is the plural of "person" but heads a
+    // singular NP here. (Real corpus false-reject: "we, as a people, will...")
+    assert!(v.is_valid("we are a people"));
+
+    // A plural PREMODIFIER of a singular head is fine ("a police officer", "a
+    // sports car") — the head, not the modifier, sets the number.
+    assert!(v.is_valid("a police officer came"));
+    assert!(v.is_valid("a sports car raced"));
+
+    // Quantifier between the article and the noun is fine ("a few dogs", "a
+    // dozen eggs"), as are the number-neutral determiners and the singular.
+    assert!(v.is_valid("a few dogs ran fast"));
+    assert!(v.is_valid("a dozen eggs broke"));
+    assert!(v.is_valid("the dogs ran fast"));
+    assert!(v.is_valid("some dogs ran fast"));
+    assert!(v.is_valid("a dog ran fast"));
+}
+
+#[test]
+fn perfect_tense_requires_the_past_participle() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // have/has/had + simple-past-only form is rejected (use the participle).
+    assert!(!v.is_valid("I have saw the movie"));
+    assert!(!v.is_valid("she has went home"));
+    assert!(!v.is_valid("they had ate the meal"));
+    assert!(!v.is_valid("I have never saw it"));
+
+    // The correct perfect (with the participle) validates.
+    assert!(v.is_valid("I have seen the movie"));
+    assert!(v.is_valid("she has gone home"));
+    assert!(v.is_valid("they had eaten the meal"));
+    assert!(v.is_valid("I have never seen it"));
+
+    // Possessive "have" + a noun that happens to spell a simple past is untouched.
+    assert!(v.is_valid("I have a saw"));
+    assert!(v.is_valid("she had a book"));
+
+    // "have got" is a standard idiom (possession / "have got to") — never demand
+    // "gotten". (Real corpus false-reject: "we've got to stay together".)
+    assert!(v.is_valid("we have got to stay together"));
+    assert!(v.is_valid("I have got a car"));
+}
+
+#[test]
+fn bare_past_participle_needs_an_auxiliary() {
+    let lex = build();
+    let v = validator(&lex);
+
+    // A participle-only form as a finite past, on a pronoun subject, is rejected.
+    assert!(!v.is_valid("I seen it yesterday"));
+    assert!(!v.is_valid("she gone home"));
+    assert!(!v.is_valid("they done it"));
+
+    // The two grammatical repairs both validate.
+    assert!(v.is_valid("I saw it yesterday"));
+    assert!(v.is_valid("I have seen it"));
+    assert!(v.is_valid("she has gone home"));
+
+    // A participle after a real auxiliary (perfect OR passive) is fine, and a
+    // reduced relative on a NOUN (not a pronoun) must NOT be swept up.
+    assert!(v.is_valid("the movie was seen by millions"));
+    assert!(v.is_valid("the book seen by many is old"));
+
+    // Forms whose participle equals the simple past stay valid as finite pasts.
+    assert!(v.is_valid("I slept well"));
+    assert!(v.is_valid("I bent the rod"));
+
+    // Forms whose participle equals the BASE ("become", "run", "come") are valid
+    // PRESENT tense on a pronoun subject and must not be flagged. (Real corpus
+    // false-reject: "the day we become silent".)
+    assert!(v.is_valid("we become silent"));
+    assert!(v.is_valid("they run every day"));
+    assert!(v.is_valid("we come here often"));
+}
