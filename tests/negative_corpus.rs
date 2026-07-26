@@ -108,10 +108,35 @@ const MUST_REJECT: &[(&str, &str)] = &[
 /// the pattern — but it is NOT caused by the import: these seeds use adjectives
 /// the authored lexicon has always had. Fix the pattern to require comparative
 /// forms, then promote all three.
+/// OPEN: found by reading what `:gen` emits in examples/lexi_convo.rs. The
+/// generator only speaks strings the validator accepts, so every odd sentence it
+/// produces is an over-acceptance seed. Reproduce with
+/// `cargo run --release --example probe_gen_quality`, which pairs each with a
+/// minimal control.
+///
+/// Two mechanisms are already pinned down, both in `clause_is_valid`:
+///   * "…and change a table" survives because the trailing "and <NP>" peel
+///     (validator.rs, `is_np_tail`) accepts a run-on tail of TWO juxtaposed noun
+///     phrases ([NounSg, Determiner, NounSg]) as one coordinated NP, so the whole
+///     dangling conjunct is peeled away and the remainder validates.
+///   * the shared-subject restore prepends a fixed "they"/"he" and accepts if
+///     EITHER parses, so a 3sg subject never actually blocks a bare plural verb.
+///
+/// A fix for both was written and REVERTED after measurement: tightening the peel
+/// alone fixed none of these, and tightening the restore as well cost 10 valid
+/// corpus sentences ("Nonviolence holds that suffering … can educate and
+/// transform" — after a modal the base form is right for any subject; "I was
+/// compelled …" — "I" agrees like a singular for past be). A real fix has to make
+/// the restore modal- and be-aware; a blunt one trades 10 false rejects for 2
+/// true ones. Do not re-attempt without re-running prose_scan before/after.
 const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
     ("The happy the dog.", "the-the-correlative"),
     ("The red the house.", "the-the-correlative"),
     ("The humid the climate.", "the-the-correlative"),
+    ("Her donkey plays my tune and change a table.", "coord-agreement-dangling-np"),
+    ("The cat sleeps and open the door.", "declarative-coordinated-with-imperative"),
+    ("My editor is gently bad.", "manner-adverb-premodifying-adjective"),
+    ("Snow was art loudly.", "manner-adverb-on-nominal-predicate"),
 ];
 
 #[test]

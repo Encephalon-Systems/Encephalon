@@ -65,7 +65,8 @@ fn main() {
     println!();
     println!("┌──────────────────────────────────────────────────────┐");
     println!("│  Lexi — I answer simple questions; otherwise I speak │");
-    println!("│  in sentences I compose myself  ·  quit to leave     │");
+    println!("│  in sentences I compose myself                       │");
+    println!("│  :gen for one sentence  ·  quit to leave             │");
     println!("└──────────────────────────────────────────────────────┘");
     println!();
 
@@ -90,6 +91,19 @@ fn main() {
             // Even the farewell is self-composed.
             speak(&textgen_model, &realizer, &validator, &mut rng, "Goodbye —", 1, None);
             break;
+        }
+
+        // `:gen` — compose and speak one fresh sentence, with no conversational
+        // framing. This is a COMMAND, not a conversational turn, so it must be
+        // dispatched BEFORE the classifier: ":gen" is not a sentence, so convo
+        // reads it as a confident Affirm and `frame_for` prefixes the reply with
+        // "Agreed.". (The command was lost when lexi_chat.rs became this file.)
+        if matches!(input.to_lowercase().as_str(), ":gen" | "gen") {
+            match generate(&textgen_model, &realizer, &validator, &mut rng) {
+                Some(s) => print_reply(&s),
+                None => print_reply("I couldn't compose a sentence that time — try again."),
+            }
+            continue;
         }
 
         // Read the user's move (a dim aside) so a fallback reply can be framed.
@@ -648,7 +662,16 @@ fn is_clause(skel: &[WordType]) -> bool {
 }
 
 /// Capitalize the first letter and add a period.
+///
+/// This is the single funnel every spoken sentence passes through, and it runs
+/// only AFTER validation — so it is also where the possessive clitic is closed
+/// up. The engine tokenizes "'s" as its own word (see `utils::split_words`, and
+/// the `'s` → Apostrophe entry in `Lexicon::load_all`), so a realized sentence
+/// holds it as a separate token and a plain join prints "that barn 's caller".
+/// The validator must keep seeing the separate token, hence fixing it here on
+/// the way out rather than in the realizer.
 fn capitalize(s: &str) -> String {
+    let s = s.replace(" 's", "'s");
     let mut c = s.chars();
     match c.next() {
         Some(f) => f.to_uppercase().collect::<String>() + c.as_str() + ".",
