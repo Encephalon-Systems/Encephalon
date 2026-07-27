@@ -57,6 +57,24 @@ pub fn respond(lower: &str) -> Option<String> {
         );
     }
 
+    // Questions about Lexi's own faculties: "do you have the ability to reason?",
+    // "can you think?", "are you able to learn?", "do you understand me?".
+    //
+    // These are questions ABOUT LEXI, and before this branch existed they fell
+    // all the way through to the knowledge-base path and got answered as if they
+    // were about whatever was last discussed ("I don't have that information
+    // about \"chicken\""). They deserve a straight answer, and the honest one is
+    // no: this engine has no model, no inference and no learning.
+    if let Some(faculty) = self_faculty_query(lower) {
+        return Some(format!(
+            "No — I don't {faculty}. I'm rule-based: I match sentences against \
+             hand-written grammar patterns and look words up in a fixed dictionary. \
+             There's no model behind me and I don't learn between turns. What I can \
+             do is check a sentence's grammar, define a word, give synonyms, do \
+             arithmetic, and look up particles and elements."
+        ));
+    }
+
     // Capabilities / help.
     if contains_any(
         lower,
@@ -145,4 +163,89 @@ fn starts_any(s: &str, needles: &[&str]) -> bool {
 
 fn contains_any(s: &str, needles: &[&str]) -> bool {
     needles.iter().any(|n| s.contains(n))
+}
+
+/// A question about one of Lexi's own cognitive faculties, returning the faculty
+/// phrased for the reply ("reason", "think for yourself", ...).
+///
+/// Matched as a SECOND-PERSON ability frame plus a cognition verb, so it catches
+/// "do you have the ability to reason", "can you think", "are you able to
+/// learn", "do you know how to reason" without swallowing ordinary requests
+/// ("can you define courage" is a capability request, not a faculty question).
+fn self_faculty_query(lower: &str) -> Option<&'static str> {
+    const ABILITY_FRAMES: &[&str] = &[
+        "do you have the ability to", "do you have the capacity to",
+        "are you able to", "are you capable of", "do you know how to",
+        "can you actually", "can you really", "are you conscious",
+        "are you sentient", "are you alive", "are you intelligent",
+        "do you", "can you", "could you",
+    ];
+    const FACULTIES: &[(&str, &str)] = &[
+        ("reason", "reason"),
+        ("think", "think"),
+        ("understand", "understand anything"),
+        ("comprehend", "understand anything"),
+        ("learn", "learn"),
+        ("remember", "remember across turns"),
+        ("feel", "feel anything"),
+        ("believe", "believe anything"),
+        ("imagine", "imagine anything"),
+        ("dream", "dream"),
+        ("infer", "infer anything"),
+        ("reflect", "reflect"),
+        ("conscious", "have any awareness"),
+        ("sentient", "have any awareness"),
+        ("aware", "have any awareness"),
+        ("intelligent", "have real intelligence"),
+        ("alive", "have any awareness"),
+    ];
+    if !ABILITY_FRAMES.iter().any(|f| lower.contains(f)) {
+        return None;
+    }
+    FACULTIES
+        .iter()
+        .find(|(word, _)| {
+            lower
+                .split_whitespace()
+                .any(|w| w.trim_matches(|c: char| !c.is_alphanumeric()) == *word)
+        })
+        .map(|(_, phrase)| *phrase)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn faculty_questions_get_a_straight_answer() {
+        // Questions about Lexi itself must never fall through to the knowledge
+        // base — that produced "I don't have that information about \"chicken\""
+        // for "do you have the ability to reason?".
+        for q in [
+            "do you have the ability to reason",
+            "can you think",
+            "are you able to learn",
+            "are you conscious",
+            "do you understand me",
+        ] {
+            let r = respond(q).unwrap_or_else(|| panic!("no reply for {q:?}"));
+            assert!(r.starts_with("No —"), "{q:?} -> {r}");
+            assert!(r.contains("rule-based"), "{q:?} -> {r}");
+        }
+    }
+
+    #[test]
+    fn polite_requests_are_not_faculty_questions() {
+        // "can you" also opens an ordinary request. These must fall through so
+        // the knowledge-base path can answer them.
+        for q in ["can you define courage", "could you look up helium"] {
+            assert!(self_faculty_query(q).is_none(), "{q:?} misread as a faculty question");
+        }
+    }
+
+    #[test]
+    fn capability_and_identity_questions_still_route_correctly() {
+        assert!(respond("what can you do").is_some_and(|r| r.contains("Try:")));
+        assert!(respond("who are you").is_some_and(|r| r.contains("I'm Lexi")));
+    }
 }

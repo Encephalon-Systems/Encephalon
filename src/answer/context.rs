@@ -188,6 +188,17 @@ mod tests {
     }
 
     #[test]
+    fn a_question_only_anchors_to_a_topic_it_refers_to() {
+        // Regression: after "what is a chicken", asking "do you have the ability
+        // to reason?" replied "I don't have that information about chicken".
+        // `refers_to_topic` (in mod.rs) gates that; here we pin the context side
+        // — an unrelated question must not be rewritten either.
+        let c = ctx("chicken");
+        assert_eq!(c.resolve("do you have the ability to reason"), None);
+        assert_eq!(c.resolve("who won the world cup"), None);
+    }
+
+    #[test]
     fn self_contained_turns_are_left_alone() {
         // The whole design rests on this: context must not change how a complete
         // sentence or an explicit query is handled.

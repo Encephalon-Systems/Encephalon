@@ -5,7 +5,7 @@ use super::dictionary::Relation;
 
 /// Polite/embedding wrappers that front an embedded question and can be peeled
 /// before a frame matcher is retried ("can you tell me what a dog is").
-const EMBED_WRAPPERS: [&str; 11] = [
+const EMBED_WRAPPERS: [&str; 15] = [
     "can you please tell me",
     "could you please tell me",
     "can you tell me",
@@ -16,6 +16,19 @@ const EMBED_WRAPPERS: [&str; 11] = [
     "i'd like to know",
     "do you know",
     "tell me",
+    // A bare polite request wrapping a command verb: "can you define courage",
+    // "could you look up helium". Without these, a perfectly ordinary polite
+    // question was refused outright. Listed AFTER the longer "can you tell me"
+    // forms, since `strip_prefix_any` returns the first match.
+    //
+    // Safe against faculty questions ("can you think", "can you reason") only
+    // because `conversation::respond` answers those before any of this runs —
+    // if that ordering ever changes, these will start peeling them into
+    // dictionary lookups.
+    "can you",
+    "could you",
+    "would you",
+    "will you",
     "please",
 ];
 

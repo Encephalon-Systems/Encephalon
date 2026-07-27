@@ -91,14 +91,18 @@ pub fn reply_in_context(
                 return follow_up;
             }
             // A QUESTION that reached this point is one no knowledge base could
-            // answer. Replying "Noted — a valid statement." to it is the single
-            // worst turn this engine produced: it answers a question with a
-            // remark about grammar, and does not even get the sentence type
-            // right. Say plainly that the information is missing, and name what
-            // IS available — using the current topic when there is one, so
-            // "is it dangerous" after "what is a volcano" stays on subject.
+            // answer. Replying "Noted — a valid statement." to it answers a
+            // question with a remark about grammar, and does not even get the
+            // sentence type right. Say plainly that the information is missing,
+            // and name what IS available.
+            //
+            // The topic is only mentioned when the question actually REFERS to
+            // it — see `refers_to_topic`. Anchoring every unanswerable question
+            // to whatever was last discussed produced confidently absurd turns:
+            // after "what is a chicken", asking "do you have the ability to
+            // reason?" replied "I don't have that information about chicken".
             if is_interrogative(&lower, input) {
-                return match ctx.topic() {
+                return match ctx.topic().filter(|t| refers_to_topic(&lower, t)) {
                     Some(t) => format!(
                         "That parses fine, but I don't have that information about \"{t}\". I can give you its definition, synonyms, or related words."
                     ),
@@ -122,6 +126,20 @@ pub fn reply_in_context(
             "Hmm — that doesn't parse as a grammatical sentence. Try rephrasing it?".to_string()
         }
     }
+}
+
+/// Whether a question is actually ABOUT the current topic: it either names the
+/// topic outright, or refers back with a pro-form. Without this test the
+/// unanswerable-question reply anchors to whatever was last looked up, however
+/// unrelated the question is.
+fn refers_to_topic(lower: &str, topic: &str) -> bool {
+    const PRO_FORMS: &[&str] = &[
+        "it", "its", "it's", "that", "this", "they", "them", "those", "these", "one",
+    ];
+    lower
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''))
+        .any(|w| w == topic || PRO_FORMS.contains(&w))
 }
 
 /// Whether the turn is a question — by sentence-initial interrogative word or
