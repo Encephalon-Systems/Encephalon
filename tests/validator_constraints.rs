@@ -612,3 +612,72 @@ fn past_do_support_negation_takes_a_noun_object() {
     assert!(!v.is_valid("he did not walks home"), "did not WALKS");
     assert!(!v.is_valid("he not walk home"), "bare not");
 }
+
+#[test]
+fn attributive_participles_are_adjectives() {
+    // Resolver rule 1f, extended. A past participle premodifying a noun is an
+    // adjective, not a finite verb. The base case (determiner + participle +
+    // noun) was already handled; the extensions cover an ADVERB between the
+    // determiner and the participle, a BARE object NP, and a sentence-initial
+    // bare NP. Assert TAGS — the point of the rule is the participle's category,
+    // and retagging is what unlocks the thousands of existing Det+Adj+Noun
+    // frames.
+    use WordType::*;
+    let lex = build();
+    let v = validator(&lex);
+
+    // Adverb between determiner and participle.
+    assert_eq!(
+        v.validate("the carefully written books sold").tags[2],
+        Adjective,
+        "the carefully WRITTEN books",
+    );
+    // Bare object NP.
+    assert_eq!(
+        v.validate("they saw written books").tags[2],
+        Adjective,
+        "saw WRITTEN books",
+    );
+    // Sentence-initial bare NP.
+    assert_eq!(
+        v.validate("carefully written books sold").tags[1],
+        Adjective,
+        "carefully WRITTEN books sold",
+    );
+
+    // Guard: a perfect/passive auxiliary selects a participle, so the perfect
+    // reading must survive. "gone" is participle-only, which is exactly why the
+    // participle-only test alone could not protect this.
+    assert_eq!(v.validate("she has gone home").tags[2], VerbPast, "has GONE home");
+    assert!(v.is_valid("she has gone home"));
+
+    // Guard: an ambiguous form (past == participle) keeps its perfect reading in
+    // the bare-object position, so "have made" is not reanalysed.
+    assert_eq!(v.validate("they have made bread").tags[2], VerbPast, "have MADE");
+
+    // Guard: with no other finite verb the participle IS the predicate.
+    assert!(!v.is_valid("carefully written books"), "no finite verb -> fragment");
+}
+
+#[test]
+fn bare_object_noun_phrases_take_two_premodifiers() {
+    // patterns/object_modifiers.rs. A determiner-less object NP with TWO
+    // premodifiers matched nothing, while one modifier ("they saw big dogs"),
+    // the determined form ("they saw the very big dogs") and the same shapes in
+    // SUBJECT position all worked. Mapped by examples/probe_bare_np.rs.
+    let lex = build();
+    let v = validator(&lex);
+
+    assert!(v.is_valid("they saw very big dogs"), "adv + adj + NounPl");
+    assert!(v.is_valid("they saw big red dogs"), "adj + adj + NounPl");
+    assert!(v.is_valid("they ate very fresh bread"), "adv + adj + NounSg");
+    assert!(v.is_valid("they saw carefully written books"), "adv + participle");
+    assert!(v.is_valid("they saw the carefully written books"), "det + adv + participle");
+    assert!(v.is_valid("the teacher saw very big dogs"), "NP subject");
+    assert!(v.is_valid("the teachers saw big red dogs"), "plural NP subject");
+
+    // Controls that already worked and must keep working.
+    assert!(v.is_valid("they saw big dogs"), "single modifier");
+    assert!(v.is_valid("they saw the very big dogs"), "determined object");
+    assert!(v.is_valid("very big dogs barked"), "subject position");
+}

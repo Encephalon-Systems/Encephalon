@@ -1717,13 +1717,73 @@ impl Lexicon {
         //     noun so a genuine predicate ("the man walked") is untouched, and by
         //     the preceding determiner/adjective so a post-verbal participle
         //     ("was named president") stays a verb.
+        //
+        //     Two extensions, both measured against the prose corpus:
+        //
+        //     (a) ADVERB-SKIPPING. The premodifier may itself be modified — "the
+        //         CAREFULLY WRITTEN books", "a WIDELY READ author" — and the bare
+        //         determiner test missed those because the preceding token is an
+        //         Adverb. Scan back over any adverb run to find the determiner.
+        //
+        //     (b) BARE object NPs, which have no determiner at all ("they saw
+        //         WRITTEN books"). That shape is ambiguous with perfect aspect
+        //         ("they have MADE a boy"), so it demands a PARTICIPLE-ONLY form
+        //         — one that can never be a finite past, like "written"/"eaten"
+        //         — and refuses to fire right after a perfect/passive auxiliary,
+        //         which selects a participle outright ("she has GONE home"). The
+        //         zero-ratchet and validator_constraints caught both of those
+        //         cases when an earlier draft omitted the guards.
+        //
+        //     This rule runs HERE, late, on purpose: at the 0-* stage the noun
+        //     head may still be tagged as a verb homograph ("books" resolves
+        //     VerbSg until the later rules demote it), so an earlier copy of this
+        //     logic silently never fired on bare objects.
+        let finite = |t: &WordType| {
+            matches!(
+                t,
+                WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+                    | WordType::VerbBe | WordType::Auxiliary
+            )
+        };
         for i in 1..words.len().saturating_sub(1) {
-            if matches!(tags[i], WordType::VerbPast)
-                && matches!(tags[i - 1], WordType::Determiner | WordType::Adjective)
-                && matches!(tags[i + 1], WordType::NounSg | WordType::NounPl)
-            {
-                tags[i] = WordType::Adjective;
+            if !matches!(tags[i], WordType::VerbPast) {
+                continue;
             }
+            if !matches!(tags[i + 1], WordType::NounSg | WordType::NounPl) {
+                continue;
+            }
+            // Scan back over an adverb run to whatever introduces the NP.
+            let mut d = i;
+            while d > 0 && matches!(tags[d - 1], WordType::Adverb) {
+                d -= 1;
+            }
+            let np_initial = d > 0
+                && matches!(tags[d - 1], WordType::Determiner | WordType::Adjective);
+            let prev_is_aux = d > 0
+                && matches!(
+                    words[d - 1].as_str(),
+                    "have" | "has" | "had" | "having"
+                        | "be" | "is" | "am" | "are" | "was" | "were" | "been" | "being"
+                        | "get" | "gets" | "got" | "gotten" | "getting"
+                );
+            let bare_object = d > 0
+                && finite(&tags[d - 1])
+                && !prev_is_aux
+                && verbs::is_participle_only(&words[i]);
+            // (c) A SENTENCE-INITIAL bare NP: "Carefully written books sold."
+            //     Nothing precedes the modifier run at all. Same participle-only
+            //     requirement as the bare-object case, for the same reason.
+            let sentence_initial = d == 0 && verbs::is_participle_only(&words[i]);
+            if !np_initial && !bare_object && !sentence_initial {
+                continue;
+            }
+            // Some other finite verb must carry the clause, or this VerbPast is
+            // the predicate and retagging would leave a subjectless fragment
+            // ("That saved money.").
+            if !tags.iter().enumerate().any(|(j, t)| j != i && finite(t)) {
+                continue;
+            }
+            tags[i] = WordType::Adjective;
         }
 
         // 1g. Adjective before postposed "enough". In "old enough to drive",
