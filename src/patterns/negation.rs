@@ -108,6 +108,27 @@ pub fn load(lexicon: &mut Lexicon) {
         o(WordType::Determiner), r(WordType::NounSg)
     ], PatternPurpose::Negative);
 
+    // A second adverb may sit between the negator and the verb ("He did not
+    // REALLY eat the bread", "She does not always read the book"). The negator
+    // itself occupies the first Adverb slot, so an extra optional one is needed.
+    lexicon.add_pattern_with_purpose("neg_past_pronoun_did_not_adv_verb_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Adverb),
+        r(WordType::Adverb), r(WordType::VerbPl),
+        o(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Negative);
+
+    lexicon.add_pattern_with_purpose("neg_past_pronoun_did_not_adv_verb_noun_pl", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Adverb),
+        r(WordType::Adverb), r(WordType::VerbPl),
+        o(WordType::Determiner), r(WordType::NounPl)
+    ], PatternPurpose::Negative);
+
+    lexicon.add_pattern_with_purpose("neg_present_pronoun_does_not_adv_verb_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbSg), r(WordType::Adverb),
+        r(WordType::Adverb), r(WordType::VerbPl),
+        o(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Negative);
+
     // The present tense had the same bare-object hole: "He does not walk home."
     // (VerbSg operator, no determiner) matched nothing.
     lexicon.add_pattern_with_purpose("neg_present_sg3_does_not_verb_noun", vec![

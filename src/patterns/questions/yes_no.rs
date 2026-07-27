@@ -308,6 +308,29 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::Determiner), r(WordType::NounSg)
     ], 180, PatternPurpose::Question);
 
+    // NEGATED inverted question ("Did he not eat the bread?"). The negator sits
+    // between the inverted subject and the verb, and no yes/no pattern allowed
+    // for it, so every negated do-question was rejected.
+    lexicon.add_pattern_with_priority_and_purpose("q_did_subj_not_verb_det_noun", vec![
+        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_did_subj_not_verb_det_noun_pl", vec![
+        r(WordType::VerbPast), r(WordType::PronounSubj), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounPl)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_do_subj_not_verb_det_noun", vec![
+        r(WordType::VerbPl), r(WordType::PronounSubj), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
+    lexicon.add_pattern_with_priority_and_purpose("q_does_subj_not_verb_det_noun", vec![
+        r(WordType::VerbSg), r(WordType::PronounSubj), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounSg)
+    ], 180, PatternPurpose::Question);
+
     lexicon.add_pattern_with_priority_and_purpose("q_aux_sg3_verb_det_noun", vec![
         r(WordType::Auxiliary), r(WordType::PronounSg3), r(WordType::VerbPl),
         r(WordType::Determiner), r(WordType::NounSg)

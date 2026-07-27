@@ -95,6 +95,15 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("They had ate the meal.", "perfect-participle"),
     // bare-participle-past: a participle-only form as a finite past-tense verb
     // needs an auxiliary. Fixed 2026-07-26 (Validator::check_bare_participle_past).
+    // do-support-without-main-verb: a NEGATED do-form operator requires a main
+    // verb. Without the check "did"/"not" fill the VerbPast+Adverb slots of an
+    // unrelated phasal-verb pattern and the string validates with no predicate.
+    // Fixed 2026-07-27 by Validator::check_do_support_main_verb; promoted here
+    // from KNOWN_OVER_ACCEPTED. Restricted to the NEGATED operator because "do"
+    // is also a lexical verb — see the MUST_ACCEPT controls.
+    ("He did not the bread.", "do-support-without-main-verb"),
+    ("She does not the book.", "do-support-without-main-verb"),
+    ("They do not the work.", "do-support-without-main-verb"),
     ("I seen it yesterday.", "bare-participle-past"),
     ("She gone home.", "bare-participle-past"),
     ("They done it.", "bare-participle-past"),
@@ -145,12 +154,6 @@ const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
     ("Her donkey plays my tune and change a table.", "coord-agreement-dangling-np"),
     ("The cat sleeps and open the door.", "declarative-coordinated-with-imperative"),
     ("Snow was art loudly.", "manner-adverb-on-nominal-predicate"),
-    // Found 2026-07-27 while adding the past do-support patterns (it is NOT
-    // caused by them). "did"/"not" fill the VerbPast+Adverb slots of
-    // `phasal_vpast_adv_det_noun`, so a do-support negation with NO main verb
-    // matches a phasal-verb pattern. A do-form operator followed by "not"
-    // requires a base verb after it; nothing enforces that yet.
-    ("He did not the bread.", "do-support-without-main-verb"),
 ];
 
 /// Grammatical sentences that must KEEP validating. This is the recall
@@ -178,6 +181,13 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("He did not eat the bread.", "past-do-support-negation"),
     ("The teacher did not eat the bread.", "past-do-support-negation"),
     ("He does not walk home.", "present-do-support-negation"),
+    // check_do_support_main_verb controls: LEXICAL "do" (no negator) must pass,
+    // as must ellipsis, adverb interposition, and negated inverted questions.
+    ("He did the work.", "lexical-do"),
+    ("She does the dishes.", "lexical-do"),
+    ("He did not do the work.", "negated-lexical-do"),
+    ("He did not really eat the bread.", "adverb-interposition"),
+    ("Did he not eat the bread?", "negated-inverted-question"),
     // Resolver rule 0-pn2c: invariant-past verb after a singular subject.
     ("He read the book.", "invariant-past-verb"),
     // check_det_noun_number: invariant nouns and premodifiers keep "a".

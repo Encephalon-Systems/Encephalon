@@ -2143,6 +2143,11 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let do_support_issue = if has_match && !has_unknowns {
+            Self::check_do_support_main_verb(&words, &tagged)
+        } else {
+            None
+        };
         let perfect_participle_issue = if has_match && !is_question && !has_unknowns {
             Self::check_perfect_participle(&words, &tagged)
         } else {
@@ -2199,6 +2204,7 @@ impl<'a> Validator<'a> {
             &double_comparative_issue,
             &det_noun_number_issue,
             &manner_adverb_issue,
+            &do_support_issue,
             &perfect_participle_issue,
             &bare_participle_issue,
             &object_pronoun_subject_issue,
@@ -2232,6 +2238,7 @@ impl<'a> Validator<'a> {
                 || double_comparative_issue.is_some()
                 || det_noun_number_issue.is_some()
                 || manner_adverb_issue.is_some()
+                || do_support_issue.is_some()
                 || perfect_participle_issue.is_some()
                 || bare_participle_issue.is_some()
                 || object_pronoun_subject_issue.is_some()
@@ -2368,6 +2375,7 @@ impl<'a> Validator<'a> {
             || Self::check_perfect_participle(words, &tags).is_some()
             || Self::check_bare_participle_past(words, &tags).is_some()
             || Self::check_manner_adverb_predicate(words, &tags).is_some()
+            || Self::check_do_support_main_verb(words, &tags).is_some()
     }
 
     /// Detect a bare direct object placed after a strictly intransitive verb,
@@ -3098,6 +3106,79 @@ impl<'a> Validator<'a> {
                     words[i + 1].to_lowercase()
                 ),
                 Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// A NEGATED do-form operator requires a main verb: "He did not the bread.",
+    /// "She does not the book.", "They do not the work." are rejected. Without
+    /// this, "did"/"not" fill the VerbPast+Adverb slots of an unrelated
+    /// phasal-verb pattern and the string validates with no predicate at all.
+    ///
+    /// Restricted to the NEGATED operator on purpose, because "do" is equally an
+    /// ordinary lexical verb — "he did the work", "she does the dishes" are
+    /// perfectly good and have exactly this shape minus the "not". Requiring the
+    /// negator is what separates the operator use from the lexical one.
+    ///
+    /// Two shapes must still pass, and both are covered by the scan:
+    ///   - ellipsis, where nothing follows at all ("He did not.")
+    ///   - subject-auxiliary inversion, where the subject sits between the
+    ///     operator and the verb ("Did he not eat the bread?")
+    fn check_do_support_main_verb(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        for i in 0..words.len() {
+            if !matches!(words[i].to_lowercase().as_str(), "do" | "does" | "did") {
+                continue;
+            }
+            let mut j = i + 1;
+            let mut negated = false;
+            // Skip the inverted subject, then any adverbs/negators.
+            if matches!(
+                tags.get(j),
+                Some(WordType::PronounSubj) | Some(WordType::PronounSg3)
+            ) {
+                j += 1;
+            }
+            while j < words.len() {
+                let w = words[j].to_lowercase();
+                if matches!(w.as_str(), "not" | "never") {
+                    negated = true;
+                    j += 1;
+                } else if matches!(tags[j], WordType::Adverb) {
+                    // "n't" expands to "not", but a plain adverb may also carry
+                    // the negation ("hardly", "scarcely").
+                    if matches!(w.as_str(), "hardly" | "scarcely" | "barely") {
+                        negated = true;
+                    }
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            if !negated {
+                continue; // lexical "do", or a plain question — not our business
+            }
+            if j >= words.len() {
+                continue; // ellipsis: "He did not."
+            }
+            if matches!(tags[j], WordType::VerbPl | WordType::VerbBase) {
+                continue; // the main verb is there
+            }
+            // A coordinator or another clause boundary is ellipsis too
+            // ("he did not, but she did").
+            if matches!(tags[j], WordType::Conjunction) {
+                continue;
+            }
+            let op = words[i].to_lowercase();
+            return Some((
+                format!(
+                    "'{op} not' needs a main verb — '{}' is not one",
+                    words[j].to_lowercase()
+                ),
+                None,
             ));
         }
         None
