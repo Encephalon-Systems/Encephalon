@@ -12,11 +12,14 @@
 //
 // See `examples/lexi_chat.rs` for a conversational REPL built on `reply`.
 
+mod context;
 mod conversation;
-mod dictionary;
+pub mod dictionary;
 mod math;
 mod science;
 mod text;
+
+pub use context::Context;
 
 use crate::lexicon::Lexicon;
 use crate::validator::{ValidationResult, Validator};
@@ -29,12 +32,35 @@ use crate::validator::{ValidationResult, Validator};
 ///   4. otherwise, grammar feedback (acknowledge a valid sentence, or report
 ///      that it didn't parse)
 pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
+    reply_in_context(&mut Context::new(), lexicon, validator, input)
+}
+
+/// The conversational turn, with memory of what came before.
+///
+/// A REPL keeps one `Context` for the session and calls this instead of
+/// [`reply`], which makes follow-up turns work: "tell me more about it", "and a
+/// cat", "an antonym" all depend on the previous turn and are meaningless
+/// without it. The context resolves such a turn by rewriting it into the
+/// self-contained query the pipeline below already handles, so every knowledge
+/// base gains follow-up support at once. See `answer::context`.
+pub fn reply_in_context(
+    ctx: &mut Context,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+) -> String {
+    let raw_lower = normalize(input);
+    // Rewrite only when the turn cannot stand on its own; a self-contained
+    // input is passed through untouched.
+    let rewritten = ctx.resolve(&raw_lower);
+    let input = rewritten.as_deref().unwrap_or(input);
     let lower = normalize(input);
 
     if let Some(r) = conversation::respond(&lower) {
         return r;
     }
     if let Some(r) = answer(lexicon, input) {
+        remember_subject(ctx, &lower);
         return r;
     }
 
@@ -49,6 +75,7 @@ pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
             for singular in singular_candidates(&target) {
                 if !lexicon.define(&singular).is_empty() {
                     if let Some(r) = answer(lexicon, &lower.replace(&target, &singular)) {
+                        ctx.set_topic(singular);
                         return r;
                     }
                 }
@@ -63,13 +90,57 @@ pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
             if let Some(follow_up) = conversation::reflect(&lower) {
                 return follow_up;
             }
+            // A QUESTION that reached this point is one no knowledge base could
+            // answer. Replying "Noted — a valid statement." to it is the single
+            // worst turn this engine produced: it answers a question with a
+            // remark about grammar, and does not even get the sentence type
+            // right. Say plainly that the information is missing, and name what
+            // IS available — using the current topic when there is one, so
+            // "is it dangerous" after "what is a volcano" stays on subject.
+            if is_interrogative(&lower, input) {
+                return match ctx.topic() {
+                    Some(t) => format!(
+                        "That parses fine, but I don't have that information about \"{t}\". I can give you its definition, synonyms, or related words."
+                    ),
+                    None => "That parses fine, but I can't answer it. I know arithmetic, particle physics, the periodic table, and word meanings."
+                        .to_string(),
+                };
+            }
             acknowledge(&details.result, input)
                 .unwrap_or_else(|| "Understood.".to_string())
         }
         ValidationResult::Error => {
+            // An unparseable turn that is clearly a question gets the same
+            // honest treatment rather than a grammar complaint — "who won the
+            // world cup" is perfectly clear English this engine simply cannot
+            // answer, and criticising its phrasing is wrong.
+            if is_interrogative(&lower, input) {
+                return "I can't answer that one. I know arithmetic, particle physics, \
+                        the periodic table, and word meanings."
+                    .to_string();
+            }
             "Hmm — that doesn't parse as a grammatical sentence. Try rephrasing it?".to_string()
         }
     }
+}
+
+/// Whether the turn is a question — by sentence-initial interrogative word or
+/// subject-auxiliary inversion, not merely by a trailing "?". Users routinely
+/// drop the question mark in chat, and the engine was treating those as
+/// statements.
+fn is_interrogative(lower: &str, raw: &str) -> bool {
+    if raw.trim_end().ends_with('?') {
+        return true;
+    }
+    const OPENERS: &[&str] = &[
+        "who", "what", "when", "where", "why", "how", "which", "whose", "whom",
+        "is", "are", "was", "were", "am", "do", "does", "did", "can", "could",
+        "will", "would", "should", "shall", "may", "might", "has", "have", "had",
+    ];
+    lower
+        .split_whitespace()
+        .next()
+        .is_some_and(|w| OPENERS.contains(&w))
 }
 
 /// Try to answer `input` from the knowledge bases. Returns the reply text, or
@@ -116,6 +187,21 @@ pub fn answer(lexicon: &Lexicon, input: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Record what the just-answered turn was ABOUT, so the next turn can refer
+/// back to it with "it", "an antonym", or a bare continuation. Both query shapes
+/// are checked, since a thesaurus question ("a synonym for happy") sets the
+/// topic just as a definitional one does.
+fn remember_subject(ctx: &mut Context, lower: &str) {
+    if let Some((rel, target)) = text::thesaurus_query(lower) {
+        ctx.set_relation(rel);
+        ctx.set_topic(target);
+        return;
+    }
+    if let Some(target) = text::query_target(lower) {
+        ctx.set_topic(target);
+    }
 }
 
 /// A short conversational acknowledgment for a validated (non-query) sentence.

@@ -72,6 +72,10 @@ fn main() {
 
     let stdin = io::stdin();
     let mut stdout = io::stdout();
+    // Conversational memory for the whole session, so follow-up turns ("tell me
+    // more about it", "and a cat", "an antonym") resolve against what was just
+    // discussed instead of being answered as bare statements.
+    let mut convo_ctx = answer::Context::new();
 
     loop {
         print!("{} ", "you  >".green().bold());
@@ -118,7 +122,7 @@ fn main() {
         // — greetings, thanks, identity, "how are you", a real knowledge-base
         // answer (arithmetic, a science fact, a definition), or a reflective
         // follow-up to a personal statement. That is how Lexi talks like a person.
-        let rule_reply = answer::reply(&lexicon, &validator, input);
+        let rule_reply = answer::reply_in_context(&mut convo_ctx, &lexicon, &validator, input);
         if is_grammar_feedback(&rule_reply) {
             // The rules had no real conversational content (a bare statement or a
             // non-parse). Rather than grade the user's grammar, Lexi answers in a
