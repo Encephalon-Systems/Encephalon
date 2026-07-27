@@ -2184,6 +2184,11 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let stative_issue = if has_match && !has_unknowns {
+            Self::check_stative_progressive(&words, &tagged)
+        } else {
+            None
+        };
         let perfect_participle_issue = if has_match && !is_question && !has_unknowns {
             Self::check_perfect_participle(&words, &tagged)
         } else {
@@ -2242,6 +2247,7 @@ impl<'a> Validator<'a> {
             &manner_adverb_issue,
             &do_support_issue,
             &the_the_issue,
+            &stative_issue,
             &perfect_participle_issue,
             &bare_participle_issue,
             &object_pronoun_subject_issue,
@@ -2277,6 +2283,7 @@ impl<'a> Validator<'a> {
                 || manner_adverb_issue.is_some()
                 || do_support_issue.is_some()
                 || the_the_issue.is_some()
+                || stative_issue.is_some()
                 || perfect_participle_issue.is_some()
                 || bare_participle_issue.is_some()
                 || object_pronoun_subject_issue.is_some()
@@ -2415,6 +2422,7 @@ impl<'a> Validator<'a> {
             || Self::check_manner_adverb_predicate(words, &tags).is_some()
             || Self::check_do_support_main_verb(words, &tags).is_some()
             || self.check_the_the_correlative(words, &tags).is_some()
+            || Self::check_stative_progressive(words, &tags).is_some()
     }
 
     /// Detect a bare direct object placed after a strictly intransitive verb,
@@ -3145,6 +3153,97 @@ impl<'a> Validator<'a> {
                     words[i + 1].to_lowercase()
                 ),
                 Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// Stative verbs resist the progressive: "He is knowing the answer.", "She
+    /// is owning a car.", "They were loving this book." are rejected in favour
+    /// of the simple tenses ("he knows", "she owns", "they loved").
+    ///
+    /// The class is dangerous because so many stative verbs have a second,
+    /// DYNAMIC sense where the progressive is fine — "I'm having lunch" (have =
+    /// experience), "I'm seeing her" (see = meet), "I'm tasting the soup",
+    /// "I'm thinking about it", "she's appearing on stage", "he's weighing the
+    /// options". Every one of those is deliberately absent from the list below.
+    /// `examples/probe_stative.rs` priced the choice against the prose corpus:
+    /// the verbs kept here have ZERO corpus progressives, while the two hits it
+    /// did find ("have been feeling pain", "I was looking down") are exactly the
+    /// dynamic senses, so "feel" and "look" are excluded.
+    ///
+    /// The emotion verbs (love, hate, like, want, need) are included: the
+    /// colloquial "I'm loving it" is a marked, non-standard usage, and rejecting
+    /// it is consistent with how this engine already treats "I seen it" and
+    /// "He did not went home".
+    fn check_stative_progressive(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        /// -ing forms, stored directly rather than lemmatised — the mapping back
+        /// to a base ("preferring" -> "prefer") is exactly the sort of thing that
+        /// silently misfires, and the list is short enough to spell out.
+        const STATIVE_ING: &[(&str, &str)] = &[
+            ("knowing", "know"), ("believing", "believe"),
+            ("understanding", "understand"), ("owning", "own"),
+            ("possessing", "possess"), ("belonging", "belong"),
+            ("consisting", "consist"), ("containing", "contain"),
+            ("resembling", "resemble"), ("deserving", "deserve"),
+            ("comprising", "comprise"), ("entailing", "entail"),
+            ("preferring", "prefer"), ("loving", "love"), ("hating", "hate"),
+            ("liking", "like"), ("wanting", "want"), ("needing", "need"),
+        ];
+
+        for i in 1..words.len() {
+            if !matches!(tags[i], WordType::VerbIng) {
+                continue;
+            }
+            let Some((_, base)) = STATIVE_ING
+                .iter()
+                .find(|(ing, _)| *ing == words[i].to_lowercase())
+            else {
+                continue;
+            };
+            // A genuine progressive: a be-form governs the -ing, possibly across
+            // an adverb ("is not knowing", "was always wanting").
+            let mut k = i;
+            while k > 0 && matches!(tags[k - 1], WordType::Adverb) {
+                k -= 1;
+            }
+            if k == 0 {
+                continue;
+            }
+            if !matches!(
+                words[k - 1].to_lowercase().as_str(),
+                "is" | "am" | "are" | "was" | "were" | "be" | "been" | "being"
+            ) {
+                continue;
+            }
+            // GERUND PREDICATE NOMINAL, not a progressive: "The trick is owning
+            // the land.", "The problem is knowing when to stop." Structurally
+            // identical to the real thing apart from the subject, so restrict to
+            // subjects that cannot head that construction — a pronoun or a
+            // plural noun. A singular noun subject is genuinely ambiguous and is
+            // left alone.
+            let subject_ok = k >= 2
+                && matches!(
+                    tags[k - 2],
+                    WordType::PronounSubj | WordType::PronounSg3 | WordType::NounPl
+                );
+            if !subject_ok {
+                continue;
+            }
+            // "are knowing WHEN to stop" is a gerund complement too.
+            if matches!(tags.get(i + 1), Some(WordType::QuestionWord)) {
+                continue;
+            }
+            return Some((
+                format!(
+                    "'{}' is a state, not an action — use the simple tense \
+                     ('{base}s'/'{base}d'), not the progressive",
+                    words[i].to_lowercase()
+                ),
+                None,
             ));
         }
         None

@@ -114,6 +114,16 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("The red the house.", "the-the-correlative"),
     ("The humid the climate.", "the-the-correlative"),
     ("The green the tree.", "the-the-correlative"),
+    // stative-progressive: stative verbs resist the progressive. Fixed
+    // 2026-07-27 by Validator::check_stative_progressive. Found by reading :gen
+    // output ("These dark laborers were loving this book under a window.").
+    // The verb list was priced against the corpus first — see
+    // examples/probe_stative.rs — and excludes every stative with a common
+    // dynamic sense (have/see/think/feel/taste/look/appear/weigh).
+    ("He is knowing the answer.", "stative-progressive"),
+    ("She is owning a car.", "stative-progressive"),
+    ("They are believing the story.", "stative-progressive"),
+    ("They were loving this book.", "stative-progressive"),
     ("I seen it yesterday.", "bare-participle-past"),
     ("She gone home.", "bare-participle-past"),
     ("They done it.", "bare-participle-past"),
@@ -202,6 +212,17 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("The more the merrier.", "proportional-correlative"),
     ("The sooner the better.", "proportional-correlative"),
     ("The harder he tries the worse it gets.", "finite-correlative"),
+    // check_stative_progressive controls: dynamic verbs take the progressive
+    // freely, statives are fine in the simple tenses, the excluded verbs keep
+    // their dynamic sense, and a GERUND PREDICATE NOMINAL is not a progressive.
+    ("They were reading this book.", "dynamic-progressive"),
+    ("He is building a house.", "dynamic-progressive"),
+    ("They loved this book.", "stative-simple-past"),
+    ("He knows the answer.", "stative-simple-present"),
+    ("He is having lunch.", "dynamic-sense-of-have"),
+    ("She was looking down.", "dynamic-sense-of-look"),
+    ("The trick is owning the land.", "gerund-predicate-nominal"),
+    ("The problem is knowing when to stop.", "gerund-predicate-nominal"),
     // Resolver rule 0-pn2c: invariant-past verb after a singular subject.
     ("He read the book.", "invariant-past-verb"),
     // check_det_noun_number: invariant nouns and premodifiers keep "a".
