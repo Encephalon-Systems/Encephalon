@@ -6,6 +6,7 @@ fn add(lexicon: &mut Lexicon, words: &[&str]) -> usize {
     for w in words {
         lexicon.add_word(w, WordType::Adverb);
     }
+    super::category::tag_many(words, super::category::AdvCategory::TIME);
     words.len()
 }
 

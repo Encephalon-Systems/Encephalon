@@ -1,5 +1,6 @@
 // lexicon/adverbs/mod.rs - Adverb module
 
+pub mod category;
 mod manner;
 mod time;
 mod place;
@@ -7,6 +8,7 @@ mod degree;
 mod frequency;
 mod connective;
 mod affirmation;
+mod classes;
 
 use super::{Lexicon, WordType};
 
@@ -34,11 +36,14 @@ pub fn load_adverbs(lexicon: &mut Lexicon) {
     let frequency_count = frequency::load(lexicon);
     let connective_count = connective::load(lexicon);
     let affirmation_count = affirmation::load(lexicon);
+    // Cross-cutting: re-tags words the other files already registered.
+    let viewpoint_count = classes::viewpoint::load();
     
     let bulk_count = load_bulk(lexicon);
 
     let total = manner_count + time_count + place_count + degree_count +
                 frequency_count + connective_count + affirmation_count + bulk_count;
+    let _ = viewpoint_count;
 
     println!("   ✓ Loaded {} adverbs (manner: {}, time: {}, place: {}, degree: {}, frequency: {}, connective: {}, affirmation: {}, bulk: {})",
              total, manner_count, time_count, place_count, degree_count,

@@ -6,6 +6,7 @@ fn add(lexicon: &mut Lexicon, words: &[&str]) -> usize {
     for w in words {
         lexicon.add_word(w, WordType::Adverb);
     }
+    super::category::tag_many(words, super::category::AdvCategory::DEGREE);
     words.len()
 }
 
@@ -37,6 +38,21 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "stupendously", "marvelously", "fantastically",
     ]);
     
+    // Manner adverbs with an established DEGREE reading. Each of these is also
+    // a true manner adverb ("he argued violently"), but each also intensifies or
+    // scopes an adjective ("violently hostile", "purely financial", "wholly
+    // cynical", "seriously defective", "largely unmotivated"). They are listed
+    // here so the category registry gives them the degree bit and
+    // `category::is_manner_only` stops treating them as manner-only — all five
+    // were found premodifying adjectives in the real corpus by
+    // `examples/probe_adv_adj.rs`.
+    count += add(lexicon, &[
+        "largely", "purely", "wholly", "seriously", "violently",
+        "solely", "entirely", "utterly", "bitterly",
+        "hopelessly", "desperately", "painfully", "woefully", "acutely",
+        "richly", "sharply", "starkly", "keenly",
+    ]);
+
     // Diminishers (weak degree)
     count += add(lexicon, &[
         "slightly", "marginally", "minimally", "negligibly", "insignificantly",

@@ -2138,6 +2138,11 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let manner_adverb_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_manner_adverb_predicate(&words, &tagged)
+        } else {
+            None
+        };
         let perfect_participle_issue = if has_match && !is_question && !has_unknowns {
             Self::check_perfect_participle(&words, &tagged)
         } else {
@@ -2193,6 +2198,7 @@ impl<'a> Validator<'a> {
             &double_article_issue,
             &double_comparative_issue,
             &det_noun_number_issue,
+            &manner_adverb_issue,
             &perfect_participle_issue,
             &bare_participle_issue,
             &object_pronoun_subject_issue,
@@ -2225,6 +2231,7 @@ impl<'a> Validator<'a> {
                 || double_article_issue.is_some()
                 || double_comparative_issue.is_some()
                 || det_noun_number_issue.is_some()
+                || manner_adverb_issue.is_some()
                 || perfect_participle_issue.is_some()
                 || bare_participle_issue.is_some()
                 || object_pronoun_subject_issue.is_some()
@@ -2360,6 +2367,7 @@ impl<'a> Validator<'a> {
             || Self::check_det_noun_number(words, &tags).is_some()
             || Self::check_perfect_participle(words, &tags).is_some()
             || Self::check_bare_participle_past(words, &tags).is_some()
+            || Self::check_manner_adverb_predicate(words, &tags).is_some()
     }
 
     /// Detect a bare direct object placed after a strictly intransitive verb,
@@ -3017,6 +3025,78 @@ impl<'a> Validator<'a> {
             fixed.remove(i);
             return Some((
                 format!("singular article '{art}' on plural noun '{head}' — drop the article or use the singular"),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// A manner-of-action adverb cannot premodify a predicate adjective:
+    /// "My editor is gently bad", "The soup was loudly hot". Only degree
+    /// ("very bad"), affirmation ("truly bad") and viewpoint ("politically
+    /// untenable") adverbs may sit in that slot — see
+    /// `lexicon::adverbs::category::is_manner_only`, which answers `false` for
+    /// all three of those classes and for any adverb it has no opinion about.
+    ///
+    /// Restricted to the POST-COPULAR position on purpose. Attributive
+    /// premodification inside an NP is a different construction with much freer
+    /// usage ("a carefully worded reply"), and the corpus shows the adverb there
+    /// is usually modifying a participle, not the head adjective. Requiring a
+    /// copula keeps the check on the one shape that is reliably ungrammatical.
+    ///
+    /// Cost of this rule was measured before it was written:
+    /// `examples/probe_adv_adj.rs` sweeps every Adverb+Adjective bigram in the
+    /// prose corpus and reports which ones the rule would reject. It rejects
+    /// ZERO real corpus sentences. If you widen the rule, re-run that probe —
+    /// the first draft ("only degree adverbs may premodify") would have broken
+    /// 24 of them ("physically tired", "politically untenable", "legally free").
+    fn check_manner_adverb_predicate(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        for i in 1..words.len().saturating_sub(1) {
+            if !matches!(tags[i], WordType::Adverb) {
+                continue;
+            }
+            if !matches!(tags[i + 1], WordType::Adjective) {
+                continue;
+            }
+            // Must be the predicate of a copula: be/seem/become + ADV + ADJ.
+            // Skip back over any other adverbs ("is not gently bad").
+            let mut k = i;
+            while k > 0
+                && (matches!(tags[k - 1], WordType::Adverb)
+                    || matches!(words[k - 1].to_lowercase().as_str(), "not" | "never"))
+            {
+                k -= 1;
+            }
+            if k == 0 {
+                continue;
+            }
+            let prev = words[k - 1].to_lowercase();
+            let is_copula = matches!(tags[k - 1], WordType::VerbBe)
+                || matches!(
+                    prev.as_str(),
+                    "seems" | "seem" | "seemed" | "becomes" | "become" | "became"
+                        | "looks" | "look" | "looked" | "feels" | "feel" | "felt"
+                        | "remains" | "remain" | "remained" | "appears" | "appear"
+                        | "appeared" | "stays" | "stay" | "stayed"
+                );
+            if !is_copula {
+                continue;
+            }
+            let adv = words[i].to_lowercase();
+            if !crate::lexicon::adverbs::category::is_manner_only(&adv) {
+                continue;
+            }
+            let mut fixed = words.to_vec();
+            fixed.remove(i);
+            return Some((
+                format!(
+                    "manner adverb '{adv}' cannot modify the adjective '{}' — \
+                     use a degree adverb (very, extremely) or drop it",
+                    words[i + 1].to_lowercase()
+                ),
                 Some(Self::recapitalize(&fixed)),
             ));
         }

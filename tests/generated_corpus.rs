@@ -330,6 +330,20 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             }
         }
         let word = match t {
+            // An adverb slot immediately before an adjective is a DEGREE
+            // position ("is very big"), not a manner one: the validator rejects
+            // a manner adverb premodifying a predicate adjective ("is quickly
+            // big"), so the default manner fill leaves every copula+ADV+ADJ
+            // frame with no validating instance. Same story as the
+            // participle-safe VerbPast pool above — the frame is fine, the
+            // exemplar was not. "very"/"extremely"/"rather" all resolve Adverb.
+            // Narrow to the POST-COPULA slot, which is the only place the
+            // validator's check fires. A degree word elsewhere retags: "the very
+            // big ..." makes "very" an Adjective, breaking the comparative-
+            // correlative frame that the plain manner fill satisfies fine.
+            Adverb if matches!(next, Some(Adjective)) && matches!(prev, Some(VerbBe)) => {
+                pick(&["very", "extremely", "rather", "quite"], i)
+            }
             // A conjunction slot right before "3sg pronoun + base/plural verb" is
             // a mandative-subjunctive complementizer ("they suggest THAT he eat",
             // "it is crucial THAT she leave") — the validator's pronoun-verb

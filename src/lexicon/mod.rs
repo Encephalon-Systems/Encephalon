@@ -6,7 +6,7 @@ pub mod multi_def_speech;
 mod names;
 mod nouns;
 mod verbs;
-mod adverbs;
+pub mod adverbs;
 mod adjectives;
 pub mod numbers;
 mod prepositions;
@@ -1016,6 +1016,45 @@ impl Lexicon {
                 && !nouns::is_invalid_s_plural(&words[i])
             {
                 tags[i] = noun_form(&words[i]);
+            }
+        }
+
+        // 0-pn2b. Number-ambiguous invariant noun. "species", "means", "series",
+        //    "crossroads", "sheep" have one form for both numbers, and the
+        //    lexicon registers that form as NounPl — so "a species survives"
+        //    put a NounPl subject in front of a singular verb and the agreement
+        //    walk rejected a perfectly good sentence (with EMPTY grammar_issues,
+        //    which is what makes this class of bug so hard to see).
+        //
+        //    The determiner is the only number signal these nouns have, so let
+        //    it decide: a singular determiner forces NounSg, an explicitly
+        //    plural one forces NounPl. "the"/"some"/"no" are number-neutral and
+        //    are deliberately left alone — "the species survives" and "the
+        //    species survive" are both correct, and the walk already tolerates
+        //    the NounPl reading there.
+        const SG_DETS: [&str; 6] = ["a", "an", "one", "each", "every", "another"];
+        const PL_DETS: [&str; 7] =
+            ["these", "those", "many", "several", "both", "few", "all"];
+        for i in 1..words.len() {
+            if !matches!(tags[i], WordType::NounPl | WordType::NounSg) {
+                continue;
+            }
+            if !nouns::takes_no_regular_plural(&words[i]) {
+                continue;
+            }
+            // Look back past any adjectives to the determiner ("a rare species").
+            let mut d = i - 1;
+            while d > 0 && matches!(tags[d], WordType::Adjective) {
+                d -= 1;
+            }
+            if !matches!(tags[d], WordType::Determiner) {
+                continue;
+            }
+            let det = words[d].as_str();
+            if SG_DETS.contains(&det) {
+                tags[i] = WordType::NounSg;
+            } else if PL_DETS.contains(&det) {
+                tags[i] = WordType::NounPl;
             }
         }
 

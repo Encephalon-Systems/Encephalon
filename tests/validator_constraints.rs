@@ -453,3 +453,91 @@ fn bare_past_participle_needs_an_auxiliary() {
     assert!(v.is_valid("they run every day"));
     assert!(v.is_valid("we come here often"));
 }
+
+#[test]
+fn singular_determiner_makes_an_invariant_noun_singular() {
+    // Resolver rule 0-pn2b: "species", "means", "series", "crossroads" have one
+    // form for both numbers and the lexicon registers it as NounPl, so "a
+    // species survives" put a NounPl subject before a singular verb and the
+    // agreement walk rejected it — with EMPTY grammar_issues, which is what made
+    // this false-reject so hard to spot. The determiner is the only number
+    // signal such a noun carries, so it decides.
+    //
+    // Assert the TAGS: the point of the rule is the noun's number, and an
+    // is_valid-only test would pass for the wrong reason if some other pattern
+    // happened to match the plural tagging.
+    use WordType::*;
+    let lex = build();
+    let v = validator(&lex);
+
+    // Singular determiner -> NounSg, and the singular verb now agrees.
+    assert_eq!(v.validate("a species survives").tags[1], NounSg, "A species");
+    assert_eq!(v.validate("a means exists").tags[1], NounSg, "A means");
+    assert_eq!(v.validate("every species survives").tags[1], NounSg, "EVERY species");
+
+    // The determiner is found past an adjective run.
+    assert_eq!(
+        v.validate("a rare species survives").tags[2],
+        NounSg,
+        "a rare SPECIES",
+    );
+
+    // Explicitly plural determiner -> NounPl.
+    assert_eq!(v.validate("these species survive").tags[1], NounPl, "THESE species");
+    assert_eq!(v.validate("many species survive").tags[1], NounPl, "MANY species");
+
+    // Guard: "the" is number-neutral and must not be touched — both readings of
+    // "the species survive(s)" are correct English.
+    assert_eq!(v.validate("the species survives").tags[1], NounPl, "THE species");
+
+    // Guard: a normal count noun is unaffected by the rule.
+    assert_eq!(v.validate("a dog barks").tags[1], NounSg, "a DOG");
+    assert_eq!(v.validate("these dogs bark").tags[1], NounPl, "these DOGS");
+
+    // The verdict the tag change was for.
+    assert!(v.is_valid("a species survives"), "a species survives");
+}
+
+#[test]
+fn manner_adverbs_cannot_premodify_a_predicate_adjective() {
+    // Validator::check_manner_adverb_predicate, reading the adverb category
+    // registry. Only degree / affirmation / viewpoint adverbs may fill the slot.
+    let lex = build();
+    let v = validator(&lex);
+
+    // Manner-of-action adverb -> reject.
+    assert!(!v.is_valid("my editor is gently bad"), "is GENTLY bad");
+    assert!(!v.is_valid("the soup was loudly hot"), "was LOUDLY hot");
+
+    // The three licensed classes -> accept. These are the minimal pairs; a rule
+    // that fails them is over-firing, not stricter.
+    assert!(v.is_valid("my editor is very bad"), "degree");
+    assert!(v.is_valid("my editor is truly bad"), "affirmation");
+    assert!(v.is_valid("the movement was politically hostile"), "viewpoint");
+    assert!(v.is_valid("his motives were purely financial"), "degree reading");
+
+    // Guard: only the POST-COPULAR slot is checked, so an adverb modifying a
+    // verb is untouched even when an adjective follows it.
+    assert!(v.is_valid("the editor writes badly"), "adverb on a verb");
+}
+
+#[test]
+fn adverb_category_registry_knows_the_licensed_classes() {
+    // The knowledge the check above is built on. `is_manner_only` is a REJECT
+    // predicate, so its safe answer is false; verify it says false for every
+    // class that licenses adjective premodification, and for unknown words.
+    use lexicon_grammaticae::lexicon::adverbs::category;
+    let _lex = build(); // load_all() populates the registry
+
+    assert!(category::is_manner_only("gently"), "gently is manner-only");
+    assert!(category::is_manner_only("loudly"), "loudly is manner-only");
+
+    assert!(!category::is_manner_only("very"), "very is degree");
+    assert!(!category::is_manner_only("politically"), "politically is viewpoint");
+    assert!(!category::is_manner_only("notoriously"), "notoriously is evaluative");
+    assert!(!category::is_manner_only("purely"), "purely has a degree reading");
+    assert!(!category::is_manner_only("zzzznotaword"), "unknown -> no opinion");
+
+    assert!(category::is_degree("very"));
+    assert!(category::is_degree("extremely"));
+}

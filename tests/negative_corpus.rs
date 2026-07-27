@@ -76,6 +76,15 @@ const MUST_REJECT: &[(&str, &str)] = &[
     // promoted here from KNOWN_OVER_ACCEPTED.
     ("A dogs ran fast.", "det-noun-number"),
     ("An apples fell.", "det-noun-number"),
+    // manner-adverb-premodifying-adjective: only degree ("very"), affirmation
+    // ("truly") and viewpoint ("politically") adverbs may premodify a predicate
+    // adjective — a manner-of-action adverb cannot. Fixed 2026-07-26 by
+    // Validator::check_manner_adverb_predicate, which reads the new
+    // lexicon::adverbs::category registry; promoted here from
+    // KNOWN_OVER_ACCEPTED. The controls below guard the three licensed classes.
+    ("My editor is gently bad.", "manner-adverb-premodifying-adjective"),
+    ("The soup was loudly hot.", "manner-adverb-premodifying-adjective"),
+    ("The teacher seems clumsily happy.", "manner-adverb-premodifying-adjective"),
     ("A cats slept.", "det-noun-number"),
     // perfect-participle: perfect aspect needs the past participle, not the
     // simple past. Fixed 2026-07-26 (Validator::check_perfect_participle);
@@ -135,9 +144,68 @@ const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
     ("The humid the climate.", "the-the-correlative"),
     ("Her donkey plays my tune and change a table.", "coord-agreement-dangling-np"),
     ("The cat sleeps and open the door.", "declarative-coordinated-with-imperative"),
-    ("My editor is gently bad.", "manner-adverb-premodifying-adjective"),
     ("Snow was art loudly.", "manner-adverb-on-nominal-predicate"),
 ];
+
+/// Grammatical sentences that must KEEP validating. This is the recall
+/// counterweight to `MUST_REJECT`: on its own a precision ratchet rewards an
+/// engine that rejects everything, so every reject check added here should also
+/// leave behind the minimal pairs it must NOT fire on.
+///
+/// Pair each entry with the reject-check it guards, and prefer a minimal pair
+/// against a `MUST_REJECT` seed — one word different, opposite verdict.
+const MUST_ACCEPT: &[(&str, &str)] = &[
+    // check_manner_adverb_predicate: the three adverb classes that ARE licensed
+    // to premodify a predicate adjective. Minimal pairs against
+    // "My editor is gently bad." above — same frame, different adverb class.
+    ("My editor is very bad.", "degree-adverb-premodifier"),
+    ("My editor is extremely bad.", "degree-adverb-premodifier"),
+    ("My editor is truly bad.", "affirmation-adverb-premodifier"),
+    ("The movement was politically hostile.", "viewpoint-adverb-premodifier"),
+    ("The planter was notoriously cruel.", "evaluative-adverb-premodifier"),
+    ("His motives were purely financial.", "degree-reading-of-manner-adverb"),
+    ("The soup was hot.", "bare-predicate-adjective"),
+    // check_det_noun_number: invariant nouns and premodifiers keep "a".
+    ("A species survives.", "invariant-noun-article"),
+    ("A police officer arrived.", "plural-premodifier-article"),
+    // check_perfect_participle / check_bare_participle_past.
+    ("I have seen it.", "correct-perfect-participle"),
+    ("I saw it.", "correct-simple-past"),
+];
+
+#[test]
+fn must_accept_all() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut lost: Vec<(&str, &str)> = Vec::new();
+    for &(sentence, category) in MUST_ACCEPT {
+        if !v.is_valid(sentence) {
+            lost.push((category, sentence));
+        }
+    }
+
+    if !lost.is_empty() {
+        eprintln!(
+            "\n=== RECALL REGRESSION: {} grammatical sentence(s) now reject ===",
+            lost.len()
+        );
+        for (cat, s) in &lost {
+            eprintln!("  [{}] {:?}  -> {:?}", cat, s, v.validate(s).grammar_issues);
+        }
+        eprintln!(
+            "\nA reject check is over-firing. Each of these is grammatical and is the \n\
+             minimal-pair CONTROL for one of the checks guarding MUST_REJECT — tighten \n\
+             the check's guards rather than deleting the seed."
+        );
+    }
+
+    assert!(
+        lost.is_empty(),
+        "{} grammatical sentence(s) wrongly rejected (budget 0) — see stderr above.",
+        lost.len()
+    );
+}
 
 #[test]
 fn must_reject_all() {
