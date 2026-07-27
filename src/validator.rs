@@ -47,6 +47,37 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
+/// Inflected comparative and superlative adjective forms. Module-level so the
+/// double-comparative check and the proportional-correlative check share one
+/// list rather than drifting apart.
+const COMPARATIVE_FORMS: &[&str] = &[
+        "better", "worse", "farther", "further", "elder", "taller", "shorter",
+        "faster", "slower", "bigger", "smaller", "larger", "older", "younger",
+        "newer", "longer", "stronger", "weaker", "higher", "lower", "nicer",
+        "wider", "deeper", "cheaper", "richer", "poorer", "happier", "easier",
+        "earlier", "later", "greater", "lesser", "fewer", "hotter", "colder",
+        "warmer", "cooler", "harder", "softer", "lighter", "heavier", "darker",
+        "brighter", "cleaner", "dirtier", "safer", "closer", "nearer",
+        "simpler", "smarter", "louder", "quieter", "kinder", "prettier",
+        "uglier", "luckier", "funnier", "busier", "healthier", "wealthier",
+        "wiser", "braver", "calmer", "slower", "quicker", "thicker", "thinner",
+        "tighter", "looser", "sadder", "angrier",
+    ];
+const SUPERLATIVE_FORMS: &[&str] = &[
+        "best", "worst", "farthest", "furthest", "eldest", "tallest",
+        "shortest", "fastest", "slowest", "biggest", "smallest", "largest",
+        "oldest", "youngest", "newest", "longest", "strongest", "weakest",
+        "highest", "lowest", "nicest", "widest", "deepest", "cheapest",
+        "richest", "poorest", "happiest", "easiest", "earliest", "latest",
+        "greatest", "least", "hottest", "coldest", "warmest", "coolest",
+        "hardest", "softest", "lightest", "heaviest", "darkest", "brightest",
+        "cleanest", "dirtiest", "safest", "closest", "nearest", "simplest",
+        "smartest", "loudest", "quietest", "kindest", "prettiest", "ugliest",
+        "luckiest", "funniest", "busiest", "healthiest", "wealthiest",
+        "wisest", "bravest", "calmest", "quickest", "thickest", "thinnest",
+        "tightest", "loosest", "saddest", "angriest",
+    ];
+
 impl<'a> Validator<'a> {
     pub fn new(lexicon: &'a Lexicon) -> Self {
         let semantic_analyzer = Some(SemanticAnalyzer::new(lexicon.clone()));
@@ -2148,6 +2179,11 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let the_the_issue = if has_match && !is_question && !has_unknowns {
+            self.check_the_the_correlative(&words, &tagged)
+        } else {
+            None
+        };
         let perfect_participle_issue = if has_match && !is_question && !has_unknowns {
             Self::check_perfect_participle(&words, &tagged)
         } else {
@@ -2205,6 +2241,7 @@ impl<'a> Validator<'a> {
             &det_noun_number_issue,
             &manner_adverb_issue,
             &do_support_issue,
+            &the_the_issue,
             &perfect_participle_issue,
             &bare_participle_issue,
             &object_pronoun_subject_issue,
@@ -2239,6 +2276,7 @@ impl<'a> Validator<'a> {
                 || det_noun_number_issue.is_some()
                 || manner_adverb_issue.is_some()
                 || do_support_issue.is_some()
+                || the_the_issue.is_some()
                 || perfect_participle_issue.is_some()
                 || bare_participle_issue.is_some()
                 || object_pronoun_subject_issue.is_some()
@@ -2376,6 +2414,7 @@ impl<'a> Validator<'a> {
             || Self::check_bare_participle_past(words, &tags).is_some()
             || Self::check_manner_adverb_predicate(words, &tags).is_some()
             || Self::check_do_support_main_verb(words, &tags).is_some()
+            || self.check_the_the_correlative(words, &tags).is_some()
     }
 
     /// Detect a bare direct object placed after a strictly intransitive verb,
@@ -3111,6 +3150,81 @@ impl<'a> Validator<'a> {
         None
     }
 
+    /// True when `word` is a comparative adjective/adverb form — a listed
+    /// irregular or inflected form ("better", "taller"), the analytic degree
+    /// words ("more"/"less"), or a productive "-er" whose stem the lexicon knows
+    /// as an adjective ("humid" -> "humider" is not a word, but "wild" ->
+    /// "wilder" is).
+    fn is_comparative_form(&self, word: &str) -> bool {
+        let w = word.to_lowercase();
+        if COMPARATIVE_FORMS.contains(&w.as_str()) {
+            return true;
+        }
+        if matches!(w.as_str(), "more" | "less") {
+            return true;
+        }
+        // Productive -er, checked against the lexicon so a bare noun ending in
+        // "-er" ("teacher", "water") is not mistaken for a comparative.
+        if let Some(stem) = w.strip_suffix("er") {
+            if stem.len() >= 3
+                && !self.lexicon.has_type(&w, &WordType::NounSg)
+                && (self.lexicon.has_type(stem, &WordType::Adjective)
+                    || self
+                        .lexicon
+                        .has_type(&format!("{stem}e"), &WordType::Adjective))
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The verbless proportional correlative is "the COMPARATIVE the
+    /// COMPARATIVE" — "The taller the better", "The more the merrier". Its
+    /// pattern is written over bare POS slots (Determiner + Adjective +
+    /// Determiner + Noun/Adjective), which cannot express "must be a
+    /// comparative", so it also swallowed "The happy the dog.", "The red the
+    /// house.", "The humid the climate."
+    ///
+    /// Requiring only the FIRST half to be comparative is deliberate: it is
+    /// enough to reject every seed, and it leaves the second half free for the
+    /// shapes that tag as something other than a plain adjective ("The sooner
+    /// the better", where "sooner" resolves Adverb).
+    fn check_the_the_correlative(
+        &self,
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        // Only the four-token verbless form; the finite-clause variants carry a
+        // verb and are not at risk.
+        if words.len() != 4 {
+            return None;
+        }
+        if words[0].to_lowercase() != "the" || words[2].to_lowercase() != "the" {
+            return None;
+        }
+        if !matches!(tags[0], WordType::Determiner) || !matches!(tags[2], WordType::Determiner) {
+            return None;
+        }
+        if !matches!(tags[1], WordType::Adjective) {
+            return None;
+        }
+        if !matches!(tags[3], WordType::NounSg | WordType::NounPl | WordType::Adjective) {
+            return None;
+        }
+        if self.is_comparative_form(&words[1]) {
+            return None;
+        }
+        Some((
+            format!(
+                "'the {} the …' needs a comparative — the proportional \
+                 correlative compares two things (the tall*er* the better)",
+                words[1].to_lowercase()
+            ),
+            None,
+        ))
+    }
+
     /// A NEGATED do-form operator requires a main verb: "He did not the bread.",
     /// "She does not the book.", "They do not the work." are rejected. Without
     /// this, "did"/"not" fill the VerbPast+Adverb slots of an unrelated
@@ -3298,33 +3412,7 @@ impl<'a> Validator<'a> {
     ///
     /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
     fn check_double_comparative(words: &[String], _tags: &[WordType]) -> Option<(String, Option<String>)> {
-        const COMPARATIVES: &[&str] = &[
-            "better", "worse", "farther", "further", "elder", "taller", "shorter",
-            "faster", "slower", "bigger", "smaller", "larger", "older", "younger",
-            "newer", "longer", "stronger", "weaker", "higher", "lower", "nicer",
-            "wider", "deeper", "cheaper", "richer", "poorer", "happier", "easier",
-            "earlier", "later", "greater", "lesser", "fewer", "hotter", "colder",
-            "warmer", "cooler", "harder", "softer", "lighter", "heavier", "darker",
-            "brighter", "cleaner", "dirtier", "safer", "closer", "nearer",
-            "simpler", "smarter", "louder", "quieter", "kinder", "prettier",
-            "uglier", "luckier", "funnier", "busier", "healthier", "wealthier",
-            "wiser", "braver", "calmer", "slower", "quicker", "thicker", "thinner",
-            "tighter", "looser", "sadder", "angrier",
-        ];
-        const SUPERLATIVES: &[&str] = &[
-            "best", "worst", "farthest", "furthest", "eldest", "tallest",
-            "shortest", "fastest", "slowest", "biggest", "smallest", "largest",
-            "oldest", "youngest", "newest", "longest", "strongest", "weakest",
-            "highest", "lowest", "nicest", "widest", "deepest", "cheapest",
-            "richest", "poorest", "happiest", "easiest", "earliest", "latest",
-            "greatest", "least", "hottest", "coldest", "warmest", "coolest",
-            "hardest", "softest", "lightest", "heaviest", "darkest", "brightest",
-            "cleanest", "dirtiest", "safest", "closest", "nearest", "simplest",
-            "smartest", "loudest", "quietest", "kindest", "prettiest", "ugliest",
-            "luckiest", "funniest", "busiest", "healthiest", "wealthiest",
-            "wisest", "bravest", "calmest", "quickest", "thickest", "thinnest",
-            "tightest", "loosest", "saddest", "angriest",
-        ];
+        use self::{COMPARATIVE_FORMS as COMPARATIVES, SUPERLATIVE_FORMS as SUPERLATIVES};
         for i in 0..words.len().saturating_sub(1) {
             let w1 = words[i].to_lowercase();
             let w2 = words[i + 1].to_lowercase();

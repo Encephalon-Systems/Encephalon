@@ -104,6 +104,16 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("He did not the bread.", "do-support-without-main-verb"),
     ("She does not the book.", "do-support-without-main-verb"),
     ("They do not the work.", "do-support-without-main-verb"),
+    // the-the-correlative: the verbless proportional correlative is "the
+    // COMPARATIVE the COMPARATIVE" ("The taller the better"). Its pattern is
+    // written over bare POS slots, which cannot express "must be a comparative",
+    // so it swallowed any Det+Adj+Det+Noun. Fixed 2026-07-27 by
+    // Validator::check_the_the_correlative; promoted here from
+    // KNOWN_OVER_ACCEPTED. Controls for the real construction are in MUST_ACCEPT.
+    ("The happy the dog.", "the-the-correlative"),
+    ("The red the house.", "the-the-correlative"),
+    ("The humid the climate.", "the-the-correlative"),
+    ("The green the tree.", "the-the-correlative"),
     ("I seen it yesterday.", "bare-participle-past"),
     ("She gone home.", "bare-participle-past"),
     ("They done it.", "bare-participle-past"),
@@ -148,9 +158,6 @@ const MUST_REJECT: &[(&str, &str)] = &[
 /// the restore modal- and be-aware; a blunt one trades 10 false rejects for 2
 /// true ones. Do not re-attempt without re-running prose_scan before/after.
 const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
-    ("The happy the dog.", "the-the-correlative"),
-    ("The red the house.", "the-the-correlative"),
-    ("The humid the climate.", "the-the-correlative"),
     ("Her donkey plays my tune and change a table.", "coord-agreement-dangling-np"),
     ("The cat sleeps and open the door.", "declarative-coordinated-with-imperative"),
     ("Snow was art loudly.", "manner-adverb-on-nominal-predicate"),
@@ -188,6 +195,13 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("He did not do the work.", "negated-lexical-do"),
     ("He did not really eat the bread.", "adverb-interposition"),
     ("Did he not eat the bread?", "negated-inverted-question"),
+    // check_the_the_correlative controls: the genuine proportional correlative,
+    // including the forms whose first half tags Adverb rather than Adjective.
+    ("The taller the better.", "proportional-correlative"),
+    ("The bigger the house.", "proportional-correlative"),
+    ("The more the merrier.", "proportional-correlative"),
+    ("The sooner the better.", "proportional-correlative"),
+    ("The harder he tries the worse it gets.", "finite-correlative"),
     // Resolver rule 0-pn2c: invariant-past verb after a singular subject.
     ("He read the book.", "invariant-past-verb"),
     // check_det_noun_number: invariant nouns and premodifiers keep "a".
