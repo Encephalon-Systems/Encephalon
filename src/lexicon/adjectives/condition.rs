@@ -35,7 +35,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         // Medical conditions
         "broken", "fractured", "sprained", "strained", "bruised", "swollen",
         "infected", "inflamed", "numb", "tingling", "burning", "itching",
-        "pregnant", "expecting", "laboring", "postpartum", "menopausal",
+        "pregnant", "expecting", "expectant", "extinct", "laboring", "postpartum", "menopausal",
         
         // Physical condition (general)
         "pristine", "immaculate", "flawless", "untarnished", "unblemished",

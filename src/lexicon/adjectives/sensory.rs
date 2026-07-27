@@ -32,7 +32,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "sweet", "sour", "salty", "bitter", "savory", "spicy", "tangy",
         "tasty", "delicious", "yummy", "flavorful", "bland", "plain",
         "rich", "creamy", "buttery", "nutty", "smoky", "earthy",
-        "fresh", "stale", "rotten", "spoiled", "burnt", "raw", "cooked",
+        "fresh", "stale", "rotten", "mouldy", "appetizing", "mouthwatering", "spoiled", "burnt", "raw", "cooked",
         "ripe", "unripe", "overripe", "juicy", "dry", "moist", "tender",
         "tough", "chewy", "crispy", "crunchy", "soggy", "mushy",
         

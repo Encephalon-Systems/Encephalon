@@ -841,6 +841,12 @@ static OBJECT_SELECTION: Lazy<Vec<ObjSel>> = Lazy::new(|| {
             verbs: &[
                 "persuade", "convince", "congratulate", "bribe", "interrogate",
                 "befriend", "scold",
+                // "help" joins them on the same reasoning, and is the case the
+                // generator surfaced ("They helped well bread."). Its common
+                // figurative objects are all abstract — help the economy / the
+                // cause / the situation — so the concreteness gate keeps them
+                // silent, leaving concrete non-sentient patients to flag.
+                "help", "pester", "nag", "flatter",
             ],
             allowed: &[Human, Family, Animal],
             label: "someone",
@@ -1177,6 +1183,43 @@ static ADJECTIVE_SELECTION: Lazy<Vec<AdjSel>> = Lazy::new(|| {
             exempt: &[],
             label: "a living being",
         },
+        // Containment — only something with an inside can be empty or hollow.
+        // Found by the generator emitting "Empty tunas moved that chair."
+        //
+        // The exempt list is doing most of the work and every entry is a real
+        // idiom: "a hollow man" / "an empty man" (Human, Family), "an empty
+        // stomach" / "hollow cheeks" (Body), "a hollow voice" (Sound), "a hollow
+        // tree" (Plant — literally hollow, so a flag would be simply wrong),
+        // "empty pockets" (Clothing), "empty pages" (Text), and the geological
+        // senses (Nature). What survives to be flagged is a concrete thing with
+        // no cavity to speak of: Food ("empty tunas"), Animal, Liquid, Tool.
+        AdjSel {
+            adjs: &["empty", "hollow"],
+            allowed: &[Artifact, Vehicle, Building],
+            exempt: &[Human, Family, Body, Nature, Sound, Text, Plant, Clothing],
+            label: "a container",
+        },
+        // Spoilage — only perishables go stale or rancid. "fresh" is
+        // DELIBERATELY ABSENT: it is far too polysemous to tier ("fresh
+        // recruits" and "fresh troops" put it on Human, "fresh air" on Nature,
+        // "fresh clothes" on Clothing, "fresh evidence" on an abstract), and a
+        // corpus sweep for this tier (examples/probe_adj_noun.rs) found no use
+        // that would have justified the risk. "rotten" keeps a Human/Family
+        // exemption for the character sense ("a rotten scoundrel").
+        AdjSel {
+            adjs: &["stale", "moldy", "mouldy", "rancid", "putrid"],
+            allowed: &[Food, Liquid, Plant],
+            exempt: &[Nature, Body, Sound],
+            label: "perishable",
+        },
+        AdjSel {
+            // "rotting" is deliberately absent: as a present participle it tags
+            // VerbIng, not Adjective, so a tier entry for it would be dead code.
+            adjs: &["rotten"],
+            allowed: &[Food, Liquid, Plant],
+            exempt: &[Human, Family, Nature, Body, Sound],
+            label: "perishable",
+        },
     ]
 });
 
@@ -1370,6 +1413,38 @@ mod tests {
                     || lex.has_type(v, &WordType::VerbPl);
                 if !base_ok {
                     dead.push(format!("{tier}: {v} (base not a verb)"));
+                }
+            }
+        }
+        // The object/PP tiers die the same way: a verb that does not tag as a
+        // verb makes the sentence fail GRAMMAR, so the sense stage never runs
+        // and the entry is silently dead code.
+        for sel in OBJECT_SELECTION.iter() {
+            for v in sel.verbs {
+                let base_ok = lex.has_type(v, &WordType::VerbBase)
+                    || lex.has_type(v, &WordType::VerbPl);
+                if !base_ok {
+                    dead.push(format!("OBJECT[{}]: {v} (base not a verb)", sel.label));
+                }
+            }
+        }
+        for sel in PP_SELECTION.iter() {
+            for v in sel.verbs {
+                let base_ok = lex.has_type(v, &WordType::VerbBase)
+                    || lex.has_type(v, &WordType::VerbPl);
+                if !base_ok {
+                    dead.push(format!("PP[{}]: {v} (base not a verb)", sel.label));
+                }
+            }
+        }
+        // Adjective tiers have the mirror-image hazard, and it has bitten
+        // repeatedly: nocturnal->NounSg, carnivorous->Unknown, rusty->Noun,
+        // married->VerbPast. An adjective that does not tag Adjective never
+        // reaches head_noun_for_adjective.
+        for sel in ADJECTIVE_SELECTION.iter() {
+            for a in sel.adjs {
+                if !lex.has_type(a, &WordType::Adjective) {
+                    dead.push(format!("ADJECTIVE[{}]: {a} (not an adjective)", sel.label));
                 }
             }
         }
@@ -1572,6 +1647,74 @@ mod tests {
         assert!(!r.plausible);
         // An animal subject is fine — the cow really does moo.
         let r = check(&["the", "cow", "moos"], vec![Determiner, NounSg, VerbSg]).unwrap();
+        assert!(r.plausible);
+    }
+
+    #[test]
+    fn containment_adjective_requires_a_container() {
+        // The generator emitted "Empty tunas moved that chair." A tuna has no
+        // inside to be empty of.
+        let r = check(&["the", "tuna", "is", "empty"],
+            vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations.iter().any(|v| v.contains("container")));
+
+        // A box does — the minimal pair.
+        let r = check(&["the", "box", "is", "empty"],
+            vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(r.plausible);
+
+        // Attributive position is covered too.
+        let r = check(&["empty", "tunas", "moved", "that", "chair"],
+            vec![Adjective, NounPl, VerbPast, Determiner, NounSg]).unwrap();
+        assert!(!r.plausible);
+    }
+
+    #[test]
+    fn containment_adjective_tolerates_the_conventional_metaphors() {
+        // Every one of these is ordinary English and must draw NO flag; they are
+        // the reason the tier carries such a long exempt list.
+        for (noun, tag) in [("man", NounSg), ("stomach", NounSg), ("tree", NounSg)] {
+            let r = check(&["the", noun, "is", "hollow"],
+                vec![Determiner, tag, VerbBe, Adjective]);
+            if let Some(r) = r {
+                assert!(r.plausible, "'the {noun} is hollow' should draw no flag");
+            }
+        }
+    }
+
+    #[test]
+    fn spoilage_adjective_requires_a_perishable() {
+        // Only perishables go stale.
+        let r = check(&["the", "chair", "is", "stale"],
+            vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations.iter().any(|v| v.contains("perishable")));
+
+        // Bread does.
+        let r = check(&["the", "bread", "is", "stale"],
+            vec![Determiner, NounSg, VerbBe, Adjective]).unwrap();
+        assert!(r.plausible);
+
+        // "rotten" keeps a Human exemption for the character sense.
+        let r = check(&["the", "scoundrel", "is", "rotten"],
+            vec![Determiner, NounSg, VerbBe, Adjective]);
+        if let Some(r) = r {
+            assert!(r.plausible, "'a rotten scoundrel' is a character judgement");
+        }
+    }
+
+    #[test]
+    fn interpersonal_verbs_require_a_sentient_patient() {
+        // The generator emitted "They helped well bread."
+        let r = check(&["they", "helped", "bread"],
+            vec![PronounSubj, VerbPast, NounSg]).unwrap();
+        assert!(!r.plausible);
+        assert!(r.violations.iter().any(|v| v.contains("someone")));
+
+        // Helping a person is the point of the word.
+        let r = check(&["they", "helped", "the", "girl"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg]).unwrap();
         assert!(r.plausible);
     }
 

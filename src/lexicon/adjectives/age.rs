@@ -16,7 +16,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         // Basic age
         "new", "old", "young", "ancient", "modern", "fresh", "aged",
         "elderly", "mature", "immature", "youthful", "childish",
-        "teenage", "adult", "middle-aged", "senior", "junior",
+        "teenage", "teenaged", "adult", "middle-aged", "senior", "junior",
         
         // Relative age
         "newer", "older", "younger", "newest", "oldest", "youngest",
