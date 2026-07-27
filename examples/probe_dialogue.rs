@@ -51,6 +51,31 @@ fn main() {
         ("statements", &[
             "The cat sat on the mat.", "Dogs bark loudly.",
         ]),
+        // --- second battery: harder, realistic conversational moves ---
+        ("bare topic word", &["courage", "helium"]),
+        ("imperative requests", &[
+            "define courage", "look up helium", "spell courage",
+        ]),
+        ("opinion / preference", &[
+            "do you like cats", "what do you think of grammar",
+            "which is better, dogs or cats",
+        ]),
+        ("politeness mid-stream", &[
+            "what is a dog", "thanks", "that's helpful",
+        ]),
+        ("correction", &[
+            "what is a bat", "no, I meant the animal",
+        ]),
+        ("meta", &[
+            "what did I just ask", "what are we talking about",
+            "repeat that",
+        ]),
+        ("multi-part", &[
+            "what is a dog and a cat", "define courage and bravery",
+        ]),
+        ("greeting mid-conversation", &[
+            "what is a dog", "hello again", "ok",
+        ]),
     ];
 
     for (label, turns) in groups {

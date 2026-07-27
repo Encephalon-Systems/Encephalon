@@ -177,7 +177,7 @@ fn extract_topic(lower: &str) -> Option<String> {
     }
 
     // Frames ordered longest-first so the article is consumed with the frame.
-    const FRAMES: [&str; 26] = [
+    const FRAMES: [&str; 29] = [
         "what is the definition of",
         "what's the definition of",
         "definition of",
@@ -199,6 +199,9 @@ fn extract_topic(lower: &str) -> Option<String> {
         "who is",
         "who was",
         "tell me about",
+        "look up the",
+        "look up a",
+        "look up",
         "describe",
         "define",
         "meaning of",

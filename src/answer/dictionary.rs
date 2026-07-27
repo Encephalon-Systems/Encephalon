@@ -10,11 +10,37 @@ pub enum Relation {
     Antonym,
 }
 
+/// Whether `target` is a plausible NOUN PHRASE, i.e. a head noun optionally
+/// preceded by determiners, adjectives or numbers.
+///
+/// The head is taken as the LAST word so "what is a domestic cat" answers about
+/// "cat". Without this guard that same rule turns any leftover phrase into a
+/// confident wrong answer: "what are we talking about" left the target "we
+/// talking about", whose last word is "about", and Lexi cheerfully defined the
+/// adverb "about". A wrong answer is worse than no answer, so anything with a
+/// pronoun or verb among the modifiers is refused.
+fn is_noun_phrase(lexicon: &Lexicon, target: &str) -> bool {
+    let words: Vec<&str> = target.split_whitespace().collect();
+    if words.len() <= 1 {
+        return true;
+    }
+    words[..words.len() - 1].iter().all(|w| {
+        lexicon.has_type(w, &WordType::Determiner)
+            || lexicon.has_type(w, &WordType::Adjective)
+            || lexicon.has_type(w, &WordType::Number)
+            || lexicon.has_type(w, &WordType::NounSg)
+            || lexicon.has_type(w, &WordType::NounPl)
+    })
+}
+
 /// Answer a definitional query, or None when the word isn't in the dictionary.
 /// The reply is the definition followed by whatever thesaurus relations are
 /// available — synonyms, antonyms, broader terms (hypernyms) and narrower terms
 /// (hyponyms) — each on its own line and only when it has entries.
 pub fn try_definition(lexicon: &Lexicon, target: &str) -> Option<String> {
+    if !is_noun_phrase(lexicon, target) {
+        return None;
+    }
     let word = target.split_whitespace().last().unwrap_or(target);
     let entry = lexicon.lookup(word)?;
 
@@ -104,5 +130,30 @@ pub fn pos_label(t: &WordType) -> &'static str {
         Ordinal => "ordinal",
         Interjection => "interj",
         _ => "word",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexicon::Lexicon;
+
+    fn lex() -> Lexicon {
+        let mut l = Lexicon::new();
+        l.load_all();
+        l
+    }
+
+    #[test]
+    fn a_head_word_is_only_taken_from_a_real_noun_phrase() {
+        let l = lex();
+        // The head-word rule is what makes "a domestic cat" answer about "cat".
+        assert!(is_noun_phrase(&l, "cat"));
+        assert!(is_noun_phrase(&l, "the cat"));
+        // ... and what turned leftover clause material into a confident wrong
+        // answer: "what are we talking about" left "we talking about", whose
+        // last word is the adverb "about".
+        assert!(!is_noun_phrase(&l, "we talking about"));
+        assert!(try_definition(&l, "we talking about").is_none());
     }
 }

@@ -68,6 +68,26 @@ impl Context {
         self.relation = None;
     }
 
+    /// Answer a question about the CONVERSATION rather than about the world:
+    /// "what are we talking about", "what did I just ask".
+    ///
+    /// Kept separate from [`resolve`] because the reply is produced here rather
+    /// than delegated to a knowledge base — there is nothing to look up. Before
+    /// this existed these went to the dictionary, and "what are we talking
+    /// about" left the target "we talking about", whose last word is "about", so
+    /// Lexi confidently defined the adverb.
+    pub fn meta_reply(&self, lower: &str) -> Option<String> {
+        if !is_meta_question(lower) {
+            return None;
+        }
+        Some(match self.topic.as_deref() {
+            Some(t) => format!("We were talking about \"{t}\"."),
+            None => "We haven't settled on a topic yet — ask me about a word, a \
+                     number, an element or a particle."
+                .to_string(),
+        })
+    }
+
     /// Rewrite a context-dependent turn into a self-contained one, or return
     /// None to leave it alone. `lower` must already be normalized (lowercased,
     /// trailing sentence punctuation removed).
@@ -107,6 +127,17 @@ impl Context {
 
         None
     }
+}
+
+/// A question about the conversation rather than about the world.
+fn is_meta_question(lower: &str) -> bool {
+    const METAS: &[&str] = &[
+        "what are we talking about", "what were we talking about",
+        "what did i just ask", "what did i ask", "what was my question",
+        "what is the topic", "what's the topic", "what are we discussing",
+        "repeat that", "say that again", "what did you just say",
+    ];
+    METAS.contains(&lower.trim())
 }
 
 /// A relation frame with no target attached ("an antonym", "the opposite").
@@ -196,6 +227,23 @@ mod tests {
         let c = ctx("chicken");
         assert_eq!(c.resolve("do you have the ability to reason"), None);
         assert_eq!(c.resolve("who won the world cup"), None);
+    }
+
+    #[test]
+    fn meta_questions_report_the_topic() {
+        let c = ctx("volcano");
+        assert_eq!(
+            c.meta_reply("what are we talking about").as_deref(),
+            Some("We were talking about \"volcano\"."),
+        );
+        // With no topic yet it must still answer, not look anything up: this
+        // used to reach the dictionary, where the target "we talking about"
+        // resolved to its last word and Lexi defined the adverb "about".
+        assert!(Context::new()
+            .meta_reply("what are we talking about")
+            .is_some_and(|r| r.contains("haven't settled")));
+        // Not a meta question.
+        assert_eq!(c.meta_reply("what is a dog"), None);
     }
 
     #[test]

@@ -59,6 +59,9 @@ pub fn reply_in_context(
     if let Some(r) = conversation::respond(&lower) {
         return r;
     }
+    if let Some(r) = ctx.meta_reply(&lower) {
+        return r;
+    }
     if let Some(r) = answer(lexicon, input) {
         remember_subject(ctx, &lower);
         return r;
@@ -81,6 +84,27 @@ pub fn reply_in_context(
                 }
             }
             return format!("I don't have an entry for \"{}\" yet.", target);
+        }
+        // A COORDINATED request where only some conjuncts are known ("define
+        // courage and bravery" — "bravery" is a thesaurus synonym but not a
+        // headword). Name what is missing instead of falling through to grammar
+        // feedback, which would complain about the phrasing of a perfectly clear
+        // request.
+        let missing: Vec<String> = target
+            .split(" and ")
+            .flat_map(|p| p.split(" or "))
+            .filter_map(text::clean_target)
+            .filter(|t| !t.contains(' ') && lexicon.define(t).is_empty())
+            .collect();
+        if !missing.is_empty() {
+            return format!(
+                "I don't have an entry for {} yet.",
+                missing
+                    .iter()
+                    .map(|m| format!("\"{m}\""))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            );
         }
     }
 
@@ -195,16 +219,63 @@ pub fn answer(lexicon: &Lexicon, input: &str) -> Option<String> {
         return Some(dictionary::relation_answer(lexicon, rel, &target));
     }
 
-    // 3. Factual / definitional.
-    if let Some(target) = text::query_target(&lower) {
-        if let Some(ans) = science::try_science(&target) {
+    // 3. A BARE topic word: "courage", "helium". In a conversation a lone
+    //    content word is a lookup request, and it is not a sentence either — the
+    //    old reply, "Noted — a valid statement.", was wrong on both counts.
+    //    Social one-word turns ("hello", "thanks", "ok") never reach here; they
+    //    are answered by `conversation::respond` first.
+    if !lower.contains(char::is_whitespace) {
+        if let Some(ans) = science::try_science(&lower) {
             return Some(ans);
         }
-        if let Some(ans) = dictionary::try_definition(lexicon, &target) {
+        if let Some(ans) = dictionary::try_definition(lexicon, &lower) {
+            return Some(ans);
+        }
+    }
+
+    // 4. Factual / definitional.
+    if let Some(target) = text::query_target(&lower) {
+        if let Some(ans) = lookup_one(lexicon, &target) {
+            return Some(ans);
+        }
+        // A COORDINATED query asks about several things at once: "what is a dog
+        // and a cat", "define courage and bravery". Answering only the last one
+        // — which is what the head-word rule did before the noun-phrase guard —
+        // silently drops half the question, so answer every conjunct that
+        // resolves.
+        if let Some(ans) = lookup_coordinated(lexicon, &target) {
             return Some(ans);
         }
     }
     None
+}
+
+/// A single subject looked up in either knowledge base.
+fn lookup_one(lexicon: &Lexicon, target: &str) -> Option<String> {
+    science::try_science(target).or_else(|| dictionary::try_definition(lexicon, target))
+}
+
+/// Answer a coordinated query by looking up each conjunct. Returns None unless
+/// at least two conjuncts resolve, so a phrase that merely contains "and" is
+/// not mistaken for a list.
+fn lookup_coordinated(lexicon: &Lexicon, target: &str) -> Option<String> {
+    let parts: Vec<&str> = target
+        .split(|_c| false)
+        .flat_map(|s| s.split(" and "))
+        .flat_map(|s| s.split(" or "))
+        .collect();
+    if parts.len() < 2 {
+        return None;
+    }
+    let answers: Vec<String> = parts
+        .iter()
+        .filter_map(|p| text::clean_target(p))
+        .filter_map(|t| lookup_one(lexicon, &t))
+        .collect();
+    if answers.len() < 2 {
+        return None;
+    }
+    Some(answers.join("\n\n"))
 }
 
 /// Record what the just-answered turn was ABOUT, so the next turn can refer
@@ -219,6 +290,12 @@ fn remember_subject(ctx: &mut Context, lower: &str) {
     }
     if let Some(target) = text::query_target(lower) {
         ctx.set_topic(target);
+        return;
+    }
+    // A BARE topic word carries no frame for the extractors to match, but it is
+    // just as much the subject of the turn ("courage" -> topic "courage").
+    if !lower.contains(char::is_whitespace) {
+        ctx.set_topic(lower);
     }
 }
 
