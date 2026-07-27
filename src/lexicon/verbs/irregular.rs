@@ -874,6 +874,35 @@ static PARTICIPLE_ONLY: Lazy<HashSet<String>> = Lazy::new(|| {
     set
 });
 
+/// Verbs whose SIMPLE PAST is spelled exactly like the base form: read, put,
+/// cut, set, hit, cost, quit, let, shut, spread, hurt, burst, cast. For these
+/// the same surface form is both present and past, so a 3sg subject ("he read",
+/// "she cut") forces the past reading — nothing else is coherent.
+///
+/// Deliberately built from the simple-past column, NOT from "does this word have
+/// any VerbPast reading". That looser test also catches verbs whose PARTICIPLE
+/// equals the base (run/ran/run, come/came/come, become, overcome), and for
+/// those the simple past differs — so "She run quickly." is a genuine agreement
+/// error and must stay rejected. That exact regression is guarded by
+/// `regression_known_verdicts` in tests/new_patterns.rs.
+static BASE_EQUALS_PAST: Lazy<HashSet<String>> = Lazy::new(|| {
+    let mut set = HashSet::new();
+    for &(base, _third, past) in IRREGULARS {
+        for p in past.split('/') {
+            if p == base {
+                set.insert(base.to_string());
+            }
+        }
+    }
+    set
+});
+
+/// True when `word`'s simple past is identical to its base form (see
+/// [`BASE_EQUALS_PAST`]).
+pub fn base_equals_past(word: &str) -> bool {
+    BASE_EQUALS_PAST.contains(&word.to_lowercase())
+}
+
 /// True when `word` is a participle-only form (see `PARTICIPLE_ONLY`): a past
 /// participle that is never a valid simple past NOR a base/present form, so it
 /// needs an auxiliary.

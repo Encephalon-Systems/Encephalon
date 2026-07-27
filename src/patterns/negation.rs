@@ -69,7 +69,57 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Adverb),
         r(WordType::VerbPl), r(WordType::PronounObj)
     ], PatternPurpose::Negative);
-    
+
+    // ---- Past do-support with a NOUN-PHRASE object -------------------------
+    // The past family above only ever accepted a PRONOUN object, so "He did not
+    // eat the bread." and "He did not walk home." were rejected while the exact
+    // present-tense counterpart ("He does not eat the bread.") validated — the
+    // present family has had `..._do_not_verb_noun` all along and the past one
+    // simply never got it. Found by probing negation shapes after the resolver
+    // work; do-support negation is far too common in prose to leave half-covered.
+    //
+    // The Determiner is optional in each, so a bare object ("walk home",
+    // "eat bread") and a determined one ("eat the bread") share a pattern.
+    lexicon.add_pattern_with_purpose("neg_past_pronoun_did_not_verb_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Negative);
+
+    lexicon.add_pattern_with_purpose("neg_past_pronoun_did_not_verb_noun_pl", vec![
+        r(WordType::PronounSubj), r(WordType::VerbPast), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounPl)
+    ], PatternPurpose::Negative);
+
+    lexicon.add_pattern_with_purpose("neg_past_sg3_did_not_verb_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Negative);
+
+    // Full NP subject ("The teacher did not eat the bread.")
+    lexicon.add_pattern_with_purpose("neg_past_det_noun_did_not_verb_noun", vec![
+        o(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPast),
+        r(WordType::Adverb), r(WordType::VerbPl),
+        o(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Negative);
+
+    lexicon.add_pattern_with_purpose("neg_past_det_nounpl_did_not_verb_noun", vec![
+        o(WordType::Determiner), r(WordType::NounPl), r(WordType::VerbPast),
+        r(WordType::Adverb), r(WordType::VerbPl),
+        o(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Negative);
+
+    // The present tense had the same bare-object hole: "He does not walk home."
+    // (VerbSg operator, no determiner) matched nothing.
+    lexicon.add_pattern_with_purpose("neg_present_sg3_does_not_verb_noun", vec![
+        r(WordType::PronounSg3), r(WordType::VerbSg), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Negative);
+
+    lexicon.add_pattern_with_purpose("neg_present_pronoun_does_not_verb_noun", vec![
+        r(WordType::PronounSubj), r(WordType::VerbSg), r(WordType::Adverb),
+        r(WordType::VerbPl), o(WordType::Determiner), r(WordType::NounSg)
+    ], PatternPurpose::Negative);
+
     // =====================================================
     // CONTRACTIONS
     // =====================================================

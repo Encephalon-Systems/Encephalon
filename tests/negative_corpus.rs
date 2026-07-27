@@ -145,6 +145,12 @@ const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
     ("Her donkey plays my tune and change a table.", "coord-agreement-dangling-np"),
     ("The cat sleeps and open the door.", "declarative-coordinated-with-imperative"),
     ("Snow was art loudly.", "manner-adverb-on-nominal-predicate"),
+    // Found 2026-07-27 while adding the past do-support patterns (it is NOT
+    // caused by them). "did"/"not" fill the VerbPast+Adverb slots of
+    // `phasal_vpast_adv_det_noun`, so a do-support negation with NO main verb
+    // matches a phasal-verb pattern. A do-form operator followed by "not"
+    // requires a base verb after it; nothing enforces that yet.
+    ("He did not the bread.", "do-support-without-main-verb"),
 ];
 
 /// Grammatical sentences that must KEEP validating. This is the recall
@@ -165,6 +171,15 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("The planter was notoriously cruel.", "evaluative-adverb-premodifier"),
     ("His motives were purely financial.", "degree-reading-of-manner-adverb"),
     ("The soup was hot.", "bare-predicate-adjective"),
+    // Do-support negation. The past family only had PRONOUN-object patterns, so
+    // these were rejected while the present-tense counterpart validated; see
+    // patterns/negation.rs. Recovered 3 real corpus sentences.
+    ("He did not walk home.", "past-do-support-negation"),
+    ("He did not eat the bread.", "past-do-support-negation"),
+    ("The teacher did not eat the bread.", "past-do-support-negation"),
+    ("He does not walk home.", "present-do-support-negation"),
+    // Resolver rule 0-pn2c: invariant-past verb after a singular subject.
+    ("He read the book.", "invariant-past-verb"),
     // check_det_noun_number: invariant nouns and premodifiers keep "a".
     ("A species survives.", "invariant-noun-article"),
     ("A police officer arrived.", "plural-premodifier-article"),

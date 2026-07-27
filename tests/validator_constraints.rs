@@ -541,3 +541,74 @@ fn adverb_category_registry_knows_the_licensed_classes() {
     assert!(category::is_degree("very"));
     assert!(category::is_degree("extremely"));
 }
+
+#[test]
+fn invariant_past_verb_after_a_singular_subject_reads_as_past() {
+    // Resolver rule 0-pn2c. A few verbs spell the simple past exactly like the
+    // base (read, put, cut, set, hit). For "read" the VerbPl reading wins the
+    // type-priority contest, so "He read the book." tagged PronounSubj + VerbPl
+    // and the agreement walk rejected it with EMPTY grammar_issues — while
+    // "They read the book." was fine, which is what made it hard to spot.
+    //
+    // Assert TAGS: the whole rule is about which reading the verb gets.
+    use WordType::*;
+    let lex = build();
+    let v = validator(&lex);
+
+    assert_eq!(v.validate("he read the book").tags[1], VerbPast, "HE read");
+    assert_eq!(v.validate("she read the letter").tags[1], VerbPast, "SHE read");
+    assert_eq!(
+        v.validate("the teacher read the book").tags[2],
+        VerbPast,
+        "the teacher READ",
+    );
+
+    // Plural subject keeps the present reading — the rule must not fire.
+    assert_eq!(v.validate("they read the book").tags[1], VerbPl, "THEY read");
+
+    // Guard: a modal or infinitival "to" selects the BASE form.
+    assert_eq!(v.validate("he can read the book").tags[2], VerbPl, "can READ");
+    assert_eq!(
+        v.validate("he wants to read the book").tags[3],
+        VerbPl,
+        "to READ",
+    );
+
+    // Guard against the first draft's bug: "run" has a VerbPast reading, but
+    // that is its PARTICIPLE (run/ran/run) — the simple past is "ran", so a 3sg
+    // subject with the base form stays an agreement error.
+    assert!(!v.is_valid("she run quickly"), "SHE RUN must stay rejected");
+
+    // The verdict the tag change was for.
+    assert!(v.is_valid("he read the book"), "he read the book");
+}
+
+#[test]
+fn past_do_support_negation_takes_a_noun_object() {
+    // patterns/negation.rs: the past do-support family only ever had
+    // PRONOUN-object patterns ("She did not call him"), so an ordinary noun
+    // object was rejected — while the exact present-tense counterpart
+    // ("He does not eat the bread") validated, which is what made the hole easy
+    // to miss. Recovered 3 real corpus sentences.
+    let lex = build();
+    let v = validator(&lex);
+
+    // Determined object.
+    assert!(v.is_valid("he did not eat the bread"), "did not eat the bread");
+    assert!(v.is_valid("she did not read the book"), "did not read the book");
+    // Bare object (the Determiner slot is optional).
+    assert!(v.is_valid("he did not walk home"), "did not walk home");
+    assert!(v.is_valid("he did not eat bread"), "did not eat bread");
+    // Full NP subject, and a plural one.
+    assert!(v.is_valid("the teacher did not eat the bread"), "NP subject");
+    assert!(v.is_valid("the students did not read the book"), "plural NP subject");
+    // The present-tense bare-object hole, fixed alongside.
+    assert!(v.is_valid("he does not walk home"), "does not walk home");
+    // Contraction path (expand_contractions runs pre-resolution).
+    assert!(v.is_valid("he didn't walk home"), "didn't walk home");
+
+    // Controls: the operator still selects a BASE form, and "not" alone is not
+    // do-support.
+    assert!(!v.is_valid("he did not walks home"), "did not WALKS");
+    assert!(!v.is_valid("he not walk home"), "bare not");
+}

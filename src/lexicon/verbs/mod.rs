@@ -12,7 +12,7 @@ use sublexicon::load_sublexicons;
 
 // Re-export from rules
 pub use rules::get_base_verbs_for_debug;
-pub use irregular::is_simple_past_only;
+pub use irregular::{is_simple_past_only, base_equals_past};
 pub use irregular::{is_participle_only, participle_of_past, past_of_participle};
 
 pub fn load_verbs(lexicon: &mut Lexicon) {

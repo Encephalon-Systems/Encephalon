@@ -30,7 +30,7 @@ pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
 pub use verbs::transitivity::intransitive_prep;
-pub use verbs::is_simple_past_only;
+pub use verbs::{is_simple_past_only, base_equals_past};
 pub use verbs::{is_participle_only, participle_of_past, past_of_participle};
 pub use thesaurus::LexicalEntry;
 
@@ -1055,6 +1055,56 @@ impl Lexicon {
                 tags[i] = WordType::NounSg;
             } else if PL_DETS.contains(&det) {
                 tags[i] = WordType::NounPl;
+            }
+        }
+
+        // 0-pn2c. Invariant-past verb after a singular subject. A handful of
+        //    verbs spell the past exactly like the base — read, put, cut, set,
+        //    hit, cost, quit, let, shut, spread, hurt, burst, cast. Whichever
+        //    reading wins the type-priority contest becomes the tag, and for
+        //    "read" that is VerbPl (it is in common.rs's core base-verb list,
+        //    which put/cut are not). So "He read the book." tagged
+        //    PronounSubj + VerbPl and the agreement walk rejected it, with
+        //    EMPTY grammar_issues — while "They read the book." was fine and
+        //    every other verb of the class was fine. Biographical prose says
+        //    "he read" constantly, so this was a live recall bug.
+        //
+        //    A 3sg subject cannot take a present PLURAL verb, so in that
+        //    position the past reading is the only coherent one.
+        //
+        //    `base_equals_past` is what keeps this narrow, and it must NOT be
+        //    relaxed to "has any VerbPast reading": that also matches verbs
+        //    whose PARTICIPLE equals the base (run/ran/run, come, become), and
+        //    since their simple past differs, "She run quickly." is a real
+        //    agreement error that has to stay rejected. The first draft used the
+        //    looser test and `regression_known_verdicts` caught it.
+        for i in 1..words.len() {
+            if !matches!(tags[i], WordType::VerbPl) {
+                continue;
+            }
+            if !verbs::base_equals_past(&words[i]) {
+                continue;
+            }
+            // Skip back over adverbs to whatever governs the verb.
+            let mut d = i - 1;
+            while d > 0 && matches!(tags[d], WordType::Adverb) {
+                d -= 1;
+            }
+            // A modal, do-support, or infinitival "to" selects the BASE form,
+            // so "he can read" / "he did not read" / "to read" keep VerbPl.
+            if matches!(tags[d], WordType::Auxiliary) {
+                continue;
+            }
+            if matches!(
+                words[d].as_str(),
+                "to" | "do" | "does" | "did" | "not" | "never" | "please"
+            ) {
+                continue;
+            }
+            let singular_subject = matches!(tags[d], WordType::NounSg | WordType::ProperNoun)
+                || matches!(words[d].as_str(), "he" | "she" | "it");
+            if singular_subject {
+                tags[i] = WordType::VerbPast;
             }
         }
 
