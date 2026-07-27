@@ -124,6 +124,16 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("She is owning a car.", "stative-progressive"),
     ("They are believing the story.", "stative-progressive"),
     ("They were loving this book.", "stative-progressive"),
+    // coordinated-verb-agreement: a coordinated predicate shares the subject, so
+    // the second conjunct's finite verb must agree with it. Fixed 2026-07-27 in
+    // TWO steps, because this was a TAGGING bug wearing an agreement hat:
+    // resolver rule 5 stops mis-tagging the second conjunct's verb as a noun,
+    // and then Validator::check_coordinated_verb_agreement can finally see it.
+    // Promoted here from KNOWN_OVER_ACCEPTED, leaving one entry
+    // (manner-adverb-on-nominal-predicate).
+    ("Her donkey plays my tune and change a table.", "coordinated-verb-agreement"),
+    ("The cat sleeps and open the door.", "coordinated-verb-agreement"),
+    ("The teacher reads books and write a letter.", "coordinated-verb-agreement"),
     ("I seen it yesterday.", "bare-participle-past"),
     ("She gone home.", "bare-participle-past"),
     ("They done it.", "bare-participle-past"),
@@ -168,8 +178,6 @@ const MUST_REJECT: &[(&str, &str)] = &[
 /// the restore modal- and be-aware; a blunt one trades 10 false rejects for 2
 /// true ones. Do not re-attempt without re-running prose_scan before/after.
 const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
-    ("Her donkey plays my tune and change a table.", "coord-agreement-dangling-np"),
-    ("The cat sleeps and open the door.", "declarative-coordinated-with-imperative"),
     ("Snow was art loudly.", "manner-adverb-on-nominal-predicate"),
 ];
 
@@ -223,6 +231,17 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("She was looking down.", "dynamic-sense-of-look"),
     ("The trick is owning the land.", "gerund-predicate-nominal"),
     ("The problem is knowing when to stop.", "gerund-predicate-nominal"),
+    // check_coordinated_verb_agreement controls: the agreeing counterparts, a
+    // shared modal licensing the base form, a second conjunct with its own
+    // subject, and a coordinated NP whose member is a noun/verb homograph.
+    ("Her donkey plays my tune and changes a table.", "coordinated-verb-agreement"),
+    ("The cat sleeps and opens the door.", "coordinated-verb-agreement"),
+    ("The cats sleep and open the door.", "coordinated-verb-agreement"),
+    ("Suffering can educate and transform.", "shared-modal-base-form"),
+    ("He can sing and dance.", "shared-modal-base-form"),
+    ("The cat sleeps and the dog barks.", "own-subject-second-clause"),
+    ("She wrote books and taught school.", "past-tense-no-agreement"),
+    ("He bought bread and milk.", "coordinated-np"),
     // Resolver rule 0-pn2c: invariant-past verb after a singular subject.
     ("He read the book.", "invariant-past-verb"),
     // check_det_noun_number: invariant nouns and premodifiers keep "a".

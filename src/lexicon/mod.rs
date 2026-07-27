@@ -1924,6 +1924,65 @@ impl Lexicon {
             }
         }
 
+        // 5. Coordinated-VP verb homograph. A noun/verb homograph directly after
+        //    a coordinator, in a sentence that already has a finite verb, is the
+        //    second conjunct's VERB, not a noun: "the cat sleeps and OPENS the
+        //    door", "her donkey plays my tune and CHANGES a table".
+        //
+        //    Left as a noun the whole tail mis-analyses as a noun phrase, which
+        //    costs BOTH precision and recall. Precision: "and change a table"
+        //    tagged [NounSg, Determiner, NounSg], so the flat `trailing_adjunct`
+        //    pattern swallowed it and "Her donkey plays my tune and change a
+        //    table." validated — an agreement error the engine could not see,
+        //    because there was no verb there to disagree. Recall: the correct
+        //    "and eats fish" / "and walks home" mis-tag the same way.
+        //
+        //    Runs LAST, after every other rule has settled, because an earlier
+        //    copy of this logic silently never fired: the homograph is still
+        //    being re-tagged by later rules at the 1f/1g stage. Same lesson as
+        //    the attributive-participle rule.
+        //
+        //    Guarded by a FOLLOWING DETERMINER, which separates a coordinated VP
+        //    from a coordinated NP: "he bought bread and milk" ends after the
+        //    noun conjunct, while a verb conjunct introduces its own object
+        //    ("and milk THE cows").
+        for i in 1..words.len().saturating_sub(1) {
+            if !matches!(words[i - 1].as_str(), "and" | "or" | "but" | "nor") {
+                continue;
+            }
+            if !matches!(tags[i - 1], WordType::Conjunction) {
+                continue;
+            }
+            if !matches!(
+                tags[i],
+                WordType::NounSg | WordType::NounPl | WordType::Adjective
+            ) {
+                continue;
+            }
+            if !matches!(tags[i + 1], WordType::Determiner) {
+                continue;
+            }
+            // The first conjunct must already be a clause, or there is no
+            // predicate coordination to speak of.
+            if !tags[..i - 1].iter().any(|t| {
+                matches!(
+                    t,
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+                        | WordType::VerbBe | WordType::Auxiliary
+                )
+            }) {
+                continue;
+            }
+            let w = &words[i];
+            if self.has_type(w, &WordType::VerbSg) {
+                tags[i] = WordType::VerbSg;
+            } else if self.has_type(w, &WordType::VerbPl)
+                || self.has_type(w, &WordType::VerbBase)
+            {
+                tags[i] = WordType::VerbPl;
+            }
+        }
+
         tags
     }
 

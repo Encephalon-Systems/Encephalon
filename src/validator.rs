@@ -2189,6 +2189,11 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let coord_agreement_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_coordinated_verb_agreement(&words, &tagged)
+        } else {
+            None
+        };
         let perfect_participle_issue = if has_match && !is_question && !has_unknowns {
             Self::check_perfect_participle(&words, &tagged)
         } else {
@@ -2248,6 +2253,7 @@ impl<'a> Validator<'a> {
             &do_support_issue,
             &the_the_issue,
             &stative_issue,
+            &coord_agreement_issue,
             &perfect_participle_issue,
             &bare_participle_issue,
             &object_pronoun_subject_issue,
@@ -2284,6 +2290,7 @@ impl<'a> Validator<'a> {
                 || do_support_issue.is_some()
                 || the_the_issue.is_some()
                 || stative_issue.is_some()
+                || coord_agreement_issue.is_some()
                 || perfect_participle_issue.is_some()
                 || bare_participle_issue.is_some()
                 || object_pronoun_subject_issue.is_some()
@@ -2423,6 +2430,7 @@ impl<'a> Validator<'a> {
             || Self::check_do_support_main_verb(words, &tags).is_some()
             || self.check_the_the_correlative(words, &tags).is_some()
             || Self::check_stative_progressive(words, &tags).is_some()
+            || Self::check_coordinated_verb_agreement(words, &tags).is_some()
     }
 
     /// Detect a bare direct object placed after a strictly intransitive verb,
@@ -3154,6 +3162,102 @@ impl<'a> Validator<'a> {
                 ),
                 Some(Self::recapitalize(&fixed)),
             ));
+        }
+        None
+    }
+
+    /// Coordinated predicates share the subject, so the second conjunct's finite
+    /// verb must agree with it: "Her donkey plays my tune and CHANGE a table."
+    /// and "The cat sleeps and OPEN the door." are rejected.
+    ///
+    /// This check only became possible once resolver rule 5 stopped mis-tagging
+    /// the second conjunct's verb as a noun. Before that the tail read as a noun
+    /// phrase, there was no verb to disagree with anything, and every
+    /// agreement-side fix attempted against these sentences failed for that
+    /// reason.
+    ///
+    /// Guards:
+    ///   - a shared modal/auxiliary licenses the bare base form for any subject
+    ///     ("suffering can educate and transform"), so an Auxiliary anywhere
+    ///     before the coordinator disables the check;
+    ///   - past tense carries no agreement, so only VerbSg/VerbPl are judged;
+    ///   - a second conjunct with its OWN subject is not this construction, and
+    ///     is excluded implicitly — the token after the coordinator would be a
+    ///     determiner or pronoun rather than a finite verb.
+    fn check_coordinated_verb_agreement(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        // Locate the subject and the first finite verb.
+        let mut subject_i = None;
+        let mut first_verb_i = None;
+        for (i, t) in tags.iter().enumerate() {
+            match t {
+                WordType::NounSg
+                | WordType::NounPl
+                | WordType::ProperNoun
+                | WordType::PronounSubj
+                | WordType::PronounSg3
+                    if subject_i.is_none() =>
+                {
+                    subject_i = Some(i)
+                }
+                WordType::VerbSg | WordType::VerbPl if subject_i.is_some() => {
+                    first_verb_i = Some(i);
+                    break;
+                }
+                // Anything else that can carry the predicate means this is not
+                // the simple shape this check understands.
+                WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary => return None,
+                _ => {}
+            }
+        }
+        let (subject_i, first_verb_i) = (subject_i?, first_verb_i?);
+
+        let subject_is_3sg = matches!(
+            tags[subject_i],
+            WordType::NounSg | WordType::ProperNoun | WordType::PronounSg3
+        ) || matches!(words[subject_i].to_lowercase().as_str(), "he" | "she" | "it");
+
+        for i in first_verb_i + 1..words.len().saturating_sub(1) {
+            if !matches!(tags[i], WordType::Conjunction)
+                || !matches!(words[i].as_str(), "and" | "or" | "but" | "nor")
+            {
+                continue;
+            }
+            // A shared modal licenses the base form regardless of the subject.
+            if tags[..i]
+                .iter()
+                .any(|t| matches!(t, WordType::Auxiliary))
+            {
+                return None;
+            }
+            // Require the conjunct to have its OWN object, i.e. a determiner
+            // right after the verb — the same signal resolver rule 5 uses to
+            // separate a coordinated VP from a coordinated NP. Without it this
+            // fires on an NP list whose member is a noun/verb homograph: in
+            // "people want some suits AND DRESSES and shoes", "dresses" tags
+            // VerbSg and was wrongly read as a disagreeing second predicate.
+            // That was a real corpus sentence.
+            if !matches!(tags.get(i + 2), Some(WordType::Determiner)) {
+                continue;
+            }
+            let (bad, want) = match tags[i + 1] {
+                WordType::VerbPl if subject_is_3sg => (true, "singular"),
+                WordType::VerbSg if !subject_is_3sg => (true, "plural"),
+                _ => (false, ""),
+            };
+            if bad {
+                return Some((
+                    format!(
+                        "'{}' does not agree with the subject '{}' — a coordinated \
+                         predicate shares the subject, so it needs the {want} form",
+                        words[i + 1].to_lowercase(),
+                        words[subject_i].to_lowercase()
+                    ),
+                    None,
+                ));
+            }
         }
         None
     }
