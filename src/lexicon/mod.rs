@@ -1370,6 +1370,64 @@ impl Lexicon {
             }
         }
 
+        // 0-prep-v. The same problem one load-order earlier: "near" is a
+        //    preposition, an adverb, an adjective AND a verb ("the ship neared
+        //    the shore"), and since verbs load first it took a VerbBase primary.
+        //    So "the soup near the boy" tagged `near` VerbBase and the clause
+        //    read as two verbs.
+        //
+        //    Scrubbing it from the verb list would be wrong — the verb is real,
+        //    and it would orphan neared/nearing. Instead: a VerbBase with a
+        //    preposition reading, sitting before a noun phrase, is a preposition
+        //    UNLESS something licenses the verb reading. Three guards, each
+        //    earning its keep:
+        //
+        //      - not after a modal/auxiliary ("the ship WILL near the shore"),
+        //      - not after infinitival "to" ("to near the shore"), and
+        //      - only when the clause has some OTHER finite verb to survive on.
+        //
+        //    That last one is what protects verbs whose object looks like a PP
+        //    object: "I like the boy" has no other finite verb, so `like` keeps
+        //    its verb reading, while "the soup near the boy IS delicious" and
+        //    "he WALKED near the house" both have one and retag safely.
+        for i in 0..words.len().saturating_sub(1) {
+            if !matches!(tags[i], WordType::VerbBase)
+                || !self.has_type(&words[i], &WordType::Preposition)
+            {
+                continue;
+            }
+            let verb_licensed = i > 0
+                && (matches!(tags[i - 1], WordType::Auxiliary)
+                    || words[i - 1].eq_ignore_ascii_case("to"));
+            if verb_licensed {
+                continue;
+            }
+            let opens_np = matches!(
+                tags[i + 1],
+                WordType::Determiner
+                    | WordType::NounSg
+                    | WordType::NounPl
+                    | WordType::PronounObj
+                    | WordType::ProperNoun
+                    | WordType::Number
+                    | WordType::Ordinal
+            );
+            let clause_has_other_verb = tags.iter().enumerate().any(|(j, t)| {
+                j != i
+                    && matches!(
+                        t,
+                        WordType::VerbSg
+                            | WordType::VerbPl
+                            | WordType::VerbPast
+                            | WordType::VerbBe
+                            | WordType::Auxiliary
+                    )
+            });
+            if opens_np && clause_has_other_verb {
+                tags[i] = WordType::Preposition;
+            }
+        }
+
         // 0-of. Sentence-initial verb homograph heading an of-phrase. No
         //    imperative takes a bare "of" complement, so "Abuse of power",
         //    "Use of force" open nominal fragments.

@@ -722,3 +722,44 @@ fn place_adverbs_with_a_preposition_reading_retag_before_a_noun_phrase() {
     assert_eq!(tag_of("He is by far the best player.", 3), WordType::Adverb);
     assert_eq!(tag_of("He ate as many apples as she did.", 2), WordType::Adverb);
 }
+
+/// "near" is a preposition, an adverb, an adjective AND a verb ("the ship
+/// neared the shore"). Verbs load first, so it took a VerbBase primary and "the
+/// soup near the boy" read as two verbs. Scrubbing it from the verb list would
+/// be wrong — the verb is real and it would orphan neared/nearing — so the
+/// retag is guarded instead, and this pins down exactly where each guard bites.
+#[test]
+fn near_resolves_as_a_preposition_except_where_the_verb_is_licensed() {
+    let lex = build();
+    let v = validator(&lex);
+    let tag_of = |s: &str, i: usize| v.validate(s).tags[i].clone();
+
+    // Preposition before an NP, with another finite verb carrying the clause.
+    assert_eq!(tag_of("The soup near the boy is delicious.", 2), WordType::Preposition);
+    assert_eq!(tag_of("He walked near the house.", 2), WordType::Preposition);
+
+    // A modal licenses the verb reading...
+    assert_eq!(tag_of("The ship will near the shore.", 3), WordType::VerbBase);
+    // ...so does infinitival "to"...
+    assert_eq!(tag_of("He wants to near the shore.", 3), WordType::VerbBase);
+    // ...and with no NP after it there is nothing to be a preposition of.
+    assert_eq!(tag_of("Come near.", 1), WordType::VerbBase);
+
+    // Inflected forms were never affected.
+    assert_eq!(tag_of("The ship neared the shore.", 2), WordType::VerbPast);
+    // The attributive adjective reading still wins before a noun.
+    assert_eq!(tag_of("The near side was dark.", 1), WordType::Adjective);
+
+    // The other-finite-verb guard is what protects verbs whose object looks
+    // like a PP object. "like" and "round" are verbs AND prepositions; with no
+    // second verb in the clause they must keep the verb reading, or the clause
+    // would be left with no predicate at all.
+    assert!(matches!(
+        tag_of("I round the number.", 1),
+        WordType::VerbBase | WordType::VerbPl
+    ));
+    assert!(matches!(
+        tag_of("I like the boy.", 1),
+        WordType::VerbBase | WordType::VerbPl
+    ));
+}
