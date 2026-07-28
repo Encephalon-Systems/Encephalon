@@ -61,8 +61,18 @@ fn main() {
     }
 
     // 3. Train the neural n-gram over POS tags.
-    println!("Training skeleton model:");
-    let model = train::train(&skeletons, 200, 3e-3, |r| {
+    //
+    // `train` returns the BEST checkpoint by next-tag accuracy rather than the
+    // last epoch's, and there is no early stopping, so raising this budget can
+    // only cost wall-clock — it can never hand back a worse model. Override
+    // with LEXI_EPOCHS (pairs with LEXI_BATCH; see src/textgen/train.rs).
+    let epochs: usize = std::env::var("LEXI_EPOCHS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|&e| e > 0)
+        .unwrap_or(200);
+    println!("Training skeleton model ({epochs} epochs):");
+    let model = train::train(&skeletons, epochs, 3e-3, |r| {
         if r.epoch % 20 == 0 || r.epoch == 1 {
             let val = r
                 .val_acc
