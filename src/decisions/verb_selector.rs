@@ -1,5 +1,6 @@
 // src/decisions/verb_selector.rs - Logic for selecting verbs with agreement
 
+use super::AgreementChecker;
 use crate::lexicon::{Lexicon, WordType};
 use rand::Rng;
 
@@ -12,39 +13,48 @@ impl<'a> VerbSelector<'a> {
         Self { lexicon }
     }
     
-    /// Select a be-verb that agrees with the subject
+    /// Select a be-verb that agrees with the subject.
+    ///
+    /// Delegates the number decision to [`AgreementChecker`] rather than
+    /// re-implementing it. This file used to carry three separate copies of an
+    /// "ends in -s" test, which called "the children" singular and "the news"
+    /// plural; see the note there.
     pub fn select_be_verb(&self, subject: Option<&str>, rng: &mut impl Rng) -> String {
         if let Some(subj) = subject {
-            let subj_lower = subj.to_lowercase();
-            match subj_lower.as_str() {
-                "i" => return "am".to_string(),
-                "you" => return "are".to_string(),
-                "he" | "she" | "it" => return "is".to_string(),
-                "we" | "they" => return "are".to_string(),
-                _ => {
-                    if subj_lower.ends_with('s') && !subj_lower.ends_with("fish") {
-                        return "are".to_string();
-                    } else {
-                        return "is".to_string();
-                    }
-                }
-            }
+            return AgreementChecker::new(self.lexicon).get_be_verb(subj).to_string();
         }
-        let be_verbs = vec!["is", "are", "was", "were"];
+        let be_verbs = ["is", "are", "was", "were"];
         let idx = rng.gen_range(0..be_verbs.len());
         be_verbs[idx].to_string()
     }
-    
-    /// Select a past participle (for perfect tenses like "have eaten", "has gone")
+
+    /// Select a past participle (for perfect tenses like "have eaten", "has gone").
+    ///
+    /// Simple-past-only forms are excluded. "saw", "ran", "went", "wore", "stole"
+    /// are all tagged VerbPast, but none of them can follow have/has/had — the
+    /// validator's own `check_perfect_participle` rejects "they have saw". 134 of
+    /// the 8728 words in the VerbPast pool are such forms, so drawing blindly
+    /// produced an invalid perfect about 1.5% of the time. Where a form has a
+    /// known participle counterpart ("saw" -> "seen") we use it instead of
+    /// discarding the draw.
     pub fn select_past_participle(&self, rng: &mut impl Rng) -> String {
         let participles = self.lexicon.list_words_by_type(&WordType::VerbPast);
         if !participles.is_empty() {
-            let idx = rng.gen_range(0..participles.len());
-            return participles[idx].clone();
+            // A few draws, repairing or rejecting simple-past-only forms.
+            for _ in 0..8 {
+                let idx = rng.gen_range(0..participles.len());
+                let w = &participles[idx];
+                if !crate::lexicon::is_simple_past_only(w) {
+                    return w.clone();
+                }
+                if let Some(p) = crate::lexicon::participle_of_past(w) {
+                    return p.to_string();
+                }
+            }
         }
-        let fallback = vec![
-            "eaten", "drunk", "run", "walked", "talked", "slept", "played",
-            "worked", "studied", "sung", "danced", "jumped", "sat", "stood",
+        let fallback = [
+            "eaten", "drunk", "walked", "talked", "slept", "played",
+            "worked", "studied", "sung", "danced", "jumped", "stood",
         ];
         let idx = rng.gen_range(0..fallback.len());
         fallback[idx].to_string()
@@ -57,10 +67,8 @@ impl<'a> VerbSelector<'a> {
             WordType::VerbPast => self.select_past_participle(rng),
             WordType::VerbSg => {
                 if let Some(subj) = subject {
-                    let subj_lower = subj.to_lowercase();
-                    let is_singular = matches!(subj_lower.as_str(), "he" | "she" | "it") ||
-                        (!subj_lower.ends_with('s') && subj_lower != "i" && subj_lower != "you" && subj_lower != "we" && subj_lower != "they");
-                    
+                    let is_singular =
+                        AgreementChecker::new(self.lexicon).is_singular_subject(subj);
                     if !is_singular {
                         let plural_words = self.lexicon.list_words_by_type(&WordType::VerbPl);
                         if !plural_words.is_empty() {
@@ -79,10 +87,8 @@ impl<'a> VerbSelector<'a> {
             }
             WordType::VerbPl => {
                 if let Some(subj) = subject {
-                    let subj_lower = subj.to_lowercase();
-                    let is_plural = matches!(subj_lower.as_str(), "i" | "you" | "we" | "they") ||
-                        subj_lower.ends_with('s');
-                    
+                    let is_plural =
+                        !AgreementChecker::new(self.lexicon).is_singular_subject(subj);
                     if !is_plural {
                         let singular_words = self.lexicon.list_words_by_type(&WordType::VerbSg);
                         if !singular_words.is_empty() {

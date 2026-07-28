@@ -20,7 +20,7 @@ pub struct DecisionEngine<'a> {
     pub verb: VerbSelector<'a>,
     pub determiner: DeterminerSelector,
     pub function_word: FunctionWordSelector,
-    pub agreement: AgreementChecker,
+    pub agreement: AgreementChecker<'a>,
 }
 
 impl<'a> DecisionEngine<'a> {
@@ -30,7 +30,7 @@ impl<'a> DecisionEngine<'a> {
             verb: VerbSelector::new(lexicon),
             determiner: DeterminerSelector::new(),
             function_word: FunctionWordSelector::new(),
-            agreement: AgreementChecker::new(),
+            agreement: AgreementChecker::new(lexicon),
         }
     }
 }

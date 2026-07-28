@@ -175,6 +175,23 @@ pub fn is_invalid_s_plural(word: &str) -> bool {
 /// "news"). Several of these carry a plural-form surface ("species", "means")
 /// and tag NounPl, yet legitimately take the singular article ("a species", "a
 /// means to an end"), so a determiner-number check must exempt them.
+/// The singular of an IRREGULAR plural ("children" -> "child", "mice" ->
+/// "mouse"), or None when `word` is not one. Exposes the `IRREGULAR_PLURALS`
+/// table so callers can recognise a plural that carries no "-s" — the surface
+/// test misses every one of them.
+pub fn irregular_singular_of(word: &str) -> Option<&'static str> {
+    let w = word.to_lowercase();
+    IRREGULAR_PLURALS
+        .iter()
+        .find(|(pl, _)| *pl == w)
+        .map(|(_, sg)| *sg)
+}
+
+/// True when `word` is an irregular plural form (see [`irregular_singular_of`]).
+pub fn is_irregular_plural(word: &str) -> bool {
+    irregular_singular_of(word).is_some()
+}
+
 pub fn takes_no_regular_plural(word: &str) -> bool {
     NO_REGULAR_PLURAL.contains(&word.to_lowercase().as_str())
 }
