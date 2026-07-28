@@ -18,6 +18,7 @@ pub mod memory;
 
 pub mod concepts;
 pub mod reasoning;
+pub mod planning;
 // Re-export commonly used items for convenience
 pub use lexicon::Lexicon;
 pub use lexicon::WordType;
