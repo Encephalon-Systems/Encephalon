@@ -90,7 +90,9 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2390 valid, 855 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2400 valid, 845 rejected.
+(The old 2390/855 figure here was stale: re-measuring on a pristine tree showed
+2396/849 before any of this session's changes.)
 Bulk vocabulary went 10k → 100k words across this session; all-known moved by
 only +21 sentences total, confirming the note below — the residual gap is not
 English words, so do NOT expect vocabulary work to move this number.

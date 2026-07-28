@@ -165,6 +165,12 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("danger", noun("the possibility of suffering harm",
             &["peril", "risk", "hazard", "threat", "jeopardy"],
             &["safety", "security"])),
+        // Only a VERB headword existed, so the noun reading was never
+        // registered: "the menace" survived on the determiner rule but "the
+        // greatest menace" resolved VerbBase and rejected the clause.
+        ("menace", noun("a person or thing likely to cause harm",
+            &["threat", "danger", "peril", "hazard"],
+            &["safeguard", "protection"])),
         ("peace", noun("freedom from disturbance; tranquility",
             &["calm", "tranquility", "serenity", "harmony", "quiet"],
             &["war", "conflict", "turmoil"])),

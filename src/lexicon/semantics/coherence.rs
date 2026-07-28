@@ -1263,12 +1263,42 @@ fn head_noun_for_adjective(words: &[String], tags: &[WordType], i: usize) -> Opt
     }
     // Predicative: adjective directly after a copular be-form or linking verb
     // → its subject.
-    let after_copula = i > 0
-        && (matches!(tags[i - 1], VerbBe)
-            || (matches!(tags[i - 1], VerbSg | VerbPl | VerbBase | VerbPast)
-                && is_linking_verb(&words[i - 1].to_lowercase())));
-    if after_copula {
-        for k in (0..i - 1).rev() {
+    let is_copula = |k: usize| {
+        matches!(tags[k], VerbBe)
+            || (matches!(tags[k], VerbSg | VerbPl | VerbBase | VerbPast)
+                && is_linking_verb(&words[k].to_lowercase()))
+    };
+    let mut copula = (i > 0 && is_copula(i - 1)).then(|| i - 1);
+
+    // Coordinated predicative: the SECOND conjunct of a coordinated predicate
+    // complement shares the first one's subject ("the room was cold in winter
+    // and warm in summer" — warm predicates of the room, not of winter). Walk
+    // back over the material a trailing conjunct may contain (its own PP, the
+    // coordinator, the first adjective) to the copula that licenses it.
+    // Requires actually crossing a conjunction, so a plain attributive
+    // adjective can never reach a copula this way.
+    if copula.is_none() && i > 0 {
+        let mut crossed_conj = false;
+        for k in (0..i).rev() {
+            if is_copula(k) {
+                if crossed_conj {
+                    copula = Some(k);
+                }
+                break;
+            }
+            match tags[k] {
+                Conjunction => crossed_conj = true,
+                // Only material that can sit inside a coordinated predicate
+                // complement; anything else (a finite verb, a question word)
+                // means this adjective belongs to a different clause.
+                Preposition | Determiner | NounSg | NounPl | Adjective | Adverb => {}
+                _ => break,
+            }
+        }
+    }
+
+    if let Some(cop) = copula {
+        for k in (0..cop).rev() {
             match tags[k] {
                 NounSg | NounPl | PronounSubj | PronounSg3 => return Some(k),
                 // Don't cross a clause boundary looking for the subject.

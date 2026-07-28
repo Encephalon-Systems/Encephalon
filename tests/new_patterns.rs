@@ -938,3 +938,121 @@ fn gap_closers2_families() {
         );
     }
 }
+
+/// Composite predicate complements (src/patterns/predicate_complements.rs).
+///
+/// Found by examples/probe_wave_composite.rs: the SIMPLE adjunct shapes all
+/// already validated, so the corpus rejection mass sat in copular complements
+/// that stack two licensed pieces at once. Each case below was verified to
+/// REJECT before the module was added — see the module header for the controls
+/// that isolate each family.
+const CASES_PREDCOMP: &[(&str, &str)] = &[
+    // A. coordinated predicate adjectives, each with its own PP
+    ("predadj-coord-pp", "The room was cold in winter and warm in summer."),
+    ("predadj-coord-pp", "It was cold in winter and warm in summer."),
+    ("predadj-coord-pp", "The room was cold in the winter and warm in the summer."),
+    ("predadj-coord-pp", "The rooms were cold in winter and warm in summer."),
+    ("predadj-coord-pp", "The house was cold in winter and warm in the summer."),
+    // B. copula + past participle + to-infinitive complement
+    ("becop-part-tobe", "We are determined to be teachers."),
+    ("becop-part-tobe", "She is expected to be a teacher."),
+    ("becop-part-tobe", "He was said to be a teacher."),
+    ("becop-part-tobe", "The man is said to be a teacher."),
+    ("becop-part-tobe", "The men are said to be teachers."),
+    ("becop-part-tobe", "She is expected to be a teacher in the city."),
+    // C. partitive subject + plural verb group
+    ("partitive-vpl", "Some of you have come here."),
+    ("partitive-vpl", "Some of you have come."),
+    ("partitive-vpl", "Some of you have a book."),
+    ("partitive-vpl", "Some of you have come to the city."),
+];
+
+#[test]
+fn report_predicate_complement_coverage() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let mut failures: Vec<(&str, &str, String)> = Vec::new();
+    for (family, sentence) in CASES_PREDCOMP {
+        if !matches!(v.validate_simple(sentence), ValidationResult::Valid) {
+            let tags = v.get_tags(sentence);
+            failures.push((family, sentence, format!("tags={:?}", tags)));
+        }
+    }
+
+    println!("\n=== Predicate-complement coverage: {} cases ===", CASES_PREDCOMP.len());
+    println!("  VALID:     {}", CASES_PREDCOMP.len() - failures.len());
+    println!("  NON-VALID: {}", failures.len());
+    for (f, s, info) in &failures {
+        println!("  [{}] {:?}\n      {}", f, s, info);
+    }
+    assert!(failures.is_empty(), "{} non-valid predicate-complement case(s)", failures.len());
+}
+
+/// Precision guard for the three families above. Adding a frame can only widen
+/// what matches, so each near-miss here differs from a licensed case by exactly
+/// one thing (agreement, a truncated conjunct, a bare determiner) and must
+/// still be rejected.
+#[test]
+fn predicate_complements_do_not_over_accept() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let bad = [
+        // subject-verb agreement inside the partitive
+        "Some of you has come here.",
+        "Some of the men has come.",
+        // "a" is not a partitive quantifier
+        "A of you have come.",
+        // truncated second conjunct — the PP has no object
+        "The room was cold in winter and warm in.",
+        // number clash in the to-be complement
+        "She is expected to be a teachers.",
+        // dangling determiner in the complement
+        "He is said to be a.",
+        // the copula must agree with its subject
+        "We is determined to be teachers.",
+    ];
+    for s in bad {
+        assert!(
+            !matches!(v.validate(s).result, ValidationResult::Valid),
+            "should NOT validate: {:?} (tags={:?})",
+            s,
+            v.validate(s).tags
+        );
+    }
+}
+
+/// The semantic companion to family A. A coordinated predicate adjective
+/// predicates of the copular SUBJECT, not of the nearest noun, so the sense
+/// checker must judge the trailing conjunct too — otherwise the new frames
+/// would let "the car was cold in winter and delicious in summer" through
+/// unremarked. Before the coherence fix, only the conjunct sitting directly
+/// after the copula was ever judged.
+#[test]
+fn coordinated_predicate_adjectives_are_sense_checked() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let flagged = [
+        "The car was cold in winter and delicious in summer.",
+        "The car was cold and delicious.",
+    ];
+    for s in flagged {
+        let d = v.validate(s);
+        assert_eq!(d.result, ValidationResult::Valid, "grammar should pass: {s:?}");
+        let sense = d.sense.unwrap_or_else(|| panic!("no sense verdict for {s:?}"));
+        assert!(
+            sense.violations.iter().any(|vi| vi.contains("delicious")),
+            "trailing conjunct not judged for {s:?}: {:?}",
+            sense.violations
+        );
+    }
+
+    // ...and a sensible coordination must stay unflagged.
+    let d = v.validate("The car was cold in winter and warm in summer.");
+    assert_eq!(d.result, ValidationResult::Valid);
+    if let Some(sense) = d.sense {
+        assert!(sense.violations.is_empty(), "false positive: {:?}", sense.violations);
+    }
+}

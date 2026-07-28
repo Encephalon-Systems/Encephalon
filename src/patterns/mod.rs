@@ -254,6 +254,7 @@ mod prose_objcomp;
 mod prose_predicative;
 mod gap_closers;
 mod gap_closers2;
+mod predicate_complements;
 mod wh_subject_questions;
 mod heading_fragments;
 
@@ -556,6 +557,9 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // polite frames, fixed minor clauses.
     gap_closers::load(lexicon);
     gap_closers2::load(lexicon);
+    // Composite predicate complements: coordinated predicate adjectives with
+    // their own PPs, copula + participle + to-infinitive, partitive subjects.
+    predicate_complements::load(lexicon);
     wh_subject_questions::load(lexicon);
 
     // Log-mined heading/NP fragments (coordinated bare nouns, gerund titles,
