@@ -23,6 +23,8 @@
 // The search is bounded on both depth and visited states, so a domain with
 // cyclic actions ("open" / "close") terminates instead of spinning.
 
+pub mod knowledge;
+
 use std::collections::{BTreeSet, HashSet, VecDeque};
 
 /// A world state: the set of atoms currently true.
