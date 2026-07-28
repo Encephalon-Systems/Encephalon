@@ -198,7 +198,7 @@ fn softmax(logits: &[f32], temperature: f32) -> Vec<f32> {
 
 /// Sample one token id from a probability vector.
 fn sample_from<R: Rng>(probs: &[f32], rng: &mut R) -> usize {
-    let r: f32 = rng.gen::<f32>();
+    let r: f32 = rng.r#gen::<f32>();
     let mut acc = 0.0;
     for (i, &p) in probs.iter().enumerate() {
         acc += p;

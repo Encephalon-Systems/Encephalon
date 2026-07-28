@@ -2966,7 +2966,7 @@ impl Lexicon {
             }
 
             // Subject-verb agreement checking
-            if let (Some(ref subj_word), Some(subj_plural)) = (&subject_word, subject_is_plural) {
+            if let (Some(subj_word), Some(subj_plural)) = (&subject_word, subject_is_plural) {
                 // With a non-finite subject phrase, the bare VerbPl slot is the
                 // gerund/infinitive itself, not the finite verb — only the -s form
                 // or copula carries agreement, so don't let VerbPl trigger the check.

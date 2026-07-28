@@ -1,7 +1,9 @@
 [package]
 name = "lexicon_grammaticae"
 version = "0.3.0"
-edition = "2021"
+edition = "2024"
+# Edition 2024 requires Rust 1.85+.
+rust-version = "1.85"
 
 [lib]
 name = "lexicon_grammaticae"
