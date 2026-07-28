@@ -681,3 +681,44 @@ fn bare_object_noun_phrases_take_two_premodifiers() {
     assert!(v.is_valid("they saw the very big dogs"), "determined object");
     assert!(v.is_valid("very big dogs barked"), "subject position");
 }
+
+/// A place adverb that also has a PREPOSITION reading resolves as a preposition
+/// when a noun phrase follows it, and stays an adverb when nothing does.
+///
+/// Asserting TAGS is the whole point here (CLAUDE.md): "the soup beside the boy
+/// is delicious" validates under EITHER tagging, so an is_valid-only test would
+/// pass with the rule stubbed out and prove nothing. The mis-tagging was
+/// invisible at the validity level but broke every layer that looks for a PP —
+/// the matcher saw no postmodifier, and the head-noun walks in semantics/ethics
+/// blamed the wrong noun.
+#[test]
+fn place_adverbs_with_a_preposition_reading_retag_before_a_noun_phrase() {
+    let lex = build();
+    let v = validator(&lex);
+    let tag_of = |s: &str, i: usize| v.validate(s).tags[i].clone();
+
+    // Followed by an NP → preposition.
+    for w in [
+        "beside", "behind", "inside", "outside", "within", "without", "above",
+        "below", "beneath", "beyond", "alongside",
+    ] {
+        let s = format!("The soup {w} the boy is delicious.");
+        assert_eq!(
+            tag_of(&s, 2),
+            WordType::Preposition,
+            "{w:?} should be a preposition before an NP (tags={:?})",
+            v.validate(&s).tags
+        );
+    }
+
+    // Nothing after it → the adverb reading is correct and must stand.
+    assert_eq!(tag_of("He waited inside.", 2), WordType::Adverb);
+    assert_eq!(tag_of("He stayed outside.", 2), WordType::Adverb);
+    assert_eq!(tag_of("The man inside was tall.", 2), WordType::Adverb);
+
+    // DEGREE adverbs are exempt even though they have a preposition reading and
+    // sit before a determiner — retagging them broke "by far" and "as many
+    // ... as" outright.
+    assert_eq!(tag_of("He is by far the best player.", 3), WordType::Adverb);
+    assert_eq!(tag_of("He ate as many apples as she did.", 2), WordType::Adverb);
+}

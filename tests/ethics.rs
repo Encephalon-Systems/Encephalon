@@ -55,13 +55,13 @@ fn non_human_food_talk_is_not_flagged() {
         "The apple is tasty.",
         "The boy is old.",
         // The head is edible; a person inside its PP postmodifier must not leak
-        // in and get flagged. NB "for" is used deliberately: the PP-skip can
-        // only fire when the preposition actually TAGS as one, and the lexicon
-        // currently resolves "near" as VerbBase and "beside" as Adverb, so
-        // those spellings would slip a false positive through here. That is
-        // pre-existing tagger drift (it affects coherence.rs identically), not
-        // a fault in this module.
+        // in and get flagged. The PP-skip can only fire when the preposition
+        // actually TAGS as one — the place adverbs (beside, behind, inside, …)
+        // used to resolve Adverb and slipped false positives through here until
+        // the 0-prep retag in lexicon/mod.rs fixed them.
         "The soup for the boy is delicious.",
+        "The soup beside the boy is delicious.",
+        "The soup behind the boy is delicious.",
     ] {
         let (w, t) = resolve(&lex, s);
         let found = checker.check_tagged(&w, &t);

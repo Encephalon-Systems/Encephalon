@@ -1328,6 +1328,48 @@ impl Lexicon {
             }
         }
 
+        // 0-prep. Place adverb that also has a PREPOSITION reading, sitting
+        //    directly in front of a noun phrase. beside/behind/inside/within/
+        //    above/below/beneath/beyond/outside/without/alongside are all
+        //    registered BOTH ways, and the adverb reading wins on load order —
+        //    so "the soup beside the boy" tagged `beside` Adverb and every
+        //    layer that looks for a PP silently failed: the matcher saw no
+        //    postmodifier, and the head-noun walks in semantics/ethics could not
+        //    tell that "boy" sat inside one (blaming it for the predicate
+        //    adjective). An NP immediately after such a word makes it a
+        //    preposition; with no NP after it ("he waited inside", "the man
+        //    inside was tall") the adverb reading is correct and stands.
+        //
+        //    The has_type guard keeps this narrow: it can only ever fire for a
+        //    word the lexicon already knows is a preposition.
+        //    A DEGREE adverb is excluded even when it has a preposition
+        //    reading. "as" and "far" both do, and both are followed by a
+        //    determiner in their idiomatic uses — "he ate as many apples as she
+        //    did", "he is by far the best player" — where retagging to a
+        //    preposition breaks the comparative and the idiom outright. Those
+        //    two regressions are what this guard exists for.
+        for i in 0..words.len().saturating_sub(1) {
+            if !matches!(tags[i], WordType::Adverb)
+                || !self.has_type(&words[i], &WordType::Preposition)
+                || crate::lexicon::adverbs::category::is_degree(&words[i])
+            {
+                continue;
+            }
+            let opens_np = matches!(
+                tags[i + 1],
+                WordType::Determiner
+                    | WordType::NounSg
+                    | WordType::NounPl
+                    | WordType::PronounObj
+                    | WordType::ProperNoun
+                    | WordType::Number
+                    | WordType::Ordinal
+            );
+            if opens_np {
+                tags[i] = WordType::Preposition;
+            }
+        }
+
         // 0-of. Sentence-initial verb homograph heading an of-phrase. No
         //    imperative takes a bare "of" complement, so "Abuse of power",
         //    "Use of force" open nominal fragments.

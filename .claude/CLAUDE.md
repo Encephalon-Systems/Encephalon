@@ -100,12 +100,15 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2400 valid, 845 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2427 valid, 818 rejected.
 Pattern COUNT does not move this: the 16th wave added 20,411 patterns
 (31,119 -> 51,530) and the corpus figures did not change by a single sentence.
 Systematic waves cover synthetic clause shapes; the residual corpus rejects are
 long, messy, proper-noun-heavy prose. Treat a rising pattern count as coverage
 of grammar SPACE, not of this corpus.
+By contrast a single TAGGER fix (the 0-prep retag: beside/behind/inside/... were
+resolving Adverb before a noun phrase) moved it +27 sentences. When the corpus
+number is the goal, fix resolution, not pattern count.
 (The old 2390/855 figure here was stale: re-measuring on a pristine tree showed
 2396/849 before any of this session's changes.)
 Bulk vocabulary went 10k → 100k words across this session; all-known moved by

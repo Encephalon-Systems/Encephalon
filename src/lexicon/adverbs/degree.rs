@@ -15,6 +15,11 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     
     // Basic degree adverbs
     count += add(lexicon, &[
+        // "far" is a degree adverb ("far better", "far more", "by far") and
+        // needs the tag so the 0-prep retag in lexicon/mod.rs leaves it alone:
+        // it also has a preposition reading, and "by far the best player" puts
+        // it right before a determiner, which is exactly that rule's trigger.
+        "far",
         "very", "quite", "rather", "pretty", "extremely", "terribly",
         "awfully", "incredibly", "unbelievably", "remarkably", "surprisingly",
         "absolutely", "completely", "totally", "utterly", "entirely",
