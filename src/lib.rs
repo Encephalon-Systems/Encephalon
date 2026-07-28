@@ -16,6 +16,7 @@ pub mod answer;
 pub mod ethics;
 pub mod memory;
 
+pub mod concepts;
 // Re-export commonly used items for convenience
 pub use lexicon::Lexicon;
 pub use lexicon::WordType;
