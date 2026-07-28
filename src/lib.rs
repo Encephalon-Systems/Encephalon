@@ -14,6 +14,7 @@ pub mod science;
 pub mod function_words;
 pub mod answer;
 pub mod ethics;
+pub mod memory;
 
 // Re-export commonly used items for convenience
 pub use lexicon::Lexicon;

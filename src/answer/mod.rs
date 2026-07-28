@@ -21,6 +21,8 @@ mod text;
 
 pub use context::Context;
 
+mod recall;
+
 use crate::lexicon::Lexicon;
 use crate::validator::{ValidationResult, Validator};
 
@@ -43,6 +45,31 @@ pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
 /// without it. The context resolves such a turn by rewriting it into the
 /// self-contained query the pipeline below already handles, so every knowledge
 /// base gains follow-up support at once. See `answer::context`.
+/// A conversational turn that can also READ and WRITE long-term memory.
+///
+/// Wraps [`reply_in_context`]: a turn carrying an explicit memory cue
+/// ("remember that ...", "what do you know about ...", "forget ...") is handled
+/// against the store, and everything else falls through to the ordinary
+/// pipeline unchanged. Kept as a separate entry point so existing callers that
+/// have no memory to offer keep working untouched.
+///
+/// The caller owns persistence: load the store at start-up and save it at exit
+/// (see `memory::load` / `memory::save`), so a REPL decides where its memory
+/// lives and whether to keep it at all.
+pub fn reply_with_memory(
+    ctx: &mut Context,
+    memory: &mut crate::memory::LongTermMemory,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+) -> String {
+    let lower = normalize(input);
+    if let Some(r) = recall::respond(memory, &lower) {
+        return r;
+    }
+    reply_in_context(ctx, lexicon, validator, input)
+}
+
 pub fn reply_in_context(
     ctx: &mut Context,
     lexicon: &Lexicon,

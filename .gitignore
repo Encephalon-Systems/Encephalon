@@ -42,3 +42,6 @@ Desktop.ini
 
 # Cloned content corpora — separate repositories, NOT part of Lexicon Grammaticae
 /history_files/
+# Lexi long-term memory store (written at runtime)
+*.memory
+lexi_memory.tsv
