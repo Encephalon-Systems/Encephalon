@@ -1056,3 +1056,71 @@ fn coordinated_predicate_adjectives_are_sense_checked() {
         assert!(sense.violations.is_empty(), "false positive: {:?}", sense.violations);
     }
 }
+
+/// A predicate adjective predicates of the NP HEAD, not of a noun sitting in
+/// that NP's prepositional postmodifier. Taking the nearest noun was wrong in
+/// BOTH directions: it flagged good sentences ("the soup in the house is
+/// delicious" → "'house' can't be 'delicious'") and missed real violations
+/// ("the car in the kitchen is delicious" tested the kitchen and said nothing).
+#[test]
+fn predicate_adjective_binds_to_the_np_head_not_a_pp_object() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    let flags = |s: &str| -> Vec<String> {
+        let d = v.validate(s);
+        assert_eq!(d.result, ValidationResult::Valid, "grammar should pass: {s:?}");
+        d.sense.map(|x| x.violations).unwrap_or_default()
+    };
+
+    // Head is edible → no complaint, whatever the postmodifier contains.
+    for s in [
+        "The soup in the house is delicious.",
+        "The bread on the table is delicious.",
+        "The stew in the pot is delicious.",
+    ] {
+        assert!(flags(s).is_empty(), "false positive on {s:?}: {:?}", flags(s));
+    }
+
+    // Head is NOT edible → the head is what gets named.
+    let v1 = flags("The car in the kitchen is delicious.");
+    assert!(
+        v1.iter().any(|x| x.contains("car")),
+        "should flag the head noun: {v1:?}"
+    );
+    assert!(
+        !v1.iter().any(|x| x.contains("kitchen")),
+        "must not blame the PP object: {v1:?}"
+    );
+}
+
+/// The surface subject of a passive is the patient and is rightly exempt from
+/// the agent checks — but that left the real agent, the `by`-phrase, judged by
+/// nothing, so "the rock ate the apple" was flagged while its passive
+/// paraphrase sailed through. Active and passive must agree.
+#[test]
+fn passive_by_agent_is_judged_like_an_active_subject() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+    let flags = |s: &str| -> Vec<String> {
+        v.validate(s).sense.map(|x| x.violations).unwrap_or_default()
+    };
+
+    for s in ["The apple was eaten by the rock.", "The bread got eaten by the rock."] {
+        assert!(
+            flags(s).iter().any(|x| x.contains("rock")),
+            "inanimate agent should be flagged: {s:?} -> {:?}",
+            flags(s)
+        );
+    }
+
+    // ...and the exemptions still hold.
+    for s in [
+        "The apple was eaten by the dog.",   // animate agent
+        "The law was approved by the committee.", // institution acts through members
+        "The story is told.",                // agentless passive
+        "The apple was eaten in the kitchen.", // a PP that is not an agent
+    ] {
+        assert!(flags(s).is_empty(), "false positive on {s:?}: {:?}", flags(s));
+    }
+}

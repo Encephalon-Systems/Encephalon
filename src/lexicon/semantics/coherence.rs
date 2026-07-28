@@ -217,6 +217,12 @@ impl CoherenceChecker {
             judged = true;
         }
 
+        // The passive's by-agent, which the patient exemption would otherwise
+        // leave unjudged entirely.
+        if passive_agent_violations(words, tags, &mut violations, &mut score) {
+            judged = true;
+        }
+
         if !judged {
             return None;
         }
@@ -1300,7 +1306,27 @@ fn head_noun_for_adjective(words: &[String], tags: &[WordType], i: usize) -> Opt
     if let Some(cop) = copula {
         for k in (0..cop).rev() {
             match tags[k] {
-                NounSg | NounPl | PronounSubj | PronounSg3 => return Some(k),
+                NounSg | NounPl | PronounSubj | PronounSg3 => {
+                    // A predicate adjective predicates of the NP HEAD, not of a
+                    // noun buried in that NP's prepositional postmodifier: "the
+                    // soup in the house is delicious" is about the soup. Taking
+                    // the nearest noun got this wrong in both directions — it
+                    // flagged good sentences ("'house' can't be 'delicious'")
+                    // and missed real violations ("the car in the kitchen is
+                    // delicious" tested the kitchen). So when this noun is
+                    // introduced by a preposition, it sits inside a
+                    // postmodifier: skip it and keep walking back to the head.
+                    let mut j = k;
+                    while j > 0
+                        && matches!(tags[j - 1], Determiner | Adjective | Number | Ordinal)
+                    {
+                        j -= 1;
+                    }
+                    if j > 0 && matches!(tags[j - 1], Preposition) {
+                        continue;
+                    }
+                    return Some(k);
+                }
                 // Don't cross a clause boundary looking for the subject.
                 VerbSg | VerbPl | VerbBase | VerbPast | Conjunction => break,
                 _ => {}
@@ -1308,6 +1334,71 @@ fn head_noun_for_adjective(words: &[String], tags: &[WordType], i: usize) -> Opt
         }
     }
     None
+}
+
+/// Judge the AGENT of a passive clause ("the apple was eaten by the rock").
+///
+/// The surface subject of a passive is the patient, so `passive_participle`
+/// deliberately exempts it from the agent-oriented checks. But that left the
+/// real agent — the `by`-phrase — judged by nothing at all, so the active
+/// sentence "the rock ate the apple" was flagged while its passive paraphrase
+/// sailed through. This restores the symmetry: the by-object faces exactly the
+/// animacy requirements an active subject would.
+///
+/// Returns true if an agent was actually evaluated.
+fn passive_agent_violations(
+    words: &[String],
+    tags: &[WordType],
+    violations: &mut Vec<String>,
+    score: &mut f32,
+) -> bool {
+    use WordType::*;
+    let mut judged = false;
+    for i in 0..tags.len() {
+        if !passive_participle(words, tags, 0, i) {
+            continue;
+        }
+        let verb = words[i].to_lowercase();
+        // The agent phrase must be introduced by "by" — "eaten by the rock",
+        // not "eaten in the kitchen".
+        let Some(by) = (i + 1..tags.len())
+            .take_while(|&j| !matches!(tags[j], VerbSg | VerbPl | VerbBase | VerbPast))
+            .find(|&j| matches!(tags[j], Preposition) && words[j].eq_ignore_ascii_case("by"))
+        else {
+            continue;
+        };
+        // Head of the by-phrase: skip its determiners and modifiers.
+        let mut k = by + 1;
+        while k < tags.len() && matches!(tags[k], Determiner | Adjective | Number | Ordinal) {
+            k += 1;
+        }
+        if k >= tags.len() || !matches!(tags[k], NounSg | NounPl) {
+            continue;
+        }
+        let agent = words[k].to_lowercase();
+        // An institution acts through its human members ("approved by the
+        // committee"), so it is exempt just as an institutional subject is.
+        if is_institution(&agent) {
+            continue;
+        }
+        let field = get_semantic_field(&agent);
+        let animacy = resolved_animacy(&agent, &field);
+        if (field == SemanticField::Animal || animacy == Animacy::Inanimate
+            || is_nonhuman_animal(&agent))
+            && let Some(base) = human_verb_base(&verb)
+        {
+            judged = true;
+            violations.push(format!("'{}' can't '{}' — only a person can", agent, base));
+            *score -= 0.6;
+        } else if animacy == Animacy::Inanimate {
+            if let Some(base) = animate_verb_base(&verb) {
+                judged = true;
+                violations.push(format!("'{}' (inanimate) can't '{}'", agent, base));
+                *score -= 0.6;
+            }
+        }
+    }
+    judged
 }
 
 /// Apply adjective selectional restrictions across the sentence, pushing any
