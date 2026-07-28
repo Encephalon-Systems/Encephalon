@@ -46,6 +46,13 @@ features = ["use-std"]
 [features]
 # Turns on the Burn dependency. Used only by the ml_grammar example.
 ml = ["dep:burn", "dep:postcard"]
+# Runs the quarantined trainers on the GPU via Burn's Vulkan backend (wgpu
+# runtime, kernels compiled to SPIR-V by CubeCL) instead of the CPU NdArray
+# backend. A strict superset of `ml`, so the quarantine is unchanged: a plain
+# `cargo build` / `cargo test` still never compiles Burn. Deliberately routes
+# through `burn/vulkan` rather than `dep:burn` so `ml` remains the only feature
+# that pulls Burn in (see tests/quarantine.rs).
+ml-vulkan = ["ml", "burn/vulkan"]
 # Gates the quarantined Markdown reader out of the default build. It pulls in no
 # extra dependencies (the reader is pure std); the flag exists only so that
 # `cargo build` / `cargo test` never compile src/markdown/ unless asked.

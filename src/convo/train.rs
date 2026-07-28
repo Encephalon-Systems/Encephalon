@@ -3,7 +3,11 @@
 // Mirrors src/ml/train.rs but for the multi-class dialogue-act net: same hand-
 // written loop over the CPU autodiff backend, printing accuracy each epoch.
 
-use burn::backend::{Autodiff, NdArray};
+use burn::backend::Autodiff;
+#[cfg(not(feature = "ml-vulkan"))]
+use burn::backend::NdArray;
+#[cfg(feature = "ml-vulkan")]
+use burn::backend::Vulkan;
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
 use burn::optim::{decay::WeightDecayConfig, AdamConfig, GradientsParams, Optimizer};
@@ -16,10 +20,26 @@ use super::data::Sample;
 use super::model::ConvoNet;
 use super::NUM_ACTS;
 
+// Backend selection. The training code below is generic over `B: Backend`
+// and builds its device with `Default::default()`, so switching backends is
+// purely these two aliases — nothing else in this file changes.
+//
+// Default is the CPU NdArray backend (no GPU or driver dependency).
+// `--features ml-vulkan` swaps in Burn's Vulkan backend: the wgpu runtime with
+// kernels compiled to SPIR-V by CubeCL.
 /// Autodiff-wrapped CPU backend used for training.
+#[cfg(not(feature = "ml-vulkan"))]
 pub type TrainBackend = Autodiff<NdArray>;
 /// Plain inference backend (what gets saved).
+#[cfg(not(feature = "ml-vulkan"))]
 pub type InferBackend = NdArray;
+
+/// Autodiff-wrapped Vulkan (GPU) backend used for training.
+#[cfg(feature = "ml-vulkan")]
+pub type TrainBackend = Autodiff<Vulkan>;
+/// Plain Vulkan inference backend (what gets saved).
+#[cfg(feature = "ml-vulkan")]
+pub type InferBackend = Vulkan;
 /// The trained model in inference form.
 pub type InferModel = ConvoNet<InferBackend>;
 
@@ -65,7 +85,15 @@ fn batch_tensors<B: Backend>(
 }
 
 fn accuracy<B: Backend>(logits: &Tensor<B, 2>, rows: &[Sample]) -> f32 {
-    let preds: Vec<i64> = logits.clone().argmax(1).into_data().to_vec::<i64>().unwrap();
+    // Convert before reading: the int width is backend-specific (NdArray i64,
+    // Vulkan i32) and `to_vec` is strict about the stored type.
+    let preds: Vec<i64> = logits
+        .clone()
+        .argmax(1)
+        .into_data()
+        .convert::<i64>()
+        .to_vec::<i64>()
+        .unwrap();
     let correct = preds
         .iter()
         .zip(rows.iter())
@@ -125,7 +153,24 @@ where
     // step per epoch and the gradient noise improves generalization. The
     // learning rate halves whenever a third of the patience budget passes
     // without improvement, so plateaus get finer steps before early stop fires.
-    const BATCH: usize = 256;
+    // Mini-batch size. 256 is the tuned CPU default and stays the default here.
+    //
+    // On the Vulkan backend these nets are DISPATCH-bound, not compute-bound:
+    // each is tiny (a couple of small matmuls), so per-launch overhead
+    // dominates and a bigger batch is nearly free. Measured on an RX 7600 over
+    // 180 epochs of the SKELETON model (src/textgen), the largest of the three:
+    //
+    //   NdArray  batch  256   2.444 s/epoch
+    //   Vulkan   batch  256   2.089 s/epoch   (1.17x - launch-bound)
+    //   Vulkan   batch 2048   0.528 s/epoch   (4.6x, val acc 0.600 vs 0.597)
+    //
+    // Override without recompiling: LEXI_BATCH=2048 cargo run --release \
+    //   --example <trainer> --features ml-vulkan
+    let batch: usize = std::env::var("LEXI_BATCH")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|&b| b > 0)
+        .unwrap_or(256);
     let mut order: Vec<usize> = (0..train.len()).collect();
     let mut rng = rand::thread_rng();
     let mut cur_lr = lr;
@@ -135,7 +180,7 @@ where
         order.shuffle(&mut rng);
         let mut loss_sum = 0.0f32;
         let mut batches = 0usize;
-        for idx in order.chunks(BATCH) {
+        for idx in order.chunks(batch) {
             let (x, y) = batch_tensors::<TrainBackend>(train, idx, dim, &device);
             let logits = model.forward(x);
             let loss = CrossEntropyLossConfig::new().init(&device).forward(logits, y);
@@ -194,7 +239,15 @@ fn infer_x(rows: &[Sample], dim: usize) -> Tensor<InferBackend, 2> {
 /// Predict the dialogue-act class id for each encoded utterance.
 pub fn predict(model: &ConvoNet<InferBackend>, rows: &[Vec<f32>], dim: usize) -> Vec<i64> {
     tensor_of(rows, dim)
-        .map(|x| model.forward(x).argmax(1).into_data().to_vec::<i64>().unwrap())
+        .map(|x| {
+            model
+                .forward(x)
+                .argmax(1)
+                .into_data()
+                .convert::<i64>()
+                .to_vec::<i64>()
+                .unwrap()
+        })
         .unwrap_or_default()
 }
 

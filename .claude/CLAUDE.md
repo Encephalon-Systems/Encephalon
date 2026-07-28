@@ -14,7 +14,17 @@ cargo build --release
 cargo test --release          # ~30s warm; ALWAYS --release (debug loads 31k patterns per test binary)
 cargo run --release --example prose_scan --features markdown -- history_files gaps 4000
 echo "The house that Jack built collapsed." | cargo run --release --example tags
+
+# Quarantined ML trainers. `ml` = CPU (NdArray); `ml-vulkan` = GPU (Burn's
+# Vulkan backend, SPIR-V via CubeCL). Both keep Burn out of the default build.
+cargo run --release --example textgen --features ml            # CPU
+LEXI_BATCH=2048 cargo run --release --example textgen --features ml-vulkan
 ```
+
+The nets are tiny, so on the GPU they are **dispatch-bound, not compute-bound**:
+at the default batch 256 Vulkan is only ~1.17x the CPU. The lever is batch size
+(`LEXI_BATCH`) — 2048 gives ~4.6x over the CPU baseline at equal validation
+accuracy. Raising it is nearly free on the GPU and does NOT help on the CPU.
 
 Baseline is GREEN: all tests pass. ~169 build warnings are pre-existing (mostly
 dead code), as is one `unreachable pattern` at validator.rs:342 (a duplicate

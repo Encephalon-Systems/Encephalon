@@ -4,7 +4,11 @@
 // src/ml/train.rs. Training maximises next-tag likelihood; sampling walks the
 // model autoregressively with temperature to draw fresh skeletons.
 
-use burn::backend::{Autodiff, NdArray};
+use burn::backend::Autodiff;
+#[cfg(not(feature = "ml-vulkan"))]
+use burn::backend::NdArray;
+#[cfg(feature = "ml-vulkan")]
+use burn::backend::Vulkan;
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
 use burn::optim::{decay::WeightDecayConfig, AdamConfig, GradientsParams, Optimizer};
@@ -18,10 +22,26 @@ use super::model::SkeletonNet;
 use super::{id_tag, CONTEXT, END, START, VOCAB};
 use lexicon_grammaticae::WordType;
 
+// Backend selection. The training code below is generic over `B: Backend`
+// and builds its device with `Default::default()`, so switching backends is
+// purely these two aliases — nothing else in this file changes.
+//
+// Default is the CPU NdArray backend (no GPU or driver dependency).
+// `--features ml-vulkan` swaps in Burn's Vulkan backend: the wgpu runtime with
+// kernels compiled to SPIR-V by CubeCL.
 /// Autodiff CPU backend used for training.
+#[cfg(not(feature = "ml-vulkan"))]
 pub type TrainBackend = Autodiff<NdArray>;
 /// Plain inference backend (what gets saved / sampled).
+#[cfg(not(feature = "ml-vulkan"))]
 pub type InferBackend = NdArray;
+
+/// Autodiff-wrapped Vulkan (GPU) backend used for training.
+#[cfg(feature = "ml-vulkan")]
+pub type TrainBackend = Autodiff<Vulkan>;
+/// Plain Vulkan inference backend (what gets saved).
+#[cfg(feature = "ml-vulkan")]
+pub type InferBackend = Vulkan;
 /// The trained model in inference form.
 pub type InferModel = SkeletonNet<InferBackend>;
 
@@ -72,7 +92,17 @@ fn make_pairs(skeletons: &[Vec<usize>]) -> (Vec<f32>, Vec<i64>) {
 }
 
 fn accuracy<B: Backend>(logits: &Tensor<B, 2>, targets: &[i64]) -> f32 {
-    let pred = logits.clone().argmax(1).into_data().to_vec::<i64>().unwrap();
+    // `to_vec` is strict about the STORED element type, and the int width is
+    // backend-specific: NdArray's IntElement is i64 but Vulkan's is i32, so a
+    // bare `to_vec::<i64>()` panics with a TypeMismatch on the GPU backend.
+    // Convert first so this reads correctly under either backend.
+    let pred = logits
+        .clone()
+        .argmax(1)
+        .into_data()
+        .convert::<i64>()
+        .to_vec::<i64>()
+        .unwrap();
     let correct = pred.iter().zip(targets).filter(|(a, b)| a == b).count();
     correct as f32 / targets.len().max(1) as f32
 }
@@ -113,7 +143,24 @@ where
     // converge faster per epoch than one full-batch step, and the gradient
     // noise improves generalization. The learning rate halves after 10 epochs
     // without an accuracy gain, so plateaus get finer steps.
-    const BATCH: usize = 256;
+    // Mini-batch size. 256 is the tuned CPU default and stays the default here.
+    //
+    // On the Vulkan backend this model is DISPATCH-bound, not compute-bound:
+    // the net is tiny (a couple of small matmuls), so per-launch overhead
+    // dominates and a bigger batch is nearly free. Measured on an RX 7600,
+    // 180 epochs of the skeleton model:
+    //
+    //   NdArray  batch  256   2.444 s/epoch
+    //   Vulkan   batch  256   2.089 s/epoch   (1.17x - launch-bound)
+    //   Vulkan   batch 2048   0.528 s/epoch   (4.6x, val acc 0.600 vs 0.597)
+    //
+    // Override without recompiling: LEXI_BATCH=2048 cargo run --release \
+    //   --example textgen --features ml-vulkan
+    let batch: usize = std::env::var("LEXI_BATCH")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|&b| b > 0)
+        .unwrap_or(256);
     const DECAY_EVERY: usize = 10;
     let mut order: Vec<usize> = (0..n).collect();
     let mut rng = rand::thread_rng();
@@ -136,7 +183,7 @@ where
         order.shuffle(&mut rng);
         let mut loss_sum = 0.0f32;
         let mut batches = 0usize;
-        for idx in order.chunks(BATCH) {
+        for idx in order.chunks(batch) {
             let m = idx.len();
             let mut flat = Vec::with_capacity(m * INPUT_DIM);
             let mut lab = Vec::with_capacity(m);
