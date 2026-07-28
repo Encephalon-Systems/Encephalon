@@ -256,6 +256,7 @@ mod prose_predicative;
 mod gap_closers;
 mod gap_closers2;
 mod predicate_complements;
+mod wh_infinitive_complements;
 mod wh_subject_questions;
 mod heading_fragments;
 
@@ -562,6 +563,8 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // Composite predicate complements: coordinated predicate adjectives with
     // their own PPs, copula + participle + to-infinitive, partitive subjects.
     predicate_complements::load(lexicon);
+    // "know how to <VP>" where the infinitive takes its own complement.
+    wh_infinitive_complements::load(lexicon);
     wh_subject_questions::load(lexicon);
 
     // Log-mined heading/NP fragments (coordinated bare nouns, gerund titles,

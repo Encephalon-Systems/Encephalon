@@ -1124,3 +1124,44 @@ fn passive_by_agent_is_judged_like_an_active_subject() {
         assert!(flags(s).is_empty(), "false positive on {s:?}: {:?}", flags(s));
     }
 }
+
+/// "know how to <VP>" where the infinitive takes its own complement. The BARE
+/// case already validated ("they know how to swim"), so the gap was never the
+/// wh-infinitive frame itself — only its transitive and object-complement
+/// variants, every one of which rejected before.
+#[test]
+fn wh_infinitive_complements_validate_and_keep_agreement() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    for s in [
+        "They know how to keep it real.",
+        "They know how to keep it.",
+        "He learned how to drive a car.",
+        "They know how to make it better.",
+        "She knows how to keep the house clean.",
+        // the bare cases must keep working
+        "They know how to swim.",
+        "They know what to do.",
+    ] {
+        assert!(
+            matches!(v.validate(s).result, ValidationResult::Valid),
+            "should validate: {s:?} (tags={:?})",
+            v.validate(s).tags
+        );
+    }
+
+    // Widening a frame can only loosen it, so agreement must still bite.
+    for s in [
+        "They knows how to keep it real.",
+        "She know how to keep it real.",
+        "The boys knows how to drive a car.",
+        "They know how to keep it the.",
+    ] {
+        assert!(
+            !matches!(v.validate(s).result, ValidationResult::Valid),
+            "should NOT validate: {s:?} (tags={:?})",
+            v.validate(s).tags
+        );
+    }
+}
