@@ -1,0 +1,129 @@
+// Tests for the conversational face of concepts/reasoning/planning.
+//
+// The property these protect is that a reply STATES ITS GROUNDS. The reasoner
+// carries derivations and distinguishes "contradicted" from "not known"; if the
+// conversational layer collapsed either, all that care would be wasted at the
+// last step.
+
+use lexicon_grammaticae::answer::{reply_with_mind, Context, Mind};
+use lexicon_grammaticae::memory::{Fact, Relation};
+use lexicon_grammaticae::{init_patterns, Lexicon, Validator};
+
+fn engine() -> Lexicon {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    lex
+}
+
+#[test]
+fn reasoning_answers_state_their_grounds() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+
+    let r = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Is a dog an animal?").to_lowercase();
+    assert!(r.starts_with("yes"), "{r}");
+    // Not merely "yes" — the chain must be shown.
+    assert!(r.contains("dog"), "answer should carry its derivation: {r}");
+}
+
+#[test]
+fn unknown_is_said_out_loud_rather_than_denied() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+
+    let r = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Is a blorptangle an animal?")
+        .to_lowercase();
+    assert!(r.contains("don't know"), "a data gap must not read as 'no': {r}");
+    assert!(!r.starts_with("no"), "{r}");
+}
+
+#[test]
+fn a_fact_taught_mid_conversation_is_reasoned_over_immediately() {
+    // This is the point of Mind: teaching writes to memory AND the graph, so
+    // the very next turn can reason over it without a reload.
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+
+    let before = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Is a gizmo an animal?")
+        .to_lowercase();
+    assert!(before.contains("don't know"), "{before}");
+
+    let taught = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Remember that a gizmo is a dog.")
+        .to_lowercase();
+    assert!(taught.contains("noted"), "{taught}");
+
+    let after = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Is a gizmo an animal?")
+        .to_lowercase();
+    assert!(after.starts_with("yes"), "should now infer it: {after}");
+    assert!(after.contains("dog"), "derivation should cite the taught edge: {after}");
+}
+
+#[test]
+fn forgetting_retracts_the_inference_too() {
+    // Memory is the source of truth and the graph is derived from it, so
+    // forgetting must not leave an orphaned edge still supporting conclusions.
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+
+    reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Remember that a gizmo is a dog.");
+    assert!(reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Is a gizmo an animal?")
+        .to_lowercase()
+        .starts_with("yes"));
+
+    reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Forget about gizmo.");
+    let after = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Is a gizmo an animal?")
+        .to_lowercase();
+    assert!(after.contains("don't know"), "inference should be retracted: {after}");
+}
+
+#[test]
+fn relating_and_generalizing_two_concepts_in_conversation() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+
+    let r = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "What do a dog and a cat have in common?")
+        .to_lowercase();
+    assert!(r.contains("mammal"), "{r}");
+
+    let r = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "How are a wheel and a vehicle related?")
+        .to_lowercase();
+    assert!(r.contains("part of"), "{r}");
+}
+
+#[test]
+fn lexi_can_describe_the_plan_it_would_follow() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+
+    // Unknown topic → the honest plan is to ask.
+    let r = reply_with_mind(
+        &mut ctx, &mut mind, &lex, &v,
+        "How would you find out about a blorptangle?",
+    ).to_lowercase();
+    assert!(r.contains("ask"), "{r}");
+
+    // A shipped concept → consult the taxonomy instead.
+    let r = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "How would you find out about a dog?")
+        .to_lowercase();
+    assert!(r.contains("taxonomy") || r.contains("recall"), "{r}");
+}
+
+#[test]
+fn ordinary_turns_still_reach_the_normal_pipeline() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+
+    // Nothing here is a memory, reasoning or planning cue; the reply must come
+    // from the existing pipeline and nothing must be stored.
+    let r = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Hello!");
+    assert!(!r.is_empty());
+    assert!(mind.memory().is_empty(), "small talk must not be captured");
+}

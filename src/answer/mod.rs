@@ -22,6 +22,10 @@ mod text;
 pub use context::Context;
 
 mod recall;
+pub mod mind;
+mod thinking;
+
+pub use mind::Mind;
 
 use crate::lexicon::Lexicon;
 use crate::validator::{ValidationResult, Validator};
@@ -56,6 +60,43 @@ pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
 /// The caller owns persistence: load the store at start-up and save it at exit
 /// (see `memory::load` / `memory::save`), so a REPL decides where its memory
 /// lives and whether to keep it at all.
+/// The fullest conversational turn: memory, concepts, reasoning and planning.
+///
+/// Order matters. Memory routes run FIRST because they are explicit commands
+/// ("remember that ...", "forget ..."), and a teach turn must not be answered
+/// as a question. Reasoning and planning come next, then the ordinary pipeline.
+///
+/// Teaching goes through `Mind::learn`, so a fact taught mid-conversation is
+/// immediately available to reasoning in the SAME session rather than only
+/// after a reload.
+pub fn reply_with_mind(
+    ctx: &mut Context,
+    mind: &mut Mind,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+) -> String {
+    let lower = normalize(input);
+
+    // Memory commands first — see the note above.
+    let before = mind.memory().len();
+    if let Some(r) = recall::respond(mind.memory_mut(), &lower) {
+        // A teach or forget turn changed memory; the graph is derived from it,
+        // so bring it back into step. resync is cheap relative to a reply and
+        // cannot drift, unlike unpicking individual edges.
+        if mind.memory().len() != before || mind.memory().is_dirty() {
+            mind.resync();
+        }
+        return r;
+    }
+
+    if let Some(r) = thinking::respond(mind, &lower) {
+        return r;
+    }
+
+    reply_in_context(ctx, lexicon, validator, input)
+}
+
 pub fn reply_with_memory(
     ctx: &mut Context,
     memory: &mut crate::memory::LongTermMemory,

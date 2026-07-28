@@ -23,6 +23,21 @@ fn after<'a>(s: &'a str, prefixes: &[&str]) -> Option<&'a str> {
     None
 }
 
+/// Drop a leading article, so "a gizmo" is stored as the concept `gizmo`.
+///
+/// Without this a taught fact is filed under a subject nobody ever asks about:
+/// "remember that a gizmo is a dog" would store "a gizmo", and the later
+/// question "is a gizmo an animal?" — which resolves to the bare concept —
+/// would miss it entirely, so the fact could be taught and never used.
+fn bare(s: &str) -> &str {
+    for a in ["a ", "an ", "the "] {
+        if let Some(rest) = s.strip_prefix(a) {
+            return rest.trim();
+        }
+    }
+    s.trim()
+}
+
 /// Parse "X is a Y" / "X is Y" / "X likes Y" into a fact.
 fn parse_fact(claim: &str) -> Option<Fact> {
     // Longest patterns first, so "is a" is not shadowed by "is".
@@ -37,8 +52,8 @@ fn parse_fact(claim: &str) -> Option<Fact> {
     ];
     for (marker, relation) in FORMS {
         if let Some(at) = claim.find(marker) {
-            let subject = claim[..at].trim();
-            let object = claim[at + marker.len()..].trim();
+            let subject = bare(claim[..at].trim());
+            let object = bare(claim[at + marker.len()..].trim());
             if !subject.is_empty() && !object.is_empty() {
                 return Some(Fact::new(subject, relation.clone(), object));
             }
@@ -98,6 +113,9 @@ pub fn respond(memory: &mut LongTermMemory, lower: &str) -> Option<String> {
             "tell me what you know about ",
         ],
     ) {
+        // Same normalisation as teaching, or a fact stored bare could never be
+        // queried back with its article.
+        let subject = bare(subject);
         let facts = memory.recall(subject);
         if facts.is_empty() {
             return Some(format!("I don't know anything about {subject} yet."));
@@ -115,6 +133,7 @@ pub fn respond(memory: &mut LongTermMemory, lower: &str) -> Option<String> {
 
     // ---- forget -----------------------------------------------------------
     if let Some(subject) = after(s, &["forget about ", "forget everything about ", "forget "]) {
+        let subject = bare(subject);
         let n = memory.forget(subject);
         return Some(if n == 0 {
             format!("I had nothing stored about {subject}.")
