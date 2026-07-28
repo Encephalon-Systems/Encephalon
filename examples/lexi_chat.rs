@@ -8,11 +8,11 @@
 //! No Burn, no `ml` feature: the grammar engine and the four knowledge modules
 //! are all on the main path, so this runs under a plain `cargo run`.
 //!
-//! The store path is the first CLI argument, defaulting to `lexi_memory.tsv` in
+//! The store path is the first CLI argument, defaulting to `lexi_memory.md` in
 //! the working directory — gitignored, being runtime state rather than source.
 //!
 //!   cargo run --release --example lexi_chat
-//!   cargo run --release --example lexi_chat -- /tmp/my_memory.tsv
+//!   cargo run --release --example lexi_chat -- /tmp/my_memory.md
 //!   printf 'remember that a gizmo is a dog\n:quit\n' | cargo run --release --example lexi_chat
 
 use std::io::{self, BufRead, Write};
@@ -24,7 +24,7 @@ use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::Validator;
 use lexicon_grammaticae::Lexicon;
 
-const DEFAULT_STORE: &str = "lexi_memory.tsv";
+const DEFAULT_STORE: &str = "lexi_memory.md";
 
 fn main() {
     let store = std::env::args().nth(1).unwrap_or_else(|| DEFAULT_STORE.to_string());

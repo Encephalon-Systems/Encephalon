@@ -123,8 +123,8 @@ fn a_damaged_line_is_skipped_rather_than_losing_the_file() {
 
     // Simulate a truncated write: append a half-line and corrupt a field.
     let mut text = fs::read_to_string(&path).unwrap();
-    text.push_str("cat\tis_a\n");                    // too few fields
-    text.push_str("bird\tis_a\tanimal\tNOT_A_NUM\t1\n"); // unparseable confidence
+    text.push_str("| cat | is_a |\n");                          // too few columns
+    text.push_str("| bird | is_a | animal | NOT_A_NUM | 1 |\n"); // bad confidence
     fs::write(&path, text).unwrap();
 
     let reloaded = load(&path).expect("damage must not be fatal");
@@ -136,19 +136,61 @@ fn a_damaged_line_is_skipped_rather_than_losing_the_file() {
 fn tabs_and_newlines_round_trip_through_the_line_format() {
     let path = scratch("escaping");
     let mut m = LongTermMemory::new();
-    // A free-form relation and an object containing the field separator itself.
+    // A free-form relation and an object containing the field separator itself
+    // — a literal pipe, which would otherwise split the row into extra columns.
     m.remember(Fact::new(
         "note",
-        Relation::Other("said\tthat".into()),
+        Relation::Other("said | that".into()),
         "a line\nbreak",
     ));
     save(&m, &path).expect("save");
 
     let reloaded = load(&path).expect("load");
-    assert_eq!(reloaded.len(), 1, "an embedded tab must not split the record");
+    assert_eq!(reloaded.len(), 1, "an embedded pipe must not split the record");
     let f = &reloaded.facts()[0];
     assert_eq!(f.object, "a line\nbreak");
-    assert_eq!(f.relation, Relation::Other("said\tthat".into()));
+    assert_eq!(f.relation, Relation::Other("said | that".into()));
+    let _ = fs::remove_file(&path);
+}
+
+/// A v1 store was tab-separated. Those rows must still load, or upgrading the
+/// format would silently discard everything a user had already taught.
+#[test]
+fn a_legacy_tab_separated_store_is_still_read_and_upgraded() {
+    let path = scratch("legacy");
+    fs::write(
+        &path,
+        "# lexi-memory v1\ngizmo\tis_a\tdog\t1.000\t1785262603\ncoffee\thas_property\tbitter\t1.000\t1785262604\n",
+    )
+    .unwrap();
+
+    let m = load(&path).expect("legacy store must load");
+    assert_eq!(m.len(), 2, "v1 rows must survive the format change");
+    assert_eq!(m.recall_one("gizmo", &Relation::IsA).unwrap().object, "dog");
+
+    // Saving rewrites it as Markdown, and it round-trips from there.
+    save(&m, &path).expect("save");
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("| gizmo | is_a | dog |"), "should be a table now:\n{text}");
+    assert_eq!(load(&path).unwrap().len(), 2);
+    let _ = fs::remove_file(&path);
+}
+
+/// The saved file must be valid, readable Markdown — that is the whole reason
+/// for the format — not merely parseable by us.
+#[test]
+fn the_store_is_a_renderable_markdown_table() {
+    let path = scratch("markdown");
+    let mut m = LongTermMemory::new();
+    m.remember(Fact::new("gizmo", Relation::IsA, "dog"));
+    save(&m, &path).expect("save");
+
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("# "), "needs a heading:\n{text}");
+    assert!(text.contains("| Subject | Relation | Object |"), "needs a header row:\n{text}");
+    assert!(text.contains("| --- |"), "needs the separator row that makes it a table:\n{text}");
+    // Header and separator must not be mistaken for facts.
+    assert_eq!(load(&path).unwrap().len(), 1);
     let _ = fs::remove_file(&path);
 }
 

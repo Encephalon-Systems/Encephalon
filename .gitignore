@@ -44,4 +44,5 @@ Desktop.ini
 /history_files/
 # Lexi long-term memory store (written at runtime)
 *.memory
+lexi_memory.md
 lexi_memory.tsv
