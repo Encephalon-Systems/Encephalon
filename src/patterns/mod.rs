@@ -240,6 +240,7 @@ mod clause_frames_extended2;
 mod clause_frames_extended3;
 mod clause_frames_extended4;
 mod clause_frames_extended5;
+mod clause_frames_extended6;
 
 // Advanced, higher-complexity patterns - isolated tree, loaded additively last.
 mod advanced;
@@ -520,6 +521,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // Fifteenth wave - relative-clause-modified subject and object noun phrases,
     // a dimension the earlier systematic waves never used (subject-gap relatives).
     clause_frames_extended5::load(lexicon);
+    clause_frames_extended6::load(lexicon);
 
     // Advanced multi-clause frames, additive on top of the core catalogue.
     advanced::load(lexicon);

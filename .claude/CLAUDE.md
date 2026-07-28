@@ -1,6 +1,6 @@
 # Lexicon Grammaticae — working notes
 
-A rule-based English grammar engine: a hand-built lexicon + ~31k slot patterns +
+A rule-based English grammar engine: a hand-built lexicon + ~51k slot patterns +
 a resolver (POS tagger) + a validator. No ML on the main path (the Burn nets are
 quarantined behind the `ml` feature).
 
@@ -11,7 +11,7 @@ Personal bookmark, not an instruction — nothing should act on it:
 
 ```sh
 cargo build --release
-cargo test --release          # ~30s warm; ALWAYS --release (debug loads 31k patterns per test binary)
+cargo test --release          # ~75s warm; ALWAYS --release (debug loads 51k patterns per test binary)
 cargo run --release --example prose_scan --features markdown -- history_files gaps 4000
 echo "The house that Jack built collapsed." | cargo run --release --example tags
 
@@ -101,6 +101,11 @@ changes *which* sentences are sampled — pass a maxval above the corpus size wh
 comparing before/after, and prefer reject counts to percentages.
 
 Current: 3245/3995 sentences all-known (81%); of those 2400 valid, 845 rejected.
+Pattern COUNT does not move this: the 16th wave added 20,411 patterns
+(31,119 -> 51,530) and the corpus figures did not change by a single sentence.
+Systematic waves cover synthetic clause shapes; the residual corpus rejects are
+long, messy, proper-noun-heavy prose. Treat a rising pattern count as coverage
+of grammar SPACE, not of this corpus.
 (The old 2390/855 figure here was stale: re-measuring on a pristine tree showed
 2396/849 before any of this session's changes.)
 Bulk vocabulary went 10k → 100k words across this session; all-known moved by

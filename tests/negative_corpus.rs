@@ -137,6 +137,14 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("I seen it yesterday.", "bare-participle-past"),
     ("She gone home.", "bare-participle-past"),
     ("They done it.", "bare-participle-past"),
+    // Guards the 16th systematic wave (clause_frames_extended6). A perfect
+    // frame would be [VerbSg|VerbPl, VerbPast], which matches "has eaten" but
+    // equally "eats made" — so that wave deliberately omits the perfect. These
+    // rejected BEFORE the wave and must keep rejecting: if one starts
+    // validating, a generated frame has gone too generic.
+    ("The boy eats made the apple.", "bogus-perfect"),
+    ("They eat made the big boy.", "bogus-perfect"),
+    ("The boy is eat the apple.", "progressive-needs-participle"),
 ];
 
 /// KNOWN OVER-ACCEPTANCE BUGS: ungrammatical sentences the engine wrongly
