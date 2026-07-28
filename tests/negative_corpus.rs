@@ -164,7 +164,7 @@ const MUST_REJECT: &[(&str, &str)] = &[
 /// the pattern — but it is NOT caused by the import: these seeds use adjectives
 /// the authored lexicon has always had. Fix the pattern to require comparative
 /// forms, then promote all three.
-/// OPEN: found by reading what `:gen` emits in examples/lexi_convo.rs. The
+/// OPEN: found by reading what the textgen generator emits. The
 /// generator only speaks strings the validator accepts, so every odd sentence it
 /// produces is an over-acceptance seed. Reproduce with
 /// `cargo run --release --example probe_gen_quality`, which pairs each with a
