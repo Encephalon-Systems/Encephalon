@@ -66,6 +66,13 @@ path = "examples/lexi.rs"
 name = "generator"
 path = "examples/generator.rs"
 
+# Lexi's conversational REPL on the DEFAULT feature set — the entry point that
+# uses memory + concepts + reasoning + planning together, and the only one that
+# persists the long-term store across runs. No `ml`: all four are main-path.
+[[example]]
+name = "lexi_chat"
+path = "examples/lexi_chat.rs"
+
 # The dedicated ML trainer. `required-features` keeps it out of the default
 # build/test entirely — it only compiles under `cargo run --example ml_grammar
 # --features ml`. The model code lives in src/ml/ and is pulled in via #[path],

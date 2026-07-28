@@ -127,3 +127,36 @@ fn ordinary_turns_still_reach_the_normal_pipeline() {
     assert!(!r.is_empty());
     assert!(mind.memory().is_empty(), "small talk must not be captured");
 }
+
+/// A RELOADED fact must be reasoned over, not merely stored.
+///
+/// This is the property the REPL depends on and the one most easily broken:
+/// `Mind::load` has to fold the store into the concept graph, because reasoning
+/// reads the graph, not memory. If it only read the facts back, a restarted
+/// Lexi would list what it knows and still answer "I don't know either way".
+#[test]
+fn a_reloaded_fact_is_reasoned_over_in_the_next_session() {
+    use lexicon_grammaticae::memory::{save, LongTermMemory};
+
+    let mut path = std::env::temp_dir();
+    path.push(format!("lexi_mind_reload_{}.tsv", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+
+    // "Session one": teach and persist.
+    let mut store = LongTermMemory::new();
+    store.remember(Fact::new("gizmo", Relation::IsA, "dog"));
+    save(&store, &path).expect("save");
+
+    // "Session two": a brand-new Mind built only from the file.
+    let mind = Mind::load(&path).expect("load");
+    assert_eq!(mind.memory().len(), 1);
+
+    let verdict = mind.reasoner().is_a("gizmo", "animal");
+    assert!(
+        verdict.is_yes(),
+        "a reloaded fact must be inferentially live, got {verdict:?}"
+    );
+    assert!(verdict.explain().contains("dog"), "{}", verdict.explain());
+
+    let _ = std::fs::remove_file(&path);
+}
