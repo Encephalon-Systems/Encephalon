@@ -972,12 +972,17 @@ fn main() {
         // Handle voice commands
         if VOICE.is_available() {
             if input == ":voice" {
-                if let Ok(mut memory) = MEMORY.lock() {
+                // Compute the message under the lock, then release it: speak()
+                // locks MEMORY itself to read the rate/pitch, and the mutex is
+                // not reentrant, so speaking with the guard alive self-deadlocks.
+                let spoken = MEMORY.lock().ok().map(|mut memory| {
                     memory.toggle_voice();
                     let status = if memory.voice_enabled { "enabled" } else { "disabled" };
-                    let msg = format!("Voice {}.", status);
+                    (format!("Voice {}.", status), memory.voice_enabled)
+                });
+                if let Some((msg, enabled)) = spoken {
                     println!("{}", format!("🤖 Lexi: {}", msg).cyan().bold());
-                    if memory.voice_enabled {
+                    if enabled {
                         VOICE.speak(&msg);
                     }
                 }
@@ -988,11 +993,15 @@ fn main() {
                 let parts: Vec<&str> = input.split_whitespace().collect();
                 if parts.len() == 2 {
                     if let Ok(rate) = parts[1].parse::<f32>() {
-                        if let Ok(mut memory) = MEMORY.lock() {
+                        // Release the lock before speaking — see :voice above.
+                        let spoken = MEMORY.lock().ok().map(|mut memory| {
                             memory.set_voice_rate(rate);
                             let msg = format!("Speaking rate set to {:.1}", memory.voice_rate);
+                            (msg, memory.voice_enabled)
+                        });
+                        if let Some((msg, enabled)) = spoken {
                             println!("{}", format!("🤖 Lexi: {}", msg).cyan().bold());
-                            if memory.voice_enabled {
+                            if enabled {
                                 VOICE.speak(&msg);
                             }
                         }
@@ -1005,11 +1014,14 @@ fn main() {
                 let parts: Vec<&str> = input.split_whitespace().collect();
                 if parts.len() == 2 {
                     if let Ok(pitch) = parts[1].parse::<i32>() {
-                        if let Ok(mut memory) = MEMORY.lock() {
+                        // Release the lock before speaking — see :voice above.
+                        let spoken = MEMORY.lock().ok().map(|mut memory| {
                             memory.set_voice_pitch(pitch - 50);
-                            let msg = format!("Voice pitch set to {}", pitch);
+                            (format!("Voice pitch set to {}", pitch), memory.voice_enabled)
+                        });
+                        if let Some((msg, enabled)) = spoken {
                             println!("{}", format!("🤖 Lexi: {}", msg).cyan().bold());
-                            if memory.voice_enabled {
+                            if enabled {
                                 VOICE.speak(&msg);
                             }
                         }
@@ -1065,10 +1077,12 @@ fn main() {
                 let msg = format!("I have exactly {} grammar patterns loaded.", count);
                 println!("{}", format!("🤖 Lexi: {}", msg).cyan().bold());
                 if VOICE.is_available() {
-                    if let Ok(memory) = MEMORY.lock() {
-                        if memory.voice_enabled {
-                            VOICE.speak(&msg);
-                        }
+                    // Release the lock before speaking — see :voice above.
+                    let should_speak = MEMORY.lock()
+                        .map(|m| m.voice_enabled)
+                        .unwrap_or(false);
+                    if should_speak {
+                        VOICE.speak(&msg);
                     }
                 }
                 continue;
