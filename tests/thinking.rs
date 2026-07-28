@@ -205,3 +205,28 @@ fn singulars_ending_in_s_are_not_mangled() {
     let r = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Is a lens a tool?").to_lowercase();
     assert!(r.starts_with("yes"), "an s-final singular must survive lookup: {r}");
 }
+
+/// Plural mapping must apply to EVERY concept route, not just is/are.
+/// It was added to the is/are route first, which left "what do humans and
+/// chimps have in common?" failing on concepts the engine plainly had — the
+/// singular form of the same question answered fine.
+#[test]
+fn relate_and_generalize_accept_plurals_too() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+        reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
+    };
+
+    assert!(ask(&mut ctx, &mut mind, "What do dogs and cats have in common?").contains("mammal"));
+    assert!(ask(&mut ctx, &mut mind, "How are wheels and vehicles related?").contains("part of"));
+    // ...and the singular form still agrees.
+    assert!(ask(&mut ctx, &mut mind, "What do a dog and a cat have in common?").contains("mammal"));
+
+    // Taught concepts, asked in the plural.
+    ask(&mut ctx, &mut mind, "Remember that a human is a primate.");
+    ask(&mut ctx, &mut mind, "Remember that a chimp is a primate.");
+    let r = ask(&mut ctx, &mut mind, "What do humans and chimps have in common?");
+    assert!(r.contains("primate"), "{r}");
+}

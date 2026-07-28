@@ -147,6 +147,11 @@ pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
             .trim_end_matches(" connected")
             .trim();
         if let Some((a, b)) = pair(rest, &[" and ", " relate to ", " related to "]) {
+            // Same plural mapping as the is/are route: the taxonomy files
+            // singulars, so "how are wheels and vehicles related?" must reach
+            // the same concepts the singular question does.
+            let (a, b) = (concept_form(mind, a), concept_form(mind, b));
+            let (a, b) = (a.as_str(), b.as_str());
             return Some(match mind.reasoner().how_related(a, b) {
                 Some(path) if path.is_empty() => format!("{a} and {b} are the same thing."),
                 Some(path) => format!("{}.", path.explain()),
@@ -162,6 +167,8 @@ pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
             .trim_end_matches(" share")
             .trim();
         if let Some((a, b)) = pair(rest, &[" and "]) {
+            let (a, b) = (concept_form(mind, a), concept_form(mind, b));
+            let (a, b) = (a.as_str(), b.as_str());
             return Some(match mind.reasoner().generalize(a, b) {
                 Some(c) => format!("Both {a} and {b} are kinds of {c}."),
                 None => format!("I can't see anything {a} and {b} have in common."),

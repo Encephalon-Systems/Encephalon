@@ -177,7 +177,35 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
             facts.push(f);
         }
     }
-    Ok(LongTermMemory::from_facts(facts))
+    Ok(LongTermMemory::from_facts(facts.into_iter().map(migrate).collect()))
+}
+
+/// Upgrade a fact written by an older parse.
+///
+/// Naming used to be stored against the whole possessive PHRASE — "my mother's
+/// name" has_property "jovetta" — which is the wrong shape and unreachable,
+/// since the query asks about the possessor. Rewriting on load means an
+/// existing store keeps working instead of silently holding facts that can
+/// never be recalled.
+///
+/// The name's original capitalisation cannot be recovered (the old writer had
+/// already lowercased it), so it stays as stored; re-teaching restores it.
+fn migrate(f: Fact) -> Fact {
+    if f.relation != Relation::HasProperty {
+        return f;
+    }
+    let Some(possessor) = f
+        .subject
+        .strip_suffix("'s name")
+        .or_else(|| f.subject.strip_suffix("s' name"))
+    else {
+        return f;
+    };
+    let possessor = possessor.trim();
+    if possessor.is_empty() {
+        return f;
+    }
+    Fact { subject: possessor.to_string(), relation: Relation::HasName, ..f }
 }
 
 /// Write the store, creating parent directories as needed.

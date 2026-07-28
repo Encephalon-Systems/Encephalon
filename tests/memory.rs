@@ -300,3 +300,28 @@ fn possessive_names_are_taught_about_the_person_and_can_be_asked_back() {
     assert_eq!(mem.recall_one("user", &Relation::HasName).unwrap().object, "Joey");
     assert!(say(&mut ctx, &mut mem, "What is my name?").contains("Joey"));
 }
+
+/// A store written by the older parse held naming facts against the whole
+/// possessive PHRASE, which the query side cannot reach. Loading must upgrade
+/// them, or an existing store silently holds facts that can never be recalled.
+#[test]
+fn a_legacy_possessive_name_fact_is_migrated_on_load() {
+    let path = scratch("migrate");
+    fs::write(
+        &path,
+        "# Lexi\n\n<!-- lexi-memory v2 -->\n\n| Subject | Relation | Object | Confidence | Learned |\n\
+         | --- | --- | --- | --- | --- |\n\
+         | my mother's name | has_property | jovetta | 1.000 | 1785266019 |\n\
+         | coffee | has_property | bitter | 1.000 | 1785266019 |\n",
+    )
+    .unwrap();
+
+    let m = load(&path).expect("load");
+    // Rewritten as a fact about the person, under HasName.
+    let f = m.recall_one("my mother", &Relation::HasName).expect("should be migrated");
+    assert_eq!(f.object, "jovetta");
+    assert!(m.recall("my mother's name").is_empty(), "the phrase-subject is gone");
+    // An ordinary property fact is left alone.
+    assert_eq!(m.recall_one("coffee", &Relation::HasProperty).unwrap().object, "bitter");
+    let _ = fs::remove_file(&path);
+}
