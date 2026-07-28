@@ -19,6 +19,10 @@ use lexicon_grammaticae::{Lexicon, Validator};
 
 use super::tag_id;
 
+/// Longest prose sentence (in whitespace tokens) worth learning a skeleton from.
+/// Comfortably above the sampler's ceiling so nothing generatable is lost.
+pub const MAX_SENTENCE_LEN: usize = 24;
+
 /// The required-slot POS sequence of every standalone declarative pattern, as
 /// token-id sequences, deduplicated. Optional slots are dropped (a pattern still
 /// matches without them) and composition sub-patterns are skipped (they are not
@@ -67,19 +71,26 @@ pub fn skeletons(lexicon: &Lexicon) -> Vec<Vec<usize>> {
 pub fn skeletons_from_sentences<I, S>(
     validator: &Validator,
     sentences: I,
-) -> (Vec<Vec<usize>>, usize, usize)
+) -> (Vec<Vec<usize>>, usize, usize, usize)
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let mut seen: HashSet<Vec<usize>> = HashSet::new();
+    let mut counts: HashSet<Vec<usize>> = HashSet::new();
     let mut input_seen: HashSet<String> = HashSet::new();
     let mut out: Vec<Vec<usize>> = Vec::new();
     let (mut n_valid, mut n_tagged) = (0usize, 0usize);
 
     for s in sentences {
         let s = s.as_ref();
-        if s.split_whitespace().count() < 2 || !input_seen.insert(s.to_string()) {
+        let len = s.split_whitespace().count();
+        // Skip very long sentences. Two reasons, and the second is the one that
+        // matters in practice: the sampler never emits more than ~14 tags, so a
+        // 60-token skeleton can never be generated and only adds noise; and
+        // `is_valid` on a long multi-clause sentence is where the recursive
+        // clause checker is slowest, which made folding in a corpus take longer
+        // than the entire training run that followed it.
+        if len < 2 || len > MAX_SENTENCE_LEN || !input_seen.insert(s.to_string()) {
             continue;
         }
         let tags = validator.get_tags(s);
@@ -96,9 +107,15 @@ where
         if seq.len() < 2 {
             continue;
         }
-        if seen.insert(seq.clone()) {
+        // Deduplicated. Weighting these by corpus frequency, and oversampling
+        // them to ~half the training set, was tried and MEASURED WORSE: clause
+        // rate 81% -> 62%, overall validated 64% -> 42%. Prose skeletons are
+        // longer and more varied than the catalogue's, and a CONTEXT-order
+        // n-gram cannot represent that structure — it just produces incoherent
+        // fragments. See the note in mod.rs.
+        if counts.insert(seq.clone()) {
             out.push(seq);
         }
     }
-    (out, n_valid, n_tagged)
+    (out, n_valid, n_tagged, counts.len())
 }

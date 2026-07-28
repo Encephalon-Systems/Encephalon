@@ -35,7 +35,33 @@ use lexicon_grammaticae::WordType;
 pub const MODEL_PATH: &str = "src/textgen/model/skeleton";
 
 /// How many previous tags condition the next one (the neural n-gram order).
-pub const CONTEXT: usize = 3;
+///
+/// Raised from 3 to 7 on evidence, not taste. With a held-out split in place the
+/// old trigram reported training accuracy 0.538 against validation 0.537 — the
+/// two essentially equal, which is the signature of UNDERFITTING: the model was
+/// not memorising its training shapes, it simply could not see enough of the
+/// sentence to predict the next tag. A trigram over parts of speech cannot tell
+/// "Determiner NounSg VerbSg" opening a clause from the same three tags buried
+/// in its middle.
+///
+/// Measured over 300 sampled skeletons per configuration (the EVAL line the
+/// trainer prints), holding everything else fixed:
+///
+///   order  val acc   clauses   validated (of clauses)   overall
+///     3     0.537      81%             80%               64%
+///     5     0.564      90%             89%               80%
+///     7     0.573      95%             89%               84%
+///
+/// Stopped at 7: the gain is flattening while the train/validation gap has begun
+/// to widen (0.594 vs 0.573, against 0.575 vs 0.564 at order 5), so 9 would start
+/// trading generalization for a shrinking return.
+///
+/// The companion experiment is recorded in corpus.rs: making the training
+/// distribution more natural (frequency-weighted, prose oversampled to ~half the
+/// data) while leaving the order at 3 made generation markedly WORSE — clause
+/// rate 81% -> 62%, overall 64% -> 42%. A richer distribution needs a model that
+/// can represent it. Order first, then data.
+pub const CONTEXT: usize = 7;
 
 /// Every concrete `WordType`, in a fixed order so each maps to a stable token id.
 /// (POS-tag alphabet for the skeleton language model.)

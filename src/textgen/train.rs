@@ -35,7 +35,13 @@ pub struct EpochReport {
     pub epoch: usize,
     pub loss: f32,
     pub acc: f32,
+    /// Next-tag accuracy on held-out skeletons — shapes the model never trained
+    /// on. `None` only when the dataset was too small to split.
+    pub val_acc: Option<f32>,
 }
+
+/// Fraction of skeletons held out to measure generalization.
+const VAL_FRACTION: f32 = 0.15;
 
 /// One-hot a context window of `CONTEXT` token ids into an `INPUT_DIM` row.
 fn encode_ctx(ctx: &[usize; CONTEXT]) -> Vec<f32> {
@@ -85,7 +91,19 @@ where
         .with_weight_decay(Some(WeightDecayConfig::new(1e-4)))
         .init();
 
-    let (xs, ys) = make_pairs(skeletons);
+    // Hold out whole SKELETONS, not individual (context -> next-tag) pairs. A
+    // pair-level split would leak: the same sequence would contribute pairs to
+    // both sides, and the model could score well on validation by memorising
+    // shapes it had already seen. Splitting by sequence means validation
+    // accuracy measures what we actually care about — whether the model
+    // generalizes to sentence structures it has never encountered.
+    let mut idx: Vec<usize> = (0..skeletons.len()).collect();
+    idx.shuffle(&mut rand::thread_rng());
+    let n_val = ((skeletons.len() as f32 * VAL_FRACTION) as usize).min(skeletons.len() / 2);
+    let val_set: Vec<Vec<usize>> = idx[..n_val].iter().map(|&i| skeletons[i].clone()).collect();
+    let train_set: Vec<Vec<usize>> = idx[n_val..].iter().map(|&i| skeletons[i].clone()).collect();
+
+    let (xs, ys) = make_pairs(&train_set);
     let n = ys.len();
     // Full tensor for the per-epoch accuracy eval; `xs` stays around so the
     // mini-batch loop can gather rows without slicing tensors.
@@ -101,8 +119,17 @@ where
     let mut rng = rand::thread_rng();
     let mut cur_lr = lr;
 
+    // Validation tensor, built once.
+    let (vxs, vys) = make_pairs(&val_set);
+    let val_x = (!vys.is_empty()).then(|| {
+        Tensor::<TrainBackend, 2>::from_data(
+            TensorData::new(vxs, [vys.len(), INPUT_DIM]),
+            &device,
+        )
+    });
+
     let mut best_model = model.valid();
-    let mut best_acc = f32::NEG_INFINITY;
+    let mut best_score = f32::NEG_INFINITY;
     let mut stale = 0usize;
 
     for epoch in 1..=epochs {
@@ -135,8 +162,17 @@ where
         let loss_value = loss_sum / batches.max(1) as f32;
 
         let acc = accuracy(&model.forward(x.clone()), &ys);
-        if acc > best_acc {
-            best_acc = acc;
+        let val_acc = val_x
+            .as_ref()
+            .map(|vx| accuracy(&model.forward(vx.clone()), &vys));
+
+        // Select the checkpoint on VALIDATION accuracy when we have it. Keying
+        // on training accuracy — as this did before — rewards memorising the
+        // training shapes, which is exactly the wrong objective for a model
+        // whose job is to generate NEW ones.
+        let score = val_acc.unwrap_or(acc);
+        if score > best_score {
+            best_score = score;
             best_model = model.valid();
             stale = 0;
         } else {
@@ -145,7 +181,7 @@ where
                 cur_lr *= 0.5;
             }
         }
-        on_epoch(EpochReport { epoch, loss: loss_value, acc });
+        on_epoch(EpochReport { epoch, loss: loss_value, acc, val_acc });
     }
 
     best_model

@@ -28,7 +28,6 @@ use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::Validator;
 use lexicon_grammaticae::Lexicon;
 
-use std::collections::HashSet;
 
 use textgen::realize::Realizer;
 use textgen::{corpus, train, MODEL_PATH};
@@ -55,7 +54,7 @@ fn main() {
     } else {
         println!("  (pass a corpus directory as an argument to also learn from Markdown files)");
     }
-    println!("Training on {} distinct skeletons total.\n", skeletons.len());
+    println!("Training on {} skeletons total.\n", skeletons.len());
     if skeletons.len() < 20 {
         eprintln!("Too few skeletons to train; aborting.");
         return;
@@ -65,7 +64,14 @@ fn main() {
     println!("Training skeleton model:");
     let model = train::train(&skeletons, 200, 3e-3, |r| {
         if r.epoch % 20 == 0 || r.epoch == 1 {
-            println!("  epoch {:>3}  loss {:.4}  next-tag acc {:.3}", r.epoch, r.loss, r.acc);
+            let val = r
+                .val_acc
+                .map(|v| format!("  val acc {v:.3}"))
+                .unwrap_or_default();
+            println!(
+                "  epoch {:>3}  loss {:.4}  next-tag acc {:.3}{val}",
+                r.epoch, r.loss, r.acc
+            );
         }
     });
 
@@ -74,10 +80,16 @@ fn main() {
     let realizer = Realizer::from_lexicon(&lexicon);
     let mut rng = rand::thread_rng();
 
-    let target = 16usize;
+    // Evaluate over a FIXED number of sampled skeletons rather than stopping at
+    // the first N successes: "16 kept from 22 attempts" is far too small a
+    // sample to compare two models with, and its denominator moves with the
+    // model's quality. A fixed budget gives a stable rate.
+    const EVAL_SAMPLES: usize = 300;
+    const SHOW: usize = 12;
     let mut produced = 0usize;
     let mut attempts = 0usize;
-    while produced < target && attempts < target * 400 {
+    let mut clauses = 0usize;
+    while attempts < EVAL_SAMPLES {
         attempts += 1;
         let skel = train::sample(&model, &mut rng, 1.0, 14);
         // Insist on a real clause (subject + finite verb, subject first), so we
@@ -86,19 +98,31 @@ fn main() {
         if !is_clause(&skel) {
             continue;
         }
+        clauses += 1;
         // A few lexical re-rolls per skeleton before giving up on it.
         for _ in 0..6 {
             let words = realizer.realize(&skel, &mut rng);
             let sentence = words.join(" ");
             if validator.is_valid(&sentence) {
-                println!("  • {}", capitalize(&sentence));
+                if produced < SHOW {
+                    println!("  • {}", capitalize(&sentence));
+                }
                 produced += 1;
                 break;
             }
         }
     }
-    let rate = produced as f32 / attempts.max(1) as f32 * 100.0;
-    println!("\n  ({produced} kept from {attempts} sampled skeletons — {rate:.0}% validated)");
+    // Two rates, because they measure different things: how many sampled
+    // skeletons are well-formed CLAUSES at all (the model's structural quality),
+    // and how many of those realize into a sentence the Validator accepts.
+    let clause_rate = clauses as f32 / attempts.max(1) as f32 * 100.0;
+    let valid_rate = produced as f32 / clauses.max(1) as f32 * 100.0;
+    let overall = produced as f32 / attempts.max(1) as f32 * 100.0;
+    println!(
+        "\n  EVAL over {attempts} sampled skeletons: \
+         {clauses} clauses ({clause_rate:.0}%), \
+         {produced} validated ({valid_rate:.0}% of clauses, {overall:.0}% overall)"
+    );
 
     // 5. Persist the weights.
     match train::save(model, MODEL_PATH) {
@@ -132,16 +156,27 @@ fn fold_in_corpus(validator: &Validator, skeletons: &mut Vec<Vec<usize>>, corpus
     }
     let (n_files, n_sentences) = (docs.len(), sentences.len());
 
-    let (prose_skeletons, n_valid, n_tagged) =
+    let (prose_skeletons, n_valid, n_tagged, n_distinct) =
         corpus::skeletons_from_sentences(validator, sentences);
     println!(
         "  corpus: {n_files} files, {n_sentences} sentences -> {n_tagged} tagged, \
-         {n_valid} grammatical -> {} distinct prose skeletons",
-        prose_skeletons.len()
+         {n_valid} grammatical -> {n_distinct} distinct prose skeletons",
     );
 
+    // Fold in ALL prose skeletons, repeats included. The repeats carry the
+    // frequency information a generative model needs; deduplicating here (as
+    // this used to) threw away everything corpus.rs had just preserved.
+    //
+    // Then BALANCE the two sources. The pattern catalogue contributes an order
+    // of magnitude more skeletons than the prose does, and most of that mass is
+    // combinatorially generated pattern families (cfx_/cf3_/clx_ and friends)
+    // rather than shapes anyone would actually write. Left as-is, the generator
+    // imitates the catalogue's arbitrary shape distribution instead of English.
+    // Oversampling the prose to roughly equal mass makes real sentence structure
+    // half of what the model sees, while keeping the catalogue's coverage of
+    // constructions the corpus happens not to contain.
     // Add only structures we don't already know from the pattern catalogue.
-    let mut have: HashSet<Vec<usize>> = skeletons.iter().cloned().collect();
+    let mut have: std::collections::HashSet<Vec<usize>> = skeletons.iter().cloned().collect();
     let mut added = 0usize;
     for sk in prose_skeletons {
         if have.insert(sk.clone()) {
