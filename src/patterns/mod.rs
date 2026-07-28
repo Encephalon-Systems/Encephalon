@@ -257,6 +257,7 @@ mod gap_closers;
 mod gap_closers2;
 mod predicate_complements;
 mod wh_infinitive_complements;
+mod possessive_proper_predicates;
 mod wh_subject_questions;
 mod heading_fragments;
 
@@ -565,6 +566,8 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     predicate_complements::load(lexicon);
     // "know how to <VP>" where the infinitive takes its own complement.
     wh_infinitive_complements::load(lexicon);
+    // Possessive subject + copula + proper-noun predicate ("my mother's name is X").
+    possessive_proper_predicates::load(lexicon);
     wh_subject_questions::load(lexicon);
 
     // Log-mined heading/NP fragments (coordinated bare nouns, gerund titles,

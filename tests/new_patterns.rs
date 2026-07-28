@@ -1165,3 +1165,49 @@ fn wh_infinitive_complements_validate_and_keep_agreement() {
         );
     }
 }
+
+/// "My mother's name is Jovetta." — a possessive subject with a PROPER NOUN
+/// predicate.
+///
+/// The symptom pointed at vocabulary, not structure: "...is Mary" validated
+/// while "...is Jovetta" did not, which looks like an unknown name. It wasn't.
+/// Jovetta resolves ProperNoun and works everywhere else; Mary only succeeded
+/// because a common first name also carries a NOUN reading with a pattern
+/// behind it. The frame was blocked for every name the lexicon does not ship.
+#[test]
+fn possessive_subjects_take_a_proper_noun_predicate() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    for s in [
+        "My mother's name is Jovetta.",
+        "My mother's name is Jovetta Smith.",
+        "My dear mother's name is Jovetta.",
+        "My mother's full name is Jovetta.",
+        "The dog's name is Rex.",
+        "His father's name is Rex.",
+        "My mother's friend is Jovetta.",
+        "My brother's names are Jovetta and Rex.",
+        // A shipped name must keep working, and so must the predicate types
+        // that already did.
+        "My mother's name is Mary.",
+        "My mother's name is a secret.",
+        "His brother's car is red.",
+    ] {
+        assert!(
+            matches!(v.validate(s).result, ValidationResult::Valid),
+            "should validate: {s:?} (tags={:?})",
+            v.validate(s).tags
+        );
+    }
+
+    // Adding a frame can only widen what matches, so the near-misses must stay
+    // rejected: no copula, and no predicate.
+    for s in ["My mother's name Jovetta.", "My mother's is Jovetta."] {
+        assert!(
+            !matches!(v.validate(s).result, ValidationResult::Valid),
+            "should NOT validate: {s:?} (tags={:?})",
+            v.validate(s).tags
+        );
+    }
+}
