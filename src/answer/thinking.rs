@@ -16,6 +16,7 @@
 // keep the verdict three-valued.
 
 use super::mind::Mind;
+use crate::lexicon::irregular_singular_of;
 use crate::planning::knowledge::plan_to_settle;
 
 /// Strip a question wrapper, returning what follows.
@@ -38,6 +39,64 @@ fn bare(s: &str) -> &str {
     s.trim()
 }
 
+/// Candidate singulars for a possibly-plural word, most likely first.
+///
+/// Only the REGULAR rules; irregulars come from the lexicon's own table.
+fn regular_singulars(w: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(stem) = w.strip_suffix("ies") {
+        out.push(format!("{stem}y"));
+    }
+    for suffix in ["ses", "xes", "zes", "ches", "shes"] {
+        if let Some(stem) = w.strip_suffix(suffix) {
+            out.push(format!("{stem}{}", &suffix[..suffix.len() - 2]));
+        }
+    }
+    if let Some(stem) = w.strip_suffix('s') {
+        if !stem.is_empty() {
+            out.push(stem.to_string());
+        }
+    }
+    out
+}
+
+/// The form of a word the concept graph actually files things under.
+///
+/// The taxonomy stores singulars ("dog", not "dogs"), so a plural question has
+/// to be mapped before it can be looked up — otherwise "are dogs animals?"
+/// misses a concept the engine plainly has.
+///
+/// Candidates are TRIED AGAINST THE GRAPH rather than applied blindly, because
+/// naive de-pluralisation mangles ordinary words: "gas" would become "ga" and
+/// "lens" would become "len". The word as given wins if the graph knows it, so
+/// a singular is never damaged, and the fallback only strips an "s" when the
+/// word actually ends in one — which keeps concepts the graph has not heard of
+/// (a plural the user just taught) working too.
+fn concept_form(mind: &Mind, w: &str) -> String {
+    let w = bare(w).trim().to_lowercase();
+    if w.is_empty() || mind.graph().knows(&w) {
+        return w;
+    }
+    if let Some(sg) = irregular_singular_of(&w) {
+        if mind.graph().knows(sg) {
+            return sg.to_string();
+        }
+    }
+    let candidates = regular_singulars(&w);
+    for c in &candidates {
+        if mind.graph().knows(c) {
+            return c.clone();
+        }
+    }
+    // Nothing is known either way. Return the word AS TYPED rather than a
+    // guessed singular: a de-pluralised form is never likelier to be right than
+    // what the user wrote, and guessing here is exactly what turns "gas" into
+    // "ga". The verdict is Unknown in this branch regardless, so a guess could
+    // only add a way to be wrong. (The irregular table is safe, being an
+    // explicit list, so it still applies.)
+    irregular_singular_of(&w).map(str::to_string).unwrap_or(w)
+}
+
 /// Split "X and Y" / "X to Y" into two concepts.
 fn pair<'a>(s: &'a str, seps: &[&str]) -> Option<(&'a str, &'a str)> {
     for sep in seps {
@@ -56,11 +115,25 @@ fn pair<'a>(s: &'a str, seps: &[&str]) -> Option<(&'a str, &'a str)> {
 pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
     let s = lower.trim().trim_end_matches(['.', '!', '?']).trim();
 
-    // ---- is X a Y? --------------------------------------------------------
+    // ---- is X a Y? / are Xs Ys? -------------------------------------------
     if let Some(rest) = after(s, &["is ", "are "]) {
+        // Singular, with an article on the predicate: "is a dog an animal?"
         if let Some((subject, category)) = pair(rest, &[" a ", " an ", " kind of "]) {
-            let verdict = mind.reasoner().is_a(bare(subject), category);
+            let verdict = mind
+                .reasoner()
+                .is_a(&concept_form(mind, subject), &concept_form(mind, category));
             return Some(verdict.explain());
+        }
+        // Bare plural, which carries no article at all: "are dogs animals?".
+        // Two words is the whole pattern — anything longer is a different kind
+        // of question and should fall through rather than be guessed at.
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        if words.len() == 2 {
+            let subject = concept_form(mind, words[0]);
+            let category = concept_form(mind, words[1]);
+            if !subject.is_empty() && !category.is_empty() {
+                return Some(mind.reasoner().is_a(&subject, &category).explain());
+            }
         }
     }
 

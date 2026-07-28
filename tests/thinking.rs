@@ -160,3 +160,48 @@ fn a_reloaded_fact_is_reasoned_over_in_the_next_session() {
 
     let _ = std::fs::remove_file(&path);
 }
+
+/// Plural questions must reach the same concepts as singular ones — the
+/// taxonomy files things under singulars, so "are dogs animals?" would
+/// otherwise miss a concept the engine plainly has.
+#[test]
+fn plural_questions_resolve_to_the_same_concepts_as_singular_ones() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+        reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
+    };
+
+    // Regular plural, and the singular it must agree with.
+    assert!(ask(&mut ctx, &mut mind, "Are dogs animals?").starts_with("yes"));
+    assert!(ask(&mut ctx, &mut mind, "Is a dog an animal?").starts_with("yes"));
+    // Irregular plural, via the lexicon's own table.
+    assert!(ask(&mut ctx, &mut mind, "Are wolves animals?").starts_with("yes"));
+    // -ses, which a bare "strip one s" rule would get wrong.
+    assert!(ask(&mut ctx, &mut mind, "Are buses vehicles?").starts_with("yes"));
+
+    // A taught concept works in the plural too.
+    ask(&mut ctx, &mut mind, "Remember that a gizmo is a dog.");
+    let r = ask(&mut ctx, &mut mind, "Are gizmos animals?");
+    assert!(r.starts_with("yes"), "{r}");
+    assert!(r.contains("dog"), "should carry its derivation: {r}");
+
+    // Unknown stays unknown rather than becoming a false yes.
+    assert!(ask(&mut ctx, &mut mind, "Are blorptangles animals?").contains("don't know"));
+}
+
+/// De-pluralisation must never damage a singular that merely ends in "s".
+/// Stripping blindly would turn "gas" into "ga" and "lens" into "len".
+#[test]
+fn singulars_ending_in_s_are_not_mangled() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+
+    // Teach a fact about a concept whose name ends in "s", then ask about it.
+    // If the lookup mangled the word, the taught fact would be unreachable.
+    reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Remember that a lens is a tool.");
+    let r = reply_with_mind(&mut ctx, &mut mind, &lex, &v, "Is a lens a tool?").to_lowercase();
+    assert!(r.starts_with("yes"), "an s-final singular must survive lookup: {r}");
+}
