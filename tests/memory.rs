@@ -261,3 +261,42 @@ fn ordinary_conversation_is_not_captured_as_memory() {
     }
     assert!(mem.is_empty(), "nothing should be stored without an explicit cue: {:?}", mem.facts());
 }
+
+/// "<X>'s name is <Y>" must become a fact ABOUT X, and be askable back.
+///
+/// The generic " is " form fired first and stored the whole possessive phrase
+/// as the subject — "my mother's name" has_property "jovetta" — which is both
+/// the wrong shape and unreachable, since nobody asks about "my mother's name"
+/// as an entity. It could be taught and never recalled.
+#[test]
+fn possessive_names_are_taught_about_the_person_and_can_be_asked_back() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let mut ctx = Context::new();
+    let mut mem = LongTermMemory::new();
+    let mut say = |ctx: &mut Context, mem: &mut LongTermMemory, s: &str| {
+        reply_with_memory(ctx, mem, &lex, &v, s)
+    };
+
+    say(&mut ctx, &mut mem, "Remember that my mother's name is Jovetta.");
+
+    // The fact is about the PERSON, under HasName — not the phrase.
+    let f = mem
+        .recall_one("my mother", &Relation::HasName)
+        .expect("should be filed under the possessor");
+    assert_eq!(f.object, "Jovetta", "a name keeps its capitalisation");
+    assert!(mem.recall("my mother's name").is_empty(), "not the whole phrase");
+
+    // ...and it can be asked back.
+    let answer = say(&mut ctx, &mut mem, "What is my mother's name?");
+    assert!(answer.contains("Jovetta"), "{answer}");
+
+    // A possessor we know nothing about says so.
+    let unknown = say(&mut ctx, &mut mem, "What is my father's name?");
+    assert!(unknown.to_lowercase().contains("don't know"), "{unknown}");
+
+    // The plain "my name is X" route keeps its capitalisation too.
+    say(&mut ctx, &mut mem, "My name is Joey.");
+    assert_eq!(mem.recall_one("user", &Relation::HasName).unwrap().object, "Joey");
+    assert!(say(&mut ctx, &mut mem, "What is my name?").contains("Joey"));
+}

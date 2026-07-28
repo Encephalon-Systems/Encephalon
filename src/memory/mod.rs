@@ -126,6 +126,22 @@ impl Fact {
         }
     }
 
+    /// A naming fact, preserving the NAME's capitalisation.
+    ///
+    /// `new` lowercases both endpoints, which is right for concepts — casing
+    /// must not split "Dog" from "dog" — but wrong for a person's name, which
+    /// is a value to be repeated back, not a key to be matched. The subject is
+    /// still normalised so lookup behaves.
+    pub fn naming(subject: &str, name: &str) -> Self {
+        Self {
+            subject: subject.trim().to_lowercase(),
+            relation: Relation::HasName,
+            object: name.trim().to_string(),
+            confidence: 1.0,
+            learned_at: now_secs(),
+        }
+    }
+
     pub fn with_confidence(mut self, c: f32) -> Self {
         self.confidence = c.clamp(0.0, 1.0);
         self

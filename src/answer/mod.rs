@@ -80,7 +80,7 @@ pub fn reply_with_mind(
 
     // Memory commands first — see the note above.
     let before = mind.memory().len();
-    if let Some(r) = recall::respond(mind.memory_mut(), &lower) {
+    if let Some(r) = recall::respond_with_original(mind.memory_mut(), &lower, input) {
         // A teach or forget turn changed memory; the graph is derived from it,
         // so bring it back into step. resync is cheap relative to a reply and
         // cannot drift, unlike unpicking individual edges.
@@ -105,7 +105,9 @@ pub fn reply_with_memory(
     input: &str,
 ) -> String {
     let lower = normalize(input);
-    if let Some(r) = recall::respond(memory, &lower) {
+    // The UNTOUCHED input goes through too, so a name keeps its capitalisation
+    // on this path exactly as it does via reply_with_mind.
+    if let Some(r) = recall::respond_with_original(memory, &lower, input) {
         return r;
     }
     reply_in_context(ctx, lexicon, validator, input)
