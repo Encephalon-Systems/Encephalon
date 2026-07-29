@@ -50,7 +50,7 @@ fn bare(s: &str) -> &str {
 /// "jovetta" — which is both the wrong shape and unreachable, since nobody
 /// asks about "my mother's name" as an entity. The natural fact is about the
 /// PERSON, so the possessor becomes the subject and the relation is HasName.
-fn parse_possessive_name(claim: &str, original: &str) -> Option<Fact> {
+pub(super) fn parse_possessive_name(claim: &str, original: &str) -> Option<Fact> {
     let at = claim.find("'s name is ").or_else(|| claim.find("s' name is "))?;
     let possessor = claim[..at].trim();
     if possessor.is_empty() {
@@ -72,18 +72,76 @@ fn parse_possessive_name(claim: &str, original: &str) -> Option<Fact> {
 /// Shared by the explicit "remember that ..." route and the implicit learning
 /// that picks facts out of ordinary statements, so both report a teach the same
 /// way — the user should not have to tell which route they hit.
-pub(super) fn store_and_report(memory: &mut LongTermMemory, fact: Fact) -> String {
+pub(super) fn store_and_report(
+    memory: &mut LongTermMemory,
+    fact: Fact,
+    original: &str,
+) -> String {
+    store_and_report_tagged(memory, fact, original, &[])
+}
+
+/// As `store_and_report`, but also told which words the RESOLVER called proper
+/// nouns. Position alone cannot tell a name from an ordinary word at the start
+/// of a sentence — "Jovetta and Brenda are a couple." was echoed back as
+/// "jovetta and Brenda" — and the tagger already knows the answer.
+pub(super) fn store_and_report_tagged(
+    memory: &mut LongTermMemory,
+    fact: Fact,
+    original: &str,
+    proper: &[String],
+) -> String {
     let clash = memory.conflict(&fact).map(|f| f.object.clone());
+    // Subjects are STORED lowercase and must stay that way — the concept graph
+    // keys on them, so capitalising "dogs" to "Dogs" would stop "is a dog an
+    // animal?" ever meeting what was taught. Casing is a presentation concern,
+    // recovered from what the user actually typed.
+    let said = restore_caps(&fact.subject, original, proper);
+    let echo = phrase_fact_as(&fact, &said);
     match memory.remember(fact.clone()) {
-        Learned::AlreadyKnown => format!("I already knew that {}.", fact.to_sentence()),
+        Learned::AlreadyKnown => format!("I already knew that {echo}."),
         Learned::Updated(old) => match clash {
             Some(_) => format!(
                 "Noted — I had {} as {}, and I've updated it to {}.",
-                old.subject, old.object, fact.object
+                restore_caps(&old.subject, original, proper),
+                old.object,
+                fact.object
             ),
-            None => format!("Noted: {}.", fact.to_sentence()),
+            None => format!("Noted: {echo}."),
         },
-        Learned::Stored => format!("Noted: {}.", fact.to_sentence()),
+        Learned::Stored => format!("Noted: {echo}."),
+    }
+}
+
+/// Put back the capitals the user typed, for a subject that is stored folded.
+///
+/// Only words capitalised AWAY FROM the start of the input count: a
+/// sentence-initial capital says nothing about whether the word is a name
+/// ("Dogs are animals" is not about a Dogs), while "Remember that Jovetta and
+/// Brenda ..." marks both names unambiguously.
+fn restore_caps(stored: &str, original: &str, proper: &[String]) -> String {
+    let mut caps: std::collections::HashMap<String, &str> = std::collections::HashMap::new();
+    for (i, w) in original.split_whitespace().enumerate() {
+        let trimmed = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'');
+        if i > 0 && trimmed.chars().next().is_some_and(|c| c.is_uppercase()) {
+            caps.entry(trimmed.to_lowercase()).or_insert(trimmed);
+        }
+    }
+    stored
+        .split_whitespace()
+        .map(|w| match caps.get(w) {
+            Some(original_form) => (*original_form).to_string(),
+            None if proper.iter().any(|p| p == w) => title_case(w),
+            None => w.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn title_case(w: &str) -> String {
+    let mut c = w.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
     }
 }
 
@@ -103,31 +161,79 @@ pub(super) fn parse_fact(claim: &str) -> Option<Fact> {
         (" are part of ", Relation::PartOf),
         (" are ", Relation::IsA),
     ];
+    // Possession, kept as an open relation. "I have two mothers" is a plain
+    // fact about the speaker, and there was no form for it at all — even
+    // "remember that I have two mothers" was refused as unparseable.
+    for marker in [" have ", " has "] {
+        if let Some(at) = claim.find(marker) {
+            let subject = first_person_key(bare(claim[..at].trim()));
+            let object = claim[at + marker.len()..].trim();
+            if !subject.is_empty() && !object.is_empty() {
+                return Some(Fact::new(&subject, Relation::Other("has".into()), object));
+            }
+        }
+    }
     for (marker, relation) in FORMS {
         if let Some(at) = claim.find(marker) {
-            let subject = bare(claim[..at].trim());
-            let object = bare(claim[at + marker.len()..].trim());
+            let raw_subject = claim[..at].trim();
+            let raw_object = claim[at + marker.len()..].trim();
+            let subject = first_person_key(bare(raw_subject));
+            let object = bare(raw_object);
             if subject.is_empty() || object.is_empty() {
                 continue;
             }
-            // Facts are held about singular concepts, so the reasoner can chain
-            // them: stored as "dogs is-a animals", "is a gizmo an animal?" would
-            // never connect.
             if *marker == " are " || *marker == " are part of " {
-                let subject = singular(subject);
-                // With a plural subject there is no article to tell "are dogs"
-                // (a kind) from "are friendly" (a property) — the object's own
-                // plurality is the only signal available.
-                return Some(if *marker == " are " && !looks_plural(object) {
-                    Fact::new(&subject, Relation::HasProperty, object)
+                // A BARE plural is a kind, and is filed singular so the reasoner
+                // can chain it ("dogs are animals" must meet "is a dog an
+                // animal?"). A plural with a possessive or a determiner is a
+                // specific group and must NOT be collapsed: "my mothers" filed
+                // as "my mother" merges two people into one — and into whoever
+                // "my mother" already named.
+                let subject = if is_specific(raw_subject) {
+                    subject.clone()
                 } else {
+                    singular(&subject)
+                };
+                // Without an article there is nothing to tell "are dogs" (a
+                // kind) from "are friendly" (a property), so the object's own
+                // shape decides: an article or a plural means a kind.
+                let kind = *marker == " are part of "
+                    || looks_plural(object)
+                    || starts_with_article(raw_object);
+                return Some(if kind {
                     Fact::new(&subject, relation.clone(), &singular(object))
+                } else {
+                    Fact::new(&subject, Relation::HasProperty, object)
                 });
             }
-            return Some(Fact::new(subject, relation.clone(), object));
+            return Some(Fact::new(&subject, relation.clone(), object));
         }
     }
     None
+}
+
+/// Whether a noun phrase names a PARTICULAR thing rather than a kind — it is
+/// introduced by a possessive or a determiner ("my mothers", "those dogs").
+fn is_specific(raw: &str) -> bool {
+    matches!(
+        raw.split_whitespace().next().unwrap_or(""),
+        "my" | "our" | "your" | "his" | "her" | "their" | "its"
+            | "the" | "these" | "those" | "this" | "that"
+    )
+}
+
+fn starts_with_article(raw: &str) -> bool {
+    let w = raw.split_whitespace().next().unwrap_or("");
+    matches!(w, "a" | "an")
+}
+
+/// Facts the user states about themselves belong to the user entity, however
+/// they referred to themselves — "I have two mothers" is a fact about `user`.
+fn first_person_key(subject: &str) -> String {
+    match subject {
+        "i" | "me" | "myself" => USER.to_string(),
+        s => s.to_string(),
+    }
 }
 
 /// Whether a word looks like a plural noun, the only cue available for telling
@@ -158,6 +264,114 @@ fn singular(phrase: &str) -> String {
     p.strip_suffix('s').unwrap_or(p).to_string()
 }
 
+/// The key the user's own facts are filed under. "my name is Joey" stores a
+/// name for this entity, not for "Joey" or for "me".
+const USER: &str = "user";
+
+/// Resolve however the user referred to someone into the key it is stored
+/// under.
+///
+/// The user can be named three ways and they must all reach the same entity:
+/// the pronouns ("me", "myself", "I"), the literal key, and — the one that was
+/// missing — THE USER'S OWN NAME. Having told Lexi "my name is Joey", asking
+/// "what do you know about Joey?" got "I don't know anything about joey yet.",
+/// because the name was stored as a value and never treated as a way of
+/// referring back to its owner.
+fn resolve_subject(memory: &LongTermMemory, subject: &str) -> String {
+    let s = subject.trim().to_lowercase();
+    if matches!(s.as_str(), "me" | "myself" | "i" | "mine" | "my" | "user") {
+        return USER.to_string();
+    }
+    // The user's own name refers to the user.
+    if let Some(f) = memory.recall_one(USER, &Relation::HasName) {
+        if f.object.trim().eq_ignore_ascii_case(&s) {
+            return USER.to_string();
+        }
+    }
+    s
+}
+
+/// A subject as LEXI should say it back.
+///
+/// Facts are filed the way the user said them, so the store holds "user" and
+/// "my mother". Echoing those verbatim puts them in the wrong mouth: "I don't
+/// know my mother's name" is Lexi talking about ITS mother, and "user is named
+/// Joey" exposes an internal key. Everything Lexi says about a first-person
+/// subject has to shift person.
+fn speak_of(subject: &str) -> String {
+    if subject == USER {
+        return "you".to_string();
+    }
+    for (mine, yours) in [("my ", "your "), ("our ", "your ")] {
+        if let Some(rest) = subject.strip_prefix(mine) {
+            return format!("{yours}{rest}");
+        }
+    }
+    subject.to_string()
+}
+
+/// Render a fact for the user to read, in the second person where it is about
+/// them or theirs — "user is named Joey" is how it is stored, not how it should
+/// be said.
+pub fn phrase_fact(fact: &Fact) -> String {
+    phrase_fact_as(fact, &fact.subject)
+}
+
+/// As `phrase_fact`, but saying the subject the given way — used to put back
+/// capitals the store folded away.
+fn phrase_fact_as(fact: &Fact, subject: &str) -> String {
+    // "is a animal" — the stored phrase carries a fixed "a", but the object it
+    // is glued to decides the article.
+    let article_fixed = |phrase: String| -> String {
+        if phrase.ends_with(" a")
+            && fact.object.chars().next().is_some_and(|c| "aeiou".contains(c.to_ascii_lowercase()))
+        {
+            return format!("{}n", phrase);
+        }
+        phrase
+    };
+    if fact.subject == USER {
+        return match &fact.relation {
+            Relation::HasName => format!("your name is {}", fact.object),
+            // "you" takes the plural form: "you have", not "you has".
+            Relation::Other(r) if r == "has" => format!("you have {}", fact.object),
+            r => format!("you {} {}", plural_phrase(r), fact.object),
+        };
+    }
+    // "your mothers is a same sex couple" — a specific plural subject needs a
+    // plural copula, since only bare generics get filed singular. A COORDINATION
+    // is plural too however singular its parts read: "Jovetta and Brenda is a
+    // same sex couple" was the giveaway.
+    let verb = if is_plural_subject(&fact.subject) {
+        plural_phrase(&fact.relation)
+    } else {
+        fact.relation.phrase().to_string()
+    };
+    format!("{} {} {}", speak_of(subject), article_fixed(verb), fact.object)
+}
+
+fn last_word(s: &str) -> &str {
+    s.split_whitespace().last().unwrap_or(s)
+}
+
+/// Whether a stored subject takes a plural verb: a coordination ("Jovetta and
+/// Brenda") or a plural head ("my mothers").
+fn is_plural_subject(subject: &str) -> bool {
+    subject.split_whitespace().any(|w| w == "and") || looks_plural(last_word(subject))
+}
+
+/// The relation's phrase agreeing with a plural subject.
+fn plural_phrase(relation: &Relation) -> String {
+    match relation {
+        Relation::IsA => "are a".to_string(),
+        Relation::HasProperty => "are".to_string(),
+        Relation::PartOf => "are part of".to_string(),
+        Relation::HasName => "are named".to_string(),
+        Relation::Other(r) if r == "has" => "have".to_string(),
+        other => other.phrase().to_string(),
+    }
+}
+
 /// Handle a memory turn, or return None to let the normal pipeline run.
 pub fn respond(memory: &mut LongTermMemory, lower: &str) -> Option<String> {
     respond_with_original(memory, lower, lower)
@@ -182,7 +396,7 @@ pub fn respond_with_original(
                     .to_string(),
             );
         };
-        return Some(store_and_report(memory, fact));
+        return Some(store_and_report(memory, fact, original));
     }
 
     // "my name is X" is common enough to deserve its own route.
@@ -215,13 +429,18 @@ pub fn respond_with_original(
     ) {
         // Same normalisation as teaching, or a fact stored bare could never be
         // queried back with its article.
-        let subject = bare(subject);
-        let facts = memory.recall(subject);
+        let asked = bare(subject);
+        let key = resolve_subject(memory, asked);
+        let facts = memory.recall(&key);
         if facts.is_empty() {
-            return Some(format!("I don't know anything about {subject} yet."));
+            return Some(format!("I don't know anything about {} yet.", speak_of(&key)));
         }
-        let listed: Vec<String> = facts.iter().take(5).map(|f| f.to_sentence()).collect();
-        return Some(format!("Here's what I remember: {}.", listed.join("; ")));
+        let listed: Vec<String> = facts.iter().take(5).map(|f| phrase_fact(f)).collect();
+        return Some(if key == USER {
+            format!("Here's what I remember about you: {}.", listed.join("; "))
+        } else {
+            format!("Here's what I remember: {}.", listed.join("; "))
+        });
     }
 
     // "what is <X>'s name" — the query side of the possessive teach route.
@@ -229,15 +448,30 @@ pub fn respond_with_original(
         if let Some(at) = rest.find("'s name").or_else(|| rest.find("s' name")) {
             let possessor = rest[..at].trim();
             if !possessor.is_empty() && possessor != "my" {
-                return Some(match memory.recall_one(possessor, &Relation::HasName) {
-                    Some(f) => format!("{}'s name is {}.", possessor, f.object),
-                    None => format!("I don't know {possessor}'s name yet."),
+                // "what is Joey's name?" is asking about the user, once Lexi
+                // knows the user is Joey.
+                let key = resolve_subject(memory, possessor);
+                // "my mother" must come back as "your mother", or Lexi is
+                // talking about its own mother.
+                let said = speak_of(possessor);
+                return Some(match memory.recall_one(&key, &Relation::HasName) {
+                    Some(f) if key == USER => format!("You're {}.", f.object),
+                    Some(f) => format!("{}'s name is {}.", said, f.object),
+                    None => format!("I don't know {said}'s name yet."),
                 });
             }
         }
     }
 
-    if matches!(s, "what is my name" | "do you know my name" | "who am i") {
+    if matches!(
+        s,
+        "what is my name"
+            | "what's my name"
+            | "whats my name"
+            | "do you know my name"
+            | "who am i"
+            | "who am i?"
+    ) {
         return Some(match memory.recall_one("user", &Relation::HasName) {
             Some(f) => format!("You're {}.", f.object),
             None => "I don't know your name yet — tell me and I'll remember.".to_string(),
@@ -246,12 +480,13 @@ pub fn respond_with_original(
 
     // ---- forget -----------------------------------------------------------
     if let Some(subject) = after(s, &["forget about ", "forget everything about ", "forget "]) {
-        let subject = bare(subject);
-        let n = memory.forget(subject);
+        let key = resolve_subject(memory, bare(subject));
+        let said = speak_of(&key);
+        let n = memory.forget(&key);
         return Some(if n == 0 {
-            format!("I had nothing stored about {subject}.")
+            format!("I had nothing stored about {said}.")
         } else {
-            format!("Forgotten — I dropped {n} thing(s) I knew about {subject}.")
+            format!("Forgotten — I dropped {n} thing(s) I knew about {said}.")
         });
     }
 

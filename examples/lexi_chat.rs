@@ -19,7 +19,7 @@ use std::io::{self, BufRead, Write};
 
 use colored::*;
 
-use lexicon_grammaticae::answer::{reply_with_mind, Context, Mind};
+use lexicon_grammaticae::answer::{phrase_fact, reply_with_mind, Context, Mind};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::{ValidationResult, Validator};
 use lexicon_grammaticae::Lexicon;
@@ -108,7 +108,7 @@ fn main() {
                     println!("{}", "(nothing remembered yet)".dimmed());
                 } else {
                     for f in facts {
-                        println!("  {}", f.to_sentence().cyan());
+                        println!("  {}", phrase_fact(f).cyan());
                     }
                 }
                 println!();

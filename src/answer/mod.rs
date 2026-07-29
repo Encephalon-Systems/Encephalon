@@ -26,6 +26,7 @@ pub mod mind;
 mod thinking;
 
 pub use mind::Mind;
+pub use recall::phrase_fact;
 
 use crate::lexicon::Lexicon;
 use crate::validator::{ValidationDetails, ValidationResult, Validator};
@@ -134,13 +135,21 @@ fn learn_from_statement(
     if is_interrogative(lower, input) || input.trim_end().ends_with('?') {
         return None;
     }
-    // First-person talk belongs to the reflective route, and "I am ..." facts
-    // about the user are handled by the naming route in recall.
-    if lower.starts_with("i ") || lower.starts_with("i'm ") {
+    // First-person talk belongs to the reflective route ("I like cats" is chat,
+    // and "I am ..." is the naming route's or the reflector's) — EXCEPT
+    // possession, which is a plain fact about the speaker: "I have two mothers"
+    // used to draw "Tell me more about that." and be forgotten.
+    let first_person_fact = lower.starts_with("i have ") || lower.starts_with("i've got ");
+    if (lower.starts_with("i ") || lower.starts_with("i'm ")) && !first_person_fact {
         return None;
     }
 
-    let fact = recall::parse_fact(lower)?;
+    // The possessive parser must go first, exactly as it does on the explicit
+    // "remember that ..." route. Without it "my mother's name is Jovetta" fell
+    // to the generic " is " form and was filed as a PROPERTY of the phrase "my
+    // mother's name" — so "what is my mother's name?", which looks up "my
+    // mother", found nothing and answered "I don't know my mother's name".
+    let fact = recall::parse_possessive_name(lower, input).or_else(|| recall::parse_fact(lower))?;
     if !is_learnable_subject(&fact.subject) || !is_learnable_object(&fact) {
         return None;
     }
@@ -154,9 +163,20 @@ fn learn_from_statement(
         return Some(objection);
     }
 
+    // The resolver already decided which words are names; pass that along so
+    // the echo can restore their capitals even sentence-initially.
+    let proper: Vec<String> = details
+        .words
+        .iter()
+        .zip(details.tags.iter())
+        .filter(|(_, t)| matches!(t, crate::lexicon::WordType::ProperNoun))
+        .map(|(w, _)| w.to_lowercase())
+        .collect();
+
     // Through Mind::learn, so the concept graph gains the edge and the very next
     // turn can REASON over what was just said.
-    let report = recall::store_and_report(mind.memory_mut(), fact.clone());
+    let report =
+        recall::store_and_report_tagged(mind.memory_mut(), fact.clone(), input, &proper);
     mind.resync();
     Some(report)
 }

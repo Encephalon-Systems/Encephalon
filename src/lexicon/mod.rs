@@ -605,6 +605,29 @@ impl Lexicon {
                     tags[i] = WordType::ProperNoun;
                 }
             }
+            // Coordination carries proper-noun-hood ACROSS the conjunction. The
+            // adjacency rules above stop dead at "and", so in "Jovetta and
+            // Brenda" the second name stayed NounSg — it is capitalised, but it
+            // is also an ordinary bulk-vocabulary word, and only the unknown
+            // name got promoted. Coordinated-name predicates then never matched.
+            for i in 2..words.len() {
+                if caps[i] >= 1
+                    && content(&tags[i])
+                    && matches!(tags[i - 1], WordType::Conjunction)
+                    && tags[i - 2] == WordType::ProperNoun
+                {
+                    tags[i] = WordType::ProperNoun;
+                }
+            }
+            for i in (0..words.len().saturating_sub(2)).rev() {
+                if caps[i] >= 1
+                    && content(&tags[i])
+                    && matches!(tags[i + 1], WordType::Conjunction)
+                    && tags[i + 2] == WordType::ProperNoun
+                {
+                    tags[i] = WordType::ProperNoun;
+                }
+            }
         });
 
         // Pin lexically-plural irregular nouns to NounPl. Morphology has no "-s"
@@ -889,6 +912,22 @@ impl Lexicon {
             if words[i] == "one"
                 && matches!(tags[i], WordType::Number)
                 && matches!(tags[i + 1], WordType::Adjective | WordType::NounSg)
+            {
+                tags[i] = WordType::Determiner;
+            }
+        }
+
+        // 0-one-of. Partitive "one of my mothers", "one of the dogs". Here "one"
+        //    heads the phrase exactly as "some"/"each"/"many" do, and those all
+        //    resolve Determiner — so the partitive patterns fired for every
+        //    quantifier EXCEPT this one, and "One of my mothers is named
+        //    Jovetta." was rejected while "Each of the boys is tall." passed.
+        //    Depending on what follows, "one" arrives here as Number or as
+        //    Adjective, so both readings are retagged.
+        for i in 0..words.len().saturating_sub(1) {
+            if words[i] == "one"
+                && matches!(tags[i], WordType::Number | WordType::Adjective)
+                && words[i + 1] == "of"
             {
                 tags[i] = WordType::Determiner;
             }

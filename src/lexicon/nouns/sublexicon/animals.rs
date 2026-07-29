@@ -124,6 +124,11 @@ fn load_wild_mammals(lexicon: &mut Lexicon) {
         "gorilla", "silverback", "mountain gorilla", "lowland gorilla",
         "monkey", "capuchin", "macaque", "baboon", "mandrill", "colobus",
         "chimpanzee", "bonobo", "orangutan", "gibbon", "siamang",
+        // "ape" and "primate" had thesaurus entries but no lexicon home, so
+        // they tagged Unknown — and sentence-initially the capital pushed them
+        // to ProperNoun, which is why "Apes are primates." failed to parse at
+        // all while "Cats are animals." was fine.
+        "ape", "primate",
         "kangaroo", "wallaby", "wallaroo", "pademelon", "tree kangaroo",
         "koala", "wombat", "possum", "opossum", "tasmanian devil",
         "zebra", "plains zebra", "mountain zebra", "grevy's zebra",

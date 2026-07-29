@@ -366,6 +366,10 @@ fn load_philosophy(lexicon: &mut Lexicon) {
         "meaning", "purpose", "significance", "importance", "value", "worth",
         "mind", "consciousness", "awareness", "perception", "sensation", "feeling",
         "soul", "spirit", "essence", "nature", "character", "identity",
+        // "sex" lived ONLY in the verb list, so it could never tag as a noun and
+        // "a same sex couple" failed to parse. The verb ("to sex chicks") does
+        // not occur in the corpus at all.
+        "sex", "gender",
         "reason", "logic", "rationality", "sense", "intellect", "intelligence",
     ]);
 }

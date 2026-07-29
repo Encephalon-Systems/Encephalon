@@ -191,6 +191,7 @@ mod far_way_comparative;
 
 // NEW MODULES - Eighth wave additions (log/probe-discovered gaps)
 mod passive_ditransitive;
+mod passive_naming;
 mod passive_raising;
 mod object_extraposition;
 mod fact_that_subject;
@@ -257,6 +258,7 @@ mod gap_closers;
 mod gap_closers2;
 mod predicate_complements;
 mod wh_infinitive_complements;
+mod copular_proper_predicates;
 mod possessive_proper_predicates;
 mod wh_subject_questions;
 mod heading_fragments;
@@ -459,6 +461,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
 
     // Eighth wave - log/probe-discovered gaps
     passive_ditransitive::load(lexicon);
+    passive_naming::load(lexicon);
     passive_raising::load(lexicon);
     object_extraposition::load(lexicon);
     fact_that_subject::load(lexicon);
@@ -568,6 +571,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     wh_infinitive_complements::load(lexicon);
     // Possessive subject + copula + proper-noun predicate ("my mother's name is X").
     possessive_proper_predicates::load(lexicon);
+    copular_proper_predicates::load(lexicon);
     wh_subject_questions::load(lexicon);
 
     // Log-mined heading/NP fragments (coordinated bare nouns, gerund titles,

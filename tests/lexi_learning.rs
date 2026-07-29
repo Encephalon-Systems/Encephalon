@@ -154,3 +154,92 @@ fn a_second_kind_is_kept_alongside_the_first() {
     reply_with_mind(&mut ctx, &mut mind, &lex, &v, "A gizmo is a pet.");
     assert_eq!(mind.memory().len(), 2, "both kinds should be remembered");
 }
+
+#[test]
+fn the_user_is_reachable_by_pronoun_and_by_name() {
+    // "my name is Joey" files the name under the `user` entity. Asking about
+    // "me" — or about "Joey" — must reach it; the name was a value the store
+    // could repeat back but never a way of referring to its owner.
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(
+        &lex,
+        &v,
+        &["My name is Joey.", "What do you know about me?", "What do you know about Joey?"],
+    );
+    assert!(r[1].contains("Joey"), "\"me\" should reach the user: {:?}", r[1]);
+    assert!(r[2].contains("Joey"), "the user's own name should too: {:?}", r[2]);
+    // ...and spoken in the second person, not as the internal key.
+    assert!(!r[1].contains("user is"), "{:?}", r[1]);
+}
+
+#[test]
+fn lexi_does_not_echo_the_users_possessive_as_its_own() {
+    // "I don't know my mother's name" out of Lexi's mouth is about LEXI's
+    // mother. Everything said back about a first-person subject shifts person.
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(
+        &lex,
+        &v,
+        &["What is my mother's name?", "My mother's name is Jovetta.", "What is my mother's name?"],
+    );
+    assert!(r[0].contains("your mother"), "{:?}", r[0]);
+    assert!(r[1].contains("your mother"), "{:?}", r[1]);
+    assert!(r[2].contains("Jovetta"), "{:?}", r[2]);
+    assert!(!r[0].contains("my mother") && !r[1].contains("my mother"), "{r:?}");
+}
+
+#[test]
+fn possession_is_learned_from_a_first_person_statement() {
+    // "I have two mothers." drew "Tell me more about that." and was forgotten;
+    // even "Remember that I have two mothers." was refused as unparseable.
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(&lex, &v, &["I have two mothers.", "What do you know about me?"]);
+    assert!(r[0].contains("you have two mothers"), "{:?}", r[0]);
+    assert!(r[1].contains("two mothers"), "{:?}", r[1]);
+}
+
+#[test]
+fn a_specific_plural_subject_is_not_collapsed_to_the_singular() {
+    // "my mothers" filed as "my mother" merges two people into one — and into
+    // whoever "my mother" already named. Only BARE generics are singularized.
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    reply_with_mind(&mut ctx, &mut mind, &lex, &v, "My mother's name is Jovetta.");
+    let r = reply_with_mind(
+        &mut ctx,
+        &mut mind,
+        &lex,
+        &v,
+        "Remember that my mothers are a same sex couple.",
+    );
+    assert!(r.contains("your mothers"), "plural must survive: {r}");
+    // ...and it must agree, and keep the article: "is a same sex couple" was
+    // the giveaway that the subject had been collapsed.
+    assert!(r.contains("are a same sex couple"), "{r}");
+    let subjects: Vec<String> = mind.memory().facts().iter().map(|f| f.subject.clone()).collect();
+    assert!(subjects.contains(&"my mothers".to_string()), "{subjects:?}");
+    assert!(subjects.contains(&"my mother".to_string()), "{subjects:?}");
+}
+
+#[test]
+fn names_keep_their_capitals_and_coordinations_agree() {
+    // "Noted: jovetta and brenda is a same sex couple." — wrong on both counts.
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(&lex, &v, &["Jovetta and Brenda are a same sex couple."]);
+    assert!(r[0].contains("Jovetta and Brenda"), "capitals: {:?}", r[0]);
+    assert!(r[0].contains("are a"), "coordination is plural: {:?}", r[0]);
+}
+
+#[test]
+fn the_indefinite_article_agrees_with_the_object() {
+    // "Noted: dog is a animal."
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(&lex, &v, &["Dogs are animals."]);
+    assert!(r[0].contains("is an animal"), "{:?}", r[0]);
+}

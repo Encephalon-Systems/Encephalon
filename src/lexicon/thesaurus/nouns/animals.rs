@@ -18,6 +18,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["sea-anemone", "polyp"], &[])),
         ("ant", noun("a small social insect that lives in colonies",
             &["insect", "pismire"], &[])),
+        ("ape", noun("a large tailless primate such as a gorilla or chimpanzee",
+            &["primate", "simian"], &[])),
         ("bear", noun("a large heavy mammal with thick fur and a short tail",
             &["bruin"], &[])),
         ("bee", noun("a flying insect that collects nectar and makes honey",

@@ -816,7 +816,7 @@ fn load_s_verbs(lexicon: &mut Lexicon) {
         "section", "secularize", "secure", "sedate", "seduce", "seed", "seethe", "segregate",
         "seine", "seize", "select", "semblance", "senesce", "sense", "sentence",
         "sentiment", "separate", "sequence", "serenade", "serialize", "sermon",
-        "serrate", "serve", "service", "set", "settle", "sever", "sew", "sex", "shack", "shackle",
+        "serrate", "serve", "service", "set", "settle", "sever", "sew", "shack", "shackle",
         "shade", "shadow", "shaft", "shag", "sham", "shamble", "shame", "shampoo", "shank",
         "shape", "share", "sharpen", "shatter", "shave", "shear", "sheathe",
         "shed", "sheer", "sheet", "shelter", "shelve", "shepherd", "shield", "shift", "shill",

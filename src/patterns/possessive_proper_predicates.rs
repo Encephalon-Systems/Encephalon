@@ -35,6 +35,12 @@ pub fn load(lexicon: &mut Lexicon) {
         vec![r(Determiner), r(Adjective), r(Determiner), r(NounSg)],   // my dear mother's name
         vec![r(Determiner), r(Determiner), r(Adjective), r(NounSg)],   // my mother's full name
         vec![r(Determiner), r(NounSg), r(Determiner), r(NounSg)],      // the boy next door's name
+        // PLURAL possessive: "my mothers' names". The tokenizer drops a
+        // trailing apostrophe, so unlike "mother's" (which absorbs the clitic
+        // and resolves Determiner) this arrives as two plain plural nouns —
+        // there is nothing left in the token to mark the possessive.
+        vec![r(Determiner), r(NounPl), r(NounPl)],                     // my mothers' names
+        vec![r(Determiner), r(NounPl), r(NounSg)],                     // my mothers' house
     ];
 
     // Proper-noun predicates, which is the half that was missing.
