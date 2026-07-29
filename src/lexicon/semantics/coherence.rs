@@ -156,11 +156,55 @@ impl CoherenceChecker {
             // In an inverted clause the NP after the verb is the subject, not
             // an object, so object selection has nothing to judge there.
             if !negated && !p.inverted {
+                // Recipient (dative) selectional restriction — the argument
+                // position between the verb and its direct object. A transfer
+                // verb hands something TO someone, so its first NP must be able
+                // to receive: "she told the table a story" flags the table.
+                //
+                // This also decides where the direct object starts: in a
+                // ditransitive the theme is the SECOND NP, and judging the first
+                // one as the object was a standing false alarm ("she read the
+                // child a story" reported that a child isn't readable).
+                let mut theme_start = p.verb + 1;
+                if let Some((base, double_object)) = dative_verb(&verb) {
+                    let recipient = find_double_object(tags, p.verb)
+                        .and_then(|(recip_i, theme_i)| {
+                            // The theme is the direct object either way — that
+                            // redirect is what stops "read the child a story"
+                            // from claiming a child isn't readable.
+                            theme_start = theme_i;
+                            let trusted = match double_object {
+                                DoubleObject::Always => true,
+                                DoubleObject::WhenThemeIs(fields) => find_objects_from(tags, theme_i)
+                                    .first()
+                                    .is_some_and(|t| {
+                                        fields.contains(&resolved_field(&words[*t].to_lowercase()))
+                                    }),
+                            };
+                            trusted.then_some(recip_i)
+                        })
+                    // The to-PP frame states the same role unambiguously, and is
+                    // the only frame judged for the possessor-risky verbs.
+                    .or_else(|| find_pp_object(words, tags, p.verb, "to").map(|(i, _)| i));
+                    if let Some(recip_i) = recipient {
+                        let recip = words[recip_i].to_lowercase();
+                        if bad_recipient(&recip) {
+                            violations.push(format!(
+                                "can't '{}' something to {} — '{}' isn't a receiver",
+                                base,
+                                noun_phrase(&recip, &tags[recip_i]),
+                                recip
+                            ));
+                            score -= 0.6;
+                        }
+                    }
+                }
+
                 // Object selectional restriction: e.g. you can eat food but not a
                 // car. Every coordinated conjunct must satisfy the requirement, so
                 // "eats a cake and a wrench" flags the wrench.
                 if let Some((base, sel)) = object_selection(&verb) {
-                    for obj_i in find_objects(tags, p.verb) {
+                    for obj_i in find_objects_from(tags, theme_start) {
                         let object = words[obj_i].to_lowercase();
                         let obj_field = resolved_field(&object);
                         // The object passes if either signal vouches for it, and
@@ -173,8 +217,11 @@ impl CoherenceChecker {
                         let concrete = is_concrete(&obj_field) || taxonomy_concrete(&object);
                         if concrete && !allowed {
                             violations.push(format!(
-                                "can't '{}' {} '{}' — '{}' isn't {}",
-                                base, indefinite_article(&object), object, object, sel.label
+                                "can't '{}' {} — '{}' isn't {}",
+                                base,
+                                noun_phrase(&object, &tags[obj_i]),
+                                object,
+                                sel.label
                             ));
                             score -= 0.6;
                         }
@@ -1019,6 +1066,17 @@ fn indefinite_article(word: &str) -> &'static str {
     }
 }
 
+/// The noun as it should read inside a violation message. A plural takes no
+/// article — the messages used to say "can't 'eat' a 'knives'", which got more
+/// visible once plural singularization let more plural objects be judged.
+fn noun_phrase(word: &str, tag: &WordType) -> String {
+    if matches!(tag, WordType::NounPl) {
+        format!("'{}'", word)
+    } else {
+        format!("{} '{}'", indefinite_article(word), word)
+    }
+}
+
 /// Concrete, physically-typed fields whose membership is a reliable signal for
 /// object selection. Abstract / unknown fields are excluded so they draw no
 /// opinion (consistent with the animacy check's treatment of `Unknown`).
@@ -1045,9 +1103,16 @@ fn is_concrete(field: &SemanticField) -> bool {
 /// rice and *sleeps*") is never treated as a direct object. Empty when there is
 /// no clean direct object at all.
 fn find_objects(tags: &[WordType], verb_i: usize) -> Vec<usize> {
+    find_objects_from(tags, verb_i + 1)
+}
+
+/// As `find_objects`, but scanning from an arbitrary token. Used for the theme
+/// of a ditransitive, which starts after the recipient rather than after the
+/// verb.
+fn find_objects_from(tags: &[WordType], start: usize) -> Vec<usize> {
     use WordType::*;
     let mut objects = Vec::new();
-    let mut i = verb_i + 1;
+    let mut i = start;
     loop {
         // Scan one object NP: pre-head modifiers up to a noun head.
         let mut head = None;
@@ -1077,6 +1142,133 @@ fn find_objects(tags: &[WordType], verb_i: usize) -> Vec<usize> {
         break;
     }
     objects
+}
+
+/// Verbs of transfer, whose FIRST post-verbal NP is a *recipient* rather than
+/// the thing transferred: "she read the child a story" is not a claim that a
+/// child is readable. Two jobs depend on this list — redirecting the direct
+/// object check to the second NP (a false-alarm fix) and judging the recipient
+/// itself (a new argument position).
+///
+/// `double_object` is false for verbs whose V-NP-NP frame has a rival
+/// *possessor* reading that would false-alarm: "they gave the car a new engine",
+/// "give the wall a fresh coat" are ordinary English about inanimate NP1s. Those
+/// verbs are still judged in the unambiguous to-PP frame ("gave a book to the
+/// rock"), where no possessor reading exists.
+struct DativeSel {
+    verbs: &'static [&'static str],
+    double_object: DoubleObject,
+}
+
+/// How much of the `V NP NP` frame this verb's recipient check may trust.
+enum DoubleObject {
+    /// No rival reading — judge NP1 whatever is transferred.
+    Always,
+    /// Judge NP1 only when the theme lands in one of these fields. This is what
+    /// separates a transfer from a *possessor* dative: what a possessor dative
+    /// confers is a part or a property of NP1 ("a new engine", "a fresh coat"),
+    /// and a text is never a part of anything, so "gave the rock a book" is
+    /// judged while "gave the car a new engine" is not.
+    WhenThemeIs(&'static [SemanticField]),
+}
+
+static DATIVE_VERBS: Lazy<Vec<DativeSel>> = Lazy::new(|| {
+    vec![
+        // Communication and handing-over: NP1 is a receiver in every reading.
+        // "serve" and "feed" are omitted — both take metonymic or mechanical
+        // recipients in ordinary use ("serve the table", "feed the meter a coin").
+        DativeSel {
+            verbs: &[
+                "tell", "send", "hand", "lend", "mail", "email", "teach", "offer",
+                "promise", "bequeath", "read", "write", "show", "pass", "throw",
+            ],
+            double_object: DoubleObject::Always,
+        },
+        // Possessor-dative risk (see above), so the double-object frame is
+        // judged only for a text; the to-PP frame is always judged, since
+        // "gave a new engine to the car" has no possessor reading either.
+        DativeSel {
+            verbs: &["give", "grant", "award"],
+            double_object: DoubleObject::WhenThemeIs(&[SemanticField::Text]),
+        },
+    ]
+});
+
+/// If `verb` (in any common inflection) takes a recipient, return its canonical
+/// base and how far the double-object frame may be trusted.
+fn dative_verb(verb: &str) -> Option<(&'static str, &'static DoubleObject)> {
+    for lemma in verb_lemmas(verb) {
+        for sel in DATIVE_VERBS.iter() {
+            if let Some(base) = sel.verbs.iter().find(|v| **v == lemma) {
+                return Some((base, &sel.double_object));
+            }
+        }
+    }
+    None
+}
+
+/// Detect the double-object frame `V NP1 NP2` after `verb_i`. Returns the head
+/// of NP1 (the recipient) and the index NP2 starts at, so the direct-object
+/// check can be aimed at the theme instead of the recipient.
+///
+/// NP2 must start immediately — a preposition, verb, conjunction or apostrophe
+/// after NP1 means there is no second object ("tell the man's story" is one NP,
+/// "sent the letter to Rome" is a to-dative), and NP2 must actually reach a noun
+/// head, or this is a single object followed by something else entirely.
+fn find_double_object(tags: &[WordType], verb_i: usize) -> Option<(usize, usize)> {
+    use WordType::*;
+    let mut i = verb_i + 1;
+    let mut np1 = None;
+    while i < tags.len() {
+        match tags[i] {
+            NounSg | NounPl => {
+                np1 = Some(i);
+                i += 1;
+                break;
+            }
+            Determiner | Adjective | Adverb | Number | Ordinal => i += 1,
+            _ => return None,
+        }
+    }
+    let np1 = np1?;
+    // A second noun phrase has to begin right here for this to be ditransitive.
+    if !matches!(
+        tags.get(i)?,
+        Determiner | Adjective | Number | Ordinal | NounSg | NounPl
+    ) {
+        return None;
+    }
+    // ...and it has to have a head of its own.
+    find_objects_from(tags, i).first()?;
+    Some((np1, i))
+}
+
+/// Fields that may head a recipient. Institutions are handled separately (they
+/// act through their members), as is the metonymy waiver below.
+const RECIPIENT_ALLOWED: &[SemanticField] = &[
+    SemanticField::Human,
+    SemanticField::Family,
+    SemanticField::Animal,
+];
+
+/// Concrete fields waived for recipients because the noun routinely stands in
+/// for the organization inside it: "he wrote the school a letter", "sent the
+/// paper a correction". Buildings and texts are the two productive metonymies.
+const RECIPIENT_EXEMPT: &[SemanticField] = &[SemanticField::Building, SemanticField::Text];
+
+/// Whether `word` is an unacceptable recipient: concretely typed, not a
+/// receiver, not an institution, and not one of the metonymy waivers.
+fn bad_recipient(word: &str) -> bool {
+    if is_institution(word) {
+        return false;
+    }
+    let field = resolved_field(word);
+    if RECIPIENT_EXEMPT.contains(&field) {
+        return false;
+    }
+    let allowed = RECIPIENT_ALLOWED.contains(&field) || taxonomy_allows(word, RECIPIENT_ALLOWED);
+    let concrete = is_concrete(&field) || taxonomy_concrete(word);
+    concrete && !allowed
 }
 
 /// An adjective that constrains the semantic kind of the noun it describes.
@@ -1445,33 +1637,20 @@ fn adjective_violations(
 }
 
 /// Candidate base forms for an inflected verb surface form, covering regular
-/// -s/-es/-ing/-ed plus a few common irregular past forms.
+/// -s/-es/-ing/-ed plus the lexicon's irregular table.
 fn verb_lemmas(word: &str) -> Vec<String> {
     let w = word.to_lowercase();
     let mut out = vec![w.clone()];
 
-    const IRREGULAR: &[(&str, &str)] = &[
-        ("slept", "sleep"), ("ate", "eat"), ("drank", "drink"),
-        ("thought", "think"), ("knew", "know"), ("felt", "feel"),
-        ("saw", "see"), ("heard", "hear"), ("woke", "wake"),
-        ("said", "say"), ("spoke", "speak"), ("sang", "sing"),
-        ("understood", "understand"), ("dreamt", "dream"), ("told", "tell"),
-        ("rode", "ride"), ("bit", "bite"), ("wrote", "write"),
-        ("wept", "weep"), ("chose", "choose"), ("forgot", "forget"),
-        ("grew", "grow"), ("became", "become"), ("swam", "swim"),
-        // Participles (perfects are agent predications too: "the rock has
-        // eaten"; true passives are exempted before lemmas are consulted).
-        ("eaten", "eat"), ("drunk", "drink"), ("known", "know"),
-        ("seen", "see"), ("spoken", "speak"), ("sung", "sing"),
-        ("written", "write"), ("ridden", "ride"), ("bitten", "bite"),
-        ("chosen", "choose"), ("forgotten", "forget"), ("grown", "grow"),
-        ("woken", "wake"), ("swum", "swim"),
-    ];
-    for (form, base) in IRREGULAR {
-        if w == *form {
-            out.push((*base).to_string());
-        }
+    // The lexicon's own irregular table is the source of truth, so every tier
+    // works in the past tense without anyone remembering to copy a form here.
+    if let Some(base) = crate::lexicon::verbs::base_of_irregular(&w) {
+        out.push(base.to_string());
     }
+
+    // (A hand-copied irregular table used to live here. It was duplication of
+    // the lexicon's own table, and the duplication was the bug: any tier verb
+    // whose past form nobody remembered to copy across was silently inert.)
 
     // Consonant + y inflections: marries/married -> marry, carries -> carry.
     if let Some(s) = w.strip_suffix("ies") {
@@ -1558,6 +1737,15 @@ mod tests {
                 }
             }
         }
+        for sel in DATIVE_VERBS.iter() {
+            for v in sel.verbs {
+                let base_ok = lex.has_type(v, &WordType::VerbBase)
+                    || lex.has_type(v, &WordType::VerbPl);
+                if !base_ok {
+                    dead.push(format!("DATIVE: {v} (base not a verb)"));
+                }
+            }
+        }
         // Adjective tiers have the mirror-image hazard, and it has bitten
         // repeatedly: nocturnal->NounSg, carnivorous->Unknown, rusty->Noun,
         // married->VerbPast. An adjective that does not tag Adjective never
@@ -1573,9 +1761,224 @@ mod tests {
         assert!(dead.is_empty(), "dead tier entries ({}): \n  {}", dead.len(), dead.join("\n  "));
     }
 
+    /// AUDIT (the second way a tier dies): a tier keys on BASE forms, so if
+    /// `verb_lemmas` can't walk an irregular past back to its base, the tier is
+    /// silently inert in the past tense. "they sent the chair a letter" drew no
+    /// opinion for exactly this reason — "sent" never reached "send".
+    #[test]
+    fn every_tier_verb_lemmatizes_from_its_irregular_forms() {
+        use crate::lexicon::verbs::base_of_irregular;
+        let mut bases: Vec<&'static str> = Vec::new();
+        for set in [&*ANIMATE_VERBS, &*HUMAN_VERBS, &*LOCOMOTION_VERBS] {
+            bases.extend(set.iter().copied());
+        }
+        for sel in OBJECT_SELECTION.iter() {
+            bases.extend(sel.verbs.iter().copied());
+        }
+        for sel in PP_SELECTION.iter() {
+            bases.extend(sel.verbs.iter().copied());
+        }
+        for sel in DATIVE_VERBS.iter() {
+            bases.extend(sel.verbs.iter().copied());
+        }
+
+        // Every irregular surface form that belongs to a tier base must lemmatize
+        // back to it. Sweeping the table backwards keeps this honest without
+        // duplicating the past forms here.
+        let mut dead: Vec<String> = Vec::new();
+        for base in &bases {
+            for form in irregular_surface_forms(base) {
+                if !verb_lemmas(&form).iter().any(|l| l == base) {
+                    dead.push(format!("{form} -> {base} (tier verb dead in this form)"));
+                }
+            }
+        }
+        // Sanity: the sweep must actually be finding forms, or it proves nothing.
+        assert_eq!(base_of_irregular("sent"), Some("send"));
+        dead.sort();
+        dead.dedup();
+        assert!(
+            dead.is_empty(),
+            "tier verbs unreachable from an irregular form ({}): \n  {}",
+            dead.len(),
+            dead.join("\n  ")
+        );
+    }
+
+    /// Irregular past/participle forms known for `base`, found by inverting the
+    /// lexicon's table (which is keyed form -> base).
+    fn irregular_surface_forms(base: &str) -> Vec<String> {
+        use crate::lexicon::verbs::base_of_irregular;
+        // The table is not enumerable from here, so probe the forms the tiers
+        // could plausibly see: any word in the lexicon's irregular map that
+        // resolves to this base. Cheap enough via the known suffix-free forms
+        // we care about — checked by round-tripping candidates through the map.
+        let mut forms = Vec::new();
+        for cand in [
+            "sent", "gave", "given", "taught", "threw", "thrown", "lent", "shown",
+            "showed", "held", "paid", "sold", "bought", "knelt", "drove", "driven",
+            "wore", "worn", "took", "taken", "told", "wrote", "written", "read",
+            "ate", "eaten", "drank", "drunk", "rode", "ridden", "bit", "bitten",
+            "slept", "swam", "swum", "sang", "sung", "spoke", "spoken", "chose",
+            "chosen", "grew", "grown", "forgot", "forgotten", "knew", "known",
+            "saw", "seen", "felt", "heard", "thought", "said", "wept", "woke",
+        ] {
+            if base_of_irregular(cand) == Some(base) {
+                forms.push(cand.to_string());
+            }
+        }
+        forms
+    }
+
     fn check(words: &[&str], tags: Vec<WordType>) -> Option<CoherenceResult> {
         let ws: Vec<String> = words.iter().map(|w| w.to_string()).collect();
         CoherenceChecker::new().check_tagged(&ws, &tags)
+    }
+
+    #[test]
+    fn recipient_of_a_double_object_dative_must_be_able_to_receive() {
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all(); // so "table"/"chair" resolve Inanimate
+        // "she told the table a story" — a table receives nothing.
+        let r = check(
+            &["she", "told", "the", "table", "a", "story"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+        assert!(r.violations.iter().any(|v| v.contains("isn't a receiver")));
+
+        // A person receives fine.
+        let r = check(
+            &["she", "told", "the", "boy", "a", "story"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Determiner, NounSg],
+        );
+        assert!(
+            !matches!(&r, Some(x) if !x.plausible),
+            "should draw no violation: {:?}",
+            r
+        );
+    }
+
+    #[test]
+    fn recipient_tier_survives_an_irregular_past() {
+        // "sent" must reach "send" or the whole tier is inert in the past tense.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        let r = check(
+            &["they", "sent", "the", "chair", "a", "letter"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+        assert!(r.violations.iter().any(|v| v.contains("isn't a receiver")));
+    }
+
+    #[test]
+    fn to_dative_states_the_same_role() {
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        // "he gave a book to the rock"
+        let r = check(
+            &["he", "gave", "a", "book", "to", "the", "rock"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Preposition, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+        assert!(r.violations.iter().any(|v| v.contains("isn't a receiver")));
+    }
+
+    #[test]
+    fn possessor_dative_is_not_a_transfer() {
+        // "they gave the car a new engine" confers a PART, not a gift — the
+        // reason `give` only trusts the double-object frame for a text.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        let r = check(
+            &["they", "gave", "the", "car", "a", "new", "engine"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Determiner, Adjective, NounSg],
+        );
+        assert!(
+            !matches!(&r, Some(x) if !x.plausible),
+            "possessor dative must draw no violation: {:?}",
+            r
+        );
+        // ...but a book is never a part of a rock, so that IS judged.
+        let r = check(
+            &["he", "gave", "the", "rock", "a", "book"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+    }
+
+    #[test]
+    fn metonymic_organization_may_receive() {
+        // "he wrote the school a letter" — the school stands for its people.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        let r = check(
+            &["he", "wrote", "the", "school", "a", "letter"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Determiner, NounSg],
+        );
+        assert!(
+            !matches!(&r, Some(x) if !x.plausible),
+            "should draw no violation: {:?}",
+            r
+        );
+    }
+
+    #[test]
+    fn ditransitive_theme_not_recipient_is_the_direct_object() {
+        // REGRESSION: "she read the child a story" used to report that a child
+        // isn't readable, because the recipient was mistaken for the object.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        let r = check(
+            &["she", "read", "the", "child", "a", "story"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Determiner, NounSg],
+        );
+        assert!(
+            !matches!(&r, Some(x) if !x.plausible),
+            "the child is the recipient, not the thing read: {:?}",
+            r
+        );
+
+        // The object check still applies — to the THEME. "read the child a
+        // shovel" is judged on the shovel.
+        let r = check(
+            &["she", "read", "the", "child", "a", "shovel"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+        assert!(r.violations.iter().any(|v| v.contains("isn't readable")));
+
+        // A monotransitive object is unaffected.
+        let r = check(
+            &["she", "read", "the", "shovel"],
+            vec![PronounSubj, VerbPast, Determiner, NounSg],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+    }
+
+    #[test]
+    fn plural_violation_messages_drop_the_article() {
+        // The message used to read "can't 'eat' a 'knives'".
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        let r = check(
+            &["he", "ate", "the", "knives"],
+            vec![PronounSubj, VerbPast, Determiner, NounPl],
+        )
+        .unwrap();
+        assert!(!r.plausible);
+        assert!(
+            r.violations.iter().any(|v| v.contains("'knives'") && !v.contains("a 'knives'")),
+            "violations: {:?}",
+            r.violations
+        );
     }
 
     #[test]

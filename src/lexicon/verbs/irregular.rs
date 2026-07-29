@@ -934,6 +934,35 @@ pub fn participle_of_past(word: &str) -> Option<&'static str> {
     None
 }
 
+// Irregular past / participle surface form -> base. First writer wins, so a
+// form that is also another verb's base ("lay") keeps its first mapping.
+static FORM_TO_BASE: Lazy<HashMap<&'static str, &'static str>> = Lazy::new(|| {
+    let mut m = HashMap::new();
+    for &(base, _third, past) in IRREGULARS {
+        for p in past.split('/') {
+            m.entry(p).or_insert(base);
+        }
+    }
+    for &(base, participle) in PAST_PARTICIPLES {
+        for p in participle.split('/') {
+            m.entry(p).or_insert(base);
+        }
+    }
+    m
+});
+
+/// The base form behind an irregular past or participle: "sent" -> "send",
+/// "taught" -> "teach", "given" -> "give". None for regular or unknown forms.
+///
+/// This is the single source of truth for backwards lemmatization. The semantic
+/// selectional tiers key on base forms, so before this existed each tier
+/// silently did nothing in the past tense unless its verb happened to appear in
+/// a hand-copied table over in `semantics/coherence.rs` — which is how the whole
+/// recipient tier came to be dead for "sent", "gave" and "taught".
+pub fn base_of_irregular(word: &str) -> Option<&'static str> {
+    FORM_TO_BASE.get(word.to_lowercase().as_str()).copied()
+}
+
 /// The simple past a bare participle should have been: "seen" -> "saw",
 /// "gone" -> "went", "eaten" -> "ate". None when unknown.
 pub fn past_of_participle(word: &str) -> Option<&'static str> {
