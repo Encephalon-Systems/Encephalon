@@ -94,7 +94,104 @@ pub fn reply_with_mind(
         return r;
     }
 
+    // Ordinary statements teach too. Telling Lexi "A gizmo is a dog." and
+    // having it answer "Noted — a valid statement." then deny all knowledge of
+    // gizmos on the very next turn is the least intelligent thing it does: the
+    // reply even claims to have noted something it discarded. Learning here,
+    // rather than only from "remember that ...", is what lets a conversation
+    // accumulate.
+    if let Some(r) = learn_from_statement(mind, validator, input, &lower) {
+        return r;
+    }
+
     reply_in_context(ctx, lexicon, validator, input)
+}
+
+/// Learn a fact asserted by an ordinary declarative sentence, returning the
+/// acknowledgement, or None to leave the turn to the normal pipeline.
+///
+/// Deliberately narrow, because everything it accepts is written to long-term
+/// memory and shown by `:facts`. A turn has to clear four gates:
+///
+///   1. it must be an ASSERTION — not a question, and not a first-person
+///      conversational remark ("I like cats" is chat, not a fact to file);
+///   2. it must parse into a subject-relation-object fact whose subject is a
+///      real topic, not a pronoun or deictic ("that is interesting" would
+///      otherwise be filed under "that");
+///   3. it must be GRAMMATICAL — the engine's own verdict, so malformed input
+///      cannot poison memory;
+///   4. it must make SENSE — the semantic checker gets a veto, so "the rock is
+///      hungry" is objected to rather than believed.
+///
+/// Gate 4 is why this sits downstream of the sense work: an engine that learns
+/// whatever it is told is credulous, not smart.
+fn learn_from_statement(
+    mind: &mut Mind,
+    validator: &Validator,
+    input: &str,
+    lower: &str,
+) -> Option<String> {
+    if is_interrogative(lower, input) || input.trim_end().ends_with('?') {
+        return None;
+    }
+    // First-person talk belongs to the reflective route, and "I am ..." facts
+    // about the user are handled by the naming route in recall.
+    if lower.starts_with("i ") || lower.starts_with("i'm ") {
+        return None;
+    }
+
+    let fact = recall::parse_fact(lower)?;
+    if !is_learnable_subject(&fact.subject) || !is_learnable_object(&fact) {
+        return None;
+    }
+
+    let details = validator.validate(input);
+    if !matches!(details.result, ValidationResult::Valid) {
+        return None;
+    }
+    if let Some(objection) = sense_objection(&details) {
+        // Say why it was not believed, rather than silently declining to learn.
+        return Some(objection);
+    }
+
+    // Through Mind::learn, so the concept graph gains the edge and the very next
+    // turn can REASON over what was just said.
+    let report = recall::store_and_report(mind.memory_mut(), fact.clone());
+    mind.resync();
+    Some(report)
+}
+
+/// Whether a parsed subject is a topic worth filing under. Pronouns and
+/// deictics are not: "that is interesting" is a remark about the conversation,
+/// and filing it under "that" produces a memory full of junk.
+fn is_learnable_subject(subject: &str) -> bool {
+    const NOT_TOPICS: &[&str] = &[
+        "i", "you", "he", "she", "it", "we", "they", "this", "that", "these",
+        "those", "there", "here", "who", "what", "which", "everything",
+        "something", "anything", "nothing", "everyone", "someone", "anyone",
+        "no one", "one", "all", "some", "none", "the answer", "the point",
+    ];
+    !subject.is_empty()
+        && !NOT_TOPICS.contains(&subject)
+        && subject.chars().any(|c| c.is_alphabetic())
+        // A whole clause is not a topic.
+        && subject.split_whitespace().count() <= 3
+}
+
+/// Whether the predicate is a fact worth filing rather than a passing remark.
+///
+/// The bare " is " form is the loose one — it catches "the cat is on the mat",
+/// which is true but is a location at a moment, not a standing property. A
+/// property is kept only when it is a single word ("a gizmo is red"); the
+/// structural relations (is-a, part-of, likes) are trusted as they are.
+fn is_learnable_object(fact: &crate::memory::Fact) -> bool {
+    if fact.object.is_empty() {
+        return false;
+    }
+    match fact.relation {
+        crate::memory::Relation::HasProperty => fact.object.split_whitespace().count() == 1,
+        _ => true,
+    }
 }
 
 pub fn reply_with_memory(

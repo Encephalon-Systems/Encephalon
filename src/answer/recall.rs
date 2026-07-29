@@ -3,13 +3,18 @@
 // Turns that TEACH, QUERY or FORGET a long-term fact are handled here; anything
 // else falls through to the ordinary pipeline untouched.
 //
-// A deliberate design choice: every route below requires an EXPLICIT memory
-// cue — "remember that ...", "what do you know about ...", "forget ...", "my
-// name is ...". Lexi does not quietly harvest facts from ordinary statements.
-// Silently storing whatever someone says would make the store unpredictable
-// (every passing remark becomes a permanent belief) and would collide with the
-// reflective-follow-up route, which already has a claim on first-person
-// statements. Explicit cues keep what is remembered legible to the user.
+// Every route below requires an EXPLICIT memory cue — "remember that ...",
+// "what do you know about ...", "forget ...", "my name is ...".
+//
+// Ordinary statements can teach too, but that route is NOT here: it lives in
+// `answer::learn_from_statement`, which reuses this module's `parse_fact` and
+// `store_and_report` and then applies gates this module has no business
+// knowing about (the grammar verdict and the semantic checker's veto). The
+// concerns that once argued against implicit learning are what those gates
+// answer: a first-person remark is left to the reflective route, a pronoun
+// subject is refused so no passing remark becomes a permanent belief, and
+// every acknowledgement names the fact stored, so what is remembered stays
+// legible to the user.
 
 use crate::memory::{Fact, Learned, LongTermMemory, Relation};
 
@@ -61,8 +66,28 @@ fn parse_possessive_name(claim: &str, original: &str) -> Option<Fact> {
     (!name.is_empty()).then(|| Fact::naming(possessor, name))
 }
 
-/// Parse "X is a Y" / "X is Y" / "X likes Y" into a fact.
-fn parse_fact(claim: &str) -> Option<Fact> {
+/// Store `fact` and describe what happened, mentioning a clash before
+/// overwriting so a correction is visible rather than silent.
+///
+/// Shared by the explicit "remember that ..." route and the implicit learning
+/// that picks facts out of ordinary statements, so both report a teach the same
+/// way — the user should not have to tell which route they hit.
+pub(super) fn store_and_report(memory: &mut LongTermMemory, fact: Fact) -> String {
+    let clash = memory.conflict(&fact).map(|f| f.object.clone());
+    match memory.remember(fact.clone()) {
+        Learned::AlreadyKnown => format!("I already knew that {}.", fact.to_sentence()),
+        Learned::Updated(old) => match clash {
+            Some(_) => format!(
+                "Noted — I had {} as {}, and I've updated it to {}.",
+                old.subject, old.object, fact.object
+            ),
+            None => format!("Noted: {}.", fact.to_sentence()),
+        },
+        Learned::Stored => format!("Noted: {}.", fact.to_sentence()),
+    }
+}
+
+pub(super) fn parse_fact(claim: &str) -> Option<Fact> {
     // Longest patterns first, so "is a" is not shadowed by "is".
     const FORMS: &[(&str, Relation)] = &[
         (" is part of ", Relation::PartOf),
@@ -72,17 +97,65 @@ fn parse_fact(claim: &str) -> Option<Fact> {
         (" dislikes ", Relation::Dislikes),
         (" likes ", Relation::Likes),
         (" is ", Relation::HasProperty),
+        // Plural generics — "dogs are animals" is how people most naturally
+        // state a general fact, and without these the parser rejected the
+        // sentence outright, explicit "remember that ..." included.
+        (" are part of ", Relation::PartOf),
+        (" are ", Relation::IsA),
     ];
     for (marker, relation) in FORMS {
         if let Some(at) = claim.find(marker) {
             let subject = bare(claim[..at].trim());
             let object = bare(claim[at + marker.len()..].trim());
-            if !subject.is_empty() && !object.is_empty() {
-                return Some(Fact::new(subject, relation.clone(), object));
+            if subject.is_empty() || object.is_empty() {
+                continue;
             }
+            // Facts are held about singular concepts, so the reasoner can chain
+            // them: stored as "dogs is-a animals", "is a gizmo an animal?" would
+            // never connect.
+            if *marker == " are " || *marker == " are part of " {
+                let subject = singular(subject);
+                // With a plural subject there is no article to tell "are dogs"
+                // (a kind) from "are friendly" (a property) — the object's own
+                // plurality is the only signal available.
+                return Some(if *marker == " are " && !looks_plural(object) {
+                    Fact::new(&subject, Relation::HasProperty, object)
+                } else {
+                    Fact::new(&subject, relation.clone(), &singular(object))
+                });
+            }
+            return Some(Fact::new(subject, relation.clone(), object));
         }
     }
     None
+}
+
+/// Whether a word looks like a plural noun, the only cue available for telling
+/// a kind from a property after "are". Deliberately crude — it only has to
+/// separate "dogs" from "friendly", and the -ss/-us endings are the common
+/// false friends ("glass", "famous").
+fn looks_plural(word: &str) -> bool {
+    let w = word.trim();
+    w.ends_with('s') && !w.ends_with("ss") && !w.ends_with("us") && w.len() > 2
+}
+
+/// Singular form of a plural noun phrase, leaving anything else untouched.
+fn singular(phrase: &str) -> String {
+    let p = phrase.trim();
+    if !looks_plural(p) {
+        return p.to_string();
+    }
+    if let Some(stem) = p.strip_suffix("ies") {
+        return format!("{stem}y");
+    }
+    // "boxes"/"dishes" lose "es"; "dogs" loses "s". Only strip "es" after a
+    // sibilant, or "houses" would become "hous".
+    if let Some(stem) = p.strip_suffix("es") {
+        if stem.ends_with(['s', 'x', 'z']) || stem.ends_with("ch") || stem.ends_with("sh") {
+            return stem.to_string();
+        }
+    }
+    p.strip_suffix('s').unwrap_or(p).to_string()
 }
 
 /// Handle a memory turn, or return None to let the normal pipeline run.
@@ -109,20 +182,7 @@ pub fn respond_with_original(
                     .to_string(),
             );
         };
-        // Mention a clash before overwriting, so a correction is visible rather
-        // than silent.
-        let clash = memory.conflict(&fact).map(|f| f.object.clone());
-        return Some(match memory.remember(fact.clone()) {
-            Learned::AlreadyKnown => format!("I already knew that {}.", fact.to_sentence()),
-            Learned::Updated(old) => match clash {
-                Some(_) => format!(
-                    "Noted — I had {} as {}, and I've updated it to {}.",
-                    old.subject, old.object, fact.object
-                ),
-                None => format!("Noted: {}.", fact.to_sentence()),
-            },
-            Learned::Stored => format!("Noted: {}.", fact.to_sentence()),
-        });
+        return Some(store_and_report(memory, fact));
     }
 
     // "my name is X" is common enough to deserve its own route.

@@ -178,7 +178,9 @@ fn print_help() {
     println!("{}", "  Things I understand:".bold());
     for (example, what) in [
         ("The cat sat on the mat.", "any sentence — I'll check its grammar"),
-        ("remember that a gizmo is a dog", "teach me a fact"),
+        ("A gizmo is a dog.", "just tell me — plain statements teach me too"),
+        ("Gizmos are friendly.", "plural statements work"),
+        ("remember that a gizmo is a dog", "or say it explicitly"),
         ("is a gizmo an animal?", "I'll reason, and show my working"),
         ("are dogs animals?", "plurals work too"),
         ("what do a dog and a cat have in common?", "I'll generalise"),
