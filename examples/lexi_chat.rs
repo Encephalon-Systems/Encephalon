@@ -5,14 +5,20 @@
 //! PERSISTS: the store is read at start-up and written on exit, so what Lexi is
 //! told in one session is still known in the next.
 //!
-//! No Burn, no `ml` feature: the grammar engine and the four knowledge modules
-//! are all on the main path, so this runs under a plain `cargo run`.
+//! By default there is no Burn and no `ml` feature: the grammar engine and the
+//! four knowledge modules are all on the main path, so this runs under a plain
+//! `cargo run`.
+//!
+//! Under `--features ml` the quarantined dialogue-act model (`src/convo/`) is
+//! compiled in and gets a look at every turn — see `Understander` below. The
+//! default build is byte-for-byte the behaviour it always had.
 //!
 //! The store path is the first CLI argument, defaulting to `lexi_memory.md` in
 //! the working directory — gitignored, being runtime state rather than source.
 //!
 //!   cargo run --release --example lexi_chat
 //!   cargo run --release --example lexi_chat -- /tmp/my_memory.md
+//!   cargo run --release --example lexi_chat --features ml
 //!   printf 'remember that a gizmo is a dog\n:quit\n' | cargo run --release --example lexi_chat
 
 use std::io::{self, BufRead, Write};
@@ -23,6 +29,17 @@ use lexicon_grammaticae::answer::{phrase_fact, reply_with_mind, Context, Mind};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::{ValidationResult, Validator};
 use lexicon_grammaticae::Lexicon;
+
+// The quarantined dialogue-act model, pulled in via #[path] exactly as the
+// trainers do — but behind `#[cfg(feature = "ml")]`, so a default build never
+// compiles it and never links Burn. That is why this example does NOT carry
+// `required-features = ["ml"]` the way examples/convo.rs must: it has to keep
+// building and running on the default feature set, which is its whole point.
+// The model remains a read-only observer; it only READS the Validator, and
+// nothing under src/ knows it exists.
+#[cfg(feature = "ml")]
+#[path = "../src/convo/mod.rs"]
+mod convo;
 
 const DEFAULT_STORE: &str = "lexi_memory.md";
 
@@ -44,6 +61,27 @@ fn main() {
         }
     };
     let mut ctx = Context::new();
+
+    // Missing or unreadable weights are not fatal either: the REPL falls back to
+    // the pure rule-based path, which is what the default build runs anyway.
+    #[cfg(feature = "ml")]
+    let understander = match Understander::load(&lexicon, &validator) {
+        Some(u) => {
+            println!("{}", "(dialogue-act model loaded — I'll show what I take each turn to be)".dimmed());
+            Some(u)
+        }
+        None => {
+            println!(
+                "{}",
+                format!(
+                    "(no dialogue-act weights at {}.postcard — train with `cargo run --release --example convo --features ml`)",
+                    convo::MODEL_PATH
+                )
+                .yellow()
+            );
+            None
+        }
+    };
 
     let remembered = mind.memory().len();
     println!(
@@ -98,6 +136,27 @@ fn main() {
             continue;
         }
 
+        // ":act <utterance>" — inspect the classifier directly, the way :sense
+        // exposes the semantic stage. Present only when the model is compiled in.
+        #[cfg(feature = "ml")]
+        if let Some(rest) = input.strip_prefix(":act") {
+            let utterance = rest.trim();
+            if utterance.is_empty() {
+                println!("{}", "  usage: :act <utterance>".dimmed());
+            } else {
+                match understander.as_ref() {
+                    Some(u) => println!(
+                        "  {} {}",
+                        "act:".bold(),
+                        convo::guard::describe(u.understand(&validator, utterance)).cyan()
+                    ),
+                    None => println!("{}", "  (no dialogue-act weights loaded)".dimmed()),
+                }
+            }
+            println!();
+            continue;
+        }
+
         // Commands are dispatched BEFORE the conversational pipeline: ":facts"
         // is not a sentence, and letting the classifier see it would get it
         // answered as one.
@@ -125,11 +184,156 @@ fn main() {
             _ => {}
         }
 
-        print_reply(&reply_with_mind(&mut ctx, &mut mind, &lexicon, &validator, input));
+        // The net reads the turn, but the rule-based pipeline still answers it
+        // first — see `Understander` for why the neural verdict may only replace
+        // a last-resort reply.
+        #[cfg(feature = "ml")]
+        let understanding = understander.as_ref().map(|u| u.understand(&validator, input));
+
+        #[allow(unused_mut)]
+        let mut reply = reply_with_mind(&mut ctx, &mut mind, &lexicon, &validator, input);
+
+        #[cfg(feature = "ml")]
+        let mut from_net = false;
+        #[cfg(feature = "ml")]
+        if let (Some(u), Some(verdict)) = (understander.as_ref(), understanding) {
+            if is_grammar_feedback(&reply) {
+                if let Some(better) = u.social_reply(verdict) {
+                    reply = better.to_string();
+                    from_net = true;
+                }
+            }
+        }
+
+        #[cfg(feature = "ml")]
+        if let Some(verdict) = understanding {
+            let note = convo::guard::describe(verdict);
+            let note = if from_net {
+                format!("  [convo: {} → reply]", note.trim_end())
+            } else {
+                format!("  [convo: {}]", note.trim_end())
+            };
+            println!("{}", note.dimmed());
+        }
+
+        print_reply(&reply);
     }
 
     // Save on the way out, including on EOF, so a piped session persists too.
     report_save(&mind, &store);
+}
+
+// ---------------------------------------------------------------------------
+// The dialogue-act model behind Lexi (ml builds only).
+// ---------------------------------------------------------------------------
+
+/// The replies the rule-based pipeline produces when NOTHING in it recognised
+/// the turn: every knowledge base missed, memory had no cue, no reflection fired,
+/// and all that is left to say is a remark about the grammar. They are the
+/// complete terminal set of `answer::reply_in_context` (see `acknowledge` and the
+/// `ValidationResult::Error` arm) and are fully deterministic.
+///
+/// This set is the seam the net plugs into. Because a substantive turn — a fact
+/// learned, a question answered, a chain of reasoning, a definition, a memory
+/// recall, a sense objection — NEVER produces one of these strings, keying the
+/// neural override on them means it cannot hijack anything the engine already
+/// handles. It only fills the silence.
+///
+/// One terminal reply is deliberately EXCLUDED: the `Warning` case, "I follow,
+/// though some words are unfamiliar." That verdict means the lexicon did not
+/// recognise some of the words, which is precisely when the classifier is
+/// extrapolating off its vocabulary and its confidence stops meaning anything —
+/// "asdf qwerty zxcv" came back `affirm` at 97.7%, comfortably clearing both
+/// guards, and overrode a correct reply with "Got it." Leaving the Warning reply
+/// in place keeps the engine's own honest answer for such turns. A genuine social
+/// formula is built from ordinary words and validates as `Valid` or `Error`, so
+/// nothing worth catching is lost.
+#[cfg(feature = "ml")]
+const GRAMMAR_FEEDBACK: [&str; 5] = [
+    "Noted — a valid statement.",
+    "That's a well-formed question.",
+    "A valid exclamation!",
+    "Understood.",
+    "Hmm — that doesn't parse as a grammatical sentence. Try rephrasing it?",
+];
+
+#[cfg(feature = "ml")]
+fn is_grammar_feedback(reply: &str) -> bool {
+    GRAMMAR_FEEDBACK.contains(&reply)
+}
+
+/// One canonical utterance per SOCIAL act — a turn the hand-written matcher in
+/// `answer::conversation` is guaranteed to recognise. Running each through
+/// `answer::reply` at start-up gives the net the engine's OWN wording for that
+/// act, so the two paths can never drift apart, and no reply text is duplicated
+/// here.
+///
+/// `Question` and `Statement` are deliberately absent: those turns belong to the
+/// knowledge/learning pipeline, which does far more with them than an act label
+/// could, so the net always defers on them.
+#[cfg(feature = "ml")]
+const SOCIAL_EXEMPLARS: [(convo::Act, &str); 8] = [
+    (convo::Act::Greeting, "hello"),
+    (convo::Act::Farewell, "bye"),
+    (convo::Act::Thanks, "thanks"),
+    (convo::Act::Wellbeing, "how are you"),
+    (convo::Act::Identity, "who are you"),
+    (convo::Act::Capability, "what can you do"),
+    (convo::Act::Affirm, "yes"),
+    (convo::Act::Negate, "no"),
+];
+
+/// Ask the ENGINE for its own reply to each act's exemplar. Split out from
+/// `Understander::load` so the table can be tested without trained weights: if an
+/// exemplar ever stops matching the rule-based matcher, the net would start
+/// echoing grammar feedback instead of a social reply, and the integration would
+/// go quietly useless rather than fail loudly.
+#[cfg(feature = "ml")]
+fn canonical_replies(lexicon: &Lexicon, validator: &Validator) -> Vec<(convo::Act, String)> {
+    SOCIAL_EXEMPLARS
+        .iter()
+        .map(|(act, exemplar)| {
+            (*act, lexicon_grammaticae::answer::reply(lexicon, validator, exemplar))
+        })
+        .collect()
+}
+
+/// The trained dialogue-act classifier, plus the canonical reply for each social
+/// act it can report.
+///
+/// What it buys Lexi: `answer::conversation::respond` recognises small talk by
+/// fixed keyword sets, so anything phrased outside them ("much obliged", "top of
+/// the morning to you") falls through and gets answered with a remark about its
+/// grammar. The net generalises past the keyword lists, and `convo::guard`
+/// abstains when it is not confident — so a miss costs nothing and returns the
+/// turn to the rule-based reply.
+#[cfg(feature = "ml")]
+struct Understander {
+    model: convo::train::InferModel,
+    replies: Vec<(convo::Act, String)>,
+}
+
+#[cfg(feature = "ml")]
+impl Understander {
+    /// Load the trained weights, or None when they are absent/unreadable.
+    fn load(lexicon: &Lexicon, validator: &Validator) -> Option<Self> {
+        let model = convo::train::load(convo::MODEL_PATH, convo::features::FEATURE_DIM)?;
+        Some(Self { model, replies: canonical_replies(lexicon, validator) })
+    }
+
+    fn understand(&self, validator: &Validator, input: &str) -> convo::guard::Understanding {
+        convo::guard::understand(&self.model, validator, input)
+    }
+
+    /// The canonical reply for a CONFIDENT social act, or None — which covers an
+    /// uncertain/empty verdict and the two content-bearing acts alike.
+    fn social_reply(&self, verdict: convo::guard::Understanding) -> Option<&str> {
+        let act = verdict.confident_act()?;
+        self.replies
+            .iter()
+            .find(|(a, _)| *a == act)
+            .map(|(_, reply)| reply.as_str())
+    }
 }
 
 fn print_reply(reply: &str) {
@@ -193,5 +397,85 @@ fn print_help() {
     ] {
         println!("    {:<42} {}", example.cyan(), what.dimmed());
     }
+    #[cfg(feature = "ml")]
+    println!(
+        "    {:<42} {}",
+        ":act much obliged".cyan(),
+        "what I take a turn to BE (dialogue-act model)".dimmed()
+    );
     println!();
+}
+
+// ---------------------------------------------------------------------------
+// Tests for the override POLICY. Everything here is `ml`-only, so they run under
+// `cargo test --release --features ml`; a default `cargo test` builds an empty
+// harness for this example, exactly as it did before the net was wired in.
+// ---------------------------------------------------------------------------
+#[cfg(all(test, feature = "ml"))]
+mod tests {
+    use super::*;
+
+    /// The regression guard for a real over-acceptance bug: "asdf qwerty zxcv"
+    /// classified `affirm` at 97.7%, cleared both of `convo::guard`'s thresholds,
+    /// and replaced a correct reply with "Got it.". Unknown words mean the model is
+    /// off its vocabulary, so the Warning verdict must stay ineligible.
+    #[test]
+    fn unfamiliar_word_verdict_is_never_overridden() {
+        assert!(
+            !is_grammar_feedback("I follow, though some words are unfamiliar."),
+            "the unfamiliar-words verdict must not be override-eligible — the \
+             classifier is unreliable exactly when the lexicon is"
+        );
+    }
+
+    /// The net must never touch content-bearing turns: those belong to the
+    /// knowledge and learning pipeline, which does far more with them.
+    #[test]
+    fn content_acts_have_no_canned_reply() {
+        for act in [convo::Act::Question, convo::Act::Statement] {
+            assert!(
+                !SOCIAL_EXEMPLARS.iter().any(|(a, _)| *a == act),
+                "{} must have no exemplar, so the net always defers on it",
+                convo::act_name(act)
+            );
+        }
+    }
+
+    /// An uncertain or empty verdict yields no reply, so a miss costs nothing and
+    /// the rule-based answer stands.
+    #[test]
+    fn abstention_yields_no_reply() {
+        let uncertain = convo::guard::Understanding::Uncertain {
+            best: convo::Act::Greeting,
+            confidence: 0.99,
+        };
+        assert!(uncertain.confident_act().is_none());
+        assert!(convo::guard::Understanding::Empty.confident_act().is_none());
+    }
+
+    /// Every exemplar must still reach the rule-based small-talk matcher. A reply
+    /// that came back as grammar feedback would mean the exemplar no longer
+    /// matches — the failure mode this table is most likely to hit as
+    /// `answer::conversation` evolves.
+    #[test]
+    fn every_exemplar_still_draws_a_social_reply() {
+        let mut lexicon = Lexicon::new();
+        lexicon.load_all();
+        init_patterns(&mut lexicon);
+        let validator = Validator::new(&lexicon);
+
+        for (act, reply) in canonical_replies(&lexicon, &validator) {
+            assert!(
+                !reply.trim().is_empty(),
+                "{} produced an empty reply",
+                convo::act_name(act)
+            );
+            assert!(
+                !is_grammar_feedback(&reply),
+                "the exemplar for {} no longer matches the small-talk matcher \
+                 (got grammar feedback: {reply:?})",
+                convo::act_name(act)
+            );
+        }
+    }
 }

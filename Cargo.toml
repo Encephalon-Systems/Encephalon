@@ -68,10 +68,15 @@ path = "examples/generator.rs"
 
 # Lexi's conversational REPL on the DEFAULT feature set — the entry point that
 # uses memory + concepts + reasoning + planning together, and the only one that
-# persists the long-term store across runs. No `ml`: all four are main-path.
+# persists the long-term store across runs. All four are main-path, so this must
+# keep building WITHOUT `ml`; that is why it carries no `required-features` even
+# though it can compile src/convo/. Under `--features ml` the dialogue-act model
+# is cfg'd in to broaden small-talk recognition (see the example's own notes), so
+# `test = true` lets that override policy carry unit tests.
 [[example]]
 name = "lexi_chat"
 path = "examples/lexi_chat.rs"
+test = true
 
 # The dedicated ML trainer. `required-features` keeps it out of the default
 # build/test entirely — it only compiles under `cargo run --example ml_grammar
