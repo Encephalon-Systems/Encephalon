@@ -18,9 +18,14 @@
 //   * "insane" had a thesaurus adjective entry but no lexicon home, so bulk
 //     vocabulary classified it by suffix as a noun; and even once registered it
 //     still resolved NounSg after an object pronoun, until rule 0-objcomp.
-//   * "it" in object position resolves PronounSubj, not PronounObj, so the
-//     object slot for it is written PronounSubj here. Authoring the "correct"
-//     tag would have produced dead patterns.
+//
+// A third note here used to claim that "it" in object position resolves
+// PronounSubj rather than PronounObj, and the that-less object slot was written
+// PronounSubj to match. That is no longer true — probe_colloq.rs shows
+// "I thought I could take it." tagging it:PronounObj — and the stale slot was
+// what put 13 of these patterns into the zero ratchet: nothing could fill a
+// PronounSubj object slot, since a nominative pronoun there is not accepted.
+// Re-check such a claim before authoring against it; the resolver moves.
 
 use crate::lexicon::{Lexicon, PatternPurpose, Slot, WordType};
 use super::{o, r};
@@ -35,19 +40,34 @@ pub fn load(lexicon: &mut Lexicon) {
     // ---- that-less complement clauses -------------------------------------
     // "I thought I could take it all." The complement is a full clause with no
     // complementiser; the trailing "all" is a floating quantifier (Determiner).
-    let subjects: [&[Slot]; 3] = [
-        &[r(PronounSubj)],
-        &[r(Determiner), r(NounSg)],
-        &[r(ProperNoun)],
+    // Each subject carries the matrix verbs that AGREE with it. Only the pronoun
+    // subject can be plural ("they thought ..."); a Determiner+NounSg or a
+    // ProperNoun subject is singular, so pairing it with VerbPl authored "the boy
+    // make ..." / "Martin make ...", which the agreement walk rightly rejects and
+    // which no fill could rescue.
+    let subjects: [(&[Slot], &[WordType]); 3] = [
+        (&[r(PronounSubj)], &[VerbPast, VerbSg, VerbPl]),
+        (&[r(Determiner), r(NounSg)], &[VerbPast, VerbSg]),
+        (&[r(ProperNoun)], &[VerbPast, VerbSg]),
     ];
     let mut i = 0usize;
-    for subj in subjects {
-        for matrix in [VerbPast, VerbSg, VerbPl] {
+    for (subj, matrices) in subjects {
+        for matrix in matrices {
             // ... I could take it (all)
-            for tail in [vec![], vec![r(Determiner)]] {
+            //
+            // The object pronoun's tag depends on what FOLLOWS it, so one slot
+            // cannot serve both shapes (see probe_colloq.rs, cases A1 and D1):
+            //   "take it"      -> it:PronounObj
+            //   "take it all"  -> it:PronounSubj  (before a floating quantifier)
+            // Writing a single tag for both breaks one shape or the other; the
+            // bare-object variant is the one that was dead.
+            for (object, tail) in [
+                (PronounObj, vec![]),
+                (PronounSubj, vec![r(Determiner)]),
+            ] {
                 let mut v = subj.to_vec();
                 v.extend([r(matrix.clone()), r(PronounSubj), r(Auxiliary), r(VerbBase)]);
-                v.extend([r(PronounSubj)]);
+                v.extend([r(object.clone())]);
                 v.extend(tail.iter().cloned());
                 add(&format!("colloq_thatless_{i:03}"), v);
                 i += 1;
@@ -108,8 +128,13 @@ pub fn load(lexicon: &mut Lexicon) {
     // "It made me realize." is covered by the same family.
     let mut i = 0usize;
     for lead in [vec![], vec![r(Adverb)], vec![r(Conjunction)]] {
-        for subj in [vec![r(PronounSubj)], vec![r(Determiner), r(NounSg)]] {
-            for verb in [VerbPast, VerbSg, VerbPl] {
+        // Same agreement pairing as the that-less family above: a singular
+        // Determiner+NounSg subject cannot take VerbPl ("the boy make them eat").
+        for (subj, verbs) in [
+            (vec![r(PronounSubj)], &[VerbPast, VerbSg, VerbPl][..]),
+            (vec![r(Determiner), r(NounSg)], &[VerbPast, VerbSg][..]),
+        ] {
+            for verb in verbs {
                 for tail in [
                     vec![],
                     vec![r(Determiner), r(NounSg)],

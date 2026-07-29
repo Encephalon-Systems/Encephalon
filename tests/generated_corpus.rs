@@ -94,6 +94,28 @@ fn introduces_clause(types: &[WordType], i: usize) -> bool {
     starts_np && verb_before && finite_after && !relative_before
 }
 
+/// True if a `PronounSubj` slot at `i` is its own clause's SUBJECT rather than the
+/// post-verbal object "it".
+///
+/// A pronoun directly after a verb is normally that object ("it made it"), which is
+/// why `prev_is_verb` exists. But in a that-less complement clause — "I thought I
+/// could take it" — the very same position is the embedded clause's subject, and the
+/// auxiliary or finite verb that follows gives it away: no object pronoun is
+/// followed by one. Filling such a slot from the object pool left the complement
+/// subjectless and produced "he made them will make them", two bare finite verbs
+/// with no conjunction, which the validator rightly rejects.
+///
+/// A following bare `VerbBase` deliberately does NOT count: "made it eat" is a
+/// causative with an object, so that shape must keep using the object pool.
+fn heads_own_clause(types: &[WordType], i: usize) -> bool {
+    use WordType::*;
+    let mut j = i + 1;
+    while j < types.len() && matches!(types[j], Adverb) {
+        j += 1;
+    }
+    matches!(types.get(j), Some(Auxiliary | VerbPast | VerbSg | VerbPl | VerbBe))
+}
+
 /// True if a verb slot sits immediately before position `i` (used to tell a
 /// clause-subject pronoun apart from a post-verbal object pronoun "it").
 fn prev_is_verb(types: &[WordType], i: usize) -> bool {
@@ -362,7 +384,7 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             // nominative pronoun. Seed 0 tries "them"; repair seeds rotate through
             // nominatives "they"/"he" for the tag-subject case.
             PronounSubj => {
-                if prev_is_verb(types, i) {
+                if prev_is_verb(types, i) && !heads_own_clause(types, i) {
                     pick(&["them", "they", "he"], i)
                 } else {
                     // Agree with the pronoun's OWN next finite verb, not the
