@@ -28,7 +28,7 @@ mod thinking;
 pub use mind::Mind;
 
 use crate::lexicon::Lexicon;
-use crate::validator::{ValidationResult, Validator};
+use crate::validator::{ValidationDetails, ValidationResult, Validator};
 
 /// The full conversational turn: given a user `input`, always return Lexi's
 /// reply. Resolution order:
@@ -181,6 +181,21 @@ pub fn reply_in_context(
     let details = validator.validate(input);
     match details.result {
         ValidationResult::Valid | ValidationResult::Warning => {
+            // The sense stage has an opinion about some grammatical sentences —
+            // the subject can't perform the action, the object can't undergo it,
+            // the recipient can't receive. Answering "Noted — a valid statement."
+            // to "the rock sleeps" throws away the one thing this engine knows
+            // that a parser alone does not.
+            //
+            // Statements only: an objection to a QUESTION reads as a
+            // non-sequitur ("can a rock sleep?" is a sensible thing to ask), and
+            // it comes before the reflective follow-up because an incoherent
+            // claim is worth more than "Why do you like that?".
+            if !is_interrogative(&lower, input) {
+                if let Some(objection) = sense_objection(&details) {
+                    return objection;
+                }
+            }
             if let Some(follow_up) = conversation::reflect(&lower) {
                 return follow_up;
             }
@@ -371,6 +386,41 @@ fn remember_subject(ctx: &mut Context, lower: &str) {
 
 /// A short conversational acknowledgment for a validated (non-query) sentence.
 /// Returns None for errors — the validator already explains those.
+/// Lexi's wording for a SEMANTIC objection to a sentence that parsed cleanly.
+///
+/// Grammar and sense are separate verdicts — the sentence really is well formed,
+/// so the reply says so before objecting, rather than implying it was bad
+/// English. Returns None whenever the checker has no opinion, which is its usual
+/// state: it is deliberately precision-first, so silence means "nothing I can
+/// concretely fault", not "this is fine".
+pub fn sense_objection(details: &ValidationDetails) -> Option<String> {
+    let sense = details.sense.as_ref()?;
+    if sense.plausible || sense.violations.is_empty() {
+        return None;
+    }
+    let mut reasons: Vec<&str> = Vec::new();
+    for v in &sense.violations {
+        // The same clause can be faulted twice over (subject AND object); saying
+        // it once is enough.
+        if !reasons.contains(&v.as_str()) {
+            reasons.push(v);
+        }
+    }
+    Some(format!(
+        "That's grammatical, but it doesn't add up: {}.",
+        join_clauses(&reasons)
+    ))
+}
+
+/// "a", "a and b", "a, b and c" — for stitching violations into one sentence.
+fn join_clauses(parts: &[&str]) -> String {
+    match parts {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [rest @ .., last] => format!("{} and {}", rest.join(", "), last),
+    }
+}
+
 pub fn acknowledge(result: &ValidationResult, input: &str) -> Option<String> {
     let tail = input.trim_end();
     let is_question = tail.ends_with('?');

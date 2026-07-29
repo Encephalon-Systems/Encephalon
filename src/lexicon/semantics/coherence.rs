@@ -125,7 +125,7 @@ impl CoherenceChecker {
             // acts through its human members, so the animacy/humanity selectional
             // checks do not apply to it.
             let institution = is_institution(&subject);
-            if !negated && !institution {
+            if !negated && !institution && subject_is_judgeable(&subject) {
                 let subj_animacy = resolved_animacy(&subject, &subj_field);
                 if (subj_field == SemanticField::Animal
                     || subj_animacy == Animacy::Inanimate
@@ -1271,6 +1271,41 @@ fn bad_recipient(word: &str) -> bool {
     concrete && !allowed
 }
 
+/// Fields waived as SUBJECTS even though they are concrete, because using them
+/// as an agent is standard metonymy rather than an error: a text speaks ("the
+/// telegram said", "the story tells of..."), and a body part perceives and acts
+/// for its owner ("mine eyes have seen", "his hands knew the work").
+const SUBJECT_EXEMPT: &[SemanticField] = &[SemanticField::Text, SemanticField::Body];
+
+/// Whether a subject is concrete enough to be judged for animacy at all.
+///
+/// This gate is what the object and adjective tiers have always had, and its
+/// absence here was the tier's biggest source of false positives: the animacy
+/// registry answers `Inanimate` for very nearly every noun it has an opinion
+/// about, INCLUDING abstract nouns ("glory", "slavery", "intellect"), bare
+/// adverbs the predication finder mistook for subjects ("always", "now",
+/// "later"), and even people the field map files elsewhere ("mayor" is
+/// Politics, "witness" is Law). Judging on that alone produced "'glory'
+/// (inanimate) can't 'see'" against ordinary published prose.
+///
+/// Requiring concreteness costs nothing real: every genuine catch — rock,
+/// stool, pencil, table — is concrete by field or by taxonomy.
+fn subject_is_judgeable(subject: &str) -> bool {
+    let field = resolved_field(subject);
+    if SUBJECT_EXEMPT.contains(&field) {
+        return false;
+    }
+    is_concrete(&field) || taxonomy_concrete(subject)
+}
+
+/// Diagnostic: how a noun resolves for the subject/object checks. Used by
+/// `examples/probe_subject_animacy.rs` to find why a tier fires.
+pub fn debug_resolution(word: &str) -> (SemanticField, bool) {
+    let f = resolved_field(word);
+    let concrete = is_concrete(&f) || taxonomy_concrete(word);
+    (f, concrete)
+}
+
 /// An adjective that constrains the semantic kind of the noun it describes.
 struct AdjSel {
     adjs: &'static [&'static str],
@@ -1833,6 +1868,73 @@ mod tests {
     fn check(words: &[&str], tags: Vec<WordType>) -> Option<CoherenceResult> {
         let ws: Vec<String> = words.iter().map(|w| w.to_string()).collect();
         CoherenceChecker::new().check_tagged(&ws, &tags)
+    }
+
+    #[test]
+    fn an_abstract_subject_draws_no_opinion() {
+        // REGRESSION: the animacy registry answers Inanimate for nearly every
+        // noun, so without a concreteness gate the tier fired on ordinary prose
+        // — "'glory' (inanimate) can't 'see'", "'slavery' (inanimate) can't
+        // 'say'", "'intellect' (inanimate) can't 'see'". 34 such objections
+        // across the corpus; this gate took it to 1 (a tagger mis-resolution).
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        for subj in ["glory", "slavery", "intellect", "imagination", "result"] {
+            let r = check(&["the", subj, "sees"], vec![Determiner, NounSg, VerbSg]);
+            assert!(
+                !matches!(&r, Some(x) if !x.plausible),
+                "abstract subject '{subj}' must draw no opinion: {r:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_adverb_mistaken_for_a_subject_draws_no_opinion() {
+        // The predication finder sometimes pairs a temporal word as the subject
+        // ("Now, let me say..." -> "'now' can't 'say'"). Non-concrete, so the
+        // gate silences it.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        for subj in ["always", "now", "later", "tonight"] {
+            let r = check(&[subj, "says"], vec![NounSg, VerbSg]);
+            assert!(
+                !matches!(&r, Some(x) if !x.plausible),
+                "'{subj}' must draw no opinion: {r:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn concrete_subjects_are_still_judged() {
+        // The gate must not have bought its precision by going silent. Each of
+        // these is concrete by field or by taxonomy, and must still be caught.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        for (subj, verb) in [("rock", "sleeps"), ("stool", "thinks"), ("table", "sees")] {
+            let r = check(&["the", subj, verb], vec![Determiner, NounSg, VerbSg]).unwrap();
+            assert!(!r.plausible, "'{subj} {verb}' must still be flagged");
+        }
+    }
+
+    #[test]
+    fn metonymic_subjects_are_waived() {
+        // A text speaks and a body part perceives, for their owner — both are
+        // conventional English, and both are concrete, so they need the explicit
+        // waiver rather than the concreteness gate.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        for (subj, verb) in [("telegram", "says"), ("story", "tells"), ("eyes", "see")] {
+            let tags = if subj == "eyes" {
+                vec![Determiner, NounPl, VerbPl]
+            } else {
+                vec![Determiner, NounSg, VerbSg]
+            };
+            let r = check(&["the", subj, verb], tags);
+            assert!(
+                !matches!(&r, Some(x) if !x.plausible),
+                "'{subj} {verb}' is metonymy, not an error: {r:?}"
+            );
+        }
     }
 
     #[test]

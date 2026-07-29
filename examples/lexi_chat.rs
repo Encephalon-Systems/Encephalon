@@ -21,7 +21,7 @@ use colored::*;
 
 use lexicon_grammaticae::answer::{reply_with_mind, Context, Mind};
 use lexicon_grammaticae::patterns::init_patterns;
-use lexicon_grammaticae::validator::Validator;
+use lexicon_grammaticae::validator::{ValidationResult, Validator};
 use lexicon_grammaticae::Lexicon;
 
 const DEFAULT_STORE: &str = "lexi_memory.md";
@@ -59,7 +59,7 @@ fn main() {
     println!("┌───────────────────────────────────────────────────────┐");
     println!("│  Lexi — I check grammar, remember what you teach me,  │");
     println!("│  reason about it, and plan how I'd find things out    │");
-    println!("│  :facts · :save · :help  ·  quit to leave             │");
+    println!("│  :facts · :sense · :save · :help  ·  quit to leave    │");
     println!("└───────────────────────────────────────────────────────┘");
     println!();
 
@@ -83,6 +83,19 @@ fn main() {
         if matches!(input.to_lowercase().as_str(), "quit" | "exit" | ":quit" | ":q") {
             print_reply("Goodbye — I'll remember this next time.");
             break;
+        }
+
+        // ":sense <sentence>" carries an argument, so it is matched by prefix
+        // before the bare commands below.
+        if let Some(rest) = input.strip_prefix(":sense") {
+            let sentence = rest.trim();
+            if sentence.is_empty() {
+                println!("{}", "  usage: :sense <sentence>".dimmed());
+                println!();
+            } else {
+                report_sense(&validator, sentence);
+            }
+            continue;
         }
 
         // Commands are dispatched BEFORE the conversational pipeline: ":facts"
@@ -124,6 +137,33 @@ fn print_reply(reply: &str) {
     println!();
 }
 
+/// Show both verdicts for a sentence separately: grammar first, then sense.
+/// They are independent stages — a sentence can parse perfectly and still be
+/// nonsense — and seeing them apart is the point of the command.
+fn report_sense(validator: &Validator, sentence: &str) {
+    let details = validator.validate(sentence);
+    let grammar = match details.result {
+        ValidationResult::Valid => "valid".green(),
+        ValidationResult::Warning => "valid, with unfamiliar words".yellow(),
+        ValidationResult::Error => "doesn't parse".red(),
+    };
+    println!("  {} {}", "grammar:".bold(), grammar);
+
+    match &details.sense {
+        // The checker is precision-first, so "no opinion" is its usual answer
+        // and must not be dressed up as approval.
+        None => println!("  {} {}", "sense:  ".bold(), "no opinion".dimmed()),
+        Some(s) if s.plausible => println!("  {} {}", "sense:  ".bold(), "plausible".green()),
+        Some(s) => {
+            println!("  {} {}", "sense:  ".bold(), "implausible".red());
+            for v in &s.violations {
+                println!("    {} {}", "·".dimmed(), v.yellow());
+            }
+        }
+    }
+    println!();
+}
+
 fn report_save(mind: &Mind, store: &str) {
     match mind.save(store) {
         Ok(()) => println!(
@@ -147,6 +187,7 @@ fn print_help() {
         ("what do you know about gizmo?", "I'll recall"),
         ("forget about gizmo", "I'll drop it, and stop inferring from it"),
         ("my name is Joey", "I'll remember you"),
+        (":sense The rock sleeps.", "grammar and sense, judged separately"),
     ] {
         println!("    {:<42} {}", example.cyan(), what.dimmed());
     }

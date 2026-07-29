@@ -9,7 +9,7 @@ mod wordnet;
 pub use word_meaning::{WordMeaning, WordMeaningDB};
 pub use semantic_fields::{SemanticField, get_semantic_field, are_compatible, related_words};
 pub use sentiment::{SentimentAnalyzer, Sentiment};
-pub use coherence::{CoherenceChecker, CoherenceResult};
+pub use coherence::{CoherenceChecker, CoherenceResult, debug_resolution};
 pub(crate) use coherence::has_animacy_opinion;
 pub use wordnet::WordNet;
 

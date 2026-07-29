@@ -73,4 +73,30 @@ fn main() {
         }
     }
     println!("\ndative-cue sentences validated: {checked}; recipient flags: {flagged}");
+
+    // EXPOSURE SWEEP, across every tier. Since Lexi now SPEAKS the sense
+    // verdict ("That's grammatical, but it doesn't add up: ..."), any flag on
+    // real published prose is a user-visible wrong answer, not merely a noisy
+    // diagnostic line. This counts them so the exposure is a number.
+    println!("\n=== whole-corpus sense exposure (every tier) ===");
+    let mut valid = 0;
+    let mut objections = 0;
+    for s in &sentences {
+        let d = v.validate(s);
+        if !matches!(format!("{:?}", d.result).as_str(), "Valid" | "Warning") {
+            continue;
+        }
+        valid += 1;
+        if let Some(sense) = &d.sense {
+            if !sense.plausible {
+                objections += 1;
+                println!("  OBJECTION: {s}\n             {:?}", sense.violations);
+            }
+        }
+    }
+    println!(
+        "\n{objections} objection(s) over {valid} grammatical corpus sentences \
+         ({:.3}%)",
+        100.0 * objections as f64 / valid.max(1) as f64
+    );
 }
