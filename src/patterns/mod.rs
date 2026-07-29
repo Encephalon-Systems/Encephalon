@@ -242,6 +242,8 @@ mod clause_frames_extended3;
 mod clause_frames_extended4;
 mod clause_frames_extended5;
 mod clause_frames_extended6;
+mod clause_frames_extended7;
+mod colloquial_frames;
 
 // Advanced, higher-complexity patterns - isolated tree, loaded additively last.
 mod advanced;
@@ -527,6 +529,8 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // a dimension the earlier systematic waves never used (subject-gap relatives).
     clause_frames_extended5::load(lexicon);
     clause_frames_extended6::load(lexicon);
+    clause_frames_extended7::load(lexicon);
+    colloquial_frames::load(lexicon);
 
     // Advanced multi-clause frames, additive on top of the core catalogue.
     advanced::load(lexicon);

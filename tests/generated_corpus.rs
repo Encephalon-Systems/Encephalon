@@ -427,6 +427,34 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                     }
                 }
             }
+            // A Determiner slot directly after another Determiner is a POSSESSIVE
+            // ("my MOTHER'S dog"): the possessive clitic resolves Determiner, so
+            // that is how the shape is written, but the pool's plain determiners
+            // can only produce "the the boy", which the doubled-determiner reject
+            // check correctly refuses. Without this the possessive-NP frames have
+            // no validating instance at all.
+            Determiner if matches!(prev, Some(Determiner)) => {
+                pick(&["mother's", "boy's", "teacher's"], i)
+            }
+            // A Determiner directly before a preposition heads a PARTITIVE ("ONE
+            // of my mothers", "SOME of the boys") — a determiner is never
+            // stranded before a preposition otherwise, since it needs a head
+            // noun. The plain pool gives "the in the men".
+            Determiner
+                if matches!(next, Some(Preposition))
+                    && matches!(types.get(i + 2), Some(Determiner))
+                    && matches!(types.get(i + 3), Some(NounPl)) =>
+            {
+                pick(&["one", "some", "many"], i)
+            }
+            // ...and the preposition joining that partitive is "of".
+            Preposition
+                if matches!(prev, Some(Determiner))
+                    && matches!(next, Some(Determiner))
+                    && matches!(types.get(i + 2), Some(NounPl)) =>
+            {
+                "of".to_string()
+            }
             Preposition => match next {
                 // "to run" (infinitive) vs "in running" (prep+gerund) vs plain PP.
                 Some(VerbBase) | Some(VerbPl) => "to".to_string(),

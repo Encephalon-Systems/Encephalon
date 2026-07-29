@@ -25,6 +25,11 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         // simply never carried them. Batch A = the ones that were fully Unknown,
         // so adding them cannot change any existing tagging.
         "crazy", "dear", "handy", "holy", "lively", "obvious", "rear",
+        // Thesaurus-only adjectives: they have adj() entries but no lexicon
+        // home, and adjectives (unlike nouns) do NOT auto-register from the
+        // thesaurus — so bulk vocabulary classified them by suffix as nouns.
+        // "and it will drive you insane" could not parse as a result.
+        "insane", "sane",
         "strict", "stupid", "subtle", "worthy",
         // Batch B = the same drift, but for words that already had a noun/verb/
         // adverb reading (able/aware as NounSg is cracklib bulk-import noise).

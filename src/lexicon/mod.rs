@@ -917,6 +917,34 @@ impl Lexicon {
             }
         }
 
+        // 0-objcomp. Object-complement adjective: "it will drive you INSANE",
+        //    "that made him ANGRY", "call me CRAZY". A word with an adjective
+        //    reading, sitting clause-finally after a verb + object pronoun, is
+        //    the complement predicated of that object — but the resolver
+        //    preferred a noun reading there (a second object), so "drive you
+        //    insane" tagged NounSg and could not parse.
+        //
+        //    Guarded tightly: the word must HAVE an adjective reading, so a real
+        //    second object is untouched ("gave him money", "made him lunch" —
+        //    neither is an adjective), and it must be the last content word, so
+        //    a noun that continues the phrase is not stolen.
+        for i in 2..words.len() {
+            let clause_final = words[i + 1..]
+                .iter()
+                .all(|w| !w.chars().any(|c| c.is_alphanumeric()));
+            if clause_final
+                && matches!(tags[i], WordType::NounSg)
+                && matches!(tags[i - 1], WordType::PronounObj)
+                && matches!(
+                    tags[i - 2],
+                    WordType::VerbBase | WordType::VerbPast | WordType::VerbSg | WordType::VerbPl
+                )
+                && self.has_type(&words[i], &WordType::Adjective)
+            {
+                tags[i] = WordType::Adjective;
+            }
+        }
+
         // 0-one-of. Partitive "one of my mothers", "one of the dogs". Here "one"
         //    heads the phrase exactly as "some"/"each"/"many" do, and those all
         //    resolve Determiner — so the partitive patterns fired for every

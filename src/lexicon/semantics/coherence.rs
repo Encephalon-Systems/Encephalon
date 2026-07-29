@@ -572,7 +572,7 @@ fn clause_segments(tags: &[WordType]) -> Vec<(usize, usize)> {
 /// A subject candidate is a subject-tagged word that is neither a possessor
 /// ("the rock's owner sleeps" — the owner acts) nor an oblique behind a
 /// preposition ("the color of the sky changed" — the color changes).
-fn subject_candidate(tags: &[WordType], lo: usize, i: usize) -> bool {
+fn subject_candidate(words: &[String], tags: &[WordType], lo: usize, i: usize) -> bool {
     if !matches!(
         tags[i],
         WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3
@@ -591,7 +591,20 @@ fn subject_candidate(tags: &[WordType], lo: usize, i: usize) -> bool {
     {
         j -= 1;
     }
-    !(j > lo && tags[j - 1] == WordType::Preposition)
+    if j > lo && tags[j - 1] == WordType::Preposition {
+        // PARTITIVE exception. In "one OF the rocks sleeps" the of-phrase is the
+        // HEAD of the subject, not a postmodifier, so the rocks really are what
+        // is doing the sleeping. What tells the two apart is what sits before
+        // "of": a bare quantifier ("one", "some", "three") leaves the head
+        // inside the phrase, whereas a head NOUN takes the subject role itself
+        // — "the owner of the rock sleeps" is about the owner, and blaming the
+        // rock there is exactly the false positive this guard exists to stop.
+        let p = j - 1;
+        return words[p].eq_ignore_ascii_case("of")
+            && p > lo
+            && matches!(tags[p - 1], WordType::Determiner | WordType::Number);
+    }
+    true
 }
 
 /// Whether position `i` holds an action verb worth judging. A gerund counts
@@ -663,12 +676,12 @@ fn find_predications(words: &[String], tags: &[WordType]) -> Vec<Predication> {
             if !action_verb_at(tags, lo, v) || passive_participle(words, tags, lo, v) {
                 continue;
             }
-            let before = (lo..v).rev().find(|&i| subject_candidate(tags, lo, i));
+            let before = (lo..v).rev().find(|&i| subject_candidate(words, tags, lo, i));
             if let Some(s) = before {
                 out.push(Predication { lo, subj: s, verb: v, inverted: false });
                 prev_subject = Some(s);
             } else if existential {
-                if let Some(s) = (v + 1..hi).find(|&i| subject_candidate(tags, lo, i)) {
+                if let Some(s) = (v + 1..hi).find(|&i| subject_candidate(words, tags, lo, i)) {
                     out.push(Predication { lo, subj: s, verb: v, inverted: true });
                     prev_subject = Some(s);
                 }
@@ -1868,6 +1881,40 @@ mod tests {
     fn check(words: &[&str], tags: Vec<WordType>) -> Option<CoherenceResult> {
         let ws: Vec<String> = words.iter().map(|w| w.to_string()).collect();
         CoherenceChecker::new().check_tagged(&ws, &tags)
+    }
+
+    #[test]
+    fn a_partitive_subject_is_judged_on_its_head() {
+        // "one of the rocks sleeps" — the of-phrase IS the subject here, but the
+        // oblique guard (which stops "the owner of the rock sleeps" blaming the
+        // rock) suppressed it, so the whole partitive drew no opinion. Wave 17
+        // made partitive subjects common enough to matter.
+        let mut lex = crate::lexicon::Lexicon::new();
+        lex.load_all();
+        let r = check(
+            &["one", "of", "the", "rocks", "sleeps"],
+            vec![Determiner, Preposition, Determiner, NounPl, VerbSg],
+        )
+        .unwrap();
+        assert!(!r.plausible, "violations: {:?}", r.violations);
+
+        // CONTROL 1: a real partitive with an animate head draws no violation.
+        let r = check(
+            &["one", "of", "the", "boys", "sleeps"],
+            vec![Determiner, Preposition, Determiner, NounPl, VerbSg],
+        );
+        assert!(!matches!(&r, Some(x) if !x.plausible), "{r:?}");
+
+        // CONTROL 2: the guard must still hold where a HEAD NOUN precedes "of".
+        // "the rock's owner sleeps" is about the owner.
+        let r = check(
+            &["the", "owner", "of", "the", "rock", "sleeps"],
+            vec![Determiner, NounSg, Preposition, Determiner, NounSg, VerbSg],
+        );
+        assert!(
+            !matches!(&r, Some(x) if !x.plausible),
+            "the owner sleeps, not the rock: {r:?}"
+        );
     }
 
     #[test]

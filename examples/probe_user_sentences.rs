@@ -16,6 +16,11 @@ const SHOULD_BE_VALID: &[(&str, &str)] = &[
     ("My mothers' names are Jovetta and Brenda.", "plural possessive + coordinated names"),
     ("Jovetta and Brenda are a same sex couple.", "coordinated names as subject"),
     ("My biological mother is Jovetta.", "modified subject NP + proper predicate"),
+    // Reported later, from ordinary prose rather than family facts.
+    ("I thought I could take it all.", "that-less complement + modal + quantifier"),
+    ("Let me get you that dose.", "let-imperative + ditransitive"),
+    ("And it will drive you insane.", "leading conj + object complement adj"),
+    ("Then it made me realize.", "causative make + bare infinitive"),
     // Controls that already worked — they must not regress.
     ("The mother is named Jovetta.", "control: determiner subject"),
     ("Brenda and Jovetta are a couple.", "control: no compound modifier"),
