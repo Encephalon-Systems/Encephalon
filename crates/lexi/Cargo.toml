@@ -1,0 +1,79 @@
+# Lexi — the AGENT. A standalone crate layered on the grammar engine: memory,
+# the concept graph, reasoning, planning and the answer/response layer, plus the
+# `lexi` REPL binary.
+#
+# Lexi depends on lexicon_grammaticae; the engine never depends on Lexi. Before
+# the workspace split, src/main.rs compiled its OWN copy of the engine's module
+# tree (lexicon, patterns, utils, math, function_words, decisions, validator)
+# while ALSO reaching into the library for `science` — so the shipped binary was
+# a different build of the engine than the one the tests covered, and could not
+# see `concepts` at all. It now consumes the library like any other dependent.
+[package]
+name = "lexi"
+description = "Lexi: a rule-based conversational agent built on the Lexicon Grammaticae grammar engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+name = "lexi"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lexi"
+path = "src/main.rs"
+
+[dependencies]
+lexicon_grammaticae.workspace = true
+colored.workspace = true
+once_cell.workspace = true
+rand.workspace = true
+messagio.workspace = true
+rodio.workspace = true
+rustyline.workspace = true
+
+# The quarantined dialogue-act model (src/convo/) — same contract as the
+# engine's ml/textgen: optional, off by default, pulled in via #[path] by the
+# example that trains it. A plain `cargo build` never compiles Burn.
+[dependencies.burn]
+workspace = true
+optional = true
+
+[dependencies.postcard]
+workspace = true
+optional = true
+
+[features]
+# ON by default: `:read` is a shipped REPL command, and before the split
+# main.rs declared `mod markdown;` unconditionally. The engine still gates the
+# reader out of ITS default build (`cargo test -p lexicon_grammaticae` never
+# compiles it) — the flag lives there to keep the engine lean, not to make the
+# REPL lose a feature.
+default = ["markdown"]
+markdown = ["lexicon_grammaticae/markdown"]
+ml = ["dep:burn", "dep:postcard"]
+ml-vulkan = ["ml", "burn/vulkan"]
+
+# Lexi's conversational REPL on the DEFAULT feature set — the entry point that
+# uses memory + concepts + reasoning + planning together, and the only one that
+# persists the long-term store across runs. All four are main-path, so this must
+# keep building WITHOUT `ml`; that is why it carries no `required-features` even
+# though it can compile src/convo/. Under `--features ml` the dialogue-act model
+# is cfg'd in to broaden small-talk recognition (see the example's own notes), so
+# `test = true` lets that override policy carry unit tests.
+[[example]]
+name = "lexi_chat"
+path = "examples/lexi_chat.rs"
+test = true
+
+[[example]]
+name = "lexi"
+path = "examples/lexi.rs"
+
+# The conversational-understanding model (dialogue-act classifier), quarantined
+# the same way (src/convo/, pulled in via #[path], compiled only under `ml`).
+[[example]]
+name = "convo"
+path = "examples/convo.rs"
+required-features = ["ml"]

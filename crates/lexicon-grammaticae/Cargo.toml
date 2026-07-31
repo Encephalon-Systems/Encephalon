@@ -1,0 +1,82 @@
+# The grammar ENGINE. A standalone library: lexicon + patterns + resolver +
+# validator, with no dependency on Lexi. Anything conversational (memory,
+# concepts, reasoning, planning, the answer layer) lives in crates/lexi.
+[package]
+name = "lexicon_grammaticae"
+description = "A rule-based English grammar engine: hand-built lexicon, slot patterns, POS resolver and validator."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+name = "lexicon_grammaticae"
+path = "src/lib.rs"
+
+[dependencies]
+colored.workspace = true
+once_cell.workspace = true
+rand.workspace = true
+chrono.workspace = true
+cfg-if.workspace = true
+
+# Quarantined machine-learning stack (Burn). OPTIONAL and OFF by default — a
+# plain `cargo build` / `cargo test` never compiles it, so the grammar engine is
+# completely unaffected. Activate only for the ML examples via `--features ml`.
+[dependencies.burn]
+workspace = true
+optional = true
+
+# Postcard serialization for the quarantined model recorder: the ML stack stores
+# weights in postcard format rather than Burn's default bincode `.bin`. Optional
+# and gated behind the same `ml` feature, so the default build never pulls it in.
+[dependencies.postcard]
+workspace = true
+optional = true
+
+[features]
+# Turns on the Burn dependency. Used only by the ml_grammar/textgen examples.
+ml = ["dep:burn", "dep:postcard"]
+# Runs the quarantined trainers on the GPU via Burn's Vulkan backend (wgpu
+# runtime, kernels compiled to SPIR-V by CubeCL) instead of the CPU NdArray
+# backend. A strict superset of `ml`, so the quarantine is unchanged: a plain
+# `cargo build` / `cargo test` still never compiles Burn. Deliberately routes
+# through `burn/vulkan` rather than `dep:burn` so `ml` remains the only feature
+# that pulls Burn in (see tests/quarantine.rs).
+ml-vulkan = ["ml", "burn/vulkan"]
+# Gates the quarantined Markdown reader out of the default build. It pulls in no
+# extra dependencies (the reader is pure std); the flag exists only so that
+# `cargo build` / `cargo test` never compile src/markdown/ unless asked.
+markdown = []
+
+[[example]]
+name = "generator"
+path = "examples/generator.rs"
+
+# The dedicated ML trainer. `required-features` keeps it out of the default
+# build/test entirely — it only compiles under `cargo run --example ml_grammar
+# --features ml`. The model code lives in src/ml/ and is pulled in via #[path],
+# so the library (src/lib.rs) is never modified.
+[[example]]
+name = "ml_grammar"
+path = "examples/ml_grammar.rs"
+required-features = ["ml"]
+
+# The neural sentence-skeleton generator, quarantined the same way (src/textgen/,
+# pulled in via #[path], compiled only under the `ml` feature).
+[[example]]
+name = "textgen"
+path = "examples/textgen.rs"
+required-features = ["ml"]
+
+[[example]]
+name = "markdown"
+path = "examples/markdown.rs"
+required-features = ["markdown"]
+
+# prose_scan reads a Markdown corpus, so it needs the same gate as the reader it
+# drives. Declaring it here means `cargo build --examples` no longer fails on it.
+[[example]]
+name = "prose_scan"
+path = "examples/prose_scan.rs"
+required-features = ["markdown"]

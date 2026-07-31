@@ -1,0 +1,7 @@
+target/
+.git/
+history_files/
+logs/
+*.mp4
+src.zip
+lexi_memory.*

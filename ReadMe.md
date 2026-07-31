@@ -8,24 +8,58 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 
 ---
 
+## The workspace: two crates, shipped together
+
+The repository is a Cargo workspace holding two **standalone** crates:
+
+| Crate | What it is | Depends on |
+| :--- | :--- | :--- |
+| [`crates/lexicon-grammaticae`](crates/lexicon-grammaticae) | The grammar **engine**, as a plain library: hand-built lexicon, ~127k slot patterns, the resolver (POS tagger), the validator, and the WordNet-style taxonomy. Knows nothing about conversation. | nothing in this repo |
+| [`crates/lexi`](crates/lexi) | The **agent**: memory, the concept graph, reasoning, planning, the science knowledge base and the answer/response layer — plus the `lexi` REPL binary. | the engine |
+
+**The dependency edge runs one way: `lexi → lexicon_grammaticae`, never back.**
+That is what keeps the engine usable as an ordinary grammar library, and CI
+proves it by building the engine entirely on its own.
+
+```bash
+cargo build -p lexicon_grammaticae   # engine alone — no agent, no audio, no REPL
+cargo test  -p lexi                  # agent tests only
+cargo t                              # everything
+```
+
+Use the engine from your own project:
+
+```rust
+use lexicon_grammaticae::{init_patterns, Lexicon, Validator};
+
+let mut lexicon = Lexicon::new();
+lexicon.load_all();
+init_patterns(&mut lexicon);
+
+let validator = Validator::new(&lexicon);
+assert!(validator.is_valid("The house that Jack built collapsed."));
+```
+
+---
+
 ## Features
 
 - **31,000+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more. The catalogue includes hand-authored constructions plus *systematic frame generators* (`extended_clause_frames`, `clause_frames_extended2`) that cross-product subjects, predicates, and adjuncts into thousands of guaranteed-grammatical skeletons.
 - **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, with ~18,000 generated verb forms and 6,800 noun forms.
 - **Context-Aware Disambiguation**: Resolves words with multiple parts of speech based on surrounding context. Rules cover Auxiliary preference after subject pronouns, VerbIng/NounSg after VerbBe, pre-nominal Adjective detection, and more than a dozen other context patterns.
 - **Multi-Definition Words**: A dedicated disambiguation engine handles 60+ high-frequency ambiguous words (`run`, `fast`, `good`, `light`, `that`, WH-words, etc.) with context-sensitive rule cascades.
-- **Dictionary + Thesaurus**: The same word list doubles as a lexical resource. `lexicon.thesaurus(word)` (or the `:thesaurus`/`:define`/`:syn`/`:ant` shell commands) returns consolidated definitions, synonyms, antonyms, and semantically-related words — drawing on an authored dataset, the multi-definition sense data, WordNet relations, and semantic-field grouping. The authored dataset alone now holds **15,000+ hand-curated entries** (≈4,700 adjectives, ≈5,200 verbs, ≈3,800 nouns, ≈1,300 adverbs), organized A–Z and by semantic category under `src/lexicon/thesaurus/`. When a word has no authored gloss, a fallback definition is synthesized from its structural relations (`a kind of fish`, `a part of a car`) so every word the engine reasons about stays definable.
+- **Dictionary + Thesaurus**: The same word list doubles as a lexical resource. `lexicon.thesaurus(word)` (or the `:thesaurus`/`:define`/`:syn`/`:ant` shell commands) returns consolidated definitions, synonyms, antonyms, and semantically-related words — drawing on an authored dataset, the multi-definition sense data, WordNet relations, and semantic-field grouping. The authored dataset alone now holds **15,000+ hand-curated entries** (≈4,700 adjectives, ≈5,200 verbs, ≈3,800 nouns, ≈1,300 adverbs), organized A–Z and by semantic category under `crates/lexicon-grammaticae/src/lexicon/thesaurus/`. When a word has no authored gloss, a fallback definition is synthesized from its structural relations (`a kind of fish`, `a part of a car`) so every word the engine reasons about stays definable.
 - **Subject-Verb Agreement**: Full enforcement for be-verb forms (`am/is/are/was/were`), do-support (`does/do/did`), singular/plural agreement, and base-form selection after auxiliaries and negation.
 - **Live Pattern Count**: The pattern count is read at runtime from the live lexicon — add new patterns and every binary reflects the new total automatically.
 - **Interactive Shell** (`lexi`): A user-friendly CLI for testing sentences in real time with color-coded pulse feedback and detailed word-tagging display.
 - **Grammar-Aware Chatbot** (`chatbot`): A conversational assistant that validates grammar as you chat, remembers your name and topics, and optionally speaks responses via `espeak`.
-- **Sentence Generator** (`examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
+- **Sentence Generator** (`crates/lexicon-grammaticae/examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
 - **Audio-Visual Feedback**: Synchronized visual pulses and optional audio beeps — green for valid, yellow for warnings, red for errors.
 - **Optional Learning Models** (`ml` feature): Three quarantined, off-by-default [Burn](https://burn.dev/) neural networks that *learn from* the engine and never modify it — see [Machine Learning](#machine-learning-optional):
   - a **grammaticality classifier** that learns from the validator's verdicts and scores how confident it is that a sentence is well-formed,
   - a **sentence generator** that learns the engine's POS-tag skeletons and composes fresh, validator-certified sentences, and
   - a **conversational-understanding model** that classifies each turn's *dialogue act* (greeting, question, statement, thanks, affirm, negate, …) with a confidence/abstention guard.
-  All three speak up live in the `lexi_chat` REPL. The quarantine itself is enforced by `tests/quarantine.rs`, which fails the build if any model leaks into the engine.
+  All three speak up live in the `lexi_chat` REPL. The quarantine itself is enforced by `crates/lexicon-grammaticae/tests/quarantine.rs`, which fails the build if any model leaks into the engine.
 - **Markdown Corpus Reader** (`markdown` feature): A quarantined, **dependency-free** reader that lets the engine ingest external Markdown. It strips front matter, headers, tables, media embeds, links, emphasis, and `[citation:N]` markers down to plain prose, splits it into sentences (with an abbreviation guard so `U.S.`/`Jr.` don't break a sentence), and feeds them to the `Validator` so Lexicon Grammaticae can *read* an arbitrary Markdown file or directory — see [Reading Markdown Corpora](#reading-markdown-corpora-optional).
 
 ---
@@ -34,8 +68,15 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 
 ### Prerequisites
 
-- **Rust**: Install via [rustup.rs](https://rustup.rs/) (MSRV: 2021 edition).
-- **Audio (shell)**: Uses `rodio`. On Linux you may need `alsa` or `pulseaudio` dev libraries.
+- **Rust 1.85+** (edition 2024). Install via [rustup.rs](https://rustup.rs/);
+  `rust-toolchain.toml` puts you on `stable` automatically.
+- **ALSA development headers** — required to *build*, not just to run. Lexi's
+  shell uses `rodio` → `cpal` → `alsa-sys`, and without these the build fails
+  with an `alsa-sys` error that does not mention the missing package:
+  ```bash
+  sudo apt-get install libasound2-dev pkg-config   # Debian/Ubuntu
+  sudo pacman -S alsa-lib pkgconf                  # Arch/Manjaro
+  ```
 - **Voice (chatbot)**: Requires `espeak` for text-to-speech:
   ```bash
   sudo apt-get install espeak
@@ -48,11 +89,30 @@ Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences ag
 ```bash
 git clone https://codeberg.org/VulpesPhantasma/lexicon_grammaticae.git
 cd lexicon_grammaticae
-cargo run               # grammar shell
-cargo run --example generator   # random sentence generator
+
+make lexi          # the grammar shell
+make chat          # Lexi's conversational REPL (persists what it learns)
+make test          # the full suite
+make help          # every target, with notes
 ```
 
-The first build compiles all dependencies (a few minutes). Subsequent runs are instant.
+Prefer plain cargo? The workspace ships aliases that bake in the rules below:
+
+```bash
+cargo lexi         # = run --release -p lexi --bin lexi
+cargo chat         # = run --release -p lexi --example lexi_chat
+cargo t            # = test --release --workspace
+cargo probe probe_invariance    # run any diagnostic probe
+```
+
+> **Always build and test with `--release`.** This is not a performance
+> preference. A debug build loads a 100k-word lexicon and instantiates ~127k
+> patterns *per test binary*, which makes `cargo test` unusable rather than
+> merely slow. Every Makefile target and cargo alias already does this.
+
+The first build compiles all dependencies (a few minutes). Subsequent runs are
+instant. For a known-good environment, `make docker` builds an image with the
+system dependencies already in place.
 
 ---
 
@@ -397,10 +457,43 @@ Patterns are organized into modules under `src/patterns/`. Each module targets a
 
 ## Architecture
 
+The workspace root holds the two crates plus the developer environment:
+
 ```text
-src/
+.
+├── Cargo.toml              # [workspace] — members, shared dep versions, profiles
+├── Makefile                # every entry point (make help)
+├── Dockerfile              # reproducible build/test image (ALSA preinstalled)
+├── rust-toolchain.toml     # channel + components (stable; MSRV lives in Cargo.toml)
+├── .cargo/config.toml      # aliases that bake in --release
+├── .githooks/pre-commit    # fast gates (make hooks to install)
+├── .forgejo/workflows/     # CI (Codeberg/Forgejo; GitHub-Actions-compatible syntax)
+├── crates/
+│   ├── lexicon-grammaticae/    # the ENGINE  (details below)
+│   └── lexi/                   # the AGENT
+│       ├── src/
+│       │   ├── lib.rs          # agent library entry point
+│       │   ├── main.rs         # the `lexi` REPL: shell, UI, audio-visual logic
+│       │   ├── validator_cli.rs
+│       │   ├── memory/         # persistent long-term store (survives restarts)
+│       │   ├── concepts/       # walkable taxonomy + learned facts
+│       │   ├── reasoning/      # three-valued verdicts that carry their derivation
+│       │   ├── planning/       # goal/step structure over the same knowledge
+│       │   ├── science/        # particle ontology + the 118-element periodic table
+│       │   ├── ethics/         # conduct layer
+│       │   ├── answer/         # the conversational AI (reply_with_mind → thinking)
+│       │   └── convo/          # quarantined Burn dialogue-act model (`ml` feature)
+│       ├── examples/           # lexi, lexi_chat, reasoning/dialogue probes
+│       └── tests/              # concepts, reasoning, planning, thinking, memory, …
+└── history_files/          # corpus for prose_scan — a SEPARATE, gitignored repo
+```
+
+The engine crate:
+
+```text
+crates/lexicon-grammaticae/
+├── src/
 ├── lib.rs                  # Library entry point
-├── main.rs                 # CLI shell, UI, and audio-visual logic
 ├── validator.rs            # Core validation logic with agreement checking
 ├── lexicon/
 │   ├── mod.rs              # Lexicon struct, WordType enum, disambiguation, caching
@@ -441,14 +534,6 @@ src/
 │   ├── train.rs            # Training loop, save/load, temperature sampling
 │   ├── realize.rs          # Fill a skeleton with lexicon words (agreement-aware)
 │   └── model/skeleton.postcard  # Trained weights (the module's only output)
-├── convo/                  # Quarantined Burn dialogue-act classifier (off by default; `ml`)
-│   ├── mod.rs              # Quarantine contract + dialogue-act taxonomy
-│   ├── features.rs         # Hashed lexical bag + first-word hash + POS + cue scalars
-│   ├── data.rs             # Per-act templates, template-grounded labels (lexicon vocab)
-│   ├── model.rs            # Burn MLP (multi-class)
-│   ├── train.rs            # Training loop, save/load, predict + distribution
-│   ├── guard.rs            # Inference guardrails (confidence/margin/length abstention)
-│   └── model/intent.postcard    # Trained weights (the module's only output)
 ├── markdown/                # Quarantined Markdown reader (off by default; `markdown` feature)
 │   └── mod.rs              # Dependency-free .md → front matter + plain text + sentences
 ├── patterns/
@@ -461,17 +546,22 @@ src/
 │   └── determiner_selector.rs # Article selection (a/an/the)
 └── examples/
     ├── generator.rs        # Random valid sentence generator (rule-based)
-    ├── chatbot.rs          # Grammar-aware conversational chatbot (Lexi)
-    ├── lexi_chat.rs        # Chat REPL (optionally loads all three ML models via `--features ml`)
+    ├── prose_scan.rs       # Corpus diagnostic (`--features markdown`) — see `make corpus`
     ├── ml_grammar.rs       # Trainer for the grammaticality classifier (`--features ml`)
     ├── textgen.rs          # Trainer for the neural sentence generator (`--features ml`)
-    ├── convo.rs            # Trainer for the dialogue-act classifier (`--features ml`)
     ├── markdown.rs         # Reads a Markdown file/corpus into the engine (`--features markdown`)
     ├── diagnose_patterns.rs
-    └── lexi.rs
+    └── probe_*.rs          # ~45 diagnostic probes — `make probes` lists them
 
-tests/quarantine.rs        # Executable guardrails enforcing the ML quarantine
+crates/lexicon-grammaticae/tests/quarantine.rs
+    Executable guardrails enforcing the ML quarantine ACROSS the workspace: the
+    engine owns `ml/` and `textgen/`, Lexi owns `convo/`, and the promise that
+    Burn never reaches a default build has to hold for both.
 ```
+
+The Lexi crate's trainer for the dialogue-act classifier lives at
+`crates/lexi/examples/convo.rs` (`--features ml`); its model code is
+`crates/lexi/src/convo/`.
 
 ### Key Components
 
@@ -486,15 +576,82 @@ tests/quarantine.rs        # Executable guardrails enforcing the ML quarantine
 
 ## Dependencies
 
+Versions are declared once, in the workspace root's `[workspace.dependencies]`,
+so the two crates cannot drift apart.
+
+**Engine** (`lexicon_grammaticae`) — deliberately light. No audio, no terminal
+line-editing, nothing conversational:
+
 | Crate | Purpose |
 | :--- | :--- |
 | [`colored`](https://crates.io/crates/colored) | Terminal text coloring for syntax highlighting and status indicators. |
-| [`rodio`](https://crates.io/crates/rodio) | Audio playback for beep sounds on validation results. |
 | [`once_cell`](https://crates.io/crates/once_cell) | Lazy static initialization for caches and constant data. |
-| [`messagio`](https://codeberg.org/VulpesPhantasma/messagio) | Enhanced messaging and audio-visual effects (pulsing, spinners, sound). |
-| [`rand`](https://crates.io/crates/rand) | Random number generation for the sentence generator and chatbot. |
+| [`rand`](https://crates.io/crates/rand) | Random number generation for the sentence generator. |
+| [`chrono`](https://crates.io/crates/chrono) | Timestamps for validation logging. |
 | `cfg-if` | Conditional compilation macros for cross-platform compatibility. |
-| [`burn`](https://crates.io/crates/burn) *(optional, `ml` feature)* | Deep-learning framework for the three quarantined models (grammaticality, sentence generation, conversational understanding). Not compiled unless `--features ml` is passed. |
+| [`burn`](https://crates.io/crates/burn) *(optional, `ml`)* | Deep-learning framework for the quarantined grammaticality and sentence-generation models. Never compiled unless `--features ml` is passed. |
+| [`postcard`](https://crates.io/crates/postcard) *(optional, `ml`)* | Weight serialization for those models. |
+
+**Agent** (`lexi`) — everything above, via the engine, plus:
+
+| Crate | Purpose |
+| :--- | :--- |
+| [`rodio`](https://crates.io/crates/rodio) | Audio playback for beep sounds on validation results. **Needs ALSA headers at build time** — see Prerequisites. |
+| [`rustyline`](https://crates.io/crates/rustyline) | Line editing and history in the REPL. |
+| [`messagio`](https://codeberg.org/VulpesPhantasma/messagio) | Enhanced messaging and audio-visual effects (pulsing, spinners, sound). |
+| [`burn`](https://crates.io/crates/burn) *(optional, `ml`)* | The quarantined dialogue-act model. |
+
+---
+
+## Development
+
+`make help` lists everything. The targets worth knowing:
+
+| Command | What it does |
+| :--- | :--- |
+| `make test` | The gate: full suite, both crates, release. |
+| `make test-fast` | Everything *except* the ~6-minute pattern ratchet — the inner loop. |
+| `make ratchet` | Just the invariants (see below). |
+| `make corpus` | Corpus reject measurement over `history_files/`. |
+| `make corpus-drift` | Standing lexicon↔thesaurus POS-drift detectors. Run first in any vocabulary session. |
+| `make probes` | Lists the ~50 diagnostic probes in both crates. |
+| `make hooks` | Installs the pre-commit hook (fast gates only). |
+| `make docker` / `make docker-test` | Build and test in a known-good image. |
+| `make lint` / `make fmt-check` | Advisory reports — deliberately **not** gates. |
+
+### The invariants
+
+Three tests carry this project's real guarantees, and they are worth
+understanding before changing engine behaviour:
+
+- **`generated_corpus::every_pattern_has_a_validating_instance`** — a *ratchet at
+  zero*. It instantiates every one of the ~127k patterns and validates it; any
+  failure is a regression. It catches false **rejects** only.
+- **`negative_corpus`** — the other side. `MUST_REJECT` is a precision ratchet at
+  zero, `MUST_ACCEPT` is its recall counterweight, and `KNOWN_OVER_ACCEPTED` is a
+  quarantine of open precision bugs that can only ever *shrink*: fix one and the
+  test fails until you promote it.
+- **`quarantine`** — enforces the ML contract across the workspace. The
+  quarantined Burn models are sealed, read-only observers that may never link
+  into a default build.
+
+### House style
+
+**Probe first.** Write a throwaway `probe_*.rs`, measure the real failure, then
+fix — guessing at causes costs more than the probe does. Pair every probe case
+with a control that isolates the one variable you are testing; several "obvious"
+bugs here have turned out to be a different bug wearing a hat.
+
+Better still, write a **property** probe: apply a transformation that provably
+cannot change the tags (wrapping a word in quotes the tokenizer strips, say),
+and report any pair whose tags agree but whose verdict does not. Every such
+report is a bug by construction, with the control built into the pairing.
+`crates/lexicon-grammaticae/examples/probe_invariance.rs` is the worked example.
+
+Lint and formatting are advisory on purpose: ~169 build warnings predate the
+tooling (mostly dead code) and the tree sits ~6k hunks from default rustfmt
+style. Gating on either would paint CI red for reasons unrelated to the change
+under review, which teaches people to ignore it.
 
 ---
 
@@ -503,10 +660,23 @@ tests/quarantine.rs        # Executable guardrails enforcing the ML quarantine
 Contributions are welcome. Areas for improvement:
 
 - **New Patterns**: Register new patterns in `init_patterns()` and they are picked up automatically by the shell, chatbot, and generator.
-- **Disambiguation Rules**: Extend `multi_def_speech.rs` or `resolve_with_context` in `mod.rs` for finer-grained context handling.
+- **Disambiguation Rules**: Extend `lexicon/multi_def_speech.rs` or `resolve_with_context` in `lexicon/mod.rs` for finer-grained context handling.
 - **Performance**: Swap the `HashMap` for `ahash` or `fxhash` for faster word lookups.
 - **Serialization**: Add `serde` support to serialize the compiled lexicon and reduce startup time.
 - **Test Coverage**: Add unit tests for edge cases in verb/noun suffix detection, pattern matching, and agreement checking.
+
+Before you start: `make hooks` installs the pre-commit gate, and `make help`
+lists every entry point. Before you push: `make test`.
+
+Two rules that are easy to get wrong and expensive to debug:
+
+- **Always `--release`.** A debug build loads a 100k-word lexicon and
+  instantiates ~127k patterns per test binary. Every Makefile target and cargo
+  alias already handles this.
+- **Test tagger changes by asserting TAGS, not `is_valid`.** Most sentences
+  validate under either tagging, so an `is_valid`-only test passes with your
+  change stubbed out and tests nothing. Verify a new test *fails* when you stash
+  the fix.
 
 Please open an issue or submit a pull request on Codeberg.
 
@@ -514,7 +684,7 @@ Please open an issue or submit a pull request on Codeberg.
 
 ## License
 
-This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the **GNU General Public License v3.0** — see [gnu_license.md](gnu_license.md) for details.
 
 You are free to use, modify, and distribute this software commercially, provided that derivative works are also licensed under GPLv3 and all source changes are disclosed.
 

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Pre-commit gate. Install with: make hooks
+#
+# Deliberately runs the FAST gates only. The full suite includes
+# generated_corpus, which instantiates every one of ~127k patterns and takes
+# around six minutes — a pre-commit hook that slow gets bypassed with --no-verify
+# within a day, which is worse than no hook. Run `make test` before you push.
+#
+# Skip once with:  git commit --no-verify
+
+set -euo pipefail
+
+echo "pre-commit: building workspace (release — debug is unusable here)…"
+if ! cargo build --release --workspace --all-targets 2>&1 | grep -E '^error' -A 4; then
+    :  # grep exits 1 when there are no errors, which is the good case
+fi
+
+# Fail on a genuine build failure rather than on the ~169 pre-existing warnings.
+if ! cargo build --release --workspace --all-targets >/dev/null 2>&1; then
+    echo "pre-commit: BUILD FAILED — see the errors above." >&2
+    exit 1
+fi
+
+echo "pre-commit: fast tests (skipping the ~6min pattern ratchet)…"
+if ! cargo test --release --workspace --tests -- \
+        --skip every_pattern_has_a_validating_instance >/dev/null 2>&1; then
+    echo "pre-commit: TESTS FAILED." >&2
+    echo "  Re-run to see which:" >&2
+    echo "    cargo test --release --workspace --tests -- --skip every_pattern_has_a_validating_instance" >&2
+    exit 1
+fi
+
+echo "pre-commit: OK (run 'make test' for the full ratchet before pushing)"

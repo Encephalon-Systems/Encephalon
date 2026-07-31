@@ -1,0 +1,594 @@
+// answer/mod.rs - Lexi's content-answering and conversation engine.
+//
+// Lexi is primarily a grammar validator. This module gives it a second job:
+// holding a conversation. It is fully rule-based and deterministic — no model.
+//
+//   * `reply`       — the high-level entry: always returns something to say,
+//                     orchestrating chit-chat, knowledge-base answers,
+//                     reflective follow-ups, and grammar feedback.
+//   * `answer`      — just the knowledge-base lookups (math / science /
+//                     dictionary); returns None for non-queries.
+//   * `acknowledge` — a one-line reaction to a validated (non-query) sentence.
+//
+// See `examples/lexi_chat.rs` for a conversational REPL built on `reply`.
+
+mod context;
+mod conversation;
+pub mod dictionary;
+mod math;
+mod science;
+mod text;
+
+pub use context::Context;
+
+mod recall;
+pub mod mind;
+mod thinking;
+
+pub use mind::Mind;
+pub use recall::phrase_fact;
+
+use lexicon_grammaticae::lexicon::Lexicon;
+use lexicon_grammaticae::validator::{ValidationDetails, ValidationResult, Validator};
+
+/// Strip a leading wrapper (a politeness/command prefix in `recall`, a question
+/// prefix in `thinking`), returning the payload with punctuation trimmed.
+///
+/// Shared by `recall` and `thinking`, which had byte-identical private copies.
+/// They must agree: `recall` decides what gets STORED and `thinking` decides
+/// what gets LOOKED UP, so a prefix stripped by one and not the other files a
+/// fact under a key the other can never ask for.
+fn after<'a>(s: &'a str, prefixes: &[&str]) -> Option<&'a str> {
+    for p in prefixes {
+        if let Some(rest) = s.strip_prefix(p) {
+            return Some(rest.trim().trim_end_matches(['.', '!', '?']).trim());
+        }
+    }
+    None
+}
+
+/// Drop a leading article, so "a gizmo" reaches the concept `gizmo`.
+///
+/// Same reason as `after`: without this a taught fact is filed under a subject
+/// nobody ever asks about — "remember that a gizmo is a dog" would store
+/// "a gizmo", and "is a gizmo an animal?" resolves to the bare concept and
+/// would miss it entirely.
+fn bare(s: &str) -> &str {
+    for a in ["a ", "an ", "the "] {
+        if let Some(rest) = s.strip_prefix(a) {
+            return rest.trim();
+        }
+    }
+    s.trim()
+}
+
+/// The full conversational turn: given a user `input`, always return Lexi's
+/// reply. Resolution order:
+///   1. social small talk (greetings, thanks, identity, ...)
+///   2. a knowledge-base answer (arithmetic, science fact, definition)
+///   3. for a grammatical first-person statement, a reflective follow-up
+///   4. otherwise, grammar feedback (acknowledge a valid sentence, or report
+///      that it didn't parse)
+pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
+    reply_in_context(&mut Context::new(), lexicon, validator, input)
+}
+
+/// The conversational turn, with memory of what came before.
+///
+/// A REPL keeps one `Context` for the session and calls this instead of
+/// [`reply`], which makes follow-up turns work: "tell me more about it", "and a
+/// cat", "an antonym" all depend on the previous turn and are meaningless
+/// without it. The context resolves such a turn by rewriting it into the
+/// self-contained query the pipeline below already handles, so every knowledge
+/// base gains follow-up support at once. See `answer::context`.
+/// A conversational turn that can also READ and WRITE long-term memory.
+///
+/// Wraps [`reply_in_context`]: a turn carrying an explicit memory cue
+/// ("remember that ...", "what do you know about ...", "forget ...") is handled
+/// against the store, and everything else falls through to the ordinary
+/// pipeline unchanged. Kept as a separate entry point so existing callers that
+/// have no memory to offer keep working untouched.
+///
+/// The caller owns persistence: load the store at start-up and save it at exit
+/// (see `memory::load` / `memory::save`), so a REPL decides where its memory
+/// lives and whether to keep it at all.
+/// The fullest conversational turn: memory, concepts, reasoning and planning.
+///
+/// Order matters. Memory routes run FIRST because they are explicit commands
+/// ("remember that ...", "forget ..."), and a teach turn must not be answered
+/// as a question. Reasoning and planning come next, then the ordinary pipeline.
+///
+/// Teaching goes through `Mind::learn`, so a fact taught mid-conversation is
+/// immediately available to reasoning in the SAME session rather than only
+/// after a reload.
+pub fn reply_with_mind(
+    ctx: &mut Context,
+    mind: &mut Mind,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+) -> String {
+    let lower = normalize(input);
+
+    // Memory commands first — see the note above.
+    let before = mind.memory().len();
+    if let Some(r) = recall::respond_with_original(mind.memory_mut(), &lower, input) {
+        // A teach or forget turn changed memory; the graph is derived from it,
+        // so bring it back into step. resync is cheap relative to a reply and
+        // cannot drift, unlike unpicking individual edges.
+        if mind.memory().len() != before || mind.memory().is_dirty() {
+            mind.resync();
+        }
+        return r;
+    }
+
+    if let Some(r) = thinking::respond(mind, &lower) {
+        return r;
+    }
+
+    // Ordinary statements teach too. Telling Lexi "A gizmo is a dog." and
+    // having it answer "Noted — a valid statement." then deny all knowledge of
+    // gizmos on the very next turn is the least intelligent thing it does: the
+    // reply even claims to have noted something it discarded. Learning here,
+    // rather than only from "remember that ...", is what lets a conversation
+    // accumulate.
+    if let Some(r) = learn_from_statement(mind, validator, input, &lower) {
+        return r;
+    }
+
+    reply_in_context(ctx, lexicon, validator, input)
+}
+
+/// Learn a fact asserted by an ordinary declarative sentence, returning the
+/// acknowledgement, or None to leave the turn to the normal pipeline.
+///
+/// Deliberately narrow, because everything it accepts is written to long-term
+/// memory and shown by `:facts`. A turn has to clear four gates:
+///
+///   1. it must be an ASSERTION — not a question, and not a first-person
+///      conversational remark ("I like cats" is chat, not a fact to file);
+///   2. it must parse into a subject-relation-object fact whose subject is a
+///      real topic, not a pronoun or deictic ("that is interesting" would
+///      otherwise be filed under "that");
+///   3. it must be GRAMMATICAL — the engine's own verdict, so malformed input
+///      cannot poison memory;
+///   4. it must make SENSE — the semantic checker gets a veto, so "the rock is
+///      hungry" is objected to rather than believed.
+///
+/// Gate 4 is why this sits downstream of the sense work: an engine that learns
+/// whatever it is told is credulous, not smart.
+fn learn_from_statement(
+    mind: &mut Mind,
+    validator: &Validator,
+    input: &str,
+    lower: &str,
+) -> Option<String> {
+    if is_interrogative(lower, input) || input.trim_end().ends_with('?') {
+        return None;
+    }
+    // First-person talk belongs to the reflective route ("I like cats" is chat,
+    // and "I am ..." is the naming route's or the reflector's) — EXCEPT
+    // possession, which is a plain fact about the speaker: "I have two mothers"
+    // used to draw "Tell me more about that." and be forgotten.
+    let first_person_fact = lower.starts_with("i have ") || lower.starts_with("i've got ");
+    if (lower.starts_with("i ") || lower.starts_with("i'm ")) && !first_person_fact {
+        return None;
+    }
+
+    // The possessive parser must go first, exactly as it does on the explicit
+    // "remember that ..." route. Without it "my mother's name is Jovetta" fell
+    // to the generic " is " form and was filed as a PROPERTY of the phrase "my
+    // mother's name" — so "what is my mother's name?", which looks up "my
+    // mother", found nothing and answered "I don't know my mother's name".
+    let fact = recall::parse_possessive_name(lower, input).or_else(|| recall::parse_fact(lower))?;
+    if !is_learnable_subject(&fact.subject) || !is_learnable_object(&fact) {
+        return None;
+    }
+
+    let details = validator.validate(input);
+    if !matches!(details.result, ValidationResult::Valid) {
+        return None;
+    }
+    if let Some(objection) = sense_objection(&details) {
+        // Say why it was not believed, rather than silently declining to learn.
+        return Some(objection);
+    }
+
+    // The resolver already decided which words are names; pass that along so
+    // the echo can restore their capitals even sentence-initially.
+    let proper: Vec<String> = details
+        .words
+        .iter()
+        .zip(details.tags.iter())
+        .filter(|(_, t)| matches!(t, lexicon_grammaticae::lexicon::WordType::ProperNoun))
+        .map(|(w, _)| w.to_lowercase())
+        .collect();
+
+    // Through Mind::learn, so the concept graph gains the edge and the very next
+    // turn can REASON over what was just said.
+    let report =
+        recall::store_and_report_tagged(mind.memory_mut(), fact.clone(), input, &proper);
+    mind.resync();
+    Some(report)
+}
+
+/// Whether a parsed subject is a topic worth filing under. Pronouns and
+/// deictics are not: "that is interesting" is a remark about the conversation,
+/// and filing it under "that" produces a memory full of junk.
+fn is_learnable_subject(subject: &str) -> bool {
+    const NOT_TOPICS: &[&str] = &[
+        "i", "you", "he", "she", "it", "we", "they", "this", "that", "these",
+        "those", "there", "here", "who", "what", "which", "everything",
+        "something", "anything", "nothing", "everyone", "someone", "anyone",
+        "no one", "one", "all", "some", "none", "the answer", "the point",
+    ];
+    !subject.is_empty()
+        && !NOT_TOPICS.contains(&subject)
+        && subject.chars().any(|c| c.is_alphabetic())
+        // A whole clause is not a topic.
+        && subject.split_whitespace().count() <= 3
+}
+
+/// Whether the predicate is a fact worth filing rather than a passing remark.
+///
+/// The bare " is " form is the loose one — it catches "the cat is on the mat",
+/// which is true but is a location at a moment, not a standing property. A
+/// property is kept only when it is a single word ("a gizmo is red"); the
+/// structural relations (is-a, part-of, likes) are trusted as they are.
+fn is_learnable_object(fact: &crate::memory::Fact) -> bool {
+    if fact.object.is_empty() {
+        return false;
+    }
+    match fact.relation {
+        crate::memory::Relation::HasProperty => fact.object.split_whitespace().count() == 1,
+        _ => true,
+    }
+}
+
+pub fn reply_with_memory(
+    ctx: &mut Context,
+    memory: &mut crate::memory::LongTermMemory,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+) -> String {
+    let lower = normalize(input);
+    // The UNTOUCHED input goes through too, so a name keeps its capitalisation
+    // on this path exactly as it does via reply_with_mind.
+    if let Some(r) = recall::respond_with_original(memory, &lower, input) {
+        return r;
+    }
+    reply_in_context(ctx, lexicon, validator, input)
+}
+
+pub fn reply_in_context(
+    ctx: &mut Context,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+) -> String {
+    let raw_lower = normalize(input);
+    // Rewrite only when the turn cannot stand on its own; a self-contained
+    // input is passed through untouched.
+    let rewritten = ctx.resolve(&raw_lower);
+    let input = rewritten.as_deref().unwrap_or(input);
+    let lower = normalize(input);
+
+    if let Some(r) = conversation::respond(&lower) {
+        return r;
+    }
+    if let Some(r) = ctx.meta_reply(&lower) {
+        return r;
+    }
+    if let Some(r) = answer(lexicon, input) {
+        remember_subject(ctx, &lower);
+        return r;
+    }
+
+    // Recognised as a factual/definitional question, but no knowledge-base hit:
+    // say so plainly instead of falling through to grammar feedback (which would
+    // wrongly critique the phrasing of a perfectly clear question). Restricted to
+    // single-word topics so a trailing clause doesn't masquerade as a topic.
+    if let Some(target) = text::query_target(&lower) {
+        if !target.contains(' ') {
+            // A plural mention should hit the singular entry ("tell me about
+            // dogs" → dog) before giving up.
+            for singular in singular_candidates(&target) {
+                if !lexicon.define(&singular).is_empty() {
+                    if let Some(r) = answer(lexicon, &lower.replace(&target, &singular)) {
+                        ctx.set_topic(singular);
+                        return r;
+                    }
+                }
+            }
+            return format!("I don't have an entry for \"{}\" yet.", target);
+        }
+        // A COORDINATED request where only some conjuncts are known ("define
+        // courage and bravery" — "bravery" is a thesaurus synonym but not a
+        // headword). Name what is missing instead of falling through to grammar
+        // feedback, which would complain about the phrasing of a perfectly clear
+        // request.
+        let missing: Vec<String> = target
+            .split(" and ")
+            .flat_map(|p| p.split(" or "))
+            .filter_map(text::clean_target)
+            .filter(|t| !t.contains(' ') && lexicon.define(t).is_empty())
+            .collect();
+        if !missing.is_empty() {
+            return format!(
+                "I don't have an entry for {} yet.",
+                missing
+                    .iter()
+                    .map(|m| format!("\"{m}\""))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            );
+        }
+    }
+
+    let details = validator.validate(input);
+    match details.result {
+        ValidationResult::Valid | ValidationResult::Warning => {
+            // The sense stage has an opinion about some grammatical sentences —
+            // the subject can't perform the action, the object can't undergo it,
+            // the recipient can't receive. Answering "Noted — a valid statement."
+            // to "the rock sleeps" throws away the one thing this engine knows
+            // that a parser alone does not.
+            //
+            // Statements only: an objection to a QUESTION reads as a
+            // non-sequitur ("can a rock sleep?" is a sensible thing to ask), and
+            // it comes before the reflective follow-up because an incoherent
+            // claim is worth more than "Why do you like that?".
+            if !is_interrogative(&lower, input) {
+                if let Some(objection) = sense_objection(&details) {
+                    return objection;
+                }
+            }
+            if let Some(follow_up) = conversation::reflect(&lower) {
+                return follow_up;
+            }
+            // A QUESTION that reached this point is one no knowledge base could
+            // answer. Replying "Noted — a valid statement." to it answers a
+            // question with a remark about grammar, and does not even get the
+            // sentence type right. Say plainly that the information is missing,
+            // and name what IS available.
+            //
+            // The topic is only mentioned when the question actually REFERS to
+            // it — see `refers_to_topic`. Anchoring every unanswerable question
+            // to whatever was last discussed produced confidently absurd turns:
+            // after "what is a chicken", asking "do you have the ability to
+            // reason?" replied "I don't have that information about chicken".
+            if is_interrogative(&lower, input) {
+                return match ctx.topic().filter(|t| refers_to_topic(&lower, t)) {
+                    Some(t) => format!(
+                        "That parses fine, but I don't have that information about \"{t}\". I can give you its definition, synonyms, or related words."
+                    ),
+                    None => "That parses fine, but I can't answer it. I know arithmetic, particle physics, the periodic table, and word meanings."
+                        .to_string(),
+                };
+            }
+            acknowledge(&details.result, input)
+                .unwrap_or_else(|| "Understood.".to_string())
+        }
+        ValidationResult::Error => {
+            // An unparseable turn that is clearly a question gets the same
+            // honest treatment rather than a grammar complaint — "who won the
+            // world cup" is perfectly clear English this engine simply cannot
+            // answer, and criticising its phrasing is wrong.
+            if is_interrogative(&lower, input) {
+                return "I can't answer that one. I know arithmetic, particle physics, \
+                        the periodic table, and word meanings."
+                    .to_string();
+            }
+            "Hmm — that doesn't parse as a grammatical sentence. Try rephrasing it?".to_string()
+        }
+    }
+}
+
+/// Whether a question is actually ABOUT the current topic: it either names the
+/// topic outright, or refers back with a pro-form. Without this test the
+/// unanswerable-question reply anchors to whatever was last looked up, however
+/// unrelated the question is.
+fn refers_to_topic(lower: &str, topic: &str) -> bool {
+    const PRO_FORMS: &[&str] = &[
+        "it", "its", "it's", "that", "this", "they", "them", "those", "these", "one",
+    ];
+    lower
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''))
+        .any(|w| w == topic || PRO_FORMS.contains(&w))
+}
+
+/// Whether the turn is a question — by sentence-initial interrogative word or
+/// subject-auxiliary inversion, not merely by a trailing "?". Users routinely
+/// drop the question mark in chat, and the engine was treating those as
+/// statements.
+fn is_interrogative(lower: &str, raw: &str) -> bool {
+    if raw.trim_end().ends_with('?') {
+        return true;
+    }
+    const OPENERS: &[&str] = &[
+        "who", "what", "when", "where", "why", "how", "which", "whose", "whom",
+        "is", "are", "was", "were", "am", "do", "does", "did", "can", "could",
+        "will", "would", "should", "shall", "may", "might", "has", "have", "had",
+    ];
+    lower
+        .split_whitespace()
+        .next()
+        .is_some_and(|w| OPENERS.contains(&w))
+}
+
+/// Try to answer `input` from the knowledge bases. Returns the reply text, or
+/// None when the input isn't a recognised query this engine can answer.
+/// Singular candidates for a plural surface form ("dogs" → dog, "stories" →
+/// story), most-specific rule first. Empty when the word doesn't look plural.
+fn singular_candidates(word: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(stem) = word.strip_suffix("ies") {
+        out.push(format!("{stem}y"));
+    }
+    if let Some(stem) = word.strip_suffix("es") {
+        out.push(stem.to_string());
+    }
+    if let Some(stem) = word.strip_suffix('s') {
+        out.push(stem.to_string());
+    }
+    out
+}
+
+pub fn answer(lexicon: &Lexicon, input: &str) -> Option<String> {
+    let lower = normalize(input);
+    if lower.is_empty() {
+        return None;
+    }
+
+    // 1. Arithmetic / algebra.
+    if let Some(ans) = math::try_math(&lower) {
+        return Some(ans);
+    }
+
+    // 2. Synonyms / antonyms ("a synonym for happy", "the opposite of bold").
+    if let Some((rel, target)) = text::thesaurus_query(&lower) {
+        return Some(dictionary::relation_answer(lexicon, rel, &target));
+    }
+
+    // 3. A BARE topic word: "courage", "helium". In a conversation a lone
+    //    content word is a lookup request, and it is not a sentence either — the
+    //    old reply, "Noted — a valid statement.", was wrong on both counts.
+    //    Social one-word turns ("hello", "thanks", "ok") never reach here; they
+    //    are answered by `conversation::respond` first.
+    if !lower.contains(char::is_whitespace) {
+        if let Some(ans) = science::try_science(&lower) {
+            return Some(ans);
+        }
+        if let Some(ans) = dictionary::try_definition(lexicon, &lower) {
+            return Some(ans);
+        }
+    }
+
+    // 4. Factual / definitional.
+    if let Some(target) = text::query_target(&lower) {
+        if let Some(ans) = lookup_one(lexicon, &target) {
+            return Some(ans);
+        }
+        // A COORDINATED query asks about several things at once: "what is a dog
+        // and a cat", "define courage and bravery". Answering only the last one
+        // — which is what the head-word rule did before the noun-phrase guard —
+        // silently drops half the question, so answer every conjunct that
+        // resolves.
+        if let Some(ans) = lookup_coordinated(lexicon, &target) {
+            return Some(ans);
+        }
+    }
+    None
+}
+
+/// A single subject looked up in either knowledge base.
+fn lookup_one(lexicon: &Lexicon, target: &str) -> Option<String> {
+    science::try_science(target).or_else(|| dictionary::try_definition(lexicon, target))
+}
+
+/// Answer a coordinated query by looking up each conjunct. Returns None unless
+/// at least two conjuncts resolve, so a phrase that merely contains "and" is
+/// not mistaken for a list.
+fn lookup_coordinated(lexicon: &Lexicon, target: &str) -> Option<String> {
+    let parts: Vec<&str> = target
+        .split(|_c| false)
+        .flat_map(|s| s.split(" and "))
+        .flat_map(|s| s.split(" or "))
+        .collect();
+    if parts.len() < 2 {
+        return None;
+    }
+    let answers: Vec<String> = parts
+        .iter()
+        .filter_map(|p| text::clean_target(p))
+        .filter_map(|t| lookup_one(lexicon, &t))
+        .collect();
+    if answers.len() < 2 {
+        return None;
+    }
+    Some(answers.join("\n\n"))
+}
+
+/// Record what the just-answered turn was ABOUT, so the next turn can refer
+/// back to it with "it", "an antonym", or a bare continuation. Both query shapes
+/// are checked, since a thesaurus question ("a synonym for happy") sets the
+/// topic just as a definitional one does.
+fn remember_subject(ctx: &mut Context, lower: &str) {
+    if let Some((rel, target)) = text::thesaurus_query(lower) {
+        ctx.set_relation(rel);
+        ctx.set_topic(target);
+        return;
+    }
+    if let Some(target) = text::query_target(lower) {
+        ctx.set_topic(target);
+        return;
+    }
+    // A BARE topic word carries no frame for the extractors to match, but it is
+    // just as much the subject of the turn ("courage" -> topic "courage").
+    if !lower.contains(char::is_whitespace) {
+        ctx.set_topic(lower);
+    }
+}
+
+/// A short conversational acknowledgment for a validated (non-query) sentence.
+/// Returns None for errors — the validator already explains those.
+/// Lexi's wording for a SEMANTIC objection to a sentence that parsed cleanly.
+///
+/// Grammar and sense are separate verdicts — the sentence really is well formed,
+/// so the reply says so before objecting, rather than implying it was bad
+/// English. Returns None whenever the checker has no opinion, which is its usual
+/// state: it is deliberately precision-first, so silence means "nothing I can
+/// concretely fault", not "this is fine".
+pub fn sense_objection(details: &ValidationDetails) -> Option<String> {
+    let sense = details.sense.as_ref()?;
+    if sense.plausible || sense.violations.is_empty() {
+        return None;
+    }
+    let mut reasons: Vec<&str> = Vec::new();
+    for v in &sense.violations {
+        // The same clause can be faulted twice over (subject AND object); saying
+        // it once is enough.
+        if !reasons.contains(&v.as_str()) {
+            reasons.push(v);
+        }
+    }
+    Some(format!(
+        "That's grammatical, but it doesn't add up: {}.",
+        join_clauses(&reasons)
+    ))
+}
+
+/// "a", "a and b", "a, b and c" — for stitching violations into one sentence.
+fn join_clauses(parts: &[&str]) -> String {
+    match parts {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [rest @ .., last] => format!("{} and {}", rest.join(", "), last),
+    }
+}
+
+pub fn acknowledge(result: &ValidationResult, input: &str) -> Option<String> {
+    let tail = input.trim_end();
+    let is_question = tail.ends_with('?');
+    let is_exclamation = tail.ends_with('!');
+    match result {
+        ValidationResult::Valid if is_question => Some("That's a well-formed question.".to_string()),
+        ValidationResult::Valid if is_exclamation => Some("A valid exclamation!".to_string()),
+        ValidationResult::Valid => Some("Noted — a valid statement.".to_string()),
+        ValidationResult::Warning => {
+            Some("I follow, though some words are unfamiliar.".to_string())
+        }
+        ValidationResult::Error => None,
+    }
+}
+
+/// Lowercase and drop trailing sentence punctuation for matching.
+fn normalize(input: &str) -> String {
+    input
+        .trim()
+        .trim_end_matches(['?', '.', '!', ' '])
+        .trim()
+        .to_lowercase()
+}

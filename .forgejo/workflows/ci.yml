@@ -1,0 +1,127 @@
+# CI for the Lexicon Grammaticae workspace.
+#
+# Lives under .forgejo/ because the repo is hosted on Codeberg (Forgejo Actions).
+# The syntax is GitHub-Actions-compatible, so this same file works unchanged if
+# the repo is ever mirrored to GitHub — move or symlink it to .github/workflows/.
+#
+# Two deliberate non-gates, both because a gate that is red for reasons unrelated
+# to the change under review trains people to ignore CI:
+#
+#   * No `-D warnings`. ~169 build warnings predate this pipeline (mostly dead
+#     code, plus one unreachable pattern in the validator). They are documented
+#     as pre-existing and are not regressions.
+#   * No rustfmt gate. The tree is ~6k hunks from default rustfmt style; gating
+#     on it would be a repo-wide reformat wearing a lint's clothing.
+#
+# What IS gated: the workspace builds, and the whole test suite passes — which
+# includes the three ratchets that carry this project's real invariants.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  # A backtrace on a ratchet failure is worth far more than the noise costs.
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Fast structural feedback: the quarantine guardrails are pure text
+  # inspection, so they fail in seconds rather than after a 6-minute suite.
+  quarantine:
+    runs-on: docker
+    container:
+      image: rust:1.85
+    steps:
+      - uses: actions/checkout@v4
+      - name: ML quarantine guardrails
+        run: cargo test --release -p lexicon_grammaticae --test quarantine
+
+  test:
+    runs-on: docker
+    container:
+      image: rust:1.85
+    # The pattern ratchet alone instantiates ~127k patterns and takes ~6
+    # minutes; the whole suite plus a cold release build needs real headroom.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # rodio -> cpal -> alsa-sys needs ALSA headers and pkg-config to build.
+      # Without these the `lexi` crate fails to link and the failure looks
+      # nothing like its cause.
+      - name: System dependencies (ALSA, for rodio)
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends libasound2-dev pkg-config
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      # ALWAYS --release: a debug build loads a 100k-word lexicon and
+      # instantiates every pattern per test binary, which is not merely slow.
+      - name: Build workspace
+        run: cargo build --release --workspace --all-targets
+
+      - name: Test workspace
+        run: cargo test --release --workspace
+
+  # The engine must remain usable as a plain grammar library — no agent, no
+  # audio, no REPL. Building it alone is what proves the dependency edge still
+  # runs one way (lexi -> engine, never back).
+  engine-standalone:
+    runs-on: docker
+    container:
+      image: rust:1.85
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the engine on its own
+        run: cargo build --release -p lexicon_grammaticae
+      - name: Engine tests, default features (markdown stays gated out)
+        run: cargo test --release -p lexicon_grammaticae
+
+  # Proves the feature-gated paths still COMPILE without making Burn part of any
+  # default build. `check` rather than `build`: we care that the quarantine has
+  # not bit-rotted, not that the trainers run.
+  features:
+    runs-on: docker
+    container:
+      image: rust:1.85
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: System dependencies (ALSA, for rodio)
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends libasound2-dev pkg-config
+      - name: markdown feature
+        run: cargo check --release -p lexicon_grammaticae --features markdown --all-targets
+      - name: ml feature (Burn, CPU/NdArray backend)
+        run: cargo check --release -p lexicon_grammaticae --features ml --all-targets
+
+  # Advisory only — reports, never fails. See the header for why.
+  lint:
+    runs-on: docker
+    container:
+      image: rust:1.85
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: System dependencies (ALSA, for rodio)
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends libasound2-dev pkg-config
+      - name: Clippy (advisory)
+        run: cargo clippy --release --workspace --all-targets || true

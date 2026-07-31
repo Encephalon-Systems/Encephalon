@@ -1,0 +1,11 @@
+# Keeps every contributor and CI runner on the same channel and components.
+#
+# Deliberately `stable` rather than a pinned version. The MINIMUM is already
+# declared once, as `rust-version = "1.85"` in [workspace.package] (edition 2024
+# requires it), so a too-old toolchain fails with a clear cargo message. Pinning
+# an exact version here would instead force everyone into a toolchain download
+# and a full rebuild, and would silently freeze the project on a stale compiler.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "default"

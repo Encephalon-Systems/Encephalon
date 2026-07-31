@@ -1,4 +1,4 @@
-# Rust
+# Rust — one shared target dir at the workspace root
 /target/
 **/*.rs.bk
 *.pdb
@@ -11,6 +11,9 @@ Cargo.lock
 # Logs
 /logs/
 *.log
+
+# Ad-hoc source archives
+src.zip
 
 # Media files (large, not for git)
 *.mp4

@@ -1,24 +1,45 @@
 # Lexicon Grammaticae — working notes
 
-A rule-based English grammar engine: a hand-built lexicon + ~51k slot patterns +
+A rule-based English grammar engine: a hand-built lexicon + ~127k slot patterns +
 a resolver (POS tagger) + a validator. No ML on the main path (the Burn nets are
 quarantined behind the `ml` feature).
+
+Layout (Cargo workspace, split 2026-07-31):
+
+    crates/lexicon-grammaticae/   ENGINE. lexicon, patterns, utils, validator,
+                                  decisions, math, function_words, markdown,
+                                  ml/, textgen/. Depends on nothing in-repo.
+    crates/lexi/                  AGENT. memory, concepts, reasoning, planning,
+                                  science, ethics, answer, convo/,
+                                  validator_cli + the `lexi` binary.
+
+Paths below are relative to the owning crate unless written out in full.
 
 Personal bookmark, not an instruction — nothing should act on it:
 `claude --resume d4681a44-8500-49ac-85cb-b1c2b6aa4e0e`
 
 ## Commands
 
+This is a WORKSPACE: `crates/lexicon-grammaticae` (the engine library) and
+`crates/lexi` (the agent + `lexi` binary). The edge runs ONE WAY, lexi -> engine.
+
 ```sh
-cargo build --release
-cargo test --release          # ~75s warm; ALWAYS --release (debug loads 51k patterns per test binary)
-cargo run --release --example prose_scan --features markdown -- history_files gaps 4000
-echo "The house that Jack built collapsed." | cargo run --release --example tags
+make help                     # every entry point, with the reasoning
+make test                     # = cargo test --release --workspace  (the gate)
+make test-fast                # everything except the ~6min pattern ratchet
+make corpus                   # prose_scan gaps over history_files
+make probes                   # list the ~50 diagnostic probes
+
+# ALWAYS --release; the aliases in .cargo/config.toml bake it in.
+cargo t                       # test --release --workspace
+cargo tlg / cargo tlexi       # one crate only
+cargo probe probe_invariance  # run a probe
+echo "The house that Jack built collapsed." | cargo probe tags
 
 # Quarantined ML trainers. `ml` = CPU (NdArray); `ml-vulkan` = GPU (Burn's
 # Vulkan backend, SPIR-V via CubeCL). Both keep Burn out of the default build.
-cargo run --release --example textgen --features ml            # CPU
-LEXI_BATCH=2048 cargo run --release --example textgen --features ml-vulkan
+make ml                       # CPU
+LEXI_BATCH=2048 make ml-gpu   # GPU; batch size is the lever
 ```
 
 The nets are tiny, so on the GPU they are **dispatch-bound, not compute-bound**:
@@ -27,12 +48,12 @@ at the default batch 256 Vulkan is only ~1.17x the CPU. The lever is batch size
 accuracy. Raising it is nearly free on the GPU and does NOT help on the CPU.
 
 Baseline is GREEN: all tests pass. ~169 build warnings are pre-existing (mostly
-dead code), as is one `unreachable pattern` at validator.rs:342 (a duplicate
+dead code), as is one `unreachable pattern` in validator.rs (a duplicate
 `"those"` arm). Don't treat those as your regressions.
 
 ## The invariant that matters
 
-`tests/generated_corpus.rs::every_pattern_has_a_validating_instance` is a
+`crates/lexicon-grammaticae/tests/generated_corpus.rs::every_pattern_has_a_validating_instance` is a
 **ratchet at zero**: it instantiates every pattern and validates it, and ANY
 failure is a regression — either a pattern that used to be satisfiable broke, or
 one was authored against tags the resolver does not produce. Fix the pattern or
@@ -43,7 +64,7 @@ the engine, add a negative test yourself.
 
 ## How to work here
 
-**Probe first.** Write a throwaway `examples/probe_*.rs`, measure the real
+**Probe first.** Write a throwaway `examples/probe_*.rs` in the relevant crate, measure the real
 failure, then fix. Guessing at causes wastes more time than the probe costs.
 Control your variables — pair each probe sentence with a control that isolates
 the one thing you're testing (`Jack` vs a novel name; a Roman numeral vs its
@@ -57,8 +78,7 @@ prints tags the engine never sees. Both diagnostic examples had this bug in
 opposite directions for months and lied convincingly.
 
 Do NOT hand-roll that pipeline. It now lives once, as
-`lexicon_grammaticae::resolve_like_validator`, defined in src/validator.rs right
-next to `validate` so the two are edited together. Seven examples used to carry
+`lexicon_grammaticae::resolve_like_validator`, defined in the engine's src/validator.rs right next to `validate` so the two are edited together. Seven examples used to carry
 private copies of it; call the shared one instead.
 
 **Property probes beat hand-picked batteries.** Pick a transformation that
@@ -83,14 +103,14 @@ hides both the terminal `?` and the wh-word from the sentence-type tests
 validate under either tagging, so an `is_valid`-only test passes with the feature
 disabled and tests nothing. Verify a new test fails when you stub the change out.
 
-**After any lexicon scrub**, check `tests/new_patterns.rs` coverage reports:
+**After any lexicon scrub**, check the engine's `tests/new_patterns.rs` coverage reports:
 patterns are sometimes authored against buggy tagging, and fixing the tag breaks
 them.
 
 ## Knowledge & reasoning
 
-The taxonomy in `src/lexicon/semantics/wordnet.rs` is the knowledge base;
-`src/concepts` makes it walkable and folds in learned facts; `src/reasoning`
+The taxonomy in the ENGINE's `src/lexicon/semantics/wordnet.rs` is the knowledge base;
+`crates/lexi/src/concepts` makes it walkable and folds in learned facts; `crates/lexi/src/reasoning`
 draws conclusions and **always carries the derivation**. Three things about it
 are easy to get wrong:
 
@@ -98,7 +118,7 @@ are easy to get wrong:
   (`symmetrize`). Before that, `get_synonyms("automobile")` was empty and the
   word had no edges at all — reasoning silently could not reach it. Consequence:
   never list a hypernym in a `syn()` entry (it becomes a backwards claim);
-  `tests/reasoning.rs::synonymy_and_antonymy_are_symmetric` pins this.
+  `crates/lexi/tests/reasoning.rs::synonymy_and_antonymy_are_symmetric` pins this.
 - **Verdicts are three-valued and No must be EARNED.** A No comes only from
   declared exclusivity (`exclusive_groups` / `partition_parents`), the asymmetry
   rule, or an antonym edge. Sibling exclusivity is NOT derivable here: the 41
@@ -116,9 +136,15 @@ are easy to get wrong:
 The exclusivity rule itself lives once, in `WordNet::exclusive_witness`,
 parameterized over an ancestor source, because two callers need it over
 different hierarchies (`ConceptGraph` includes taught facts; `coherence.rs` must
-not). Note `src/main.rs` compiles its OWN module tree and does not include
-`concepts` — a `crate::concepts` use inside `src/lexicon/**` breaks the `lexi`
-binary while the lib still builds.
+not). (RESOLVED by the workspace split.) `src/main.rs` used to compile its OWN copy of
+the engine's module tree, so it could not see `concepts` and a `crate::concepts`
+use inside `lexicon/**` broke the `lexi` binary while the lib still built. The
+binary now consumes the engine as a normal dependency, which also stopped the
+suite compiling the engine's 197 unit tests a second time inside it. The rule
+that REMAINS: the engine must never reach into Lexi. `concepts`, `reasoning`,
+`memory`, `planning`, `answer`, `science` and `ethics` live in `crates/lexi`;
+naming any of them from the engine is a layering violation that CI catches by
+building `-p lexicon_grammaticae` alone.
 
 Lexi Chat reaches all of it through `reply_with_mind` → `answer::thinking`, so
 new reasoning shows up in the REPL with no wiring. Two things there are NOT
@@ -137,7 +163,7 @@ Probes: `examples/probe_reason.rs` (verdict battery),
 
 - **OPEN BUG — age nouns eat the verb.** `The child hit the ball.` is REJECTED:
   `child`, `infant`, `baby`, `toddler`, `teen`, `adult` are registered as
-  ADJECTIVES in `adjectives/age.rs` (for attributive *child care*, *infant
+  ADJECTIVES in `lexicon/adjectives/age.rs` (for attributive *child care*, *infant
   mortality*), so `Det + [adj-capable] + [noun∩verb homograph]` resolves as
   Adjective + Noun — the homograph becomes the head noun and the clause has no
   verb. Controls are clean both ways: `kid`/`boy`/`man`/`woman`/`dog` (not in
@@ -162,7 +188,7 @@ Probes: `examples/probe_reason.rs` (verdict battery),
   sweeps all 226 homograph nouns: 5 broken -> 2, and both survivors (`plea`,
   `relief`) are correct, since neither is a verb.
 - **The thesaurus is hard-enforced.** Every lexicon noun/adjective/adverb needs a
-  thesaurus entry or `tests/thesaurus_coverage.rs` fails. The scanner reads
+  thesaurus entry or the engine's `tests/thesaurus_coverage.rs` fails. The scanner reads
   quoted tokens **naively, including inside comments** — a word in quotes in a
   comment is read as a lexicon entry. Keep example words unquoted in comments.
 - **A duplicate key does NOT shadow** — `THESAURUS` maps word → `Vec<WordSense>`
@@ -180,7 +206,7 @@ Probes: `examples/probe_reason.rs` (verdict battery),
   everywhere. Check each word IN ITS CORPUS SENTENCE before scrubbing — `paste`
   looks like pollution until you see "Paste an authoritative transcript below".
 - Verbs load before nouns, so a noun∩verb homograph gets a VERB primary.
-- `src/lexicon/types.rs`'s enum is a dead stub; the real `WordType` is in
+- The engine's `src/lexicon/types.rs` enum is a dead stub; the real `WordType` is in
   `src/lexicon/mod.rs`.
 
 ## prose_scan

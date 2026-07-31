@@ -1,107 +1,53 @@
-[package]
-name = "lexicon_grammaticae"
+# Lexicon Grammaticae — workspace root.
+#
+# Two standalone crates that ship together:
+#
+#   crates/lexicon-grammaticae  the grammar ENGINE (library). Hand-built
+#                               lexicon, ~127k slot patterns, resolver (POS
+#                               tagger) and validator, plus the WordNet-style
+#                               taxonomy under lexicon/semantics. Knows nothing
+#                               about conversation.
+#
+#   crates/lexi                 the AGENT (library + `lexi` binary). Memory,
+#                               concept graph, reasoning, planning and the
+#                               answer/response layer, on top of the engine.
+#
+# The dependency edge runs ONE WAY: lexi -> lexicon_grammaticae. The engine must
+# never reach back into the agent; that is what keeps it usable as a plain
+# grammar library, and `cargo test -p lexicon_grammaticae` proves it still is.
+[workspace]
+resolver = "3"
+members = ["crates/lexicon-grammaticae", "crates/lexi"]
+
+[workspace.package]
 version = "0.3.0"
 edition = "2024"
 # Edition 2024 requires Rust 1.85+.
 rust-version = "1.85"
+repository = "https://codeberg.org/VulpesPhantasma/lexicon_grammaticae"
 
-[lib]
-name = "lexicon_grammaticae"
-path = "src/lib.rs"
-
-[[bin]]
-name = "lexi"
-path = "src/main.rs"
-
-[dependencies]
+# Single source of truth for shared versions, so the two crates cannot drift.
+[workspace.dependencies]
+lexicon_grammaticae = { path = "crates/lexicon-grammaticae", version = "0.3.0" }
 colored = "2.0"
-rodio = "0.17"
-rustyline = "14.0"
 once_cell = "1.19"
-messagio = { git = "https://codeberg.org/VulpesPhantasma/messagio.git" }
 rand = "0.8"
 chrono = "0.4"
-
-# Additional dependencies for better error handling
 cfg-if = "1.0"
+rodio = "0.17"
+rustyline = "14.0"
+messagio = { git = "https://codeberg.org/VulpesPhantasma/messagio.git" }
+burn = { version = "0.21", default-features = false, features = [
+    "std",
+    "ndarray",
+    "autodiff",
+] }
+postcard = { version = "1", default-features = false, features = ["use-std"] }
 
-# Quarantined machine-learning stack (Burn). OPTIONAL and OFF by default — a
-# plain `cargo build` / `cargo test` never compiles it, so the grammar engine is
-# completely unaffected. Activate only for the ML example via `--features ml`.
-[dependencies.burn]
-version = "0.21"
-optional = true
-default-features = false
-features = ["std", "ndarray", "autodiff"]
-
-# Postcard serialization for the quarantined model recorder: the ML stack stores
-# weights in postcard format rather than Burn's default bincode `.bin`. Optional
-# and gated behind the same `ml` feature, so the default build never pulls it in.
-[dependencies.postcard]
-version = "1"
-optional = true
-default-features = false
-features = ["use-std"]
-
-[features]
-# Turns on the Burn dependency. Used only by the ml_grammar example.
-ml = ["dep:burn", "dep:postcard"]
-# Runs the quarantined trainers on the GPU via Burn's Vulkan backend (wgpu
-# runtime, kernels compiled to SPIR-V by CubeCL) instead of the CPU NdArray
-# backend. A strict superset of `ml`, so the quarantine is unchanged: a plain
-# `cargo build` / `cargo test` still never compiles Burn. Deliberately routes
-# through `burn/vulkan` rather than `dep:burn` so `ml` remains the only feature
-# that pulls Burn in (see tests/quarantine.rs).
-ml-vulkan = ["ml", "burn/vulkan"]
-# Gates the quarantined Markdown reader out of the default build. It pulls in no
-# extra dependencies (the reader is pure std); the flag exists only so that
-# `cargo build` / `cargo test` never compile src/markdown/ unless asked.
-markdown = []
-
-[[example]]
-name = "lexi"
-path = "examples/lexi.rs"
-
-[[example]]
-name = "generator"
-path = "examples/generator.rs"
-
-# Lexi's conversational REPL on the DEFAULT feature set — the entry point that
-# uses memory + concepts + reasoning + planning together, and the only one that
-# persists the long-term store across runs. All four are main-path, so this must
-# keep building WITHOUT `ml`; that is why it carries no `required-features` even
-# though it can compile src/convo/. Under `--features ml` the dialogue-act model
-# is cfg'd in to broaden small-talk recognition (see the example's own notes), so
-# `test = true` lets that override policy carry unit tests.
-[[example]]
-name = "lexi_chat"
-path = "examples/lexi_chat.rs"
-test = true
-
-# The dedicated ML trainer. `required-features` keeps it out of the default
-# build/test entirely — it only compiles under `cargo run --example ml_grammar
-# --features ml`. The model code lives in src/ml/ and is pulled in via #[path],
-# so the library (src/lib.rs) and binary (src/main.rs) are never modified.
-[[example]]
-name = "ml_grammar"
-path = "examples/ml_grammar.rs"
-required-features = ["ml"]
-
-# The neural sentence-skeleton generator, quarantined the same way (src/textgen/,
-# pulled in via #[path], compiled only under the `ml` feature).
-[[example]]
-name = "textgen"
-path = "examples/textgen.rs"
-required-features = ["ml"]
-
-# The conversational-understanding model (dialogue-act classifier), quarantined
-# the same way (src/convo/, pulled in via #[path], compiled only under `ml`).
-[[example]]
-name = "convo"
-path = "examples/convo.rs"
-required-features = ["ml"]
-
-[[example]]
-name = "markdown"
-path = "examples/markdown.rs"
-required-features = ["markdown"]
+# The engine loads a 100k-word lexicon and its suite instantiates every one of
+# ~127k patterns, so an unoptimised build is unusable — hence the standing rule
+# to ALWAYS use `cargo test --release`. Keeping incremental on makes the release
+# profile cheap enough to be the normal working mode rather than a ceremony.
+[profile.release]
+opt-level = 3
+incremental = true

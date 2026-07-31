@@ -1,0 +1,33 @@
+# Cargo aliases for the workspace.
+#
+# Every alias bakes in --release on purpose. A debug build of this workspace
+# loads a 100k-word lexicon and instantiates ~127k patterns PER TEST BINARY,
+# which makes `cargo test` unusable rather than merely slow. The aliases exist
+# so the correct invocation is the SHORT one and the trap is the long one.
+
+[alias]
+# --- the gate ---------------------------------------------------------------
+t     = "test --release --workspace"
+tlg   = "test --release -p lexicon_grammaticae"
+tlexi = "test --release -p lexi"
+# Skips generated_corpus (~6 minutes on its own) for a fast inner loop. NOT a
+# substitute for `cargo t` before pushing.
+tf    = "test --release --workspace --tests -- --skip every_pattern_has_a_validating_instance"
+
+# --- build ------------------------------------------------------------------
+b     = "build --release --workspace"
+ba    = "build --release --workspace --all-targets"
+c     = "check --release --workspace --all-targets"
+
+# --- run --------------------------------------------------------------------
+lexi  = "run --release -p lexi --bin lexi"
+chat  = "run --release -p lexi --example lexi_chat"
+
+# --- diagnostics ------------------------------------------------------------
+# Probe-first is the house style: measure the real failure before fixing it.
+#   cargo probe probe_invariance
+probe = "run --release -p lexicon_grammaticae --example"
+# The corpus scan takes its sentence cap as the THIRD argument; passing it
+# second silently sets the MODE and leaves the cap at 400.
+#   cargo corpus -- history_files gaps 4000
+corpus = "run --release -p lexicon_grammaticae --example prose_scan --features markdown"
