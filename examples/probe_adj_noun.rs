@@ -20,9 +20,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use lexicon_grammaticae::lexicon::semantics::{get_semantic_field, SemanticField};
-use lexicon_grammaticae::lexicon::{caps_mask, CapsHintGuard, Lexicon, WordType};
+use lexicon_grammaticae::lexicon::{Lexicon, WordType};
 use lexicon_grammaticae::patterns::init_patterns;
-use lexicon_grammaticae::utils::{expand_contractions, split_words};
+use lexicon_grammaticae::resolve_like_validator;
 
 /// Candidate tiers: (adjective, tier label).
 const CANDIDATES: &[(&str, &str)] = &[
@@ -35,13 +35,6 @@ const CANDIDATES: &[(&str, &str)] = &[
     ("clean", "cleanliness"), ("dirty", "cleanliness"),
     ("wet", "moisture"), ("dry", "moisture"),
 ];
-
-fn resolve_like_validator(lex: &Lexicon, sentence: &str) -> (Vec<String>, Vec<WordType>) {
-    let words = expand_contractions(split_words(&sentence.to_lowercase()));
-    let _caps = CapsHintGuard::install(caps_mask(sentence));
-    let tags = lex.resolve_sentence(&words);
-    (words, tags)
-}
 
 fn main() {
     let path = std::env::args().nth(1).unwrap_or_else(|| "history_files".into());

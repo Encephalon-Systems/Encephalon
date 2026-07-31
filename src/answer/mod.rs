@@ -31,6 +31,37 @@ pub use recall::phrase_fact;
 use crate::lexicon::Lexicon;
 use crate::validator::{ValidationDetails, ValidationResult, Validator};
 
+/// Strip a leading wrapper (a politeness/command prefix in `recall`, a question
+/// prefix in `thinking`), returning the payload with punctuation trimmed.
+///
+/// Shared by `recall` and `thinking`, which had byte-identical private copies.
+/// They must agree: `recall` decides what gets STORED and `thinking` decides
+/// what gets LOOKED UP, so a prefix stripped by one and not the other files a
+/// fact under a key the other can never ask for.
+fn after<'a>(s: &'a str, prefixes: &[&str]) -> Option<&'a str> {
+    for p in prefixes {
+        if let Some(rest) = s.strip_prefix(p) {
+            return Some(rest.trim().trim_end_matches(['.', '!', '?']).trim());
+        }
+    }
+    None
+}
+
+/// Drop a leading article, so "a gizmo" reaches the concept `gizmo`.
+///
+/// Same reason as `after`: without this a taught fact is filed under a subject
+/// nobody ever asks about — "remember that a gizmo is a dog" would store
+/// "a gizmo", and "is a gizmo an animal?" resolves to the bare concept and
+/// would miss it entirely.
+fn bare(s: &str) -> &str {
+    for a in ["a ", "an ", "the "] {
+        if let Some(rest) = s.strip_prefix(a) {
+            return rest.trim();
+        }
+    }
+    s.trim()
+}
+
 /// The full conversational turn: given a user `input`, always return Lexi's
 /// reply. Resolution order:
 ///   1. social small talk (greetings, thanks, identity, ...)

@@ -9,17 +9,10 @@
 //! exactly ONE stacked piece; when the control validates and the candidate does
 //! not, the composite frame is the gap.
 
-use lexicon_grammaticae::lexicon::{caps_mask, CapsHintGuard, Lexicon, WordType};
+use lexicon_grammaticae::lexicon::Lexicon;
 use lexicon_grammaticae::patterns::init_patterns;
-use lexicon_grammaticae::utils::{expand_contractions, split_words};
 use lexicon_grammaticae::validator::{Validator, ValidationResult};
-
-fn resolve_like_validator(lex: &Lexicon, sentence: &str) -> (Vec<String>, Vec<WordType>) {
-    let words = expand_contractions(split_words(&sentence.to_lowercase()));
-    let _caps = CapsHintGuard::install(caps_mask(sentence));
-    let tags = lex.resolve_sentence(&words);
-    (words, tags)
-}
+use lexicon_grammaticae::resolve_like_validator;
 
 /// (family, candidate, control with one piece removed)
 const CASES: &[(&str, &str, &str)] = &[

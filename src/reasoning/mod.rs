@@ -12,12 +12,24 @@
 // bool.
 //
 // WHAT IT WILL NOT DO. Absence of evidence is reported as Unknown, never as
-// falsehood. The taxonomy is broad but far from complete — "man" is not in it
-// at all — so treating "no path found" as "false" would manufacture confident
-// wrong answers out of data gaps. `Verdict` therefore has three values, not
-// two, and the tests pin that down.
+// falsehood. The taxonomy is broad but far from complete, so treating "no path
+// found" as "false" would manufacture confident wrong answers out of data gaps.
+// `Verdict` therefore has three values, not two, and the tests pin that down.
+// ("man" used to be the standing example of the gap; it has since been filed
+// under person, which is what made the Socrates syllogism work end to end.)
+//
+// A No must therefore be EARNED, from one of exactly three routes: exclusivity
+// the taxonomy DECLARES (nothing is both an organism and an artifact), the
+// asymmetry of is-a (an animal is not a dog — some are), or an explicit antonym
+// edge. Every affirmative route is tried before any of them, because a recorded
+// is-a chain has to beat a derived exclusion: a concept filed under two parents
+// would otherwise refute itself. Note that sibling exclusivity is NOT derivable
+// here — `mammal`'s children are mutually exclusive but `person`'s are roles and
+// are not, and the graph cannot tell them apart — which is why the declarations
+// are hand-written and guarded by a consistency test.
 
-use crate::concepts::{ConceptGraph, Edge, Path};
+use crate::concepts::{ConceptGraph, Edge, Path, Step};
+use crate::lexicon::plural_form;
 
 /// The outcome of a yes/no question put to the reasoner.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,10 +74,21 @@ impl Entailment {
         if self.because.is_empty() {
             return format!("{} {} {}.", self.subject, self.edge.phrase(), self.object);
         }
-        format!(
-            "Yes — {}.",
-            self.because.explain()
-        )
+        let mut text = self.because.explain();
+        // An inherited property needs its last step spelled out. The chain only
+        // reaches the ANCESTOR that carries the property, so on its own it answers
+        // a different question: "is a dog warm-blooded?" came back "Yes — dog is a
+        // mammal", which states a premise and leaves the conclusion implied.
+        if self.edge == Edge::HasProperty {
+            let source = self
+                .because
+                .steps
+                .last()
+                .map(|s| s.to.as_str())
+                .unwrap_or(&self.subject);
+            text.push_str(&format!(", and {} is {}", an(source), self.object));
+        }
+        format!("Yes — {text}.")
     }
     /// How many inference steps were needed. 1 is a directly stored edge.
     pub fn depth(&self) -> usize {
@@ -80,15 +103,22 @@ pub struct Contradiction {
     pub claim: String,
     /// What the graph holds instead.
     pub conflicts_with: String,
+    /// A COMPLETE clause naming the subject ("a dog is a mammal, and nothing is
+    /// both a mammal and a bird"). It used to be a bare verb phrase that
+    /// `explain` prefixed with the subject, which read as "dog dog is not a cat"
+    /// as soon as a rule needed to mention the subject twice.
     pub reason: String,
 }
 
 impl Contradiction {
     pub fn explain(&self) -> String {
-        format!(
-            "No — {} {} ({}).",
-            self.subject, self.reason, self.conflicts_with
-        )
+        // The parenthetical is supporting evidence, and some rules have none to
+        // add beyond the reason itself. Printing it regardless produced lines
+        // like "nothing is both a mammal and a bird (a bird is a bird)".
+        if self.conflicts_with.is_empty() {
+            return format!("No — {}.", self.reason);
+        }
+        format!("No — {} ({}).", self.reason, self.conflicts_with)
     }
 }
 
@@ -123,35 +153,133 @@ impl<'g> Reasoner<'g> {
 
     /// Is `subject` a kind of `category`? Reports Unknown rather than No when
     /// the graph simply has nothing to say.
+    ///
+    /// The routes are tried in order of how much they are trusted, and every
+    /// affirmative route is tried before any negative one — a recorded is-a
+    /// chain must always beat a derived exclusion, or a concept filed under two
+    /// parents would refute itself.
     pub fn is_a(&self, subject: &str, category: &str) -> Verdict {
-        if self.graph.is_a(subject, category) {
+        let (subj, cat) = (subject.to_lowercase(), category.to_lowercase());
+
+        if self.graph.is_a(&subj, &cat) {
             // Re-walk to recover the chain, so the answer can justify itself.
             let because = self
                 .graph
-                .path(subject, category, self.max_depth)
-                .unwrap_or(Path { from: subject.to_lowercase(), steps: Vec::new() });
+                .path(&subj, &cat, self.max_depth)
+                .unwrap_or(Path { from: subj.clone(), steps: Vec::new() });
             return Verdict::Yes(Entailment {
-                subject: subject.to_lowercase(),
+                subject: subj,
                 edge: Edge::IsA,
-                object: category.to_lowercase(),
+                object: cat,
                 because,
             });
         }
 
-        // A category the subject demonstrably falls under, which is DISJOINT
-        // from the claimed one, refutes the claim. Disjointness is approximated
-        // by an explicit antonym edge — the only disjointness the data records.
-        for anc in self.graph.ancestors(subject) {
+        // Same thing under another name. Asked as an is-a question ("is a human a
+        // person?") this is a Yes, and it has to be settled here: person and human
+        // are also an is-a pair, so leaving it to the negative rules below would
+        // get it refuted by the asymmetry rule.
+        if self.graph.are_synonyms(&subj, &cat) {
+            return Verdict::Yes(Entailment {
+                subject: subj.clone(),
+                edge: Edge::SynonymOf,
+                object: cat.clone(),
+                because: Path {
+                    from: subj,
+                    steps: vec![Step { edge: Edge::SynonymOf, to: cat }],
+                },
+            });
+        }
+
+        // A synonym of the subject may reach the category when the subject
+        // itself has no edges: "automobile" is not in the hypernym table at all,
+        // but it means "car", and a car is a vehicle. The category is skipped as
+        // a substitution target, so this cannot answer the question with itself.
+        for syn in self.graph.synonyms(&subj) {
+            if syn != cat && self.graph.is_a(&syn, &cat) {
+                let mut steps = vec![Step { edge: Edge::SynonymOf, to: syn.clone() }];
+                if let Some(rest) = self.graph.path(&syn, &cat, self.max_depth) {
+                    steps.extend(rest.steps);
+                }
+                return Verdict::Yes(Entailment {
+                    subject: subj.clone(),
+                    edge: Edge::IsA,
+                    object: cat.clone(),
+                    because: Path { from: subj, steps },
+                });
+            }
+        }
+
+        // ---- negative routes --------------------------------------------------
+
+        // Declared exclusivity: the subject falls under something nothing can
+        // share with the claimed category.
+        if let Some(x) = self.graph.disjoint(&subj, &cat) {
+            let (mine, theirs) = (x.left, x.right);
+            // Four shapes. A TAUGHT exclusion is attributed to whoever stated it
+            // rather than dressed up as an inference — the user needs to see that
+            // the answer rests on something they said, so they can correct it.
+            let (reason, evidence) = if x.taught {
+                (
+                    format!("{} is not {}", an(&subj), an(&cat)),
+                    if mine == subj && theirs == cat {
+                        "you told me so".to_string()
+                    } else {
+                        format!("you told me {} is not {}", an(&mine), an(&theirs))
+                    },
+                )
+            // Otherwise: found at the two concepts themselves (dog / cat), above
+            // just one of them, or above both (dog is an organism, car an artifact).
+            } else if mine == subj && theirs == cat {
+                (
+                    format!("{} is not {}", an(&subj), an(&cat)),
+                    "they are different kinds of the same thing".to_string(),
+                )
+            } else if mine == subj {
+                (
+                    format!("{} is not {}", an(&subj), an(&theirs)),
+                    evidence_for(&cat, &theirs),
+                )
+            } else {
+                (
+                    format!(
+                        "{} is {}, and nothing is both {} and {}",
+                        an(&subj),
+                        an(&mine),
+                        an(&mine),
+                        an(&theirs)
+                    ),
+                    evidence_for(&cat, &theirs),
+                )
+            };
+            return Verdict::No(Contradiction {
+                subject: subj.clone(),
+                claim: format!("is a {cat}"),
+                conflicts_with: evidence,
+                reason,
+            });
+        }
+
+        // Asymmetry: the claimed category is a strict KIND of the subject, so the
+        // claim has the hierarchy upside down. An animal is not a dog — some are.
+        if self.graph.is_a(&cat, &subj) {
+            return Verdict::No(Contradiction {
+                subject: subj.clone(),
+                claim: format!("is a {cat}"),
+                conflicts_with: format!("{} is {}", an(&cat), an(&subj)),
+                reason: format!("{subj} is the broader term — some are {cat}s, but not all"),
+            });
+        }
+
+        // An explicit antonym edge above the subject also refutes the claim.
+        for anc in self.graph.ancestors_or_self(&subj) {
             for opposite in self.graph.neighbors_by(&anc, Edge::AntonymOf) {
-                if opposite == category.to_lowercase() {
+                if opposite == cat {
                     return Verdict::No(Contradiction {
-                        subject: subject.to_lowercase(),
-                        claim: format!("is a {}", category.to_lowercase()),
-                        conflicts_with: format!("it is a {anc}"),
-                        reason: format!(
-                            "is a {anc}, and {anc} is the opposite of {}",
-                            category.to_lowercase()
-                        ),
+                        subject: subj.clone(),
+                        claim: format!("is a {cat}"),
+                        conflicts_with: format!("{subj} is {}", an(&anc)),
+                        reason: format!("{anc} is the opposite of {cat}"),
                     });
                 }
             }
@@ -222,9 +350,14 @@ impl<'g> Reasoner<'g> {
                         return Verdict::No(Contradiction {
                             subject: concept.to_lowercase(),
                             claim: format!("is {want}"),
-                            conflicts_with: format!("it is {}", p.property),
+                            conflicts_with: if p.direct {
+                                format!("stated of {} itself", p.from)
+                            } else {
+                                format!("because {} is {}", concept.to_lowercase(), an(&p.from))
+                            },
                             reason: format!(
-                                "is {}, which is the opposite of {want}",
+                                "{} is {}, which is the opposite of {want}",
+                                concept.to_lowercase(),
                                 p.property
                             ),
                         });
@@ -233,6 +366,110 @@ impl<'g> Reasoner<'g> {
                 Verdict::Unknown
             }
         }
+    }
+
+    /// Is `part` part of `whole`? Composes part-of with is-a, so a tyre comes
+    /// out as part of a vehicle: a tyre is part of a wheel, a wheel is part of a
+    /// car, and a car is a vehicle.
+    ///
+    /// The No route is narrow on purpose. It fires only when the claimed whole is
+    /// exclusive of EVERY whole the part is known to belong to — a wheel is only
+    /// ever part of artifacts, so it is not part of a dog. One non-exclusive
+    /// candidate is enough to fall back to Unknown, because the part lists are
+    /// far from complete and "not recorded" is not "not so".
+    pub fn part_of(&self, part: &str, whole: &str) -> Verdict {
+        let (p, w) = (part.to_lowercase(), whole.to_lowercase());
+        let wholes = self.graph.wholes_of(&p);
+
+        if wholes.iter().any(|x| *x == w) {
+            let because = self
+                .graph
+                .path(&p, &w, self.max_depth)
+                .unwrap_or(Path { from: p.clone(), steps: Vec::new() });
+            return Verdict::Yes(Entailment {
+                subject: p,
+                edge: Edge::PartOf,
+                object: w,
+                because,
+            });
+        }
+
+        if !wholes.is_empty() {
+            let mut witness = None;
+            let all_excluded = wholes.iter().all(|x| {
+                match self.graph.disjoint(&w, x) {
+                    Some(found) => {
+                        witness.get_or_insert(found);
+                        true
+                    }
+                    None => false,
+                }
+            });
+            if all_excluded {
+                let x = witness.expect("all_excluded implies a witness");
+                let (mine, theirs) = (x.left, x.right);
+                return Verdict::No(Contradiction {
+                    subject: p.clone(),
+                    claim: format!("is part of a {w}"),
+                    conflicts_with: format!("{} is {}", an(&w), an(&mine)),
+                    reason: format!(
+                        "{p} is only ever part of {}, and nothing is both {} and {}",
+                        an(&theirs),
+                        an(&mine),
+                        an(&theirs)
+                    ),
+                });
+            }
+        }
+        Verdict::Unknown
+    }
+
+    /// What the concept is made of, one level down.
+    pub fn parts(&self, concept: &str) -> Vec<String> {
+        self.graph.neighbors_by(concept, Edge::HasPart)
+    }
+
+    /// Everything known about a concept as a short passage: what it is, what
+    /// follows from that, and what it is made of.
+    ///
+    /// None when the graph has nothing at all — a summary assembled from no
+    /// evidence would read exactly like one assembled from evidence.
+    pub fn describe(&self, concept: &str) -> Option<String> {
+        let c = concept.trim().to_lowercase();
+        let anc = self.graph.ancestors(&c);
+        let props = self.properties(&c);
+        let parts = self.parts(&c);
+        if anc.is_empty() && props.is_empty() && parts.is_empty() {
+            return None;
+        }
+
+        let mut out = String::new();
+        if let Some(nearest) = anc.first() {
+            out.push_str(&format!("A {c} is {}", an(nearest)));
+            // The rest of the chain, so the answer places it in the hierarchy
+            // rather than naming one parent and stopping.
+            if anc.len() > 1 {
+                let rest: Vec<String> = anc.iter().skip(1).take(3).map(|a| an(a)).collect();
+                let rest: Vec<&str> = rest.iter().map(String::as_str).collect();
+                out.push_str(&format!(", and so {}", join_and(&rest)));
+            }
+            out.push('.');
+        } else {
+            out.push_str(&format!("I know a little about {c}."));
+        }
+
+        if !props.is_empty() {
+            let names: Vec<&str> = props.iter().take(5).map(|p| p.property.as_str()).collect();
+            out.push_str(&format!(" It is {}.", join_and(&names)));
+        }
+        if !parts.is_empty() {
+            // Plural, because the parts are listed as bare singulars and "it has
+            // door, engine" is not a sentence.
+            let names: Vec<String> = parts.iter().take(5).map(|p| plural_form(p)).collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            out.push_str(&format!(" It has {}.", join_and(&names)));
+        }
+        Some(out)
     }
 
     /// How two concepts relate, if the graph connects them at all.
@@ -254,5 +491,38 @@ impl<'g> Reasoner<'g> {
             return Verdict::Unknown;
         }
         self.is_a(subject, end)
+    }
+}
+
+/// "a" or "an", agreeing with what follows.
+fn article(word: &str) -> &'static str {
+    match word.chars().next().map(|c| c.to_ascii_lowercase()) {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    }
+}
+
+/// The word with its article: "a dog", "an organism". Every explanation in this
+/// module is read out loud by the conversation layer, and "a organism" is the
+/// kind of thing that makes a correct answer sound broken.
+fn an(word: &str) -> String {
+    format!("{} {word}", article(word))
+}
+
+/// "a bird is a vertebrate" as supporting evidence — or nothing at all when the
+/// claimed category IS the excluded one and the clause would be a tautology.
+fn evidence_for(category: &str, excluded: &str) -> String {
+    if category == excluded {
+        return String::new();
+    }
+    format!("{} is {}", an(category), an(excluded))
+}
+
+/// "x", "x and y", "x, y and z" — a list that reads as English.
+fn join_and(items: &[&str]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [head @ .., last] => format!("{} and {last}", head.join(", ")),
     }
 }

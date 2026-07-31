@@ -13,6 +13,19 @@ use std::collections::HashSet;
 /// ("wrench" → tool → artifact → inanimate).
 static WORDNET: Lazy<WordNet> = Lazy::new(WordNet::new);
 
+/// Exclusivity between two taxonomy categories, via `WordNet::disjoint`.
+///
+/// `wn_is_a` settles "is a wrench an artifact"; deciding that a dog is *not* a
+/// chair needs the exclusivity declarations and the ancestor lifting that
+/// `disjoint` applies. It is reached through WordNet rather than through
+/// `concepts::ConceptGraph` — which offers the same query over a graph that also
+/// holds runtime-taught facts — for two reasons: src/main.rs compiles its own
+/// module tree and does not include `concepts`, and a sense verdict should not
+/// depend on conversation history anyway.
+fn taxonomy_excludes(a: &str, b: &str) -> Option<(String, String)> {
+    WORDNET.disjoint(a, b)
+}
+
 #[derive(Debug, Clone)]
 pub struct CoherenceResult {
     pub plausible: bool,
@@ -267,6 +280,12 @@ impl CoherenceChecker {
         // The passive's by-agent, which the patient exemption would otherwise
         // leave unjudged entirely.
         if passive_agent_violations(words, tags, &mut violations, &mut score) {
+            judged = true;
+        }
+
+        // Predicate nominals ("the dog is a chair"), which have no action verb
+        // and so are invisible to every check above.
+        if predicate_nominal_violations(words, tags, &mut violations, &mut score) {
             judged = true;
         }
 
@@ -1645,6 +1664,148 @@ fn passive_agent_violations(
 /// violations and docking the score. Returns true if at least one restricted
 /// adjective was evaluated against a concrete noun (so the caller knows there
 /// was something to judge).
+/// Predicate nominals that assert an impossible identity: "the dog is a chair".
+///
+/// This tier was measured and DECLINED once before, because the field map could
+/// only say that a dog and a chair are different fields — and different fields
+/// are not a contradiction ("the chef is a genius"). What makes it safe now is
+/// that the taxonomy states exclusivity outright: nothing is both an organism and
+/// an artifact. So the check asks the graph rather than comparing fields, and
+/// stays silent unless the graph actively refutes the identity.
+///
+/// The guards are all precision, and each one is a class of sentence that would
+/// otherwise be flagged wrongly:
+///
+///   * A HUMAN subject is exempt. "The man is a machine", "he's an animal", "my
+///     boss is a snake" are the ordinary way English pays a compliment or an
+///     insult, and they are common enough in prose that flagging them would make
+///     the tier useless. Metaphor with a human subject is idiomatic; "the dog is
+///     a chair" is not.
+///   * A "like"/"such as" comparison is not an identity claim at all.
+///   * Negation is waived, as everywhere else here: "a dog is not a chair" is a
+///     true sentence.
+///   * Both nouns must be concrete taxonomy members. Anything the graph is silent
+///     about draws no opinion, which is the same rule the other tiers follow.
+fn predicate_nominal_violations(
+    words: &[String],
+    tags: &[WordType],
+    violations: &mut Vec<String>,
+    score: &mut f32,
+) -> bool {
+    use WordType::*;
+    let mut judged = false;
+
+    for be in 0..tags.len() {
+        if !matches!(tags[be], VerbBe) {
+            continue;
+        }
+        // A comparison is not an identity: "the dog is like a chair".
+        if words
+            .get(be + 1)
+            .is_some_and(|w| matches!(w.to_lowercase().as_str(), "like" | "unlike"))
+        {
+            continue;
+        }
+        // "is not a chair" denies the identity, which is coherent.
+        if words[be + 1..]
+            .iter()
+            .take(2)
+            .any(|w| matches!(w.to_lowercase().as_str(), "not" | "never" | "no"))
+        {
+            continue;
+        }
+
+        // Subject: the nearest noun head to the left of the copula.
+        let Some(subj_i) = (0..be).rev().find(|&j| matches!(tags[j], NounSg | NounPl)) else {
+            continue;
+        };
+        // Nothing may intervene but the noun phrase's own modifiers — otherwise
+        // the "subject" belongs to a different clause.
+        if !(subj_i + 1..be).all(|j| matches!(tags[j], Adverb)) {
+            continue;
+        }
+
+        // Predicate: a determiner, then modifiers, then the noun head. The
+        // determiner matters — a BARE noun after the copula is usually a role or
+        // a mass reading ("water is life"), which is not the shape this judges.
+        let mut k = be + 1;
+        while k < tags.len() && matches!(tags[k], Adverb) {
+            k += 1;
+        }
+        if k >= tags.len() || !matches!(tags[k], Determiner) {
+            continue;
+        }
+        // "the same", "another" and friends are not category claims.
+        if matches!(words[k].to_lowercase().as_str(), "the" | "this" | "that" | "these" | "those") {
+            continue;
+        }
+        k += 1;
+        while k < tags.len() && matches!(tags[k], Adjective | Number | Ordinal) {
+            k += 1;
+        }
+        if k >= tags.len() || !matches!(tags[k], NounSg | NounPl) {
+            continue;
+        }
+
+        let subject = words[subj_i].to_lowercase();
+        let predicate = words[k].to_lowercase();
+
+        // Both ends must be concrete kinds the taxonomy actually holds.
+        if !taxonomy_concrete(&subject) || !taxonomy_concrete(&predicate) {
+            continue;
+        }
+        // Human subjects are the metaphor exemption (see the doc comment).
+        if wn_is_a(&subject, "human") {
+            continue;
+        }
+
+        let (subj_c, pred_c) = (concept_of(&subject), concept_of(&predicate));
+        judged = true;
+        if let Some((mine, theirs)) = taxonomy_excludes(&subj_c, &pred_c) {
+            // When the exclusivity was found at the two concepts themselves,
+            // naming the witness just repeats them ("a dog is a dog, and a cat is
+            // a cat"), so say what the relation actually is instead.
+            let grounds = if mine == subj_c && theirs == pred_c {
+                format!(
+                    "{} and {} are different kinds of thing",
+                    article_for(&subj_c),
+                    article_for(&pred_c)
+                )
+            } else {
+                format!(
+                    "{} is {}, and {} is {}",
+                    article_for(&subj_c),
+                    article_for(&mine),
+                    article_for(&pred_c),
+                    article_for(&theirs)
+                )
+            };
+            violations.push(format!(
+                "'{subject}' can't be '{predicate}' — {grounds}"
+            ));
+            *score -= 0.6;
+        }
+    }
+    judged
+}
+
+/// The singular the taxonomy files a noun under, or the word itself.
+fn concept_of(word: &str) -> String {
+    noun_singular_candidates(word)
+        .into_iter()
+        .find(|w| !WORDNET.get_hypernyms(w).is_empty())
+        .unwrap_or_else(|| word.to_string())
+}
+
+/// "a dog" / "an organism", for a violation message that reads as English.
+fn article_for(word: &str) -> String {
+    let a = match word.chars().next().map(|c| c.to_ascii_lowercase()) {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    };
+    format!("{a} {word}")
+}
+
 fn adjective_violations(
     words: &[String],
     tags: &[WordType],

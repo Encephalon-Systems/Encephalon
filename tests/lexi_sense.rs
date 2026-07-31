@@ -54,6 +54,40 @@ fn the_recipient_tier_reaches_the_conversation() {
     assert!(!r.contains("doesn't add up"), "a boy may be told a story: {r}");
 }
 
+/// The predicate-nominal tier: an identity the taxonomy actively refutes.
+///
+/// This dimension was measured and DECLINED in an earlier pass, because
+/// comparing semantic fields cannot tell "the dog is a chair" from "the chef is a
+/// genius". It is safe now only because the taxonomy states exclusivity outright
+/// — so the controls here are the point, and the metaphor case especially: with a
+/// human subject, "is a machine" is ordinary English and must not be objected to.
+#[test]
+fn the_predicate_nominal_tier_reaches_the_conversation() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+
+    let r = say(&lex, &v, "The dog is a chair.");
+    assert!(r.contains("doesn't add up"), "{r}");
+    assert!(r.contains("organism") || r.contains("artifact"), "must say why: {r}");
+
+    // Exclusive kinds, not just exclusive roots.
+    assert!(say(&lex, &v, "The whale is a fish.").contains("doesn't add up"));
+
+    // Controls. A true identity, an unrecorded one, a role, and — the case that
+    // got this tier declined last time — metaphor with a human subject.
+    for ok in [
+        "The dog is an animal.",
+        "The dog is a pet.",
+        "The woman is a doctor.",
+        "The man is a machine.",
+        "My brother is an animal.",
+        "The dog is not a chair.",
+    ] {
+        let r = say(&lex, &v, ok);
+        assert!(!r.contains("doesn't add up"), "false alarm on {ok:?}: {r}");
+    }
+}
+
 #[test]
 fn questions_are_never_lectured_about_sense() {
     // "Can a rock sleep?" is a sensible thing to ASK; objecting to it would be a

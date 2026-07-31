@@ -60,6 +60,19 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("There is many problems.", "existential-agreement"),
     ("A information about the case is needed.", "mass-noun-article"),
     ("The the dog ran.", "doubled-determiner"),
+    // a/an by SOUND, not by letter. These guard the fix that consolidated the
+    // three copies of `starts_with_vowel_sound` into `utils`: each copy kept its
+    // u-/eu-/one- exceptions BELOW an early return on the vowel letter, so the
+    // exceptions never ran and the engine demanded "an university". Making them
+    // reachable loosened the accept side ("A university opened." now validates),
+    // so these pin the reject side. See examples/probe_vowel_sound.rs.
+    ("An university opened.", "an-before-consonant-sound"),
+    ("An uniform arrived.", "an-before-consonant-sound"),
+    ("An european city grew.", "an-before-consonant-sound"),
+    ("An one-way street appeared.", "an-before-consonant-sound"),
+    ("A hour passed.", "a-before-vowel-sound"),
+    ("A honest man spoke.", "a-before-vowel-sound"),
+    ("A umbrella broke.", "a-before-vowel-sound"),
     // invented-plural: the regular "-s" plural of a native suppletive noun is a
     // non-word (child->children, foot->feet). Fixed 2026-07-26 by guarding both
     // the dynamic plural detector and the article+"-s"-verb nominalization rule

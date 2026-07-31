@@ -37,6 +37,28 @@ pub struct Validator<'a> {
     semantic_analyzer: Option<SemanticAnalyzer>,
 }
 
+/// Resolve `sentence` to (words, tags) through EXACTLY the pipeline
+/// `Validator::validate` uses: downcase -> `split_words` -> `expand_contractions`
+/// -> install the caps mask built from the ORIGINAL text -> `resolve_sentence`.
+///
+/// This lives here, next to `validate`, because it has to mirror it and any
+/// change to that preamble has to be made in both places at once. Seven
+/// diagnostic examples used to carry their own private copies of this function;
+/// per CLAUDE.md two of them had drifted in opposite directions for months and
+/// "lied convincingly" — skipping the caps mask makes names, acronyms and Roman
+/// numerals all tag Unknown, which cost ~9 points of apparent corpus coverage
+/// before anyone noticed. One copy means a probe can no longer disagree with the
+/// engine about what the engine does.
+///
+/// The returned tags are what `validate` really sees. The caps guard is RAII and
+/// is dropped here, so callers get no ambient state.
+pub fn resolve_like_validator(lex: &Lexicon, sentence: &str) -> (Vec<String>, Vec<WordType>) {
+    let words = expand_contractions(split_words(&downcase_atom(sentence)));
+    let _caps = crate::lexicon::CapsHintGuard::install(crate::lexicon::caps_mask(sentence));
+    let tags = lex.resolve_sentence(&words);
+    (words, tags)
+}
+
 thread_local! {
     /// Memo for `clause_is_valid_depth`, cleared at the start of each top-level
     /// `clause_is_valid`. Keyed on the word string (depth-independent — see the
@@ -3924,54 +3946,13 @@ impl<'a> Validator<'a> {
         errors
     }
     
-    /// Check if a word starts with a vowel sound (for a/an rule)
+    /// Check if a word starts with a vowel sound (for a/an rule).
+    ///
+    /// Delegates to the one canonical copy in `utils`. This used to be a
+    /// hand-maintained duplicate whose u-/eu-/one- exception lists sat below an
+    /// early return on the vowel LETTER and so never ran.
     fn starts_with_vowel_sound(word: &str) -> bool {
-        let lower = word.to_lowercase();
-        let first_char = lower.chars().next().unwrap_or(' ');
-        
-        // Vowel letters
-        if matches!(first_char, 'a' | 'e' | 'i' | 'o' | 'u') {
-            return true;
-        }
-        
-        // Silent 'h' cases
-        let silent_h_words = ["hour", "honor", "honest", "heir", "herb", "honorable", "hourly", "honorary"];
-        for h_word in silent_h_words {
-            if lower.starts_with(h_word) {
-                return true;
-            }
-        }
-        
-        // 'u' that sounds like "you" (consonant sound)
-        let consonant_u_words = ["university", "unicorn", "union", "united", "useful", "usual", 
-                                  "ukulele", "utensil", "utility", "unicycle", "uranium", 
-                                  "urinal", "uterus", "utopia", "uniform", "unit", "universe"];
-        for u_word in consonant_u_words {
-            if lower.starts_with(u_word) {
-                return false;
-            }
-        }
-        
-        // 'eu' that sounds like "yoo"
-        let consonant_eu_words = ["europe", "euro", "eucalyptus", "euphemism", "euphoria", 
-                                   "european", "eurozone", "euthanasia"];
-        for eu_word in consonant_eu_words {
-            if lower.starts_with(eu_word) {
-                return false;
-            }
-        }
-        
-        // 'one' sounds like "wun"
-        if lower.starts_with("one") {
-            return false;
-        }
-        
-        // 'once' sounds like "wuns"
-        if lower.starts_with("once") {
-            return false;
-        }
-        
-        false
+        crate::utils::starts_with_vowel_sound(word)
     }
     
     /// Validate and return just the result (no details)

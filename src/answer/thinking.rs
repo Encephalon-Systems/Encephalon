@@ -16,28 +16,9 @@
 // keep the verdict three-valued.
 
 use super::mind::Mind;
-use crate::lexicon::irregular_singular_of;
+use crate::lexicon::{irregular_singular_of, plural_form};
 use crate::planning::knowledge::plan_to_settle;
-
-/// Strip a question wrapper, returning what follows.
-fn after<'a>(s: &'a str, prefixes: &[&str]) -> Option<&'a str> {
-    for p in prefixes {
-        if let Some(rest) = s.strip_prefix(p) {
-            return Some(rest.trim().trim_end_matches(['.', '!', '?']).trim());
-        }
-    }
-    None
-}
-
-/// Drop a leading article so "a dog" and "dog" reach the same concept.
-fn bare(s: &str) -> &str {
-    for a in ["a ", "an ", "the "] {
-        if let Some(rest) = s.strip_prefix(a) {
-            return rest.trim();
-        }
-    }
-    s.trim()
-}
+use super::{after, bare};
 
 /// Candidate singulars for a possibly-plural word, most likely first.
 ///
@@ -97,6 +78,15 @@ fn concept_form(mind: &Mind, w: &str) -> String {
     irregular_singular_of(&w).map(str::to_string).unwrap_or(w)
 }
 
+/// "x", "x and y", "x, y and z" — a list that reads as English.
+fn join_and(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    }
+}
+
 /// Split "X and Y" / "X to Y" into two concepts.
 fn pair<'a>(s: &'a str, seps: &[&str]) -> Option<(&'a str, &'a str)> {
     for sep in seps {
@@ -115,7 +105,19 @@ fn pair<'a>(s: &'a str, seps: &[&str]) -> Option<(&'a str, &'a str)> {
 pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
     let s = lower.trim().trim_end_matches(['.', '!', '?']).trim();
 
-    // ---- is X a Y? / are Xs Ys? -------------------------------------------
+    // ---- is X part of Y? --------------------------------------------------
+    // Before the is-a route, which would otherwise split "is a wheel part of a
+    // car?" on its second " a " and ask whether "wheel part of" is a car.
+    if let Some(rest) = after(s, &["is ", "are "]) {
+        if let Some((part, whole)) = pair(rest, &[" part of "]) {
+            let (part, whole) = (concept_form(mind, part), concept_form(mind, whole));
+            if !part.is_empty() && !whole.is_empty() {
+                return Some(mind.reasoner().part_of(&part, &whole).explain());
+            }
+        }
+    }
+
+    // ---- is X a Y? / are Xs Ys? / is X <property>? ------------------------
     if let Some(rest) = after(s, &["is ", "are "]) {
         // Singular, with an article on the predicate: "is a dog an animal?"
         if let Some((subject, category)) = pair(rest, &[" a ", " an ", " kind of "]) {
@@ -124,17 +126,72 @@ pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
                 .is_a(&concept_form(mind, subject), &concept_form(mind, category));
             return Some(verdict.explain());
         }
-        // Bare plural, which carries no article at all: "are dogs animals?".
-        // Two words is the whole pattern — anything longer is a different kind
-        // of question and should fall through rather than be guessed at.
-        let words: Vec<&str> = rest.split_whitespace().collect();
+        // Two content words, once any article is off the front. That covers a
+        // bare plural ("are dogs animals?") and a property ("is a dog
+        // warm-blooded?"), which are indistinguishable by shape — a property is
+        // not marked by an article the way a category is. So both are asked, and
+        // whichever route has an actual verdict answers. Anything longer than two
+        // words is a different kind of question and falls through rather than
+        // being guessed at.
+        let words: Vec<&str> = bare(rest).split_whitespace().collect();
         if words.len() == 2 {
             let subject = concept_form(mind, words[0]);
             let category = concept_form(mind, words[1]);
             if !subject.is_empty() && !category.is_empty() {
-                return Some(mind.reasoner().is_a(&subject, &category).explain());
+                let reasoner = mind.reasoner();
+                let as_category = reasoner.is_a(&subject, &category);
+                if !as_category.is_unknown() {
+                    return Some(as_category.explain());
+                }
+                // Properties are looked up under the word AS TYPED: they are not
+                // taxonomy entries, so de-pluralising one ("warm-blooded" is not
+                // a plural) could only turn a hit into a miss.
+                let as_property = reasoner.has_property(&subject, words[1]);
+                if !as_property.is_unknown() {
+                    return Some(as_property.explain());
+                }
+                return Some(as_category.explain());
             }
         }
+    }
+
+    // ---- what is X made of? -----------------------------------------------
+    if let Some(rest) = after(s, &["what is ", "what are ", "what's "]) {
+        for tail in [" made of", " made from", " composed of"] {
+            if let Some(head) = rest.strip_suffix(tail) {
+                let c = concept_form(mind, head);
+                let parts = mind.reasoner().parts(&c);
+                if parts.is_empty() {
+                    return Some(format!("I don't know what {c} is made of."));
+                }
+                // Plural, and capped: a car has sixteen recorded parts, and
+                // reciting all of them as bare singulars ("a car has axle, brake,
+                // bumper, ...") is a data dump, not an answer.
+                const SHOWN: usize = 6;
+                let listed: Vec<String> = parts.iter().take(SHOWN).map(|p| plural_form(p)).collect();
+                let more = parts.len().saturating_sub(SHOWN);
+                return Some(if more > 0 {
+                    format!("A {c} has {}, among {more} other parts I know of.", join_and(&listed))
+                } else {
+                    format!("A {c} has {}.", join_and(&listed))
+                });
+            }
+        }
+    }
+
+    // ---- what kind of thing is X? -----------------------------------------
+    // Deliberately NOT plain "what is X": that reaches the dictionary later in
+    // the pipeline, and a definition is more informative than a taxonomy
+    // summary. This phrasing asks specifically where the concept SITS.
+    if let Some(rest) = after(
+        s,
+        &["what kind of thing is ", "what sort of thing is ", "what kind of thing are "],
+    ) {
+        let c = concept_form(mind, rest);
+        return Some(match mind.reasoner().describe(&c) {
+            Some(text) => text,
+            None => format!("I don't know what sort of thing {c} is."),
+        });
     }
 
     // ---- how are X and Y related? -----------------------------------------

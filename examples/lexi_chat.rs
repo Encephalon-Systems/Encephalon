@@ -97,7 +97,8 @@ fn main() {
     println!("┌───────────────────────────────────────────────────────┐");
     println!("│  Lexi — I check grammar, remember what you teach me,  │");
     println!("│  reason about it, and plan how I'd find things out    │");
-    println!("│  :facts · :sense · :save · :help  ·  quit to leave    │");
+    println!("│  :facts · :sense · :know · :save · :help              │");
+    println!("│  quit to leave                                        │");
     println!("└───────────────────────────────────────────────────────┘");
     println!();
 
@@ -132,6 +133,19 @@ fn main() {
                 println!();
             } else {
                 report_sense(&validator, sentence);
+            }
+            continue;
+        }
+
+        // ":know <concept>" — the knowledge layer laid bare, the way :sense
+        // exposes the semantic stage.
+        if let Some(rest) = input.strip_prefix(":know") {
+            let concept = rest.trim();
+            if concept.is_empty() {
+                println!("{}", "  usage: :know <concept>".dimmed());
+                println!();
+            } else {
+                report_knowledge(&mind, concept);
             }
             continue;
         }
@@ -378,6 +392,75 @@ fn report_save(mind: &Mind, store: &str) {
     }
 }
 
+/// Everything the knowledge layer holds about one concept, in the shape the
+/// reasoner actually stores it.
+///
+/// This is the counterpart to `:sense`: that exposes the semantic stage, this
+/// exposes the taxonomy the reasoner works over — and for the same reason.
+/// Reasoning replies carry their derivation, but only for the ONE question asked;
+/// when an answer looks wrong, what you need to see is the knowledge behind it.
+/// So each property is printed WITH THE ANCESTOR IT COMES FROM, which is usually
+/// where the fault is: a property stated too high in the hierarchy is invisible
+/// in a reply and obvious here.
+///
+/// The graph is `mind`'s, not a fresh one, so facts taught this session appear
+/// too — the point is to show what Lexi is reasoning from right now.
+fn report_knowledge(mind: &Mind, concept: &str) {
+    let c = concept.trim().to_lowercase();
+    let reasoner = mind.reasoner();
+    let graph = mind.graph();
+
+    let ancestors = graph.ancestors(&c);
+    if ancestors.is_empty() && reasoner.properties(&c).is_empty() && !graph.knows(&c) {
+        println!("  {}", format!("I don't know anything about {c}.").dimmed());
+        println!();
+        return;
+    }
+
+    match reasoner.describe(&c) {
+        Some(text) => println!("  {} {}", "is:      ".bold(), text.cyan()),
+        None => println!("  {} {}", "is:      ".bold(), "nothing recorded".dimmed()),
+    }
+
+    // Each property with its SOURCE — the whole point of the command.
+    let props = reasoner.properties(&c);
+    if !props.is_empty() {
+        println!("  {}", "props:".bold());
+        for p in props.iter().take(12) {
+            let from = if p.direct {
+                "stated directly".to_string()
+            } else {
+                format!("inherited from {}", p.from)
+            };
+            println!("    {} {:<20} {}", "·".dimmed(), p.property.cyan(), from.dimmed());
+        }
+    }
+
+    let parts = reasoner.parts(&c);
+    if !parts.is_empty() {
+        println!("  {} {}", "parts:   ".bold(), parts.join(", ").cyan());
+    }
+    let wholes = graph.wholes_of(&c);
+    if !wholes.is_empty() {
+        println!("  {} {}", "part of: ".bold(), wholes.join(", ").cyan());
+    }
+    let synonyms = graph.synonyms(&c);
+    if !synonyms.is_empty() {
+        println!("  {} {}", "same as: ".bold(), synonyms.join(", ").cyan());
+    }
+
+    // What it CANNOT be. This is the newest and least obvious part of the
+    // knowledge base, and the easiest to get wrong, so it is worth showing.
+    let excluded: Vec<String> = ["animal", "plant", "artifact", "vehicle", "substance", "emotion"]
+        .iter()
+        .filter_map(|cat| graph.disjoint(&c, cat).map(|_| (*cat).to_string()))
+        .collect();
+    if !excluded.is_empty() {
+        println!("  {} {}", "not a:   ".bold(), excluded.join(", ").yellow());
+    }
+    println!();
+}
+
 fn print_help() {
     println!("{}", "  Things I understand:".bold());
     for (example, what) in [
@@ -387,6 +470,11 @@ fn print_help() {
         ("remember that a gizmo is a dog", "or say it explicitly"),
         ("is a gizmo an animal?", "I'll reason, and show my working"),
         ("are dogs animals?", "plurals work too"),
+        ("is a dog a vehicle?", "I can say NO, and why — not just 'don't know'"),
+        ("is a dog warm-blooded?", "properties, inherited from what it is"),
+        ("is a wheel part of a car?", "part-whole, composed with the hierarchy"),
+        ("what kind of thing is a dog?", "where it sits, and what follows"),
+        ("what is a car made of?", "its parts"),
         ("what do a dog and a cat have in common?", "I'll generalise"),
         ("how are a wheel and a vehicle related?", "I'll trace the connection"),
         ("how would you find out about a gizmo?", "I'll plan a route"),
@@ -394,6 +482,7 @@ fn print_help() {
         ("forget about gizmo", "I'll drop it, and stop inferring from it"),
         ("my name is Joey", "I'll remember you"),
         (":sense The rock sleeps.", "grammar and sense, judged separately"),
+        (":know dog", "everything I hold about a concept, with sources"),
     ] {
         println!("    {:<42} {}", example.cyan(), what.dimmed());
     }

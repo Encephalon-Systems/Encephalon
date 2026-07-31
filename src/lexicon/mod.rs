@@ -3366,7 +3366,7 @@ impl Lexicon {
         let target = word.to_lowercase();
         
         for (dict_word, _) in self.words.iter() {
-            let distance = levenshtein_distance(&target, dict_word);
+            let distance = crate::utils::levenshtein_distance(&target, dict_word);
             if distance <= 2 && distance > 0 {
                 suggestions.push(dict_word.clone());
                 if suggestions.len() >= 5 {
@@ -3646,33 +3646,6 @@ fn collapse_np_runs(
     Some((cw, cr))
 }
 
-fn levenshtein_distance(a: &str, b: &str) -> usize {
-    let a_chars: Vec<char> = a.chars().collect();
-    let b_chars: Vec<char> = b.chars().collect();
-    let len_a = a_chars.len();
-    let len_b = b_chars.len();
-    
-    if len_a == 0 { return len_b; }
-    if len_b == 0 { return len_a; }
-    
-    let mut matrix = vec![vec![0; len_b + 1]; len_a + 1];
-    
-    for i in 0..=len_a { matrix[i][0] = i; }
-    for j in 0..=len_b { matrix[0][j] = j; }
-    
-    for i in 1..=len_a {
-        for j in 1..=len_b {
-            let cost = if a_chars[i-1] == b_chars[j-1] { 0 } else { 1 };
-            matrix[i][j] = std::cmp::min(
-                std::cmp::min(matrix[i-1][j] + 1, matrix[i][j-1] + 1),
-                matrix[i-1][j-1] + cost
-            );
-        }
-    }
-    
-    matrix[len_a][len_b]
-}
-
 fn singular_form(plural: &str) -> String {
     if plural.ends_with("ies") {
         format!("{}y", &plural[..plural.len() - 3])
@@ -3687,7 +3660,9 @@ fn singular_form(plural: &str) -> String {
     }
 }
 
-fn plural_form(singular: &str) -> String {
+/// Regular plural of a noun. Does NOT know irregulars (child/children) — callers
+/// needing those should consult `nouns::is_irregular_plural` first.
+pub fn plural_form(singular: &str) -> String {
     if singular.ends_with('y') && !singular.ends_with("ay") && !singular.ends_with("ey") && !singular.ends_with("oy") && !singular.ends_with("uy") {
         format!("{}ies", &singular[..singular.len() - 1])
     } else if singular.ends_with('s') || singular.ends_with("sh") || singular.ends_with("ch") || singular.ends_with('x') || singular.ends_with('z') {

@@ -17,31 +17,7 @@
 // legible to the user.
 
 use crate::memory::{Fact, Learned, LongTermMemory, Relation};
-
-/// Strip a leading politeness/command wrapper, returning the payload.
-fn after<'a>(s: &'a str, prefixes: &[&str]) -> Option<&'a str> {
-    for p in prefixes {
-        if let Some(rest) = s.strip_prefix(p) {
-            return Some(rest.trim().trim_end_matches(['.', '!', '?']).trim());
-        }
-    }
-    None
-}
-
-/// Drop a leading article, so "a gizmo" is stored as the concept `gizmo`.
-///
-/// Without this a taught fact is filed under a subject nobody ever asks about:
-/// "remember that a gizmo is a dog" would store "a gizmo", and the later
-/// question "is a gizmo an animal?" — which resolves to the bare concept —
-/// would miss it entirely, so the fact could be taught and never used.
-fn bare(s: &str) -> &str {
-    for a in ["a ", "an ", "the "] {
-        if let Some(rest) = s.strip_prefix(a) {
-            return rest.trim();
-        }
-    }
-    s.trim()
-}
+use super::{after, bare};
 
 /// "<X>'s name is <Y>" -> X has_name Y.
 ///
@@ -148,6 +124,14 @@ fn title_case(w: &str) -> String {
 pub(super) fn parse_fact(claim: &str) -> Option<Fact> {
     // Longest patterns first, so "is a" is not shadowed by "is".
     const FORMS: &[(&str, Relation)] = &[
+        // NEGATIVE forms first. " is " would otherwise match "a dog is not a cat"
+        // and file "not a cat" as a property, which is both wrong and unusable —
+        // the reasoner would then believe a dog HAS the property "not a cat".
+        // "an" before "a" for the same reason "is a" comes before "is": the
+        // shorter marker matches at the same offset and eats the "n".
+        (" is not an ", Relation::DistinctFrom),
+        (" is not a ", Relation::DistinctFrom),
+        (" are not ", Relation::DistinctFrom),
         (" is part of ", Relation::PartOf),
         (" is named ", Relation::HasName),
         (" is an ", Relation::IsA),
@@ -205,6 +189,18 @@ pub(super) fn parse_fact(claim: &str) -> Option<Fact> {
                 } else {
                     Fact::new(&subject, Relation::HasProperty, object)
                 });
+            }
+            if *relation == Relation::DistinctFrom {
+                // Both ends are KINDS, so both are filed singular — the taxonomy
+                // stores singulars, and a negative fact that chains to nothing is
+                // worse than useless: it looks learned and changes no answer.
+                // "dogs are not cats" has to meet "is a dog a cat?".
+                let subject = if is_specific(raw_subject) {
+                    subject.clone()
+                } else {
+                    singular(&subject)
+                };
+                return Some(Fact::new(&subject, relation.clone(), &singular(object)));
             }
             return Some(Fact::new(&subject, relation.clone(), object));
         }

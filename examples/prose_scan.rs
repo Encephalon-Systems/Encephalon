@@ -35,10 +35,10 @@ mod markdown;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use lexicon_grammaticae::lexicon::{caps_mask, CapsHintGuard, Lexicon, WordType};
+use lexicon_grammaticae::lexicon::{Lexicon, WordType};
 use lexicon_grammaticae::patterns::init_patterns;
-use lexicon_grammaticae::utils::{expand_contractions, split_words};
 use lexicon_grammaticae::validator::{Validator, ValidationResult};
+use lexicon_grammaticae::resolve_like_validator;
 
 /// Resolve `sentence` the way `Validator::validate` does — lowercase, split off
 /// punctuation, expand contractions, AND install the capitalization mask.
@@ -50,13 +50,6 @@ use lexicon_grammaticae::validator::{Validator, ValidationResult};
 /// actually resolves fine, and — because only all-known sentences are fed to the
 /// matcher — silently shrinks the pattern-gap sample. Roman numerals topping the
 /// "missing vocabulary" list was this bug, not a real gap.
-fn resolve_like_validator(lex: &Lexicon, sentence: &str) -> (Vec<String>, Vec<WordType>) {
-    let words = expand_contractions(split_words(&sentence.to_lowercase()));
-    let _caps = CapsHintGuard::install(caps_mask(sentence));
-    let tags = lex.resolve_sentence(&words);
-    (words, tags)
-}
-
 fn engine() -> (&'static Lexicon, Validator<'static>) {
     let lexicon: &'static Lexicon = Box::leak(Box::new({
         let mut lex = Lexicon::new();

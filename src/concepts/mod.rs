@@ -46,6 +46,9 @@ pub enum Edge {
     HasPart,
     /// coffee → bitter. Learned facts mostly land here.
     HasProperty,
+    /// Mutually exclusive: nothing is both. Unlike every other edge this one is
+    /// NOT walkable — see the note on `neighbors`.
+    DistinctFrom,
     /// Related without a more specific reading available.
     Related,
 }
@@ -62,6 +65,7 @@ impl Edge {
             Edge::SynonymOf => Edge::SynonymOf,
             Edge::AntonymOf => Edge::AntonymOf,
             Edge::HasProperty => Edge::HasProperty,
+            Edge::DistinctFrom => Edge::DistinctFrom,
             Edge::Related => Edge::Related,
         }
     }
@@ -76,6 +80,7 @@ impl Edge {
             Edge::PartOf => "is part of",
             Edge::HasPart => "has part",
             Edge::HasProperty => "is",
+            Edge::DistinctFrom => "is not a",
             Edge::Related => "is related to",
         }
     }
@@ -86,6 +91,17 @@ impl Edge {
 pub struct Step {
     pub edge: Edge,
     pub to: String,
+}
+
+/// Why two concepts are mutually exclusive: the pair that witnesses it, and
+/// whether it was taught rather than shipped. See `ConceptGraph::disjoint`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exclusion {
+    pub left: String,
+    pub right: String,
+    /// True when the exclusion came from a fact someone stated, not from the
+    /// shipped declarations.
+    pub taught: bool,
 }
 
 /// A path between two concepts, as the steps taken from the start.
@@ -171,6 +187,10 @@ impl ConceptGraph {
                 Relation::IsA => Edge::IsA,
                 Relation::PartOf => Edge::PartOf,
                 Relation::HasProperty => Edge::HasProperty,
+                // A negative fact. It is structural — it constrains what the
+                // concept can be — so unlike Likes/Dislikes it belongs in the
+                // graph; `neighbors` then keeps it out of traversal.
+                Relation::DistinctFrom => Edge::DistinctFrom,
                 _ => continue,
             };
             self.learn(&f.subject, edge, &f.object);
@@ -180,11 +200,17 @@ impl ConceptGraph {
     }
 
     /// Every edge leaving a concept, shipped and learned, in both directions.
+    ///
+    /// `DistinctFrom` is deliberately EXCLUDED. It is a constraint, not a
+    /// connection: letting a traversal walk it would produce paths like "a dog
+    /// is not a bird, which is a vertebrate", which explains nothing and would
+    /// also let `path` claim two unrelated concepts are related BECAUSE they are
+    /// exclusive. Query it through `disjoint` instead.
     pub fn neighbors(&self, concept: &str) -> Vec<Step> {
         let c = norm(concept);
         let mut out: Vec<Step> = Vec::new();
         let mut seen: HashSet<(Edge, String)> = HashSet::new();
-        let mut push = |out: &mut Vec<Step>, seen: &mut HashSet<(Edge, String)>, edge, to: String| {
+        let push = |out: &mut Vec<Step>, seen: &mut HashSet<(Edge, String)>, edge, to: String| {
             if to.is_empty() || to == c {
                 return;
             }
@@ -211,6 +237,12 @@ impl ConceptGraph {
         for w in self.wordnet.get_parts(&c) {
             push(&mut out, &mut seen, Edge::HasPart, norm(&w));
         }
+        // Shipped category properties. Without these the HasProperty edge only
+        // ever carried learned facts, so `properties("dog")` was empty and the
+        // reasoner could not answer a single question about what a dog IS.
+        for w in self.wordnet.get_properties(&c) {
+            push(&mut out, &mut seen, Edge::HasProperty, norm(&w));
+        }
 
         // Learned edges, forward...
         if let Some(bucket) = self.learned.get(&c) {
@@ -226,6 +258,8 @@ impl ConceptGraph {
                 }
             }
         }
+        // A constraint, not a connection (see the doc comment).
+        out.retain(|s| s.edge != Edge::DistinctFrom);
         out
     }
 
@@ -261,6 +295,111 @@ impl ConceptGraph {
     pub fn is_a(&self, concept: &str, category: &str) -> bool {
         let (c, k) = (norm(concept), norm(category));
         c == k || self.ancestors(&c).iter().any(|a| *a == k)
+    }
+
+    /// `ancestors`, with the concept itself at the front — the set a taxonomic
+    /// claim about the concept has to be checked against.
+    pub fn ancestors_or_self(&self, concept: &str) -> Vec<String> {
+        let mut out = vec![norm(concept)];
+        out.extend(self.ancestors(concept));
+        out
+    }
+
+    /// Words meaning the same thing. Symmetric, because the underlying table is
+    /// closed under symmetry at load.
+    pub fn synonyms(&self, concept: &str) -> Vec<String> {
+        self.neighbors_by(concept, Edge::SynonymOf)
+    }
+
+    /// Do these two name the same thing?
+    pub fn are_synonyms(&self, a: &str, b: &str) -> bool {
+        let (a, b) = (norm(a), norm(b));
+        a == b || self.synonyms(&a).contains(&b) || self.synonyms(&b).contains(&a)
+    }
+
+    /// Why two concepts cannot be the same thing: the witnessing pair, and where
+    /// the exclusion came from.
+    ///
+    /// `taught` matters for the explanation, not the verdict. "They are different
+    /// kinds of the same thing" is a fair account of dog vs cat, and a wrong one
+    /// for a fact the user stated outright — that should be attributed to them, so
+    /// they can see it was believed and correct it if they misspoke.
+    ///
+    /// Are these two concepts mutually exclusive — is nothing both? Returns the
+    /// WITNESSING pair, so a caller can say why ("a dog is an organism, and no
+    /// organism is an artifact") rather than just refusing.
+    ///
+    /// Three sources are consulted, in order of how much they are trusted:
+    /// recorded subsumption always wins (if the graph says one IS the other, or
+    /// that they mean the same thing, they are not exclusive no matter what the
+    /// declarations say); then taught `DistinctFrom` edges; then the shipped
+    /// declarations. Witness pairs are filtered so that neither side subsumes
+    /// the other, which is what stops "a dog is not a vertebrate" from falling
+    /// out of dog being filed under both mammal and animal.
+    pub fn disjoint(&self, a: &str, b: &str) -> Option<Exclusion> {
+        let (a, b) = (norm(a), norm(b));
+        if a == b || self.is_a(&a, &b) || self.is_a(&b, &a) || self.are_synonyms(&a, &b) {
+            return None;
+        }
+
+        let up_a = self.ancestors_or_self(&a);
+        let up_b = self.ancestors_or_self(&b);
+
+        // Taught exclusivity: "a dog is not a cat". Checked against ancestors so
+        // teaching it of the categories settles it for everything beneath.
+        for (from, bucket) in &self.learned {
+            for (edge, to) in bucket {
+                if *edge != Edge::DistinctFrom {
+                    continue;
+                }
+                if (up_a.contains(from) && up_b.contains(to))
+                    || (up_b.contains(from) && up_a.contains(to))
+                {
+                    return Some(Exclusion {
+                        left: from.clone(),
+                        right: to.clone(),
+                        taught: true,
+                    });
+                }
+            }
+        }
+
+        // Shipped declarations, applied through THIS graph's ancestors so that a
+        // concept taught at runtime inherits them ("gizmo is a dog" ⇒ a gizmo is
+        // not a cat). The rule itself lives with the declarations it reads; see
+        // `WordNet::exclusive_witness` for why it is shared rather than repeated.
+        self.wordnet
+            .exclusive_witness(&a, &b, |c| self.ancestors_or_self(c))
+            .map(|(left, right)| Exclusion { left, right, taught: false })
+    }
+
+    /// Everything the concept is part of, transitively, and everything those
+    /// wholes are kinds of: a tyre is part of a wheel, a wheel is part of a car,
+    /// and a car is a vehicle, so a tyre is part of a vehicle.
+    ///
+    /// Part-of composes with is-a in ONE direction only. Going up from the whole
+    /// is valid (part of a car ⇒ part of a vehicle); going DOWN is not (a wheel
+    /// is part of a vehicle, but not part of every vehicle — a boat has none),
+    /// so this never descends the hierarchy.
+    pub fn wholes_of(&self, concept: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut seen: HashSet<String> = HashSet::from([norm(concept)]);
+        let mut queue: VecDeque<String> = VecDeque::from([norm(concept)]);
+        while let Some(c) = queue.pop_front() {
+            for whole in self.neighbors_by(&c, Edge::PartOf) {
+                if seen.insert(whole.clone()) {
+                    out.push(whole.clone());
+                    queue.push_back(whole.clone());
+                    // ...and every category that whole falls under.
+                    for anc in self.ancestors(&whole) {
+                        if seen.insert(anc.clone()) {
+                            out.push(anc);
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The nearest category both concepts fall under, if any.

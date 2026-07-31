@@ -54,8 +54,12 @@ a hat.
 downcase → `split_words` → `expand_contractions` → install the caps mask
 (`CapsHintGuard` + `caps_mask`, built from the ORIGINAL text). Skipping any step
 prints tags the engine never sees. Both diagnostic examples had this bug in
-opposite directions for months and lied convincingly; see
-`resolve_like_validator` in prose_scan.rs.
+opposite directions for months and lied convincingly.
+
+Do NOT hand-roll that pipeline. It now lives once, as
+`lexicon_grammaticae::resolve_like_validator`, defined in src/validator.rs right
+next to `validate` so the two are edited together. Seven examples used to carry
+private copies of it; call the shared one instead.
 
 **Tests for tagger changes must assert TAGS, not `is_valid`.** Most sentences
 validate under either tagging, so an `is_valid`-only test passes with the feature
@@ -64,6 +68,52 @@ disabled and tests nothing. Verify a new test fails when you stub the change out
 **After any lexicon scrub**, check `tests/new_patterns.rs` coverage reports:
 patterns are sometimes authored against buggy tagging, and fixing the tag breaks
 them.
+
+## Knowledge & reasoning
+
+The taxonomy in `src/lexicon/semantics/wordnet.rs` is the knowledge base;
+`src/concepts` makes it walkable and folds in learned facts; `src/reasoning`
+draws conclusions and **always carries the derivation**. Three things about it
+are easy to get wrong:
+
+- **The relation tables are authored one-way and closed under symmetry at load**
+  (`symmetrize`). Before that, `get_synonyms("automobile")` was empty and the
+  word had no edges at all — reasoning silently could not reach it. Consequence:
+  never list a hypernym in a `syn()` entry (it becomes a backwards claim);
+  `tests/reasoning.rs::synonymy_and_antonymy_are_symmetric` pins this.
+- **Verdicts are three-valued and No must be EARNED.** A No comes only from
+  declared exclusivity (`exclusive_groups` / `partition_parents`), the asymmetry
+  rule, or an antonym edge. Sibling exclusivity is NOT derivable here: the 41
+  children of `mammal` are exclusive, the 31 children of `person` are ROLES and
+  are not (an actor may be a baker), and they are the same shape in the graph.
+  Two tests hold that line from both sides —
+  `exclusivity_declarations_agree_with_the_taxonomy` and
+  `roles_and_gaps_stay_unknown_rather_than_becoming_no`.
+- **Properties are stated of CATEGORIES, as adjectives.** `prop("mammal",
+  &["warm-blooded"])` answers for all 41 mammals and for anything taught to be
+  one. Only state what holds of every member (not "can fly" of bird), and keep
+  entries adjectival — a verb phrase makes every generated summary
+  ungrammatical.
+
+The exclusivity rule itself lives once, in `WordNet::exclusive_witness`,
+parameterized over an ancestor source, because two callers need it over
+different hierarchies (`ConceptGraph` includes taught facts; `coherence.rs` must
+not). Note `src/main.rs` compiles its OWN module tree and does not include
+`concepts` — a `crate::concepts` use inside `src/lexicon/**` breaks the `lexi`
+binary while the lib still builds.
+
+Lexi Chat reaches all of it through `reply_with_mind` → `answer::thinking`, so
+new reasoning shows up in the REPL with no wiring. Two things there are NOT
+automatic: `:know <concept>` (the knowledge layer with each property's SOURCE —
+the `:sense` of the taxonomy) and negative facts. A negative fact is
+`Relation::DistinctFrom`; its parse forms must stay AHEAD of `" is "` in
+`recall.rs::parse_fact`, or "a gizmo is not a widget" files the property
+"not a widget". Taught exclusions are attributed ("you told me so") rather than
+explained as sibling reasoning — see `Exclusion::taught`.
+
+Probes: `examples/probe_reason.rs` (verdict battery),
+`examples/probe_pred_nominal.rs` (sense tier + its controls),
+`examples/probe_pred_nominal_corpus.rs` (precision sweep over real prose).
 
 ## Lexicon gotchas
 
@@ -100,7 +150,20 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2430 valid, 815 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2435 valid, 810 rejected.
+(Was 2433/812. The a/an fix moved it +2: the three copies of
+`starts_with_vowel_sound` each kept their u-/eu-/one- exception lists BELOW an
+early return on the vowel LETTER, so the lists never ran and the engine demanded
+"an university". `check_article_errors` feeds grammar_issues, which forces a
+reject, so every "a unit"/"a Union"/"a unified"/"a one-day" in the corpus was a
+false reject. Consolidated into one `utils::starts_with_vowel_sound`; see
+examples/probe_vowel_sound.rs. Nothing went the other way — the corpus's only
+"an" + u-word is "an unidentified", which is un-+i- and still validates.)
+(Was 2430/815, moved by the knowledge-base session — no tagger, pattern or
+lexicon code was touched. The likely mechanism, NOT isolated to the three
+sentences: `wn_is_a("man", "animal")` is now true where it was false, so the
+selectional checks can resolve animacy for man/woman/child from the taxonomy
+instead of drawing no opinion. Worth confirming before relying on it.)
 Pattern COUNT does not move this: the 16th wave added 20,411 patterns
 (31,119 -> 51,530) and the corpus figures did not change by a single sentence.
 Systematic waves cover synthetic clause shapes; the residual corpus rejects are

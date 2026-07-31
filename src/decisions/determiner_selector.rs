@@ -46,36 +46,12 @@ impl DeterminerSelector {
         options[idx].to_string()
     }
     
-    /// Check if a word starts with a vowel sound (for "an" rule)
+    /// Check if a word starts with a vowel sound (for "an" rule).
+    ///
+    /// Delegates to the one canonical copy in `utils`. This used to be a third
+    /// hand-maintained duplicate that had drifted from the validator's — it
+    /// answered "a herb" where the validator answered "an herb".
     fn starts_with_vowel_sound(&self, word: &str) -> bool {
-        let lower = word.to_lowercase();
-        let first_char = lower.chars().next().unwrap_or(' ');
-        
-        // Vowel letters
-        if matches!(first_char, 'a' | 'e' | 'i' | 'o' | 'u') {
-            return true;
-        }
-        
-        // Special cases: silent consonants followed by vowel sounds
-        // "hour" starts with consonant 'h' but vowel sound
-        if lower.starts_with("hour") || lower.starts_with("honor") || 
-           lower.starts_with("honest") || lower.starts_with("heir") {
-            return true;
-        }
-        
-        // Words starting with 'u' that sound like "you" (consonant sound)
-        if lower.starts_with("university") || lower.starts_with("unicorn") ||
-           lower.starts_with("union") || lower.starts_with("united") ||
-           lower.starts_with("useful") || lower.starts_with("usual") {
-            return false;
-        }
-        
-        // Words starting with 'eu' that sound like "yoo"
-        if lower.starts_with("europe") || lower.starts_with("euro") {
-            return false;
-        }
-        
-        // One-letter vowel sounds
-        matches!(first_char, 'a' | 'e' | 'i' | 'o' | 'u')
+        crate::utils::starts_with_vowel_sound(word)
     }
 }

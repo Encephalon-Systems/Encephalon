@@ -115,6 +115,166 @@ fn lexi_can_describe_the_plan_it_would_follow() {
     assert!(r.contains("taxonomy") || r.contains("recall"), "{r}");
 }
 
+/// Lexi can now be told No, with grounds. Before the taxonomy carried any
+/// exclusivity the only answers available were "yes" and "I don't know", so
+/// every false premise came back as ignorance.
+#[test]
+fn a_false_premise_is_contradicted_with_grounds() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+        reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
+    };
+
+    let r = ask(&mut ctx, &mut mind, "Is a dog a vehicle?");
+    assert!(r.starts_with("no"), "{r}");
+    assert!(r.contains("organism") || r.contains("artifact"), "must say why: {r}");
+
+    assert!(ask(&mut ctx, &mut mind, "Are dogs cats?").starts_with("no"));
+    assert!(ask(&mut ctx, &mut mind, "Is an animal a dog?").starts_with("no"));
+
+    // ...and a genuine gap is still not a denial.
+    assert!(ask(&mut ctx, &mut mind, "Is a dog a pet?").contains("don't know"));
+}
+
+/// Property questions look exactly like bare-plural category questions ("are
+/// dogs animals?" vs "are dogs warm-blooded?"), so both routes are tried.
+#[test]
+fn property_questions_are_answered_from_the_hierarchy() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+        reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
+    };
+
+    let r = ask(&mut ctx, &mut mind, "Is a dog warm-blooded?");
+    assert!(r.starts_with("yes"), "{r}");
+    assert!(r.contains("mammal"), "should cite where it comes from: {r}");
+
+    assert!(ask(&mut ctx, &mut mind, "Are dogs cold-blooded?").starts_with("no"));
+    assert!(ask(&mut ctx, &mut mind, "Is a salmon cold-blooded?").starts_with("yes"));
+
+    // The category route must still win where it applies.
+    assert!(ask(&mut ctx, &mut mind, "Are dogs animals?").starts_with("yes"));
+
+    // A property of something taught this turn.
+    ask(&mut ctx, &mut mind, "Remember that a gizmo is a dog.");
+    let r = ask(&mut ctx, &mut mind, "Is a gizmo warm-blooded?");
+    assert!(r.starts_with("yes"), "{r}");
+}
+
+/// Part-whole questions, which had no conversational route at all.
+#[test]
+fn part_whole_questions_reach_the_reasoner() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+        reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
+    };
+
+    assert!(ask(&mut ctx, &mut mind, "Is a wheel part of a car?").starts_with("yes"));
+    // Composed with the hierarchy: a car is a vehicle.
+    assert!(ask(&mut ctx, &mut mind, "Is a wheel part of a vehicle?").starts_with("yes"));
+    assert!(ask(&mut ctx, &mut mind, "Is a wheel part of a dog?").starts_with("no"));
+
+    let r = ask(&mut ctx, &mut mind, "What is a car made of?");
+    assert!(r.contains("engine") || r.contains("wheel"), "{r}");
+}
+
+/// "What kind of thing is X" summarises the hierarchy. It must NOT hijack plain
+/// "what is X", which reaches the dictionary and gives a real definition.
+#[test]
+fn describing_a_concept_does_not_shadow_the_dictionary() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+        reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
+    };
+
+    let r = ask(&mut ctx, &mut mind, "What kind of thing is a dog?");
+    assert!(r.contains("mammal"), "{r}");
+    assert!(r.contains("warm-blooded"), "should include what follows from that: {r}");
+
+    // The plain question still goes wherever it went before, which is not here.
+    let plain = ask(&mut ctx, &mut mind, "What is a dog?");
+    assert!(
+        !plain.starts_with("a dog is a mammal, and so"),
+        "the describe route must not shadow the dictionary: {plain}"
+    );
+}
+
+/// A NEGATIVE fact can be taught, is reasoned over, survives a save/load, and is
+/// attributed to whoever said it.
+///
+/// The graph honoured `DistinctFrom` before this, but nothing could produce one:
+/// there was no memory relation for it, so the only way in was programmatic. That
+/// made a whole class of correction unsayable — a user could teach that a gizmo is
+/// a dog but not that it is not a widget.
+#[test]
+fn a_negative_fact_can_be_taught_and_is_attributed() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+        reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
+    };
+
+    assert!(ask(&mut ctx, &mut mind, "Is a gizmo a widget?").contains("don't know"));
+
+    ask(&mut ctx, &mut mind, "Remember that a gizmo is not a widget.");
+    let r = ask(&mut ctx, &mut mind, "Is a gizmo a widget?");
+    assert!(r.starts_with("no"), "{r}");
+    // Attributed, not dressed up as an inference: the answer rests on something
+    // the user said, and they need to see that to be able to correct it.
+    assert!(r.contains("you told me"), "a taught exclusion must be attributed: {r}");
+
+    // It must not be filed as a PROPERTY. " is " would match "is not a widget"
+    // and leave the reasoner believing a gizmo IS "not a widget".
+    let facts = mind.memory().facts();
+    assert!(
+        facts.iter().any(|f| f.object == "widget"),
+        "object should be the concept, not the negated phrase: {facts:?}"
+    );
+
+    // Inherited by everything under what it was taught of, and reaching the
+    // plural form the taxonomy files singular.
+    ask(&mut ctx, &mut mind, "Remember that a doohickey is a gizmo.");
+    assert!(ask(&mut ctx, &mut mind, "Is a doohickey a widget?").starts_with("no"));
+    ask(&mut ctx, &mut mind, "Remember that sprockets are not widgets.");
+    assert!(ask(&mut ctx, &mut mind, "Is a sprocket a widget?").starts_with("no"));
+}
+
+/// A taught negative must survive persistence — it is stored as a relation, so a
+/// round-trip through the file has to preserve it AND fold it back into the graph.
+#[test]
+fn a_taught_negative_survives_a_reload() {
+    use lexicon_grammaticae::memory::{save, Fact, LongTermMemory, Relation};
+
+    let mut path = std::env::temp_dir();
+    path.push(format!("lexi_negative_reload_{}.tsv", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+
+    let mut store = LongTermMemory::new();
+    store.remember(Fact::new("gizmo", Relation::IsA, "dog"));
+    store.remember(Fact::new("gizmo", Relation::DistinctFrom, "widget"));
+    save(&store, &path).expect("save");
+
+    let mind = Mind::load(&path).expect("load");
+    let verdict = mind.reasoner().is_a("gizmo", "widget");
+    assert!(
+        matches!(verdict, lexicon_grammaticae::reasoning::Verdict::No(_)),
+        "a reloaded negative must still constrain, got {verdict:?}"
+    );
+    // ...and the positive fact alongside it still works.
+    assert!(mind.reasoner().is_a("gizmo", "animal").is_yes());
+
+    let _ = std::fs::remove_file(&path);
+}
+
 #[test]
 fn ordinary_turns_still_reach_the_normal_pipeline() {
     let lex = engine();

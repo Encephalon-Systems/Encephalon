@@ -27,7 +27,7 @@ pub use lexicon::thesaurus;
 pub use patterns::init_patterns;
 pub use utils::split_words;
 pub use decisions::DecisionEngine;
-pub use validator::{Validator, ValidationResult, ValidationDetails};
+pub use validator::{resolve_like_validator, Validator, ValidationResult, ValidationDetails};
 
 // Re-export semantics module (now part of lexicon)
 pub use lexicon::semantics::{

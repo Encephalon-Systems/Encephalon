@@ -10,6 +10,11 @@ pub struct WordNet {
     /// Part-of relations: meronyms["wheel"] = ["car", "bicycle"] means a wheel is
     /// part of a car/bicycle. Read the other way (holonyms) via `get_parts`.
     meronyms: HashMap<String, Vec<String>>,
+    /// Properties stated of a category, for INHERITANCE: properties["mammal"] =
+    /// ["warm-blooded", ...] is what lets a reasoner conclude a dog is
+    /// warm-blooded without the fact being stored of dogs. Stated of the highest
+    /// category it is true of, so it covers everything beneath.
+    properties: HashMap<String, Vec<String>>,
 }
 
 impl WordNet {
@@ -19,9 +24,40 @@ impl WordNet {
             antonyms: HashMap::new(),
             hypernyms: HashMap::new(),
             meronyms: HashMap::new(),
+            properties: HashMap::new(),
         };
         wn.load_basic_relations();
+        wn.load_properties();
+        wn.symmetrize();
         wn
+    }
+
+    /// Close synonymy and antonymy under symmetry.
+    ///
+    /// Both relations ARE symmetric, but the tables are authored one way — 200
+    /// `syn("car", &["automobile", ...])` lines and no reverse entries. The cost
+    /// was silent and large: `get_synonyms("automobile")` returned nothing, so
+    /// "automobile" had no edges at all in the concept graph and no reasoning
+    /// could reach it. Closing the tables at load fixes every consumer at once
+    /// (the graph, the thesaurus merge, dictionary lookups) rather than making
+    /// each one remember to search backwards.
+    fn symmetrize(&mut self) {
+        for table in [&mut self.synonyms, &mut self.antonyms] {
+            let mut additions: Vec<(String, String)> = Vec::new();
+            for (word, related) in table.iter() {
+                for r in related {
+                    if r != word {
+                        additions.push((r.clone(), word.clone()));
+                    }
+                }
+            }
+            for (from, to) in additions {
+                let bucket = table.entry(from).or_default();
+                if !bucket.contains(&to) {
+                    bucket.push(to);
+                }
+            }
+        }
     }
     
     fn load_basic_relations(&mut self) {
@@ -107,7 +143,15 @@ impl WordNet {
         syn("fear", &["dread", "fright", "terror", "panic"]);
         syn("money", &["cash", "currency", "funds", "wealth"]);
         syn("child", &["kid", "youngster", "youth", "infant"]);
-        syn("car", &["automobile", "vehicle", "motorcar", "auto"]);
+        // person/human are ALSO an is-a pair in the hypernym table. Recording the
+        // synonymy matters anyway: it is what stops the reasoner's asymmetry rule
+        // (a category is not one of its own kinds) from concluding that a human
+        // is not a person.
+        syn("person", &["human", "individual", "somebody"]);
+        // NOT "vehicle": that is a hypernym of car, not a synonym, and with
+        // synonymy symmetrised it would assert "a vehicle means the same as a
+        // car" and let explanations walk that backwards. hyp("car") carries it.
+        syn("car", &["automobile", "motorcar", "auto"]);
         syn("road", &["street", "route", "path", "avenue"]);
         syn("doctor", &["physician", "medic", "practitioner"]);
         syn("teacher", &["instructor", "educator", "tutor", "mentor"]);
@@ -187,6 +231,22 @@ impl WordNet {
         ant("allow", &["forbid", "prohibit", "ban"]);
         ant("appear", &["disappear", "vanish"]);
         ant("answer", &["question", "ask"]);
+        // Opposites among the INHERITED properties above. These are what let the
+        // reasoner refute rather than shrug: "no, a dog is warm-blooded" is only
+        // reachable because warm-blooded and cold-blooded are recorded as
+        // opposites. Absence of a property still reports Unknown.
+        ant("warm-blooded", &["cold-blooded"]);
+        ant("alive", &["dead", "lifeless", "inanimate"]);
+        ant("animate", &["inanimate", "lifeless"]);
+        ant("mobile", &["immobile", "stationary"]);
+        ant("man-made", &["natural", "naturally occurring"]);
+        ant("edible", &["inedible", "poisonous"]);
+        ant("abstract", &["concrete", "physical", "tangible"]);
+        ant("vertebrate", &["invertebrate"]);
+        ant("aquatic", &["terrestrial"]);
+        ant("solid", &["liquid", "gaseous"]);
+        ant("liquid", &["solid", "gaseous"]);
+        ant("opaque", &["transparent"]);
 
         let mut hyp = |w: &str, list: &[&str]| {
             self.hypernyms.insert(w.to_string(), list.iter().map(|s| s.to_string()).collect());
@@ -645,6 +705,28 @@ impl WordNet {
         hyp("flower", &["plant", "organism"]);
         hyp("human", &["primate", "mammal", "animal"]);
         hyp("person", &["human"]);
+        // The plainest words for a person had NO parents at all, which is the gap
+        // src/reasoning's own header complains about ("man is not in it"). Without
+        // these, teaching "socrates is a man" chains nowhere and the oldest
+        // syllogism in logic comes back Unknown.
+        hyp("man", &["person", "human"]);
+        hyp("woman", &["person", "human"]);
+        hyp("child", &["person", "human"]);
+        hyp("boy", &["child", "person", "human"]);
+        hyp("girl", &["child", "person", "human"]);
+        hyp("baby", &["child", "person", "human"]);
+        hyp("adult", &["person", "human"]);
+        hyp("people", &["person", "human"]);
+        hyp("friend", &["person", "human"]);
+        hyp("neighbor", &["person", "human"]);
+        hyp("stranger", &["person", "human"]);
+        hyp("philosopher", &["person", "human"]);
+        hyp("parent", &["adult", "person", "human"]);
+        hyp("mother", &["parent", "woman", "person", "human"]);
+        hyp("father", &["parent", "man", "person", "human"]);
+        hyp("brother", &["sibling", "man", "person", "human"]);
+        hyp("sister", &["sibling", "woman", "person", "human"]);
+        hyp("sibling", &["person", "human"]);
         // Artifacts
         hyp("vehicle", &["artifact"]);
         hyp("aircraft", &["vehicle", "artifact"]);
@@ -921,7 +1003,175 @@ impl WordNet {
         mer("fret", &["guitar"]);
         mer("drumstick", &["drum"]);
     }
-    
+
+    /// Properties of CATEGORIES, so everything beneath them inherits.
+    ///
+    /// Stated as high in the taxonomy as each property is true, which is the
+    /// whole point: "warm-blooded" is recorded once of mammal and answers the
+    /// question for all 41 mammals under it, including ones taught at runtime
+    /// ("gizmo is a dog" → gizmo is warm-blooded). Stating it of dog instead
+    /// would be a fact table, not an inheritance hierarchy.
+    ///
+    /// Only properties that hold of EVERY member belong here — that is what
+    /// makes the inheritance sound. "Can fly" is therefore NOT a property of
+    /// bird (penguins), and "has fur" is not one of mammal (whales, humans).
+    fn load_properties(&mut self) {
+        let mut prop = |w: &str, list: &[&str]| {
+            self.properties
+                .entry(w.to_string())
+                .or_default()
+                .extend(list.iter().map(|s| s.to_string()));
+        };
+        // Life. Every entry is an ADJECTIVE, so that a caller can splice it
+        // straight into "a dog is ___" — a mix of adjectives and verb phrases
+        // ("bears live young") reads as broken English the moment anything tries
+        // to list them. Categories are left out too: a dog being a vertebrate is
+        // already in the hypernym table, and asserting it twice, as a property as
+        // well, gives explanations two different ways to say the same thing.
+        prop("organism", &["alive", "mortal"]);
+        prop("animal", &["animate", "mobile", "sentient"]);
+        prop("plant", &["rooted", "immobile", "photosynthetic"]);
+        prop("mammal", &["warm-blooded", "live-bearing", "air-breathing"]);
+        prop("bird", &["warm-blooded", "feathered", "egg-laying"]);
+        prop("fish", &["cold-blooded", "aquatic", "gilled"]);
+        prop("reptile", &["cold-blooded", "scaly", "egg-laying"]);
+        prop("amphibian", &["cold-blooded"]);
+        prop("insect", &["cold-blooded", "six-legged"]);
+        prop("arachnid", &["cold-blooded", "eight-legged"]);
+        prop("human", &["intelligent", "bipedal", "language-using"]);
+        // Made things
+        prop("artifact", &["man-made", "inanimate", "lifeless"]);
+        prop("vehicle", &["mobile", "man-made"]);
+        prop("tool", &["man-made", "handheld"]);
+        prop("weapon", &["man-made", "dangerous"]);
+        prop("building", &["man-made", "immobile"]);
+        prop("machine", &["man-made", "powered"]);
+        // Stuff
+        prop("substance", &["inanimate", "lifeless"]);
+        prop("food", &["edible"]);
+        prop("metal", &["solid", "conductive", "opaque"]);
+        prop("beverage", &["liquid", "drinkable"]);
+        // Abstract
+        prop("emotion", &["abstract", "felt"]);
+        prop("color", &["abstract", "visible"]);
+        prop("shape", &["abstract"]);
+    }
+
+    /// Properties stated directly of this concept (no inheritance; walking the
+    /// hierarchy is the reasoner's job — see `reasoning::Reasoner::properties`).
+    pub fn get_properties(&self, word: &str) -> Vec<String> {
+        self.properties.get(word).cloned().unwrap_or_default()
+    }
+
+    /// Groups whose members are MUTUALLY EXCLUSIVE: nothing is two of them.
+    ///
+    /// This is the only way the reasoner can ever answer No to a taxonomic
+    /// question, and it is DECLARED rather than derived, because deriving it
+    /// from graph shape is unsound here. A probe of the taxonomy's own shape
+    /// settled that: the 41 children of `mammal` are exclusive (nothing is both
+    /// a dog and a cat), but the 31 children of `person` are ROLES and are not
+    /// (an actor may well be a baker). Both look identical to any rule phrased
+    /// over siblings, so sibling exclusivity would manufacture confident false
+    /// answers about people. See `partition_parents` for the sibling-level
+    /// declaration and `tests/reasoning.rs` for the consistency check that keeps
+    /// these lists honest.
+    pub fn exclusive_groups(&self) -> &'static [&'static [&'static str]] {
+        &[
+            // A living thing is not a made thing.
+            &["organism", "artifact"],
+            &["animal", "plant"],
+            // The vertebrate classes.
+            &["mammal", "bird", "fish", "reptile", "amphibian"],
+            &["vertebrate", "invertebrate"],
+            &["insect", "arachnid", "crustacean", "mollusk"],
+            // Concrete vs abstract.
+            &["artifact", "emotion"],
+            &["organism", "emotion"],
+            // Not derivable from the hierarchy: both are filed under person, and
+            // person's children are otherwise roles, which are NOT exclusive.
+            &["man", "woman"],
+        ]
+    }
+
+    /// Are `a` and `b` mutually exclusive — is nothing both? Returns the
+    /// WITNESSING pair, so a caller can say why rather than just refusing.
+    ///
+    /// `up` supplies each concept's ancestors INCLUDING ITSELF, and is a parameter
+    /// rather than a method because there are two ancestor sources: this table
+    /// alone, and `concepts::ConceptGraph`, whose ancestors also include facts
+    /// taught at runtime. The RULE has to be identical either way — it is what
+    /// licenses a rejection, and this repo has already been bitten by two copies
+    /// of one rule drifting apart (see the note on resolve_like_validator in
+    /// prose_scan.rs) — so it lives here once and both callers pass their own
+    /// ancestors in.
+    ///
+    /// Recorded subsumption and synonymy always win: if one IS the other, or they
+    /// mean the same thing, no declaration may overrule it. Witness pairs are
+    /// likewise filtered so neither side subsumes the other, which is what stops
+    /// "a dog is not a vertebrate" falling out of dog being filed under both
+    /// mammal and animal.
+    pub fn exclusive_witness<F>(&self, a: &str, b: &str, up: F) -> Option<(String, String)>
+    where
+        F: Fn(&str) -> Vec<String>,
+    {
+        let (a, b) = (a.trim().to_lowercase(), b.trim().to_lowercase());
+        let (up_a, up_b) = (up(&a), up(&b));
+        if a == b || up_a.contains(&b) || up_b.contains(&a) {
+            return None;
+        }
+        if self.get_synonyms(&a).contains(&b) || self.get_synonyms(&b).contains(&a) {
+            return None;
+        }
+        let subsumes = |x: &str, y: &str| x == y || up(x).contains(&y.to_string());
+
+        let mut groups: Vec<Vec<String>> = self
+            .exclusive_groups()
+            .iter()
+            .map(|g| g.iter().map(|s| s.to_lowercase()).collect())
+            .collect();
+        for parent in self.partition_parents() {
+            let kids = self.get_hyponyms(parent);
+            if kids.len() > 1 {
+                groups.push(kids);
+            }
+        }
+
+        for group in &groups {
+            let mine: Vec<&String> = group.iter().filter(|m| up_a.contains(m)).collect();
+            let theirs: Vec<&String> = group.iter().filter(|m| up_b.contains(m)).collect();
+            for x in &mine {
+                for y in &theirs {
+                    if x != y && !subsumes(x, y) && !subsumes(y, x) {
+                        return Some(((*x).clone(), (*y).clone()));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// `exclusive_witness` using this table's own hierarchy — for callers that
+    /// have no concept graph to hand.
+    pub fn disjoint(&self, a: &str, b: &str) -> Option<(String, String)> {
+        self.exclusive_witness(a, b, |c| {
+            let mut up = vec![c.to_string()];
+            up.extend(self.get_all_hypernyms(c));
+            up
+        })
+    }
+
+    /// Categories whose recorded children are mutually exclusive KINDS, so that
+    /// two different ones settle a question in the negative ("a whale is not a
+    /// fish"). Deliberately excludes `person`/`human`, whose children are roles.
+    pub fn partition_parents(&self) -> &'static [&'static str] {
+        &[
+            "animal", "mammal", "bird", "fish", "reptile", "insect",
+            "vehicle", "furniture", "tool", "instrument", "weapon",
+            "fruit", "vegetable", "tree", "flower", "color", "shape",
+            "metal", "season", "month", "day",
+        ]
+    }
+
     pub fn get_synonyms(&self, word: &str) -> Vec<String> {
         self.synonyms.get(word).cloned().unwrap_or_default()
     }
@@ -932,6 +1182,18 @@ impl WordNet {
     
     pub fn get_hypernyms(&self, word: &str) -> Vec<String> {
         self.hypernyms.get(word).cloned().unwrap_or_default()
+    }
+
+    /// Every concept the taxonomy mentions: each word with a hypernym, plus
+    /// every category named as one. Sorted, so callers that census the taxonomy
+    /// (see concepts::ConceptGraph) get a stable order.
+    pub fn concepts(&self) -> Vec<String> {
+        let mut out: std::collections::BTreeSet<String> = Default::default();
+        for (w, parents) in &self.hypernyms {
+            out.insert(w.clone());
+            out.extend(parents.iter().cloned());
+        }
+        out.into_iter().collect()
     }
 
     /// Hyponyms: the more specific terms under `word` (e.g. "animal" → dog, cat).

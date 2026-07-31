@@ -223,40 +223,54 @@ pub fn fix_articles(sentence: &str) -> String {
     result.join(" ")
 }
 
-/// Check if a word starts with a vowel sound (for a/an rule)
-fn starts_with_vowel_sound(word: &str) -> bool {
+/// Words whose first LETTER is a vowel but whose first SOUND is not: the "yoo"
+/// words (a university, a uniform) and the "w" words (a one-way street).
+///
+/// Matched as prefixes so inflections come along, which means each entry has to
+/// be cut short of any word that diverges. `unif`/`unio`/`unic` rather than a
+/// blanket `uni`, because un- + i- words (unimportant, uninterested) are plain
+/// /ʌn/ and take "an". Bare `eu` is safe: every English eu- word is /juː/.
+const CONSONANT_SOUND_PREFIXES: &[&str] = &[
+    "eu", "ubiquit", "ukulele", "unan", "unic", "unif", "unil", "unio", "uniqu",
+    "unis", "unit", "univers", "uranium", "urea", "ureth", "urin", "usab",
+    "usag", "use", "usual", "usur", "utensil", "uter", "utili", "utopia",
+];
+
+/// Words whose first LETTER is a consonant but whose first SOUND is a vowel:
+/// silent h. `honor` covers honorable/honorary, `hour` covers hourly.
+const VOWEL_SOUND_PREFIXES: &[&str] =
+    &["hour", "honor", "honour", "honest", "heir", "herb"];
+
+/// Does `word` begin with a vowel SOUND? This is the a/an rule.
+///
+/// The exceptions are consulted BEFORE the vowel-letter test, and that ordering
+/// is the whole point. Every entry in `CONSONANT_SOUND_PREFIXES` starts with a
+/// vowel letter, so a leading `matches!(first, 'a'|'e'|'i'|'o'|'u')` returns
+/// early and makes the list unreachable — which is exactly the bug this
+/// function was consolidated to fix. Three copies of it had drifted apart and
+/// all three had that dead branch, so the engine demanded "an university" and
+/// rejected "A university opened." See `examples/probe_vowel_sound.rs`.
+pub fn starts_with_vowel_sound(word: &str) -> bool {
     let lower = word.to_lowercase();
-    let first_char = lower.chars().next().unwrap_or(' ');
-    
-    // Vowel letters
-    if matches!(first_char, 'a' | 'e' | 'i' | 'o' | 'u') {
+
+    // "one"/"once" sound like wun-/wuns-, but only as themselves: a prefix test
+    // would also swallow onerous (/ˈɒn-/), which takes "an".
+    let stem = lower.trim_end_matches(|c: char| !c.is_ascii_alphabetic());
+    if matches!(stem, "one" | "ones" | "once" | "oneself") || stem.starts_with("one-") {
+        return false;
+    }
+
+    if CONSONANT_SOUND_PREFIXES.iter().any(|p| lower.starts_with(p)) {
+        return false;
+    }
+    if VOWEL_SOUND_PREFIXES.iter().any(|p| lower.starts_with(p)) {
         return true;
     }
-    
-    // Silent 'h' cases (hour, honor, honest, heir)
-    if lower.starts_with("hour") || lower.starts_with("honor") || 
-       lower.starts_with("honest") || lower.starts_with("heir") {
-        return true;
-    }
-    
-    // 'u' that sounds like "you" (consonant sound) - NOT vowel
-    if lower.starts_with("university") || lower.starts_with("unicorn") ||
-       lower.starts_with("union") || lower.starts_with("united") ||
-       lower.starts_with("useful") || lower.starts_with("usual") {
-        return false;
-    }
-    
-    // 'eu' that sounds like "yoo" - consonant sound
-    if lower.starts_with("europe") || lower.starts_with("euro") {
-        return false;
-    }
-    
-    // 'one' sounds like "wun" - consonant sound
-    if lower.starts_with("one") {
-        return false;
-    }
-    
-    false
+
+    matches!(
+        lower.chars().next().unwrap_or(' '),
+        'a' | 'e' | 'i' | 'o' | 'u'
+    )
 }
 
 /// Levenshtein distance for spelling suggestions
@@ -367,5 +381,55 @@ mod sentence_split_tests {
     #[test]
     fn empty_input_yields_nothing() {
         assert!(split_sentences("   ").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod vowel_sound_tests {
+    use super::starts_with_vowel_sound;
+
+    /// The exception lists must be REACHABLE. Every word here starts with a
+    /// vowel letter, so each of these assertions failed while the lists sat
+    /// below an early return on the first character.
+    #[test]
+    fn vowel_letter_with_consonant_sound_takes_a() {
+        for w in [
+            "university", "universities", "uniform", "union", "unicorn", "unit",
+            "universe", "unique", "utility", "uterus", "utopia", "ukulele",
+            "usual", "useful", "user", "uranium", "europe", "european", "euro",
+            "euphemism", "eulogy", "one", "once", "one-way",
+        ] {
+            assert!(!starts_with_vowel_sound(w), "{w} should take 'a'");
+        }
+    }
+
+    /// The control side: same initial letters, genuine vowel sounds. These
+    /// passed before too — they are here so a future "fix" that simply deletes
+    /// the exception lists cannot go unnoticed.
+    #[test]
+    fn vowel_letter_with_vowel_sound_takes_an() {
+        for w in [
+            "umbrella", "understanding", "uncle", "urge", "urn", "onion",
+            "onerous", "evening", "orange", "apple", "hour", "honest",
+            "honorable", "hourly", "heir",
+        ] {
+            assert!(starts_with_vowel_sound(w), "{w} should take 'an'");
+        }
+    }
+
+    /// un- + i- words are /ʌn/, not /juː/ — the reason the u- entries are cut
+    /// short of a blanket "uni" prefix.
+    #[test]
+    fn un_prefixed_words_are_not_yoo_words() {
+        for w in ["unimportant", "uninterested", "uninformed", "unintended"] {
+            assert!(starts_with_vowel_sound(w), "{w} should take 'an'");
+        }
+    }
+
+    #[test]
+    fn plain_consonants_take_a() {
+        for w in ["cat", "house", "dog", "history"] {
+            assert!(!starts_with_vowel_sound(w), "{w} should take 'a'");
+        }
     }
 }

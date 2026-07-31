@@ -52,6 +52,11 @@ pub enum Relation {
     Dislikes,
     /// "my name is Joey" — single-valued; see `is_functional`.
     HasName,
+    /// "a dog is not a cat" — a NEGATIVE fact, asserting exclusivity. The only
+    /// relation here whose content is what does NOT hold, which is why the
+    /// concept graph maps it to a constraint (`Edge::DistinctFrom`) rather than
+    /// to a walkable edge: it connects nothing.
+    DistinctFrom,
     /// Anything the closed set does not cover, kept verbatim.
     Other(String),
 }
@@ -71,6 +76,7 @@ impl Relation {
             Relation::Likes => "likes",
             Relation::Dislikes => "dislikes",
             Relation::HasName => "has_name",
+            Relation::DistinctFrom => "distinct_from",
             Relation::Other(s) => s,
         }
     }
@@ -83,6 +89,7 @@ impl Relation {
             "likes" => Relation::Likes,
             "dislikes" => Relation::Dislikes,
             "has_name" => Relation::HasName,
+            "distinct_from" => Relation::DistinctFrom,
             other => Relation::Other(other.to_string()),
         }
     }
@@ -96,6 +103,7 @@ impl Relation {
             Relation::Likes => "likes",
             Relation::Dislikes => "dislikes",
             Relation::HasName => "is named",
+            Relation::DistinctFrom => "is not a",
             Relation::Other(s) => s,
         }
     }
