@@ -649,10 +649,11 @@ and report any pair whose tags agree but whose verdict does not. Every such
 report is a bug by construction, with the control built into the pairing.
 `crates/lexicon-grammaticae/examples/probe_invariance.rs` is the worked example.
 
-Lint and formatting are advisory on purpose: ~169 build warnings predate the
-tooling (mostly dead code) and the tree sits ~6k hunks from default rustfmt
-style. Gating on either would paint CI red for reasons unrelated to the change
-under review, which teaches people to ignore it.
+Lint and formatting are advisory on purpose: ~61 build warnings predate the
+tooling (mostly dead code and unused imports) and the tree sits ~6k hunks from
+default rustfmt style. Gating on either *today* would paint CI red for reasons
+unrelated to the change under review, which teaches people to ignore it. The
+warning gate is worth switching on once those 61 are cleared.
 
 ---
 

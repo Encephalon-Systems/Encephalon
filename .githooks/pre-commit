@@ -15,7 +15,7 @@ if ! cargo build --release --workspace --all-targets 2>&1 | grep -E '^error' -A 
     :  # grep exits 1 when there are no errors, which is the good case
 fi
 
-# Fail on a genuine build failure rather than on the ~169 pre-existing warnings.
+# Fail on a genuine build failure rather than on the ~61 pre-existing warnings.
 if ! cargo build --release --workspace --all-targets >/dev/null 2>&1; then
     echo "pre-commit: BUILD FAILED — see the errors above." >&2
     exit 1

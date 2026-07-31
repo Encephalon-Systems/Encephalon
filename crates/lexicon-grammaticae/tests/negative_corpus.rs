@@ -446,6 +446,20 @@ fn sentence_type_ignores_wrapping_and_negator_position() {
         "a declarative that quotes a question must not become a question itself"
     );
 
+    // The ARITHMETIC path returns early, before the sentence-type block, so it
+    // needs the same unwrapped string — otherwise a quoted sum reports a
+    // different is_exclamation from its bare twin.
+    for bare in ["2 + 2 = 4!", "two plus two equals four!"] {
+        assert!(v.validate(bare).is_exclamation, "{bare:?} should be an exclamation");
+        let wrapped = format!("\"{bare}\"");
+        assert!(
+            v.validate(&wrapped).is_exclamation,
+            "{wrapped:?} lost its exclamation flag: the arithmetic early return \
+             must read the unwrapped sentence too"
+        );
+    }
+    assert!(!v.validate("2 + 2 = 4").is_exclamation);
+
     // A negator is a negator wherever it falls (is_negative reads the tokens).
     for s in [
         "She is not.",

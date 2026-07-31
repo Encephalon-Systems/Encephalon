@@ -1772,6 +1772,13 @@ impl<'a> Validator<'a> {
             };
         }
 
+        // The sentence with a whole-sentence quote/paren wrapper removed. Hoisted
+        // ABOVE the arithmetic early return so both exits read the sentence type
+        // off the same string; when this lived below it, a quoted arithmetic
+        // statement returned an is_exclamation computed from the raw text and so
+        // disagreed with its unquoted twin.
+        let trimmed = Self::unwrap_wrapped(sentence);
+
         // Arithmetic statements ("2 + 2 = 4", "two plus two equals four", or any
         // mix) are recognised directly. This bypasses POS tagging, which would
         // otherwise leave bare digits/operators as Unknown. We recognise against
@@ -1791,7 +1798,7 @@ impl<'a> Validator<'a> {
                 matched_patterns: vec!["arithmetic_statement".to_string()],
                 is_question: false,
                 is_negative: false,
-                is_exclamation: sentence.trim().ends_with('!'),
+                is_exclamation: trimmed.ends_with('!'),
                 complexity,
                 duration_ms: start.elapsed().as_millis(),
                 semantic: None,
@@ -1803,9 +1810,8 @@ impl<'a> Validator<'a> {
         // Tag every word using whole-sentence context-aware resolution
         let tagged: Vec<WordType> = self.lexicon.resolve_sentence(&words);
 
-        // Detect sentence type. Read it off the UNWRAPPED sentence so quoted
-        // dialogue keeps the type of the sentence it quotes.
-        let trimmed = Self::unwrap_wrapped(sentence);
+        // Detect sentence type. `trimmed` is the unwrapped sentence, computed
+        // above, so quoted dialogue keeps the type of the sentence it quotes.
         let has_question_mark = trimmed.ends_with('?');
         let lower_trimmed = trimmed.to_lowercase();
         

@@ -8,8 +8,11 @@
 #     it is unusable.
 #   * The corpus scan takes its sentence cap as the THIRD argument. Passing it
 #     second silently sets the MODE instead and leaves the cap at 400.
-#   * ~169 build warnings are pre-existing (mostly dead code). They are not
-#     regressions and nothing here treats them as failures.
+#   * ~61 build warnings are pre-existing (mostly dead code and unused
+#     imports). They are not regressions and nothing here treats them as
+#     failures. That figure was ~169 before the workspace split, because the
+#     `lexi` binary compiled its own copy of the engine and re-reported the
+#     engine's warnings; only ~61 were ever distinct.
 
 CARGO   ?= cargo
 REL     := --release
@@ -108,9 +111,11 @@ ml-gpu: ## Quarantined trainer, GPU (Vulkan via CubeCL); LEXI_BATCH is the lever
 
 ## ---------------------------------------------------------------- lint ----
 
-# Deliberately NOT `-D warnings`: ~169 warnings predate this tooling and are
-# mostly dead code. Gating on them would make every CI run red for reasons
-# unrelated to the change under review. Treat the output as a report.
+# Deliberately NOT `-D warnings` — for now. ~61 warnings predate this tooling,
+# mostly dead code and unused imports, so gating today would make every CI run
+# red for reasons unrelated to the change under review. At 61 (of which cargo
+# offers to fix ~53 automatically) clearing them and turning the gate ON is a
+# realistic next step, unlike at the pre-split figure of ~169.
 lint: ## Clippy report (advisory — pre-existing warnings are not failures)
 	$(CARGO) clippy $(REL) $(WS) --all-targets 2>&1 | tail -40
 

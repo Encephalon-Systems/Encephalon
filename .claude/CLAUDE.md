@@ -47,9 +47,16 @@ at the default batch 256 Vulkan is only ~1.17x the CPU. The lever is batch size
 (`LEXI_BATCH`) — 2048 gives ~4.6x over the CPU baseline at equal validation
 accuracy. Raising it is nearly free on the GPU and does NOT help on the CPU.
 
-Baseline is GREEN: all tests pass. ~169 build warnings are pre-existing (mostly
-dead code), as is one `unreachable pattern` in validator.rs (a duplicate
-`"those"` arm). Don't treat those as your regressions.
+Baseline is GREEN: all tests pass. ~61 build warnings are pre-existing (mostly
+dead code and unused imports; 41 of them in the engine lib), as is one
+`unreachable pattern` in validator.rs (a duplicate `"those"` arm). Don't treat
+those as your regressions.
+
+That figure was ~169 before the workspace split and is quoted as such in older
+notes. It did not drop because anything was cleaned: the `lexi` binary used to
+compile its own copy of the engine's module tree, so every engine warning was
+reported twice. Only ~61 were ever distinct. `cargo fix` offers to resolve ~53
+of them.
 
 ## The invariant that matters
 

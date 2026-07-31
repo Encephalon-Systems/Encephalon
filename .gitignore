@@ -6,7 +6,13 @@
 *.dll
 *.so
 *.dylib
-Cargo.lock
+
+# Cargo.lock is deliberately COMMITTED, not ignored. This workspace ships a
+# binary (`lexi`), so the lockfile is what makes a clone, a CI run and the
+# Docker image resolve the same dependency versions. It was listed here while
+# also being tracked, which made the line a no-op — but a misleading one: the
+# next person to "tidy up" with `git rm --cached Cargo.lock` would have silently
+# taken reproducibility with it.
 
 # Logs
 /logs/

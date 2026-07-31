@@ -7,9 +7,10 @@
 # Two deliberate non-gates, both because a gate that is red for reasons unrelated
 # to the change under review trains people to ignore CI:
 #
-#   * No `-D warnings`. ~169 build warnings predate this pipeline (mostly dead
-#     code, plus one unreachable pattern in the validator). They are documented
-#     as pre-existing and are not regressions.
+#   * No `-D warnings`. ~61 build warnings predate this pipeline (mostly dead
+#     code and unused imports, plus one unreachable pattern in the validator).
+#     They are documented as pre-existing and are not regressions. Clearing
+#     them and switching this to a real gate is tracked as a follow-up.
 #   * No rustfmt gate. The tree is ~6k hunks from default rustfmt style; gating
 #     on it would be a repo-wide reformat wearing a lint's clothing.
 #
