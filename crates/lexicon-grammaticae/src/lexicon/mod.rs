@@ -1039,7 +1039,18 @@ impl Lexicon {
         //    ("Ducks never fly", "Horses neigh" — not the verbs duck/horse).
         //    Perception-verb fragments ("Smells like rain") are retagged back to
         //    verbs by rule 0b below.
-        if matches!(tags.first(), Some(WordType::VerbSg)) && can_be_noun(&words[0]) {
+        //    EXCEPT a do-operator. "does" has a plural-noun reading (the plural
+        //    of the deer, doe), so this rule turned every "Does it take long?"
+        //    into a noun phrase and the question lost its operator. An inverted
+        //    do-operator is exactly what a question opens with, which is the one
+        //    case the rule's own premise — "a declarative cannot open with a
+        //    finite verb" — does not cover.
+        if matches!(tags.first(), Some(WordType::VerbSg))
+            && can_be_noun(&words[0])
+            && !(matches!(words[0].as_str(), "do" | "does" | "did")
+                && words.len() > 1
+                && is_subject(&tags[1]))
+        {
             tags[0] = noun_form(&words[0]);
         }
 
@@ -2008,6 +2019,35 @@ impl Lexicon {
                         break;
                     }
                 }
+            }
+        }
+
+        // 2a-do. A do-operator directly followed by a SUBJECT is the operator,
+        //     never a noun. "does" carries a plural-noun reading (the plural of
+        //     the deer, doe) and several earlier rules will take it: sentence
+        //     -initially via 0-pre, and after a fronted wh-word when the main
+        //     verb does not itself tag as a finite verb — which is why
+        //     "Where does it work?" (work -> VerbPl) resolved but
+        //     "What does it take?" (take -> VerbBase) did not, and why
+        //     "What does it take/cost/mean?" — some of the commonest questions
+        //     in English — were rejected outright.
+        //
+        //     Stated positively rather than by patching each rule: nothing can
+        //     follow do/does/did and be its subject unless the do-word is the
+        //     operator. Runs before 2b so that rule sees the operator it expects.
+        for i in 0..words.len().saturating_sub(1) {
+            let opens_subject_np = |t: &WordType| {
+                // A pronoun subject, or the start of a subject noun phrase —
+                // "What does THE MAN take?" is the same construction as
+                // "What does IT take?".
+                is_subject(t)
+                    || matches!(t, WordType::Determiner | WordType::ProperNoun | WordType::NounSg | WordType::NounPl)
+            };
+            if matches!(words[i].as_str(), "do" | "does" | "did")
+                && is_noun(&tags[i])
+                && opens_subject_np(&tags[i + 1])
+            {
+                tags[i] = verb_form(&words[i]);
             }
         }
 

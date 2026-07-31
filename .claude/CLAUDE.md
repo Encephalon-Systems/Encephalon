@@ -206,6 +206,17 @@ Probes: `examples/probe_reason.rs` (verdict battery),
   only in having no lexicon noun entry. `examples/probe_do_support_homograph.rs`
   sweeps all 226 homograph nouns: 5 broken -> 2, and both survivors (`plea`,
   `relief`) are correct, since neither is a verb.
+- **`does` is also a plural noun (the deer, *doe*).** Two rules took that
+  reading and broke some of the commonest questions in English: rule 0-pre
+  nominalized a sentence-initial VerbSg with a plural-noun reading
+  (`Does it take long?`), and the wh-fronted case fell over whenever the MAIN
+  verb did not itself tag as a finite verb — which is exactly why
+  `Where does it work?` (work -> VerbPl) resolved while `What does it take?`
+  (take -> VerbBase) did not. Rule 2a-do now states it positively: nothing can
+  follow do/does/did and be its subject unless the do-word is the operator.
+  Found in a real reject log; `examples/probe_logs.rs` keeps that log as a
+  battery, with the sentences that SHOULD reject (gerund fragments) listed so a
+  future fix cannot quietly start waving them through.
 - **The thesaurus is hard-enforced.** Every lexicon noun/adjective/adverb needs a
   thesaurus entry or the engine's `tests/thesaurus_coverage.rs` fails. The scanner reads
   quoted tokens **naively, including inside comments** — a word in quotes in a

@@ -3,7 +3,7 @@
 // subject-pronoun-as-object case. Each check must reject the clear error while
 // leaving valid constructions (including subject-auxiliary inversion) alone.
 
-use lexicon_grammaticae::{init_patterns, Lexicon, Validator, WordType};
+use lexicon_grammaticae::{init_patterns, resolve_like_validator, Lexicon, Validator, WordType};
 
 fn validator(lex: &Lexicon) -> Validator<'_> {
     Validator::new(lex)
@@ -762,4 +762,60 @@ fn near_resolves_as_a_preposition_except_where_the_verb_is_licensed() {
         tag_of("I like the boy.", 1),
         WordType::VerbBase | WordType::VerbPl
     ));
+}
+
+/// A do-operator followed by a subject is the OPERATOR, never a noun.
+///
+/// "does" carries a plural-noun reading — the plural of the deer, *doe* — and
+/// two separate rules were taking it: rule 0-pre sentence-initially, and the
+/// wh-fronted case whenever the main verb did not itself tag as a finite verb.
+/// That is why "Where does it work?" (work → VerbPl) resolved while
+/// "What does it take?" (take → VerbBase) did not, and it rejected some of the
+/// commonest questions in English. Found in a real reject log; see
+/// examples/probe_logs.rs.
+///
+/// Asserts TAGS, not `is_valid`: several of these validate under either
+/// tagging, so an is_valid-only test would pass with the rule stubbed out.
+#[test]
+fn a_do_operator_before_a_subject_is_never_a_noun() {
+    let lexicon = build();
+
+    let operator_tag = |s: &str| {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        let i = words.iter().position(|w: &String| matches!(w.as_str(), "do" | "does" | "did"))
+            .unwrap_or_else(|| panic!("no do-operator in {s:?}"));
+        tags[i].clone()
+    };
+
+    for s in [
+        // Sentence-initial (rule 0-pre used to nominalize this).
+        "Does it take long?",
+        "Did the man take it?",
+        // Wh-fronted, main verb NOT tagged as a finite verb — the case that broke.
+        "What does it take?",
+        "What does it cost?",
+        "What does it mean?",
+        "What does the man take?",
+        // Wh-fronted with a finite main verb — these always worked; they are the
+        // controls proving the fix did not simply blanket-force a verb reading.
+        "Where does it work?",
+        "Who does it help?",
+        // Declarative order.
+        "He does not care.",
+    ] {
+        assert!(
+            matches!(operator_tag(s), WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBase),
+            "{s:?}: do-operator resolved as {:?}, not a verb",
+            operator_tag(s)
+        );
+    }
+
+    // The noun reading must survive where there IS no subject after it — "does"
+    // as the plural of doe. Guards against the rule over-reaching.
+    let (words, tags) = resolve_like_validator(&lexicon, "The does grazed quietly.");
+    let i = words.iter().position(|w: &String| w == "does").unwrap();
+    assert_eq!(
+        tags[i], WordType::NounPl,
+        "\"The does grazed quietly.\" — after a determiner, does is the deer"
+    );
 }
