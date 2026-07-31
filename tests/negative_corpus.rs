@@ -210,6 +210,29 @@ const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
 /// Pair each entry with the reject-check it guards, and prefer a minimal pair
 /// against a `MUST_REJECT` seed — one word different, opposite verdict.
 const MUST_ACCEPT: &[(&str, &str)] = &[
+    // Article check must read the TOKENIZED words, not the raw sentence.
+    // `split_words` strips quotes/parens from token edges, so these have exactly
+    // the same tags as their unpunctuated twins and must get the same verdict.
+    // Before the fix, check_article_errors called sentence.split_whitespace(),
+    // tested `"hour"` (leading quote → consonant sound) and rejected all four.
+    // See examples/probe_bughunt.rs, which derives these as a property.
+    ("An \"hour\" passed.", "article-check-punctuation-invariance"),
+    ("An (apple) fell.", "article-check-punctuation-invariance"),
+    ("The man ate an \"apple\".", "article-check-punctuation-invariance"),
+    ("The woman found an (heir).", "article-check-punctuation-invariance"),
+    // Same class, sentence-type edition. A wholly-quoted question is how
+    // dialogue appears in prose; the wrapping mark used to hide both the
+    // terminal '?' and the wh-word from the raw-string tests, so the sentence
+    // was not routed as a question at all. Fixed by Validator::unwrap_wrapped.
+    // See examples/probe_invariance.rs family E.
+    ("\"Did the dog bark?\"", "quoted-dialogue-question"),
+    ("\"What did he say?\"", "quoted-dialogue-question"),
+    // Negation must be read off the TOKENS. A raw contains(" not ") needs a
+    // literal space on both sides, so a sentence-final negator was missed and
+    // the sentence skipped the negative route. See probe_invariance family D.
+    ("She is not here.", "sentence-final-negator-routing"),
+    ("He does not care.", "sentence-final-negator-routing"),
+    ("They were not late.", "sentence-final-negator-routing"),
     // check_manner_adverb_predicate: the three adverb classes that ARE licensed
     // to premodify a predicate adjective. Minimal pairs against
     // "My editor is gently bad." above — same frame, different adverb class.
@@ -382,5 +405,60 @@ fn lists_are_disjoint() {
             "{:?} appears in both MUST_REJECT and KNOWN_OVER_ACCEPTED",
             bad
         );
+    }
+}
+
+/// Sentence TYPE must be a property of the sentence, not of the punctuation
+/// wrapped around it or of where the negator happens to sit.
+///
+/// This asserts the classification directly rather than `is_valid`, because
+/// both bugs it guards left the verdict alone for most inputs — an
+/// `is_valid`-only test passes with the fix stubbed out and tests nothing.
+/// The pairing is the control: each wrapped/edge form is checked against the
+/// bare twin that resolves to identical tags.
+#[test]
+fn sentence_type_ignores_wrapping_and_negator_position() {
+    let lexicon = build();
+    let v = Validator::new(&lexicon);
+
+    // A wholly-quoted question is still a question (Validator::unwrap_wrapped).
+    for bare in [
+        "What did he say?",
+        "Where did they go?",
+        "Who broke the window?",
+        "Did the dog bark?",
+        "Is she running?",
+    ] {
+        assert!(v.validate(bare).is_question, "{bare:?} should be a question");
+        for wrapped in [format!("\"{bare}\""), format!("'{bare}'"), format!("({bare})")] {
+            assert!(
+                v.validate(&wrapped).is_question,
+                "{wrapped:?} lost its question type; sentence type must be read off \
+                 the unwrapped sentence, not the raw string"
+            );
+        }
+    }
+
+    // ...but only a WHOLE-sentence wrapper is stripped. A narrative clause that
+    // merely CONTAINS a quoted question stays declarative.
+    assert!(
+        !v.validate("He asked, \"What did he say?\"").is_question,
+        "a declarative that quotes a question must not become a question itself"
+    );
+
+    // A negator is a negator wherever it falls (is_negative reads the tokens).
+    for s in [
+        "She is not.",
+        "She is not here.",
+        "They were not.",
+        "He does not care.",
+        "He doesn't care.",
+        "The dog never barked.",
+        "There is no problem.",
+    ] {
+        assert!(v.validate(s).is_negative, "{s:?} should be negative");
+    }
+    for s in ["She is here.", "The dog barked.", "He cares."] {
+        assert!(!v.validate(s).is_negative, "{s:?} should not be negative");
     }
 }

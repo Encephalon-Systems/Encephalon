@@ -1688,6 +1688,62 @@ impl<'a> Validator<'a> {
                 | "where" | "when" | "that" | "including" | "such" | "now")
     }
 
+    /// The sentence with ONE pair of wrapping quotation marks or parentheses
+    /// removed. Dialogue in prose arrives fully quoted — `"Did the dog bark?"` —
+    /// which puts a mark on both ends, so `ends_with('?')` and the wh-initial
+    /// test in `validate` both fail and the question stops being routed as one.
+    /// `split_words` strips those marks, so the quoted form resolves to exactly
+    /// the same tags as its bare twin and must get the same sentence type.
+    ///
+    /// Deliberately narrow. Only a WHOLE-sentence wrapper is stripped, and only
+    /// when the mark occurs exactly twice, so `He asked, "What now?"` keeps its
+    /// declarative type (it does not start with a quote) and `"A" and "B"` is
+    /// left alone (four marks, not a wrapper).
+    fn unwrap_wrapped(s: &str) -> &str {
+        let t = s.trim();
+        let mut it = t.chars();
+        let (Some(first), Some(last)) = (it.next(), it.next_back()) else {
+            return t;
+        };
+        let balanced = match (first, last) {
+            ('"', '"') | ('\u{201c}', '\u{201d}') | ('\'', '\'') => {
+                t.chars().filter(|c| *c == first || *c == last).count() == 2
+            }
+            ('(', ')') => {
+                t.chars().filter(|c| *c == '(').count() == 1
+                    && t.chars().filter(|c| *c == ')').count() == 1
+            }
+            _ => false,
+        };
+        if balanced {
+            t[first.len_utf8()..t.len() - last.len_utf8()].trim()
+        } else {
+            t
+        }
+    }
+
+    /// The ordinary declarative match chain: sentence patterns, then the two
+    /// fragment tiers, then any non-error pattern. Shared by the plain
+    /// declarative route and the negative route so a negated sentence cannot
+    /// silently get a shorter chain than its affirmative twin.
+    fn match_declarative_chain(&self, words: &[String]) -> Vec<String> {
+        let s_matches = self.lexicon.match_sentence_pattern(words);
+        if !s_matches.is_empty() {
+            return s_matches;
+        }
+        let valid_fragment_matches =
+            self.lexicon.match_pattern_by_purpose(words, PatternPurpose::ValidFragment);
+        if !valid_fragment_matches.is_empty() {
+            return valid_fragment_matches;
+        }
+        let fragment_matches =
+            self.lexicon.match_pattern_by_purpose(words, PatternPurpose::Fragment);
+        if !fragment_matches.is_empty() {
+            return fragment_matches;
+        }
+        self.lexicon.match_non_error_pattern(words)
+    }
+
     pub fn validate(&self, sentence: &str) -> ValidationDetails {
         let start = std::time::Instant::now();
         // One fresh clause memo per sentence, shared across all the fallback paths.
@@ -1747,8 +1803,9 @@ impl<'a> Validator<'a> {
         // Tag every word using whole-sentence context-aware resolution
         let tagged: Vec<WordType> = self.lexicon.resolve_sentence(&words);
 
-        // Detect sentence type
-        let trimmed = sentence.trim();
+        // Detect sentence type. Read it off the UNWRAPPED sentence so quoted
+        // dialogue keeps the type of the sentence it quotes.
+        let trimmed = Self::unwrap_wrapped(sentence);
         let has_question_mark = trimmed.ends_with('?');
         let lower_trimmed = trimmed.to_lowercase();
         
@@ -1776,12 +1833,16 @@ impl<'a> Validator<'a> {
         
         let is_question = has_question_mark || is_question_word_start;
         let is_exclamation = trimmed.ends_with('!');
-        let lower_sentence = sentence.to_lowercase();
-        let is_negative = lower_sentence.contains(" not ") || 
-                          lower_sentence.contains("n't") ||
-                          lower_sentence.starts_with("not ") ||
-                          lower_sentence.contains(" never ") ||
-                          lower_sentence.contains(" no ");
+        // Read the negators off the TOKENS, not the raw string. A raw
+        // `contains(" not ")` needs a literal space on BOTH sides, so it misses
+        // every sentence-final negator ("She is not.") and every negator glued
+        // to punctuation — the same class of bug `check_article_errors` had.
+        // `words` is already contraction-expanded, so "isn't" arrives as "not";
+        // the `n't` test only covers a contraction expand_one does not list.
+        let is_negative = words.iter().any(|w| {
+            matches!(w.as_str(), "not" | "never" | "no" | "none" | "nothing" | "nobody")
+                || w.ends_with("n't")
+        });
         let is_short_input = words.len() <= 2;
         
         // Match patterns based on sentence type - prioritize fragments for short inputs
@@ -1818,11 +1879,16 @@ impl<'a> Validator<'a> {
                 }
             }
         } else if is_negative {
+            // Negative patterns get first refusal, but a negated sentence is
+            // still an ordinary sentence: fall through the SAME chain as a
+            // declarative rather than dead-ending at match_sentence_pattern.
+            // Dead-ending here cost every negated fragment its fragment routes,
+            // which only stayed invisible while is_negative under-fired.
             let n_matches = self.lexicon.match_negative_pattern(&words);
             if !n_matches.is_empty() {
                 n_matches
             } else {
-                self.lexicon.match_sentence_pattern(&words)
+                self.match_declarative_chain(&words)
             }
         } else if is_short_input {
             // For short inputs (1-2 words), try fragment patterns first
@@ -1840,22 +1906,7 @@ impl<'a> Validator<'a> {
             }
         } else {
             // For longer inputs, try sentence patterns first
-            let s_matches = self.lexicon.match_sentence_pattern(&words);
-            if !s_matches.is_empty() {
-                s_matches
-            } else {
-                let valid_fragment_matches = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::ValidFragment);
-                if !valid_fragment_matches.is_empty() {
-                    valid_fragment_matches
-                } else {
-                    let fragment_matches = self.lexicon.match_pattern_by_purpose(&words, PatternPurpose::Fragment);
-                    if !fragment_matches.is_empty() {
-                        fragment_matches
-                    } else {
-                        self.lexicon.match_non_error_pattern(&words)
-                    }
-                }
-            }
+            self.match_declarative_chain(&words)
         };
         
         let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
@@ -2114,7 +2165,7 @@ impl<'a> Validator<'a> {
         }
 
         // Check article correctness
-        let article_errors = Self::check_article_errors(sentence);
+        let article_errors = Self::check_article_errors(&words);
 
         // Detect an intransitive verb used with a direct object. Only when the
         // sentence already matched a pattern and is not a question, so this can
@@ -3915,31 +3966,39 @@ impl<'a> Validator<'a> {
         s
     }
 
-    /// Check for article errors
-    fn check_article_errors(sentence: &str) -> Vec<String> {
-        let words: Vec<&str> = sentence.split_whitespace().collect();
+    /// Check for article errors.
+    ///
+    /// Takes the TOKENIZED words, not the raw sentence. It used to call
+    /// `sentence.split_whitespace()`, which leaves punctuation glued to the
+    /// token: `an "hour"` tested `"hour"` (leading quote → consonant sound) and
+    /// reported an error, so `An "hour" passed.` was rejected while `An hour
+    /// passed.` — same tags — validated. This is the only reject check that fed
+    /// off the raw string, and CLAUDE.md's rule applies to it too: anything that
+    /// looks at text must see what `validate` sees. See
+    /// examples/probe_bughunt.rs, which pins the invariant.
+    fn check_article_errors(words: &[String]) -> Vec<String> {
         let mut errors = Vec::new();
         let mut i = 0;
-        
+
         while i < words.len() {
             let word = words[i].to_lowercase();
-            
+
             // "a" before vowel sound → ERROR
             if word == "a" && i + 1 < words.len() {
-                let next_word = words[i + 1];
+                let next_word = &words[i + 1];
                 if Self::starts_with_vowel_sound(next_word) {
                     errors.push(format!("Use 'an' instead of 'a' before '{}'", next_word));
                 }
             }
-            
+
             // "an" before consonant sound → ERROR
             if word == "an" && i + 1 < words.len() {
-                let next_word = words[i + 1];
+                let next_word = &words[i + 1];
                 if !Self::starts_with_vowel_sound(next_word) {
                     errors.push(format!("Use 'a' instead of 'an' before '{}'", next_word));
                 }
             }
-            
+
             i += 1;
         }
         

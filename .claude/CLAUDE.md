@@ -61,6 +61,24 @@ Do NOT hand-roll that pipeline. It now lives once, as
 next to `validate` so the two are edited together. Seven examples used to carry
 private copies of it; call the shared one instead.
 
+**Property probes beat hand-picked batteries.** Pick a transformation that
+provably cannot change the tags, apply it to a corpus of sentences, and report
+every pair whose tags agree but whose VERDICT does not — each report is then a
+bug by construction, with the control built into the pairing.
+`examples/probe_bughunt.rs` does this with punctuation `split_words` strips;
+`examples/probe_invariance.rs` adds four more families (terminal punctuation,
+whitespace, order-dependence from thread-local state, and sentence type under
+quote-wrapping). Between them they found the `check_article_errors`, the
+`is_negative` and the quoted-dialogue bugs. Families A/B/C came back clean and
+are worth keeping as regression pressure, not deleting.
+
+Two of those bugs shared one shape: **a check read the RAW sentence instead of
+the tokenized words.** When adding anything that inspects a sentence, read
+`words`, not `sentence` — `contains(" not ")` needs a literal space on both
+sides and so misses every sentence-final negator, and a wrapping quote mark
+hides both the terminal `?` and the wh-word from the sentence-type tests
+(`Validator::unwrap_wrapped` now strips a whole-sentence wrapper).
+
 **Tests for tagger changes must assert TAGS, not `is_valid`.** Most sentences
 validate under either tagging, so an `is_valid`-only test passes with the feature
 disabled and tests nothing. Verify a new test fails when you stub the change out.
@@ -117,6 +135,32 @@ Probes: `examples/probe_reason.rs` (verdict battery),
 
 ## Lexicon gotchas
 
+- **OPEN BUG — age nouns eat the verb.** `The child hit the ball.` is REJECTED:
+  `child`, `infant`, `baby`, `toddler`, `teen`, `adult` are registered as
+  ADJECTIVES in `adjectives/age.rs` (for attributive *child care*, *infant
+  mortality*), so `Det + [adj-capable] + [noun∩verb homograph]` resolves as
+  Adjective + Noun — the homograph becomes the head noun and the clause has no
+  verb. Controls are clean both ways: `kid`/`boy`/`man`/`woman`/`dog` (not in
+  that list) pass, and `The child grabbed the ball.` passes because *grabbed*
+  has no noun reading. `examples/probe_past_homograph.rs` shows saw/rose/hit/cut
+  failing against 4/4 clean pure-verb controls. The fix belongs in the RESOLVER
+  (prefer the reading that yields a predicate), not in scrubbing age.rs — so it
+  needs tag-asserting tests plus a corpus re-measure, and check
+  `tests/new_patterns.rs` after, since patterns may be authored against the
+  current tagging.
+- **Do-support has TWO retag rules, and only one existed.** Rule 2b in
+  `lexicon/mod.rs` promotes a post-subject noun homograph to a verb in an
+  INVERTED question (*Does the wolf hunt?*). Declarative order had no
+  counterpart, so `He does not care.` was REJECTED: `care` is registered as a
+  noun in BOTH `common.rs` and `nouns/homograph_nouns.rs`, took a NounSg
+  primary, and the clause had no predicate — `check_do_support_main_verb` then
+  reported the operator had no main verb. A tagger bug wearing a validator hat.
+  Rule 2c now covers it, scoped to the NEGATED operator because *do* is also a
+  lexical verb (`He does the work.` must keep *work* nominal). Controls are
+  what isolate this: `walk`/`sleep`/`run`/`eat` were always clean, and differ
+  only in having no lexicon noun entry. `examples/probe_do_support_homograph.rs`
+  sweeps all 226 homograph nouns: 5 broken -> 2, and both survivors (`plea`,
+  `relief`) are correct, since neither is a verb.
 - **The thesaurus is hard-enforced.** Every lexicon noun/adjective/adverb needs a
   thesaurus entry or `tests/thesaurus_coverage.rs` fails. The scanner reads
   quoted tokens **naively, including inside comments** — a word in quotes in a
@@ -150,7 +194,19 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2435 valid, 810 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2438 valid, 807 rejected.
+(Was 2436/809, moved +2 by the property-probe bug hunt: the token-based
+`is_negative` (which also gave the negative route the declarative fallback tiers
+it was dead-ending past), `unwrap_wrapped` for quoted dialogue, and resolver rule
+2c for declarative do-support. See examples/probe_invariance.rs and
+examples/probe_do_support_homograph.rs.)
+(Was 2435/810. `check_article_errors` was the ONLY reject check reading the raw
+sentence — `sentence.split_whitespace()` — instead of the tokenized words, so
+punctuation stayed glued to the token: `an "hour"` tested `"hour"`, whose leading
+quote is not a vowel, and rejected it. Same tags as `an hour`, opposite verdict.
+Now takes `&[String]`. Found by examples/probe_bughunt.rs, a PROPERTY probe:
+perturb a sentence with punctuation split_words strips, and any verdict change is
+a bug by construction. Worth reusing — it took 19 mismatches to 1.)
 (Was 2433/812. The a/an fix moved it +2: the three copies of
 `starts_with_vowel_sound` each kept their u-/eu-/one- exception lists BELOW an
 early return on the vowel LETTER, so the lists never ran and the engine demanded

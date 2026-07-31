@@ -2047,6 +2047,52 @@ impl Lexicon {
             }
         }
 
+        // 2c. NEGATED do-support predicate, declarative order. Rule 2b above only
+        //     fires on the INVERTED operator ("Does the wolf hunt?"); in
+        //     "He does not care." the operator sits after the subject and nothing
+        //     promoted the homograph, so `care` kept the NounSg primary it gets
+        //     from being registered as a noun in BOTH common.rs and
+        //     nouns/homograph_nouns.rs. The clause then had no predicate and
+        //     check_do_support_main_verb correctly reported the operator had no
+        //     main verb — a tagger bug wearing a validator hat. `walk`/`sleep`
+        //     were clean only because they carry no lexicon noun entry.
+        //
+        //     Scoped to the NEGATED operator on purpose: "do" is also a lexical
+        //     verb, and "He does the work." must keep `work` nominal. After a
+        //     negator no bare noun can follow ("He did not the bread." is a
+        //     MUST_REJECT), so the verb reading is the only coherent one.
+        for op in 0..words.len() {
+            if !is_do_op(&words[op]) {
+                continue;
+            }
+            // Require an explicit negator, skipping any adverbs before it.
+            let mut j = op + 1;
+            while j < words.len() && matches!(tags[j], WordType::Adverb)
+                && !matches!(words[j].as_str(), "not" | "never")
+            {
+                j += 1;
+            }
+            if j >= words.len() || !matches!(words[j].as_str(), "not" | "never") {
+                continue;
+            }
+            // Then skip any adverbs between the negator and the predicate
+            // ("He did not really eat the bread.").
+            let mut k = j + 1;
+            while k < words.len() && matches!(tags[k], WordType::Adverb) {
+                k += 1;
+            }
+            if k >= words.len() {
+                continue;
+            }
+            // Only when the operator has no other main verb to govern.
+            if tags[(op + 1)..].iter().any(is_main_verb_tag) {
+                continue;
+            }
+            if is_noun(&tags[k]) && can_be_verb(&words[k]) {
+                tags[k] = verb_form(&words[k]);
+            }
+        }
+
         // 3. Number-sequence normalization. Number words default to Adjective and are
         //    only promoted to Number next to a verb/subject/noun, so a multi-word
         //    numeral ("three hundred", "one hundred and four", "two thousand five")
