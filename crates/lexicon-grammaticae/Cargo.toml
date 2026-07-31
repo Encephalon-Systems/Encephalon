@@ -13,12 +13,42 @@ repository.workspace = true
 name = "lexicon_grammaticae"
 path = "src/lib.rs"
 
+# The grammar validation shell — an ENGINE front-end, so it lives with the
+# engine. It consumes the library target of its own package (`use
+# lexicon_grammaticae::…`) rather than declaring `mod lexicon;` itself, which is
+# what stops it recompiling the engine, and its tests, a second time.
+[[bin]]
+name = "lg"
+path = "src/main.rs"
+required-features = ["shell"]
+
 [dependencies]
 colored.workspace = true
 once_cell.workspace = true
 rand.workspace = true
 chrono.workspace = true
 cfg-if.workspace = true
+
+# --- shell-only dependencies ------------------------------------------------
+# The `lg` binary needs a terminal front-end; the LIBRARY does not. These are
+# optional so that a consumer of the grammar engine is not forced to build an
+# audio stack — `rodio` in particular needs ALSA development headers present on
+# the system, which would make the library unusable as a plain dependency.
+#
+#   lexicon_grammaticae = { version = "0.3", default-features = false }
+#
+# gives the engine alone: colored, once_cell, rand, chrono, cfg-if.
+[dependencies.messagio]
+workspace = true
+optional = true
+
+[dependencies.rustyline]
+workspace = true
+optional = true
+
+[dependencies.rodio]
+workspace = true
+optional = true
 
 # Quarantined machine-learning stack (Burn). OPTIONAL and OFF by default — a
 # plain `cargo build` / `cargo test` never compiles it, so the grammar engine is
@@ -35,6 +65,14 @@ workspace = true
 optional = true
 
 [features]
+# ON by default so `cargo build` still produces a working `lg` shell. Turn it
+# off (`default-features = false`) to depend on the grammar engine alone.
+default = ["shell"]
+
+# The interactive validation shell: the `lg` binary, its terminal front-end
+# (validator_cli) and the Markdown reader behind its `:read` command.
+shell = ["dep:messagio", "dep:rustyline", "dep:rodio", "markdown"]
+
 # Turns on the Burn dependency. Used only by the ml_grammar/textgen examples.
 ml = ["dep:burn", "dep:postcard"]
 # Runs the quarantined trainers on the GPU via Burn's Vulkan backend (wgpu

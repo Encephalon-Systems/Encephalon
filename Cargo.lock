@@ -3348,9 +3348,12 @@ dependencies = [
  "cfg-if",
  "chrono",
  "colored 2.2.0",
+ "messagio",
  "once_cell",
  "postcard",
  "rand 0.8.6",
+ "rodio 0.17.3",
+ "rustyline",
 ]
 
 [[package]]

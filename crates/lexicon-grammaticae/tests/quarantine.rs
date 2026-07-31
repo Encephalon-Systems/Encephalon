@@ -86,17 +86,39 @@ fn engine_never_declares_a_quarantined_module() {
       for entry in entries {
         let entry = format!("{krate}/{entry}");
         let src = read(&entry);
+        let lines: Vec<&str> = src.lines().collect();
         for (m, _) in QUARANTINED {
-            for line in src.lines() {
+            for (i, line) in lines.iter().enumerate() {
                 let t = line.trim_start();
                 let decl = format!("mod {m}");
                 // A real module declaration: `mod ml;` / `pub mod ml;` / `mod ml {`.
-                if (t.starts_with(&decl) || t.starts_with(&format!("pub mod {m}")))
+                if !((t.starts_with(&decl) || t.starts_with(&format!("pub mod {m}")))
                     && t.trim_end_matches(|c: char| c.is_whitespace())
-                        .ends_with(|c: char| c == ';' || c == '{')
+                        .ends_with(|c: char| c == ';' || c == '{'))
                 {
-                    panic!("{entry} declares quarantined module `{m}`: {line:?}");
+                    continue;
                 }
+                // ONE exception, and it is narrow: a declaration gated behind
+                // `#[cfg(feature = "ml")]`. The promise this test enforces is
+                // that a DEFAULT build never compiles a model and never links
+                // Burn — and the cfg guarantees exactly that, which is why the
+                // `lexi` binary may pull the dialogue-act model in this way and
+                // still ship on the default feature set. Everything stronger is
+                // still enforced elsewhere: burn_appears_only_inside_quarantined
+                // _modules, and cargo_keeps_burn_optional_and_feature_gated.
+                let ml_gated = lines[..i]
+                    .iter()
+                    .rev()
+                    .take_while(|prev| {
+                        let p = prev.trim_start();
+                        p.starts_with("#[") || p.is_empty()
+                    })
+                    .any(|prev| prev.contains("cfg(feature = \"ml\")"));
+                assert!(
+                    ml_gated,
+                    "{entry} declares quarantined module `{m}` WITHOUT an \
+                     `#[cfg(feature = \"ml\")]` gate: {line:?}"
+                );
             }
         }
       }

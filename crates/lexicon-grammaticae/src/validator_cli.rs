@@ -1,8 +1,8 @@
 // src/validator_cli.rs - CLI-specific formatting for validator output
 
 use colored::*;
-use lexicon_grammaticae::validator::{Validator, ValidationResult, ValidationDetails};
-use lexicon_grammaticae::lexicon::WordType;
+use crate::validator::{Validator, ValidationResult, ValidationDetails};
+use crate::lexicon::WordType;
 use messagio::{pulse_custom, message, SoundType, Color};
 use std::io::Write;
 
@@ -11,7 +11,7 @@ pub struct CliValidator<'a> {
 }
 
 impl<'a> CliValidator<'a> {
-    pub fn new(lexicon: &'a lexicon_grammaticae::lexicon::Lexicon) -> Self {
+    pub fn new(lexicon: &'a crate::lexicon::Lexicon) -> Self {
         Self {
             validator: Validator::new(lexicon),
         }
@@ -43,8 +43,8 @@ impl<'a> CliValidator<'a> {
         // claim never reaches it. A well-formed-but-false equation like
         // "2 + 2 = 5" validates grammatically yet is reported false here.
         if details.matched_patterns.iter().any(|p| p == "arithmetic_statement") {
-            if let Some(t) = lexicon_grammaticae::math::check_arithmetic_truth(&details.words) {
-                use lexicon_grammaticae::math::calc::fmt_num;
+            if let Some(t) = crate::math::check_arithmetic_truth(&details.words) {
+                use crate::math::calc::fmt_num;
                 if t.holds {
                     pulse_custom(
                         &format!("  🧮 Truth: {} ({} = {})", "✓ true".green(), fmt_num(t.lhs), fmt_num(t.rhs)),
@@ -133,10 +133,10 @@ impl<'a> CliValidator<'a> {
         // Semantic info if available
         if let Some(semantic) = &details.semantic {
             let sentiment_icon = match semantic.sentiment {
-                lexicon_grammaticae::validator::Sentiment::Positive => "😊",
-                lexicon_grammaticae::validator::Sentiment::Negative => "😔",
-                lexicon_grammaticae::validator::Sentiment::Neutral => "😐",
-                lexicon_grammaticae::validator::Sentiment::Mixed => "🤔",
+                crate::validator::Sentiment::Positive => "😊",
+                crate::validator::Sentiment::Negative => "😔",
+                crate::validator::Sentiment::Neutral => "😐",
+                crate::validator::Sentiment::Mixed => "🤔",
             };
             println!("  {} Sentiment: {:?}", sentiment_icon, semantic.sentiment);
         }

@@ -22,8 +22,8 @@ MAXVAL  ?= 4000
 
 .DEFAULT_GOAL := help
 .PHONY: help build build-all check test test-fast test-lg test-lexi ratchet \
-        corpus corpus-drift probes lexi chat ml ml-gpu lint fmt fmt-check \
-        hooks docker docker-test audit clean tree
+        corpus corpus-drift probes lg lexi chat ml ml-gpu lint fmt fmt-check \
+        hooks docker docker-test audit clean tree engine-only
 
 ## ---------------------------------------------------------------- help ----
 
@@ -45,6 +45,10 @@ build-all: ## Release build including every example and test target
 
 check: ## Fast type-check, no codegen
 	$(CARGO) check $(REL) $(WS) --all-targets
+
+# The engine as a LIBRARY consumer gets it: no shell, no audio, no ALSA.
+engine-only: ## Build the grammar engine alone (default-features off)
+	$(CARGO) build $(REL) -p lexicon_grammaticae --lib --no-default-features
 
 ## ---------------------------------------------------------------- test ----
 
@@ -92,11 +96,16 @@ probes: ## List the diagnostic probes (probe-first is the house style)
 
 ## ----------------------------------------------------------------- run ----
 
-lexi: ## Run the lexi REPL binary
+# Two binaries, one per crate: `lg` is the grammar shell (an ENGINE front-end),
+# `lexi` is the chatbot. `chat` is kept as an alias for the muscle memory.
+lg: ## Run the grammar validation shell (engine front-end)
+	$(CARGO) run $(REL) -p lexicon_grammaticae --bin lg
+
+lexi: ## Run Lexi, the conversational REPL (persists its store across runs)
 	$(CARGO) run $(REL) -p lexi --bin lexi
 
-chat: ## Run Lexi's conversational REPL (persists its store across runs)
-	$(CARGO) run $(REL) -p lexi --example lexi_chat
+chat: ## Alias for `lexi` (kept for muscle memory)
+	@$(MAKE) --no-print-directory lexi
 
 # The nets are tiny, so on the GPU they are dispatch-bound, not compute-bound:
 # at the default batch 256 Vulkan is only ~1.17x the CPU. Batch size is the

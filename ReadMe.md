@@ -14,15 +14,30 @@ The repository is a Cargo workspace holding two **standalone** crates:
 
 | Crate | What it is | Depends on |
 | :--- | :--- | :--- |
-| [`crates/lexicon-grammaticae`](crates/lexicon-grammaticae) | The grammar **engine**, as a plain library: hand-built lexicon, ~127k slot patterns, the resolver (POS tagger), the validator, and the WordNet-style taxonomy. Knows nothing about conversation. | nothing in this repo |
-| [`crates/lexi`](crates/lexi) | The **agent**: memory, the concept graph, reasoning, planning, the science knowledge base and the answer/response layer — plus the `lexi` REPL binary. | the engine |
+| [`crates/lexicon-grammaticae`](crates/lexicon-grammaticae) | The grammar **engine**: hand-built lexicon, ~127k slot patterns, the resolver (POS tagger), the validator, and the WordNet-style taxonomy. Ships the **`lg`** grammar-validation shell. Knows nothing about conversation. | nothing in this repo |
+| [`crates/lexi`](crates/lexi) | The **agent**: memory, the concept graph, reasoning, planning, the science knowledge base and the answer/response layer. Ships the **`lexi`** chatbot. | the engine |
+
+Two binaries, one per crate — each crate ships its own front-end:
+
+| Binary | Crate | What it is |
+| :--- | :--- | :--- |
+| `lg` | engine | The grammar validation shell. Type sentences, get verdicts, tags, diagnostics. |
+| `lexi` | agent | The conversational REPL. Remembers across sessions, reasons, shows its derivations. |
+
+The engine's shell is optional. `default-features = false` gives the grammar
+library alone — no terminal front-end, no audio stack, and in particular no
+ALSA system dependency:
+
+```toml
+lexicon_grammaticae = { version = "0.3", default-features = false }
+```
 
 **The dependency edge runs one way: `lexi → lexicon_grammaticae`, never back.**
 That is what keeps the engine usable as an ordinary grammar library, and CI
 proves it by building the engine entirely on its own.
 
 ```bash
-cargo build -p lexicon_grammaticae   # engine alone — no agent, no audio, no REPL
+cargo build -p lexicon_grammaticae --lib --no-default-features   # engine alone
 cargo test  -p lexi                  # agent tests only
 cargo t                              # everything
 ```
@@ -51,8 +66,8 @@ assert!(validator.is_valid("The house that Jack built collapsed."));
 - **Dictionary + Thesaurus**: The same word list doubles as a lexical resource. `lexicon.thesaurus(word)` (or the `:thesaurus`/`:define`/`:syn`/`:ant` shell commands) returns consolidated definitions, synonyms, antonyms, and semantically-related words — drawing on an authored dataset, the multi-definition sense data, WordNet relations, and semantic-field grouping. The authored dataset alone now holds **15,000+ hand-curated entries** (≈4,700 adjectives, ≈5,200 verbs, ≈3,800 nouns, ≈1,300 adverbs), organized A–Z and by semantic category under `crates/lexicon-grammaticae/src/lexicon/thesaurus/`. When a word has no authored gloss, a fallback definition is synthesized from its structural relations (`a kind of fish`, `a part of a car`) so every word the engine reasons about stays definable.
 - **Subject-Verb Agreement**: Full enforcement for be-verb forms (`am/is/are/was/were`), do-support (`does/do/did`), singular/plural agreement, and base-form selection after auxiliaries and negation.
 - **Live Pattern Count**: The pattern count is read at runtime from the live lexicon — add new patterns and every binary reflects the new total automatically.
-- **Interactive Shell** (`lexi`): A user-friendly CLI for testing sentences in real time with color-coded pulse feedback and detailed word-tagging display.
-- **Grammar-Aware Conversational REPL** (`lexi_chat`): Lexi validates your grammar as you chat, remembers what you tell it *across sessions*, reasons over a concept graph and always shows its derivation. Run it with `make chat`.
+- **Interactive Shell** (`lg`): A user-friendly CLI for testing sentences in real time with color-coded pulse feedback and detailed word-tagging display. Ships with the engine; optional via the `shell` feature.
+- **Grammar-Aware Conversational REPL** (`lexi`): Lexi validates your grammar as you chat, remembers what you tell it *across sessions*, reasons over a concept graph and always shows its derivation. It also browses the science knowledge base (`:element`, `:particle`). Run it with `make lexi`.
 - **Sentence Generator** (`crates/lexicon-grammaticae/examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
 - **Audio-Visual Feedback**: Synchronized visual pulses and optional audio beeps — green for valid, yellow for warnings, red for errors.
 - **Optional Learning Models** (`ml` feature): Three quarantined, off-by-default [Burn](https://burn.dev/) neural networks that *learn from* the engine and never modify it — see [Machine Learning](#machine-learning-optional):
@@ -90,8 +105,8 @@ assert!(validator.is_valid("The house that Jack built collapsed."));
 git clone https://codeberg.org/VulpesPhantasma/lexicon_grammaticae.git
 cd lexicon_grammaticae
 
-make lexi          # the grammar shell
-make chat          # Lexi's conversational REPL (persists what it learns)
+make lg            # the grammar validation shell
+make lexi          # Lexi, the conversational REPL (persists what it learns)
 make test          # the full suite
 make help          # every target, with notes
 ```
@@ -99,8 +114,8 @@ make help          # every target, with notes
 Prefer plain cargo? The workspace ships aliases that bake in the rules below:
 
 ```bash
+cargo lg           # = run --release -p lexicon_grammaticae --bin lg
 cargo lexi         # = run --release -p lexi --bin lexi
-cargo chat         # = run --release -p lexi --example lexi_chat
 cargo t            # = test --release --workspace
 cargo probe probe_invariance    # run any diagnostic probe
 ```
@@ -200,7 +215,7 @@ arithmetic, since every token must be a number or operator for the rule to fire.
 
 ## Chatbot
 
-Run with `make chat` (or `cargo chat`). **Lexi** is a grammar-aware conversational assistant. It validates your grammar as you chat and reports the live pattern count at startup.
+Run with `make lexi` (or `cargo lexi`). **Lexi** is a grammar-aware conversational assistant. It validates your grammar as you chat and reports the live pattern count at startup.
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexi_example.mp4" controls width="100%"></video>
 
@@ -474,8 +489,7 @@ The workspace root holds the two crates plus the developer environment:
 │   └── lexi/                   # the AGENT
 │       ├── src/
 │       │   ├── lib.rs          # agent library entry point
-│       │   ├── main.rs         # the `lexi` REPL: shell, UI, audio-visual logic
-│       │   ├── validator_cli.rs
+│       │   ├── main.rs         # the `lexi` chatbot binary (was examples/lexi_chat.rs)
 │       │   ├── memory/         # persistent long-term store (survives restarts)
 │       │   ├── concepts/       # walkable taxonomy + learned facts
 │       │   ├── reasoning/      # three-valued verdicts that carry their derivation
@@ -495,6 +509,8 @@ The engine crate:
 crates/lexicon-grammaticae/
 ├── src/
 ├── lib.rs                  # Library entry point
+├── main.rs                 # the `lg` shell: UI and audio-visual logic (feature "shell")
+├── validator_cli.rs        # terminal front-end for validation output (feature "shell")
 ├── validator.rs            # Core validation logic with agreement checking
 ├── lexicon/
 │   ├── mod.rs              # Lexicon struct, WordType enum, disambiguation, caching
@@ -616,6 +632,7 @@ line-editing, nothing conversational:
 | `make corpus` | Corpus reject measurement over `history_files/`. |
 | `make corpus-drift` | Standing lexicon↔thesaurus POS-drift detectors. Run first in any vocabulary session. |
 | `make probes` | Lists the ~50 diagnostic probes in both crates. |
+| `make engine-only` | Builds the engine as a pure library — proves it needs no front-end. |
 | `make hooks` | Installs the pre-commit hook (fast gates only). |
 | `make docker` / `make docker-test` | Build and test in a known-good image. |
 | `make lint` / `make fmt-check` | Advisory reports — deliberately **not** gates. |

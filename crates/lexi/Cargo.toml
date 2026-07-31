@@ -20,6 +20,10 @@ repository.workspace = true
 name = "lexi"
 path = "src/lib.rs"
 
+# Lexi proper. This WAS examples/lexi_chat.rs — the only entry point that
+# persists its store, reasons over the concept graph and shows its derivations,
+# while the shipped binary was a grammar shell. The good front-end is now the
+# real one; the grammar shell moved to the engine crate as `lg`.
 [[bin]]
 name = "lexi"
 path = "src/main.rs"
@@ -54,18 +58,6 @@ default = ["markdown"]
 markdown = ["lexicon_grammaticae/markdown"]
 ml = ["dep:burn", "dep:postcard"]
 ml-vulkan = ["ml", "burn/vulkan"]
-
-# Lexi's conversational REPL on the DEFAULT feature set — the entry point that
-# uses memory + concepts + reasoning + planning together, and the only one that
-# persists the long-term store across runs. All four are main-path, so this must
-# keep building WITHOUT `ml`; that is why it carries no `required-features` even
-# though it can compile src/convo/. Under `--features ml` the dialogue-act model
-# is cfg'd in to broaden small-talk recognition (see the example's own notes), so
-# `test = true` lets that override policy carry unit tests.
-[[example]]
-name = "lexi_chat"
-path = "examples/lexi_chat.rs"
-test = true
 
 [[example]]
 name = "lexi"

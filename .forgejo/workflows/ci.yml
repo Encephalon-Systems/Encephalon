@@ -88,8 +88,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Build the engine on its own
-        run: cargo build --release -p lexicon_grammaticae
+      # --no-default-features drops the `lg` shell and with it rodio/rustyline/
+      # messagio, which is what a library consumer actually gets. If this job
+      # ever needs ALSA installed, the engine has regained a front-end
+      # dependency and the split has quietly eroded.
+      - name: Build the engine as a LIBRARY (no shell, no audio)
+        run: cargo build --release -p lexicon_grammaticae --lib --no-default-features
       - name: Engine tests, default features (markdown stays gated out)
         run: cargo test --release -p lexicon_grammaticae
 

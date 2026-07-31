@@ -1,907 +1,619 @@
-// main.rs - Grammar Validation Shell with Enhanced Features & Full Color
-//
-// The `lexi` REPL. Before the workspace split this file declared its OWN copy of
-// the engine's module tree (`mod lexicon; mod patterns; ...`), so the shipped
-// binary was a second, separately-compiled build of the engine — one the test
-// suite never covered, and one that could not see `concepts` at all, which is
-// why a `crate::concepts` use inside lexicon/** used to break the binary while
-// the library still built. It now consumes the engine as a normal dependency,
-// and that whole failure mode is gone.
+//! Lexi — the conversational REPL, on the default feature set. THE binary.
+//!
+//! The entry point that uses all four knowledge modules together — memory,
+//! concepts, reasoning and planning, via `answer::Mind` — and the only one that
+//! PERSISTS: the store is read at start-up and written on exit, so what Lexi is
+//! told in one session is still known in the next.
+//!
+//! By default there is no Burn and no `ml` feature: the grammar engine and the
+//! four knowledge modules are all on the main path, so this runs under a plain
+//! `cargo run`.
+//!
+//! Under `--features ml` the quarantined dialogue-act model (`src/convo/`) is
+//! compiled in and gets a look at every turn — see `Understander` below. The
+//! default build is byte-for-byte the behaviour it always had.
+//!
+//! This was `examples/lexi_chat.rs` until it was promoted: the shipped binary
+//! used to be a grammar validation shell, while the entry point that actually
+//! remembered, reasoned and showed its working was an example. The shell is now
+//! `lg`, in the engine crate where an engine front-end belongs.
+//!
+//! The store path is the first CLI argument, defaulting to `lexi_memory.md` in
+//! the working directory — gitignored, being runtime state rather than source.
+//!
+//!   make chat                       # or: cargo run --release -p lexi
+//!   cargo run --release -p lexi -- /tmp/my_memory.md
+//!   cargo run --release -p lexi --features ml
+//!   printf 'remember that a gizmo is a dog\n:quit\n' | cargo run --release -p lexi
 
-use std::fs::OpenOptions;
-use std::io::{self, Write};
-use std::time::Instant;
-
-use lexicon_grammaticae::lexicon::{self, Lexicon, PatternPurpose, WordType};
-use lexicon_grammaticae::patterns::{self, init_patterns};
-use lexicon_grammaticae::utils::{
-    self, downcase_atom, split_sentences, split_words, Console, ValidationLogger,
-};
-use lexicon_grammaticae::math;
-use lexicon_grammaticae::validator::{self, ValidationResult};
-#[cfg(feature = "markdown")]
-use lexicon_grammaticae::markdown;
-
-use lexi::validator_cli::{self, CliValidator};
+use std::io::{self, BufRead, Write};
 
 use colored::*;
-use messagio::{
-    load_config, apply_config, enable_sound, disable_sound, 
-    get_pulse_speed_ms, set_pulse_speed_ms, get_spinner_speed_ms,
-    set_spinner_speed_ms, get_beep_interval_ms,
-    pulse_custom, message, spinner, SOUND_ENABLED, SoundType, Color
-};
-use std::thread::sleep;
-use std::time::Duration;
-use rustyline::DefaultEditor;
 
-// Global session statistics
-struct SessionStats {
-    total_validations: usize,
-    valid_count: usize,
-    warning_count: usize,
-    error_count: usize,
-    total_time_ms: u128,
-}
+use lexi::answer::{phrase_fact, reply_with_mind, Context, Mind};
+use lexicon_grammaticae::patterns::init_patterns;
+use lexicon_grammaticae::validator::{ValidationResult, Validator};
+use lexicon_grammaticae::Lexicon;
 
-impl SessionStats {
-    fn new() -> Self {
-        Self {
-            total_validations: 0,
-            valid_count: 0,
-            warning_count: 0,
-            error_count: 0,
-            total_time_ms: 0,
-        }
-    }
-    
-    fn record(&mut self, result: ValidationResult, duration_ms: u128) {
-        self.total_validations += 1;
-        self.total_time_ms += duration_ms;
-        match result {
-            ValidationResult::Valid => self.valid_count += 1,
-            ValidationResult::Warning => self.warning_count += 1,
-            ValidationResult::Error => self.error_count += 1,
-        }
-    }
-    
-    fn display(&self) {
-        println!();
-        println!("{}", "════════════════════════════════════════════════════════".cyan());
-        println!("{}", "                    SESSION STATS".cyan().bold());
-        println!("{}", "════════════════════════════════════════════════════════".cyan());
-        println!("  {} Total validations: {}", "📊".cyan(), self.total_validations);
-        println!("  {} Valid: {} ({:.1}%)", 
-            "✓".green(),
-            self.valid_count,
-            if self.total_validations > 0 { 
-                (self.valid_count as f64 / self.total_validations as f64) * 100.0 
-            } else { 0.0 });
-        println!("  {} Warnings: {} ({:.1}%)",
-            "⚠".yellow(),
-            self.warning_count,
-            if self.total_validations > 0 { 
-                (self.warning_count as f64 / self.total_validations as f64) * 100.0 
-            } else { 0.0 });
-        println!("  {} Errors: {} ({:.1}%)",
-            "✗".red(),
-            self.error_count,
-            if self.total_validations > 0 { 
-                (self.error_count as f64 / self.total_validations as f64) * 100.0 
-            } else { 0.0 });
-        println!("  {} Average time: {:.2}ms", 
-            "⏱️".cyan(),
-            if self.total_validations > 0 {
-                self.total_time_ms as f64 / self.total_validations as f64
-            } else { 0.0 });
-        println!("{}", "════════════════════════════════════════════════════════".cyan());
-        println!();
-    }
-    
-    fn reset(&mut self) {
-        self.total_validations = 0;
-        self.valid_count = 0;
-        self.warning_count = 0;
-        self.error_count = 0;
-        self.total_time_ms = 0;
-    }
-}
+// The quarantined dialogue-act model, pulled in via #[path] exactly as the
+// trainers do — but behind `#[cfg(feature = "ml")]`, so a default build never
+// compiles it and never links Burn. The binary therefore ships on the default
+// feature set, unlike examples/convo.rs which must carry
+// `required-features = ["ml"]`.
+//
+// tests/quarantine.rs permits this ONE shape — a module declaration gated on
+// `ml` — precisely because the cfg is what guarantees the promise it enforces:
+// no default build compiles a model. The model stays a read-only observer; it
+// only READS the Validator, and nothing in the lexi LIBRARY knows it exists.
+#[cfg(feature = "ml")]
+#[path = "convo/mod.rs"]
+mod convo;
 
-// Global settings
-struct Settings {
-    verbose: bool,
-    auto_export: bool,
-    export_filename: String,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            verbose: false,
-            auto_export: false,
-            export_filename: "grammar_results.txt".to_string(),
-        }
-    }
-}
-
-fn is_audio_available() -> bool {
-    rodio::OutputStream::try_default().is_ok()
-}
+const DEFAULT_STORE: &str = "lexi_memory.md";
 
 fn main() {
-    use std::io::IsTerminal;
-
-    let mut config = load_config();
-    if config.audio_enabled && (!std::io::stdout().is_terminal() || !is_audio_available()) {
-        config.audio_enabled = false;
-    }
-    apply_config(&config);
-
-    // Welcome message with enhanced styling
-    println!("{}", "╔══════════════════════════════════════════════════════════╗".cyan());
-    {
-        // Box interior is 58 columns wide; center the versioned title.
-        const INNER: usize = 58;
-        let title = format!("GRAMMAR VALIDATION SHELL v{}", env!("CARGO_PKG_VERSION"));
-        let pad = INNER.saturating_sub(title.chars().count());
-        let (left, right) = (pad / 2, pad - pad / 2);
-        let line = format!("║{}{}{}║", " ".repeat(left), title, " ".repeat(right));
-        println!("{}", line.cyan().bold());
-    }
-    println!("{}", "║  Type one or more sentences. Get instant feedback.       ║".cyan());
-    println!("{}", "║  :quit to exit  •  :help for commands                    ║".cyan());
-    println!("{}", "╚══════════════════════════════════════════════════════════╝".cyan());
-    println!();
-
-    // Show audio status
-    if *SOUND_ENABLED.lock().unwrap() {
-        pulse_custom("🎧 Audio feedback enabled - single beep mode!", Color::Green, SoundType::Beep, 1);
-    } else {
-        message("🔇 Audio disabled - type :help to see commands").color(Color::Yellow).send();
-    }
-    println!();
+    let store = std::env::args().nth(1).unwrap_or_else(|| DEFAULT_STORE.to_string());
 
     let mut lexicon = Lexicon::new();
-
-    // Show loading progress with spinner
-    let spinner_handle = spinner("Loading lexicon and patterns");
     lexicon.load_all();
     init_patterns(&mut lexicon);
+    let validator = Validator::new(&lexicon);
 
-    math::load_math_patterns(&mut lexicon);
-
-    spinner_handle.finish_success("Ready!");
-    println!();
-
-    // Show lexicon statistics
-    show_lexicon_stats(&lexicon);
-    println!();
-
-    run(&lexicon);
-}
-
-fn show_lexicon_stats(lexicon: &Lexicon) {
-    println!("{}", "════════════════════════════════════════════════════════".cyan().dimmed());
-    println!("{}", "                    LEXICON STATS".cyan().bold());
-    println!("{}", "════════════════════════════════════════════════════════".cyan().dimmed());
-    
-    let verb_count = lexicon.list_words_by_type(&WordType::VerbPl).len() +
-                     lexicon.list_words_by_type(&WordType::VerbSg).len() +
-                     lexicon.list_words_by_type(&WordType::VerbPast).len() +
-                     lexicon.list_words_by_type(&WordType::VerbIng).len() +
-                     lexicon.list_words_by_type(&WordType::VerbBe).len();
-    
-    let noun_count = lexicon.list_words_by_type(&WordType::NounSg).len() +
-                     lexicon.list_words_by_type(&WordType::NounPl).len();
-    
-    let adj_count = lexicon.list_words_by_type(&WordType::Adjective).len();
-    let adv_count = lexicon.list_words_by_type(&WordType::Adverb).len();
-    let prep_count = lexicon.list_words_by_type(&WordType::Preposition).len();
-    let conj_count = lexicon.list_words_by_type(&WordType::Conjunction).len();
-    let det_count = lexicon.list_words_by_type(&WordType::Determiner).len();
-    let pronoun_count = lexicon.list_words_by_type(&WordType::PronounSubj).len() +
-                        lexicon.list_words_by_type(&WordType::PronounObj).len() +
-                        lexicon.list_words_by_type(&WordType::PronounSg3).len();
-    let aux_count = lexicon.list_words_by_type(&WordType::Auxiliary).len();
-    let qword_count = lexicon.list_words_by_type(&WordType::QuestionWord).len();
-    let num_count = lexicon.list_words_by_type(&WordType::Number).len();
-    let ord_count = lexicon.list_words_by_type(&WordType::Ordinal).len();
-    
-    println!("  {} Total unique words: {}", "📚".cyan(), lexicon.word_count());
-    println!("  {}", "─────────────────────────────────────────────".dimmed());
-    println!("  {} Verbs:     {:>4} (Pl: {}, Sg: {}, Past: {}, Ing: {}, Be: {})", 
-             "🔤".cyan(),
-             verb_count,
-             lexicon.list_words_by_type(&WordType::VerbPl).len(),
-             lexicon.list_words_by_type(&WordType::VerbSg).len(),
-             lexicon.list_words_by_type(&WordType::VerbPast).len(),
-             lexicon.list_words_by_type(&WordType::VerbIng).len(),
-             lexicon.list_words_by_type(&WordType::VerbBe).len());
-    println!("  {} Nouns:     {:>4} (Sg: {}, Pl: {})", 
-             "📚".cyan(),
-             noun_count,
-             lexicon.list_words_by_type(&WordType::NounSg).len(),
-             lexicon.list_words_by_type(&WordType::NounPl).len());
-    println!("  {} Adjectives: {:>4}", "🎨".cyan(), adj_count);
-    println!("  {} Adverbs:   {:>4}", "⚡".cyan(), adv_count);
-    println!("  {} Prepositions: {:>3}", "📍".cyan(), prep_count);
-    println!("  {} Conjunctions: {:>3}", "🔗".cyan(), conj_count);
-    println!("  {} Determiners: {:>3}", "🔍".cyan(), det_count);
-    println!("  {} Pronouns:  {:>4} (Subj: {}, Obj: {}, Sg3: {})",
-             "👤".cyan(),
-             pronoun_count,
-             lexicon.list_words_by_type(&WordType::PronounSubj).len(),
-             lexicon.list_words_by_type(&WordType::PronounObj).len(),
-             lexicon.list_words_by_type(&WordType::PronounSg3).len());
-    println!("  {} Auxiliaries: {:>3}", "⚙️".cyan(), aux_count);
-    println!("  {} Question words: {:>2}", "❓".cyan(), qword_count);
-    println!("  {} Numbers:   {:>4} (Cardinal: {}, Ordinal: {})",
-             "🔢".cyan(),
-             num_count + ord_count,
-             num_count, ord_count);
-    println!("  {}", "─────────────────────────────────────────────".dimmed());
-    println!("  {} Total patterns: {}", "📋".cyan(), lexicon.patterns.len());
-    println!("  {} Sentence patterns: {}", "📝".cyan(), lexicon.get_sentence_patterns().len());
-    println!("  {} Question patterns: {}", "❓".cyan(), lexicon.get_question_patterns().len());
-    println!("  {} Negative patterns: {}", "🚫".cyan(), lexicon.get_negative_patterns().len());
-    println!("  {} Echo patterns: {}", "🔊".cyan(), lexicon.get_echo_patterns().len());
-    println!("  {} Advanced (multi-clause): {}", "🧩".cyan(), lexicon.get_advanced_patterns().len());
-    println!("{}", "════════════════════════════════════════════════════════".cyan().dimmed());
-}
-
-fn run(lexicon: &Lexicon) {
-    let mut rl = DefaultEditor::new().unwrap();
-    let mut stats = SessionStats::new();
-    let mut settings = Settings::default();
-    let mut logger = ValidationLogger::new();
-    let validator = CliValidator::new(lexicon);
-    
-    loop {
-        let prompt = format!("{} ", "you >".green().bold());
-        let readline = rl.readline(&prompt);
-        match readline {
-            Ok(input) => {
-                let _ = rl.add_history_entry(input.as_str());
-                let input = input.trim();
-                
-                if input.is_empty() { continue; }
-                
-                match input {
-                    ":quit" | ":exit" => {
-                        if stats.total_validations > 0 {
-                            println!();
-                            stats.display();
-                        }
-                        pulse_custom("  Goodbye!", Color::Green, SoundType::Beep, 2);
-                        break;
-                    }
-                    ":help"     => print_help(),
-                    ":stats"    => {
-                        pulse_custom("📊 Showing lexicon statistics...", Color::Cyan, SoundType::Beep, 1);
-                        show_lexicon_stats(lexicon);
-                    }
-                    ":list"     => {
-                        pulse_custom("📚 Showing lexicon...", Color::Cyan, SoundType::Beep, 1);
-                        lexicon.show_lexicon();
-                    }
-                    ":patterns" => {
-                        pulse_custom("📋 Showing grammar patterns...", Color::Cyan, SoundType::Beep, 1);
-                        lexicon.show_patterns_by_purpose();
-                    }
-                    ":advanced" => {
-                        pulse_custom("🧩 Showing advanced multi-clause patterns...", Color::Cyan, SoundType::Beep, 1);
-                        let adv = lexicon.get_advanced_patterns();
-                        println!("  {} advanced multi-clause pattern(s)", adv.len().to_string().cyan());
-                        const SHOWN: usize = 40;
-                        for p in adv.iter().take(SHOWN) {
-                            let types: Vec<String> = p.types.iter().map(|t| format!("{:?}", t)).collect();
-                            println!("    {} {}", p.name.green(), types.join(" ").dimmed());
-                        }
-                        if adv.len() > SHOWN {
-                            println!("    {} … and {} more", "".dimmed(), adv.len() - SHOWN);
-                        }
-                    }
-                    ":audio"    => toggle_audio_menu(),
-                    ":speed"    => show_speed_menu(),
-                    ":session"  => stats.display(),
-                    ":clear"    => {
-                        lexicon.clear_cache();
-                        pulse_custom("🧹 Cache cleared!", Color::Green, SoundType::Beep, 1);
-                    }
-                    ":reset"    => {
-                        stats.reset();
-                        pulse_custom("📊 Session statistics reset!", Color::Green, SoundType::Beep, 1);
-                    }
-                    ":verbose"  => {
-                        settings.verbose = !settings.verbose;
-                        let status = if settings.verbose { "enabled ✅" } else { "disabled 🔇" };
-                        pulse_custom(&format!("Verbose mode {}", status), Color::Cyan, SoundType::Beep, 1);
-                    }
-                    ":export"   => {
-                        settings.auto_export = !settings.auto_export;
-                        let status = if settings.auto_export { "enabled ✅" } else { "disabled 🔇" };
-                        pulse_custom(&format!("Auto-export {}", status), Color::Cyan, SoundType::Beep, 1);
-                        if settings.auto_export {
-                            message(&format!("Results will be saved to: {}", settings.export_filename)).color(Color::Cyan).send();
-                        }
-                    }
-                    ":export-ml" => {
-                        pulse_custom("🤖 Exporting ML training data...", Color::Cyan, SoundType::Beep, 1);
-                        let ml_data = lexicon::multi_def_speech::export_for_ml();
-                        
-                        let filename = "ml_training_data.json";
-                        match std::fs::write(filename, &ml_data) {
-                            Ok(_) => {
-                                pulse_custom(&format!("✅ ML training data exported to {}", filename), Color::Green, SoundType::Success, 2);
-                                println!();
-                                println!("  📊 Data includes:");
-                                println!("     • {} multi-definition words", lexicon::multi_def_speech::MULTI_DEF_WORDS.len());
-                                println!("     • Ambiguity scores for each word");
-                                println!("     • Frequency ranks");
-                                println!("     • Semantic field annotations");
-                                println!("     • Register information");
-                                println!();
-                            }
-                            Err(e) => {
-                                pulse_custom(&format!("❌ Failed to export: {}", e), Color::Red, SoundType::Error, 2);
-                            }
-                        }
-                    }
-                    ":feature-vector" => {
-                        let parts: Vec<&str> = input.split_whitespace().collect();
-                        if parts.len() < 2 {
-                            message("Usage: :feature-vector <word>").color(Color::Yellow).send();
-                            message("Example: :feature-vector run").color(Color::Cyan).send();
-                        } else {
-                            let word = parts[1];
-                            if lexicon::multi_def_speech::is_multi_def(word) {
-                                let features = lexicon::multi_def_speech::get_feature_vector(word, None, None, lexicon);
-                                pulse_custom(&format!("Feature vector for '{}': {:?}", word, features), Color::Cyan, SoundType::Beep, 1);
-                                
-                                if let Some(entry) = lexicon::multi_def_speech::get_enriched_entry(word) {
-                                    println!();
-                                    println!("  Enriched data:");
-                                    println!("    • Ambiguity score: {:.2}", entry.ambiguity_score);
-                                    println!("    • Frequency rank: {:?}", entry.frequency_rank);
-                                    println!("    • Semantic field: {:?}", entry.semantic_field);
-                                    println!("    • Register: {:?}", entry.register);
-                                    println!("    • Possible types: {:?}", entry.types);
-                                }
-                            } else {
-                                pulse_custom(&format!("'{}' is not a multi-definition word", word), Color::Yellow, SoundType::Warning, 2);
-                            }
-                        }
-                    }
-                    ":debug-what" => {
-                        println!("\n🔍 Debugging 'what are you':");
-                        let test_words = vec!["what".to_string(), "are".to_string(), "you".to_string()];
-                        println!("  Words: {:?}", test_words);
-                        
-                        // Tag the words
-                        let tagged: Vec<WordType> = test_words.iter()
-                            .enumerate()
-                            .map(|(i, w)| {
-                                let prev = i.checked_sub(1).map(|j| test_words[j].as_str());
-                                let next = test_words.get(i + 1).map(|s| s.as_str());
-                                lexicon.get_type_with_context(w, prev, next)
-                            })
-                            .collect();
-                        println!("  Tags: {:?}", tagged);
-                        
-                        // Check what patterns match
-                        let all_matches = lexicon.match_any_pattern(&test_words);
-                        println!("  All matching patterns: {:?}", all_matches);
-                        
-                        let q_matches = lexicon.match_question_pattern(&test_words);
-                        println!("  Question patterns: {:?}", q_matches);
-                        
-                        let sentence_matches = lexicon.match_sentence_pattern(&test_words);
-                        println!("  Sentence patterns: {:?}", sentence_matches);
-                        
-                        let fragment_matches = lexicon.match_pattern_by_purpose(&test_words, PatternPurpose::Fragment);
-                        println!("  Fragment patterns: {:?}", fragment_matches);
-                        
-                        // Check specific patterns
-                        let target_patterns = ["q_what_are_you", "q_what_are_pronoun", "q_what_are_pronoun_verb"];
-                        for pat_name in target_patterns {
-                            let matches = lexicon.does_pattern_match(&test_words, pat_name);
-                            println!("  Pattern '{}' matches: {}", pat_name, matches);
-                        }
-                        
-                        // Also check patterns that start with q_what
-                        let what_patterns: Vec<&String> = lexicon.patterns.iter()
-                            .filter(|p| p.name.starts_with("q_what") && p.name.contains("are"))
-                            .map(|p| &p.name)
-                            .collect();
-                        println!("  Available 'what are' patterns: {:?}", what_patterns);
-                        println!();
-                    }
-                    ":test"     => {
-                        pulse_custom("🧪 Running validation tests...", Color::Cyan, SoundType::Beep, 1);
-                        run_tests(lexicon);
-                    }
-                    ":log" => {
-                        println!();
-                        println!("{}", "════════════════════════════════════════════════════════".cyan());
-                        println!("{}", "                     LOG COMMANDS".cyan().bold());
-                        println!("{}", "════════════════════════════════════════════════════════".cyan());
-                        println!();
-                        println!("  {} :log on       — enable logging", "▶".green());
-                        println!("  {} :log off      — disable logging", "▶".green());
-                        println!("  {} :log summary  — show session stats", "▶".green());
-                        println!("  {} :log dir      — set log directory", "▶".green());
-                        println!();
-                        println!("  📁 Log files use format: YYYY-DD-MM_month.md");
-                        println!("     Example: 2024-15-01_January.md");
-                        println!();
-                        println!("{}", "════════════════════════════════════════════════════════".cyan());
-                        println!();
-                    }
-                    ":log on" => {
-                        logger.enable();
-                    }
-                    ":log off" => {
-                        logger.disable();
-                    }
-                    ":log summary" => {
-                        logger.show_summary();
-                    }
-                    cmd if cmd.starts_with(":log dir") => {
-                        let parts: Vec<&str> = input.split_whitespace().collect();
-                        if parts.len() < 3 {
-                            message("Usage: :log dir <directory>").color(Color::Yellow).send();
-                            message("Example: :log dir ./my_logs").color(Color::Cyan).send();
-                        } else {
-                            logger.set_directory(parts[2]);
-                        }
-                    }
-                    cmd if cmd.starts_with(":batch") => {
-                        let parts: Vec<&str> = input.split_whitespace().collect();
-                        if parts.len() < 2 {
-                            message("Usage: :batch <filename> - Validate sentences from a file")
-                                .color(Color::Yellow)
-                                .send();
-                            message("Example: :batch tests.txt")
-                                .color(Color::Cyan)
-                                .send();
-                        } else {
-                            batch_validate(&validator, parts[1], &mut stats, &settings, &mut logger);
-                        }
-                    }
-                    cmd if cmd.starts_with(":read") => {
-                        let parts: Vec<&str> = input.split_whitespace().collect();
-                        if parts.len() < 2 {
-                            message("Usage: :read <file.md | directory> - Validate prose from Markdown")
-                                .color(Color::Yellow)
-                                .send();
-                            message("Example: :read history_files/.../bio.md")
-                                .color(Color::Cyan)
-                                .send();
-                        } else {
-                            read_markdown(&validator, parts[1], &mut stats, &mut logger);
-                        }
-                    }
-                    cmd if cmd.starts_with(":suggest") => {
-                        let parts: Vec<&str> = input.split_whitespace().collect();
-                        if parts.len() < 2 {
-                            message("Usage: :suggest <word> - Get spelling suggestions for a word")
-                                .color(Color::Yellow)
-                                .send();
-                            message("Example: :suggest recieve")
-                                .color(Color::Cyan)
-                                .send();
-                        } else {
-                            let word = parts[1];
-                            let suggestions = lexicon.suggest_corrections(word);
-                            if suggestions.is_empty() {
-                                pulse_custom(&format!("No suggestions for '{}'", word), Color::Yellow, SoundType::Warning, 2);
-                            } else {
-                                pulse_custom(&format!("Suggestions for '{}': {:?}", word, suggestions), Color::Cyan, SoundType::Beep, 1);
-                            }
-                        }
-                    }
-                    cmd if cmd == ":calc" || cmd.starts_with(":calc ") => {
-                        let expr = input[":calc".len()..].trim();
-                        if expr.is_empty() {
-                            print_calc_help();
-                        } else {
-                            match lexicon_grammaticae::math::calc::evaluate(expr) {
-                                Ok(out) => pulse_custom(
-                                    &format!("  = {}", out),
-                                    Color::Green,
-                                    SoundType::Success,
-                                    1,
-                                ),
-                                Err(e) => pulse_custom(
-                                    &format!("  calc error: {}", e),
-                                    Color::Red,
-                                    SoundType::Error,
-                                    1,
-                                ),
-                            }
-                        }
-                    }
-                    cmd if cmd == ":particle" || cmd == ":particles"
-                        || cmd.starts_with(":particle ") || cmd.starts_with(":particles ") =>
-                    {
-                        let arg = input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
-                        show_particle(&arg);
-                    }
-                    cmd if cmd == ":element" || cmd == ":elements"
-                        || cmd.starts_with(":element ") || cmd.starts_with(":elements ") =>
-                    {
-                        let arg = input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
-                        show_element(&arg);
-                    }
-                    cmd if cmd == ":function" || cmd == ":functions"
-                        || cmd.starts_with(":function ") || cmd.starts_with(":functions ") =>
-                    {
-                        let arg = input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ");
-                        show_function(&arg);
-                    }
-                    ":->console" => {
-                        pulse_custom("🎮 Entering console mode...", Color::Cyan, SoundType::Beep, 1);
-                        let mut console = Console::new();
-                        console.start();
-                        pulse_custom("🎮 Returned to grammar shell", Color::Cyan, SoundType::Beep, 1);
-                    }
-                    cmd if cmd.starts_with(":thesaurus") || cmd.starts_with(":define")
-                        || cmd.starts_with(":syn") || cmd.starts_with(":ant") =>
-                    {
-                        let parts: Vec<&str> = input.split_whitespace().collect();
-                        if parts.len() < 2 {
-                            message(&format!("Usage: {} <word>", parts[0])).color(Color::Yellow).send();
-                            message("Example: :thesaurus happy").color(Color::Cyan).send();
-                        } else {
-                            show_thesaurus(lexicon, parts[0], parts[1]);
-                        }
-                    }
-                    _           => {
-                        validate_input(&validator, input, &mut stats, &mut logger);
-                    }
-                }
-            }
-            Err(_) => break,
+    // A damaged or missing store must not stop the REPL starting — see the
+    // robustness note in memory/store.rs. Report and carry on with an empty one.
+    let mut mind = match Mind::load(&store) {
+        Ok(m) => m,
+        Err(e) => {
+            println!("{}", format!("(couldn't read {store}: {e} — starting empty)").yellow());
+            Mind::new()
         }
-    }
-}
+    };
+    let mut ctx = Context::new();
 
-/// Validate a line of input that may contain more than one sentence. The input
-/// is split on terminal punctuation and each sentence is validated, logged and
-/// recorded independently; a single-sentence input behaves exactly as before.
-/// Multi-sentence input gets a per-sentence header so the feedback blocks stay
-/// readable.
-fn validate_input(
-    validator: &CliValidator,
-    input: &str,
-    stats: &mut SessionStats,
-    logger: &mut ValidationLogger,
-) {
-    let sentences = split_sentences(input);
-    let multi = sentences.len() > 1;
-    for (i, sentence) in sentences.iter().enumerate() {
-        if multi {
+    // Missing or unreadable weights are not fatal either: the REPL falls back to
+    // the pure rule-based path, which is what the default build runs anyway.
+    #[cfg(feature = "ml")]
+    let understander = match Understander::load(&lexicon, &validator) {
+        Some(u) => {
+            println!("{}", "(dialogue-act model loaded — I'll show what I take each turn to be)".dimmed());
+            Some(u)
+        }
+        None => {
             println!(
                 "{}",
-                format!("── sentence {}/{}: {}", i + 1, sentences.len(), sentence)
-                    .cyan()
-                    .bold()
+                format!(
+                    "(no dialogue-act weights at {}.postcard — train with `cargo run --release --example convo --features ml`)",
+                    convo::MODEL_PATH
+                )
+                .yellow()
             );
+            None
         }
-        let result = validator.validate_and_print(sentence);
-        logger.log_validation_result(sentence, &result);
-        let duration = std::time::Instant::now().elapsed().as_millis();
-        stats.record(result, duration);
-    }
-}
+    };
 
-fn batch_validate(validator: &CliValidator, filename: &str, stats: &mut SessionStats, settings: &Settings, logger: &mut ValidationLogger) {
-    match std::fs::read_to_string(filename) {
-        Ok(content) => {
-            println!();
-            pulse_custom(&format!("📄 Processing batch file: {}", filename), Color::Cyan, SoundType::Beep, 1);
-            println!();
-            
-            // A line may itself hold several sentences; flatten every line into
-            // its constituent sentences so each is validated on its own.
-            let sentences: Vec<String> = content.lines()
-                .filter(|l| !l.trim().is_empty())
-                .flat_map(split_sentences)
-                .collect();
+    let remembered = mind.memory().len();
+    println!(
+        "{}",
+        match remembered {
+            0 => "(memory empty — anything you teach me will be here next time)".dimmed(),
+            1 => "(1 fact remembered from last time)".dimmed(),
+            n => format!("({n} facts remembered from last time)").dimmed(),
+        }
+    );
 
-            println!("  Found {} sentences to validate", sentences.len());
-            println!();
+    println!();
+    println!("┌───────────────────────────────────────────────────────┐");
+    println!("│  Lexi — I check grammar, remember what you teach me,  │");
+    println!("│  reason about it, and plan how I'd find things out    │");
+    println!("│  :facts · :sense · :know · :element · :particle       │");
+    println!("│  :save · :help  ·  quit to leave                      │");
+    println!("└───────────────────────────────────────────────────────┘");
+    println!();
 
-            for (i, sentence) in sentences.iter().enumerate() {
-                print!("  [{:>2}/{}] ", i + 1, sentences.len());
-                let result = validator.validate_and_print(sentence);
-                logger.log_validation_result(sentence, &result);
-                let duration = std::time::Instant::now().elapsed().as_millis();
-                stats.record(result, duration);
-                sleep(Duration::from_millis(300));
+    let stdin = io::stdin();
+    let mut stdout = io::stdout();
+
+    loop {
+        print!("{} ", "you  >".green().bold());
+        let _ = stdout.flush();
+
+        let mut line = String::new();
+        match stdin.lock().read_line(&mut line) {
+            Ok(0) => break, // EOF (Ctrl-D) — still saves, see below.
+            Ok(_) => {}
+            Err(_) => break,
+        }
+        let input = line.trim();
+        if input.is_empty() {
+            continue;
+        }
+        if matches!(input.to_lowercase().as_str(), "quit" | "exit" | ":quit" | ":q") {
+            print_reply("Goodbye — I'll remember this next time.");
+            break;
+        }
+
+        // ":sense <sentence>" carries an argument, so it is matched by prefix
+        // before the bare commands below.
+        if let Some(rest) = input.strip_prefix(":sense") {
+            let sentence = rest.trim();
+            if sentence.is_empty() {
+                println!("{}", "  usage: :sense <sentence>".dimmed());
+                println!();
+            } else {
+                report_sense(&validator, sentence);
             }
-            
+            continue;
+        }
+
+        // ":know <concept>" — the knowledge layer laid bare, the way :sense
+        // exposes the semantic stage.
+        if let Some(rest) = input.strip_prefix(":know") {
+            let concept = rest.trim();
+            if concept.is_empty() {
+                println!("{}", "  usage: :know <concept>".dimmed());
+                println!();
+            } else {
+                report_knowledge(&mind, concept);
+            }
+            continue;
+        }
+
+        // ":act <utterance>" — inspect the classifier directly, the way :sense
+        // exposes the semantic stage. Present only when the model is compiled in.
+        #[cfg(feature = "ml")]
+        if let Some(rest) = input.strip_prefix(":act") {
+            let utterance = rest.trim();
+            if utterance.is_empty() {
+                println!("{}", "  usage: :act <utterance>".dimmed());
+            } else {
+                match understander.as_ref() {
+                    Some(u) => println!(
+                        "  {} {}",
+                        "act:".bold(),
+                        convo::guard::describe(u.understand(&validator, utterance)).cyan()
+                    ),
+                    None => println!("{}", "  (no dialogue-act weights loaded)".dimmed()),
+                }
+            }
             println!();
-            pulse_custom("✅ Batch validation complete!", Color::Green, SoundType::Success, 2);
-            stats.display();
+            continue;
         }
-        Err(e) => {
-            pulse_custom(&format!("Error reading file: {}", e), Color::Red, SoundType::Error, 2);
+
+        // Commands are dispatched BEFORE the conversational pipeline: ":facts"
+        // is not a sentence, and letting the classifier see it would get it
+        // answered as one.
+        match input.to_lowercase().as_str() {
+            ":facts" => {
+                let facts = mind.memory().facts();
+                if facts.is_empty() {
+                    println!("{}", "(nothing remembered yet)".dimmed());
+                } else {
+                    for f in facts {
+                        println!("  {}", phrase_fact(f).cyan());
+                    }
+                }
+                println!();
+                continue;
+            }
+            ":save" => {
+                report_save(&mind, &store);
+                continue;
+            }
+            ":help" => {
+                print_help();
+                continue;
+            }
+            // Structured browsers over the science knowledge base. `answer`
+            // already fields science questions in prose ("what is a muon?");
+            // these are the list/detail view of the same data, and they came
+            // over from the grammar shell when it moved to the engine crate.
+            cmd if cmd == ":particle"
+                || cmd == ":particles"
+                || cmd.starts_with(":particle ")
+                || cmd.starts_with(":particles ") =>
+            {
+                show_particle(&arg_after(input));
+                continue;
+            }
+            cmd if cmd == ":element"
+                || cmd == ":elements"
+                || cmd.starts_with(":element ")
+                || cmd.starts_with(":elements ") =>
+            {
+                show_element(&arg_after(input));
+                continue;
+            }
+            _ => {}
         }
+
+        // The net reads the turn, but the rule-based pipeline still answers it
+        // first — see `Understander` for why the neural verdict may only replace
+        // a last-resort reply.
+        #[cfg(feature = "ml")]
+        let understanding = understander.as_ref().map(|u| u.understand(&validator, input));
+
+        #[allow(unused_mut)]
+        let mut reply = reply_with_mind(&mut ctx, &mut mind, &lexicon, &validator, input);
+
+        #[cfg(feature = "ml")]
+        let mut from_net = false;
+        #[cfg(feature = "ml")]
+        if let (Some(u), Some(verdict)) = (understander.as_ref(), understanding) {
+            if is_grammar_feedback(&reply) {
+                if let Some(better) = u.social_reply(verdict) {
+                    reply = better.to_string();
+                    from_net = true;
+                }
+            }
+        }
+
+        #[cfg(feature = "ml")]
+        if let Some(verdict) = understanding {
+            let note = convo::guard::describe(verdict);
+            let note = if from_net {
+                format!("  [convo: {} → reply]", note.trim_end())
+            } else {
+                format!("  [convo: {}]", note.trim_end())
+            };
+            println!("{}", note.dimmed());
+        }
+
+        print_reply(&reply);
+    }
+
+    // Save on the way out, including on EOF, so a piped session persists too.
+    report_save(&mind, &store);
+}
+
+// ---------------------------------------------------------------------------
+// The dialogue-act model behind Lexi (ml builds only).
+// ---------------------------------------------------------------------------
+
+/// The replies the rule-based pipeline produces when NOTHING in it recognised
+/// the turn: every knowledge base missed, memory had no cue, no reflection fired,
+/// and all that is left to say is a remark about the grammar. They are the
+/// complete terminal set of `answer::reply_in_context` (see `acknowledge` and the
+/// `ValidationResult::Error` arm) and are fully deterministic.
+///
+/// This set is the seam the net plugs into. Because a substantive turn — a fact
+/// learned, a question answered, a chain of reasoning, a definition, a memory
+/// recall, a sense objection — NEVER produces one of these strings, keying the
+/// neural override on them means it cannot hijack anything the engine already
+/// handles. It only fills the silence.
+///
+/// One terminal reply is deliberately EXCLUDED: the `Warning` case, "I follow,
+/// though some words are unfamiliar." That verdict means the lexicon did not
+/// recognise some of the words, which is precisely when the classifier is
+/// extrapolating off its vocabulary and its confidence stops meaning anything —
+/// "asdf qwerty zxcv" came back `affirm` at 97.7%, comfortably clearing both
+/// guards, and overrode a correct reply with "Got it." Leaving the Warning reply
+/// in place keeps the engine's own honest answer for such turns. A genuine social
+/// formula is built from ordinary words and validates as `Valid` or `Error`, so
+/// nothing worth catching is lost.
+#[cfg(feature = "ml")]
+const GRAMMAR_FEEDBACK: [&str; 5] = [
+    "Noted — a valid statement.",
+    "That's a well-formed question.",
+    "A valid exclamation!",
+    "Understood.",
+    "Hmm — that doesn't parse as a grammatical sentence. Try rephrasing it?",
+];
+
+#[cfg(feature = "ml")]
+fn is_grammar_feedback(reply: &str) -> bool {
+    GRAMMAR_FEEDBACK.contains(&reply)
+}
+
+/// One canonical utterance per SOCIAL act — a turn the hand-written matcher in
+/// `answer::conversation` is guaranteed to recognise. Running each through
+/// `answer::reply` at start-up gives the net the engine's OWN wording for that
+/// act, so the two paths can never drift apart, and no reply text is duplicated
+/// here.
+///
+/// `Question` and `Statement` are deliberately absent: those turns belong to the
+/// knowledge/learning pipeline, which does far more with them than an act label
+/// could, so the net always defers on them.
+#[cfg(feature = "ml")]
+const SOCIAL_EXEMPLARS: [(convo::Act, &str); 8] = [
+    (convo::Act::Greeting, "hello"),
+    (convo::Act::Farewell, "bye"),
+    (convo::Act::Thanks, "thanks"),
+    (convo::Act::Wellbeing, "how are you"),
+    (convo::Act::Identity, "who are you"),
+    (convo::Act::Capability, "what can you do"),
+    (convo::Act::Affirm, "yes"),
+    (convo::Act::Negate, "no"),
+];
+
+/// Ask the ENGINE for its own reply to each act's exemplar. Split out from
+/// `Understander::load` so the table can be tested without trained weights: if an
+/// exemplar ever stops matching the rule-based matcher, the net would start
+/// echoing grammar feedback instead of a social reply, and the integration would
+/// go quietly useless rather than fail loudly.
+#[cfg(feature = "ml")]
+fn canonical_replies(lexicon: &Lexicon, validator: &Validator) -> Vec<(convo::Act, String)> {
+    SOCIAL_EXEMPLARS
+        .iter()
+        .map(|(act, exemplar)| {
+            (*act, lexi::answer::reply(lexicon, validator, exemplar))
+        })
+        .collect()
+}
+
+/// The trained dialogue-act classifier, plus the canonical reply for each social
+/// act it can report.
+///
+/// What it buys Lexi: `answer::conversation::respond` recognises small talk by
+/// fixed keyword sets, so anything phrased outside them ("much obliged", "top of
+/// the morning to you") falls through and gets answered with a remark about its
+/// grammar. The net generalises past the keyword lists, and `convo::guard`
+/// abstains when it is not confident — so a miss costs nothing and returns the
+/// turn to the rule-based reply.
+#[cfg(feature = "ml")]
+struct Understander {
+    model: convo::train::InferModel,
+    replies: Vec<(convo::Act, String)>,
+}
+
+#[cfg(feature = "ml")]
+impl Understander {
+    /// Load the trained weights, or None when they are absent/unreadable.
+    fn load(lexicon: &Lexicon, validator: &Validator) -> Option<Self> {
+        let model = convo::train::load(convo::MODEL_PATH, convo::features::FEATURE_DIM)?;
+        Some(Self { model, replies: canonical_replies(lexicon, validator) })
+    }
+
+    fn understand(&self, validator: &Validator, input: &str) -> convo::guard::Understanding {
+        convo::guard::understand(&self.model, validator, input)
+    }
+
+    /// The canonical reply for a CONFIDENT social act, or None — which covers an
+    /// uncertain/empty verdict and the two content-bearing acts alike.
+    fn social_reply(&self, verdict: convo::guard::Understanding) -> Option<&str> {
+        let act = verdict.confident_act()?;
+        self.replies
+            .iter()
+            .find(|(a, _)| *a == act)
+            .map(|(_, reply)| reply.as_str())
     }
 }
 
-/// Read a Markdown file (or every `*.md` under a directory), strip it down to
-/// plain prose, split it into sentences, and validate each one — letting the
-/// shell ingest Markdown corpora (e.g. the `.mdeb` history files) directly. The
-/// heavy lifting lives in the `markdown` module; here we just drive it and feed
-/// the extracted sentences through the same validator the prompt uses.
-fn read_markdown(
-    validator: &CliValidator,
-    path: &str,
-    stats: &mut SessionStats,
-    logger: &mut ValidationLogger,
-) {
-    let p = std::path::Path::new(path);
-    if !p.exists() {
-        pulse_custom(&format!("Path not found: {}", path), Color::Red, SoundType::Error, 2);
+fn print_reply(reply: &str) {
+    println!("{} {}", "lexi >".magenta().bold(), reply.cyan().bold());
+    println!();
+}
+
+/// Show both verdicts for a sentence separately: grammar first, then sense.
+/// They are independent stages — a sentence can parse perfectly and still be
+/// nonsense — and seeing them apart is the point of the command.
+fn report_sense(validator: &Validator, sentence: &str) {
+    let details = validator.validate(sentence);
+    let grammar = match details.result {
+        ValidationResult::Valid => "valid".green(),
+        ValidationResult::Warning => "valid, with unfamiliar words".yellow(),
+        ValidationResult::Error => "doesn't parse".red(),
+    };
+    println!("  {} {}", "grammar:".bold(), grammar);
+
+    match &details.sense {
+        // The checker is precision-first, so "no opinion" is its usual answer
+        // and must not be dressed up as approval.
+        None => println!("  {} {}", "sense:  ".bold(), "no opinion".dimmed()),
+        Some(s) if s.plausible => println!("  {} {}", "sense:  ".bold(), "plausible".green()),
+        Some(s) => {
+            println!("  {} {}", "sense:  ".bold(), "implausible".red());
+            for v in &s.violations {
+                println!("    {} {}", "·".dimmed(), v.yellow());
+            }
+        }
+    }
+    println!();
+}
+
+fn report_save(mind: &Mind, store: &str) {
+    match mind.save(store) {
+        Ok(()) => println!(
+            "{}",
+            format!("(saved {} fact(s) to {store})", mind.memory().len()).dimmed()
+        ),
+        Err(e) => println!("{}", format!("(couldn't save to {store}: {e})").yellow()),
+    }
+}
+
+/// Everything the knowledge layer holds about one concept, in the shape the
+/// reasoner actually stores it.
+///
+/// This is the counterpart to `:sense`: that exposes the semantic stage, this
+/// exposes the taxonomy the reasoner works over — and for the same reason.
+/// Reasoning replies carry their derivation, but only for the ONE question asked;
+/// when an answer looks wrong, what you need to see is the knowledge behind it.
+/// So each property is printed WITH THE ANCESTOR IT COMES FROM, which is usually
+/// where the fault is: a property stated too high in the hierarchy is invisible
+/// in a reply and obvious here.
+///
+/// The graph is `mind`'s, not a fresh one, so facts taught this session appear
+/// too — the point is to show what Lexi is reasoning from right now.
+fn report_knowledge(mind: &Mind, concept: &str) {
+    let c = concept.trim().to_lowercase();
+    let reasoner = mind.reasoner();
+    let graph = mind.graph();
+
+    let ancestors = graph.ancestors(&c);
+    if ancestors.is_empty() && reasoner.properties(&c).is_empty() && !graph.knows(&c) {
+        println!("  {}", format!("I don't know anything about {c}.").dimmed());
+        println!();
         return;
     }
 
-    // One file → one document; a directory → every *.md beneath it.
-    let docs: Vec<(String, markdown::Document)> = if p.is_dir() {
-        match markdown::read_dir(p) {
-            Ok(list) => list
-                .into_iter()
-                .map(|(path, doc)| (path.display().to_string(), doc))
-                .collect(),
-            Err(e) => {
-                pulse_custom(&format!("Error reading directory: {}", e), Color::Red, SoundType::Error, 2);
-                return;
-            }
-        }
-    } else {
-        match markdown::read_file(p) {
-            Ok(doc) => vec![(path.to_string(), doc)],
-            Err(e) => {
-                pulse_custom(&format!("Error reading file: {}", e), Color::Red, SoundType::Error, 2);
-                return;
-            }
-        }
-    };
+    match reasoner.describe(&c) {
+        Some(text) => println!("  {} {}", "is:      ".bold(), text.cyan()),
+        None => println!("  {} {}", "is:      ".bold(), "nothing recorded".dimmed()),
+    }
 
-    println!();
-    pulse_custom(&format!("📖 Reading Markdown: {}", path), Color::Cyan, SoundType::Beep, 1);
-    println!();
+    // Each property with its SOURCE — the whole point of the command.
+    let props = reasoner.properties(&c);
+    if !props.is_empty() {
+        println!("  {}", "props:".bold());
+        for p in props.iter().take(12) {
+            let from = if p.direct {
+                "stated directly".to_string()
+            } else {
+                format!("inherited from {}", p.from)
+            };
+            println!("    {} {:<20} {}", "·".dimmed(), p.property.cyan(), from.dimmed());
+        }
+    }
 
-    for (label, doc) in &docs {
-        if docs.len() > 1 {
-            println!("{}", format!("── {}", label).cyan().bold());
-        }
-        if let Some(title) = &doc.title {
-            println!("  {} {}", "Title:".cyan(), title);
-        }
-        if !doc.tags.is_empty() {
-            println!("  {} {}", "Tags:".cyan(), doc.tags.join(", "));
-        }
-        println!(
-            "  {} {} sentence(s), {} word(s)",
-            "📄".cyan(),
-            doc.sentences.len(),
-            doc.word_count()
+    let parts = reasoner.parts(&c);
+    if !parts.is_empty() {
+        println!("  {} {}", "parts:   ".bold(), parts.join(", ").cyan());
+    }
+    let wholes = graph.wholes_of(&c);
+    if !wholes.is_empty() {
+        println!("  {} {}", "part of: ".bold(), wholes.join(", ").cyan());
+    }
+    let synonyms = graph.synonyms(&c);
+    if !synonyms.is_empty() {
+        println!("  {} {}", "same as: ".bold(), synonyms.join(", ").cyan());
+    }
+
+    // What it CANNOT be. This is the newest and least obvious part of the
+    // knowledge base, and the easiest to get wrong, so it is worth showing.
+    let excluded: Vec<String> = ["animal", "plant", "artifact", "vehicle", "substance", "emotion"]
+        .iter()
+        .filter_map(|cat| graph.disjoint(&c, cat).map(|_| (*cat).to_string()))
+        .collect();
+    if !excluded.is_empty() {
+        println!("  {} {}", "not a:   ".bold(), excluded.join(", ").yellow());
+    }
+    println!();
+}
+
+fn print_help() {
+    println!("{}", "  Things I understand:".bold());
+    for (example, what) in [
+        ("The cat sat on the mat.", "any sentence — I'll check its grammar"),
+        ("A gizmo is a dog.", "just tell me — plain statements teach me too"),
+        ("Gizmos are friendly.", "plural statements work"),
+        ("remember that a gizmo is a dog", "or say it explicitly"),
+        ("is a gizmo an animal?", "I'll reason, and show my working"),
+        ("are dogs animals?", "plurals work too"),
+        ("is a dog a vehicle?", "I can say NO, and why — not just 'don't know'"),
+        ("is a dog warm-blooded?", "properties, inherited from what it is"),
+        ("is a wheel part of a car?", "part-whole, composed with the hierarchy"),
+        ("what kind of thing is a dog?", "where it sits, and what follows"),
+        ("what is a car made of?", "its parts"),
+        ("what do a dog and a cat have in common?", "I'll generalise"),
+        ("how are a wheel and a vehicle related?", "I'll trace the connection"),
+        ("how would you find out about a gizmo?", "I'll plan a route"),
+        ("what do you know about gizmo?", "I'll recall"),
+        ("forget about gizmo", "I'll drop it, and stop inferring from it"),
+        ("my name is Joey", "I'll remember you"),
+        (":sense The rock sleeps.", "grammar and sense, judged separately"),
+        (":know dog", "everything I hold about a concept, with sources"),
+        (":element iron", "browse the periodic table (bare :element summarises)"),
+        (":particle muon", "browse the particle ontology (bare :particle lists)"),
+    ] {
+        println!("    {:<42} {}", example.cyan(), what.dimmed());
+    }
+    #[cfg(feature = "ml")]
+    println!(
+        "    {:<42} {}",
+        ":act much obliged".cyan(),
+        "what I take a turn to BE (dialogue-act model)".dimmed()
+    );
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// Tests for the override POLICY. Everything here is `ml`-only, so they run under
+// `cargo test --release --features ml`; a default `cargo test` builds an empty
+// harness for this example, exactly as it did before the net was wired in.
+// ---------------------------------------------------------------------------
+#[cfg(all(test, feature = "ml"))]
+mod tests {
+    use super::*;
+
+    /// The regression guard for a real over-acceptance bug: "asdf qwerty zxcv"
+    /// classified `affirm` at 97.7%, cleared both of `convo::guard`'s thresholds,
+    /// and replaced a correct reply with "Got it.". Unknown words mean the model is
+    /// off its vocabulary, so the Warning verdict must stay ineligible.
+    #[test]
+    fn unfamiliar_word_verdict_is_never_overridden() {
+        assert!(
+            !is_grammar_feedback("I follow, though some words are unfamiliar."),
+            "the unfamiliar-words verdict must not be override-eligible — the \
+             classifier is unreliable exactly when the lexicon is"
         );
-        println!();
-
-        for (i, sentence) in doc.sentences.iter().enumerate() {
-            print!("  [{:>3}/{}] ", i + 1, doc.sentences.len());
-            let result = validator.validate_and_print(sentence);
-            // When logging is on, valid sentences stay visible to the user but are
-            // neither logged nor tallied, so the log/stats focus on prose that
-            // needs attention.
-            if logger.is_enabled() && matches!(result, ValidationResult::Valid) {
-                continue;
-            }
-            logger.log_validation_result(sentence, &result);
-            let duration = std::time::Instant::now().elapsed().as_millis();
-            stats.record(result, duration);
-        }
-        println!();
     }
 
-    pulse_custom("✅ Markdown read complete!", Color::Green, SoundType::Success, 2);
-    stats.display();
-}
-
-fn run_tests(lexicon: &Lexicon) {
-    let validator = CliValidator::new(lexicon);
-    
-    let test_sentences = vec![
-        ("The cat sleeps.", true),
-        ("The cats sleep.", true),
-        ("She runs quickly.", true),
-        ("She run quickly.", false),
-        ("He is happy.", true),
-        ("He are happy.", false),
-        ("They are running.", true),
-        ("They is running.", false),
-        ("I am a doctor.", true),
-        ("Me am a doctor.", false),
-        ("What am I?", true),
-        ("What am I", true),
-        ("What are you?", true),
-        ("What are you", true),
-        ("Where is the station?", true),
-        ("Where the station is?", false),
-        ("I have two cats.", true),
-        ("I have one cat.", true),
-        ("I have one cats.", false),
-        ("I have two cat.", false),
-        ("She ate three apples.", true),
-        ("He is first in line.", true),
-        ("Give me half of the pizza.", true),
-        ("Hello", true),
-        ("Hi", true),
-        ("Yes", true),
-        ("No", true),
-        ("Why?", true),
-        ("Where?", true),
-        ("Who?", true),
-    ];
-    
-    println!();
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!("{}", "                    TEST RESULTS".cyan().bold());
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!();
-    
-    let mut passed = 0;
-    let mut failed = 0;
-    
-    for (sentence, expected_valid) in test_sentences {
-        let is_valid = validator.is_valid(sentence);
-        let passed_test = is_valid == expected_valid;
-        
-        if passed_test {
-            passed += 1;
-            println!("  {} {} {}", "✓".green(), sentence, "✓".green());
-        } else {
-            failed += 1;
-            println!("  {} {} {} (expected: {})", "✗".red(), sentence, "✗".red(), 
-                if expected_valid { "valid" } else { "invalid" });
+    /// The net must never touch content-bearing turns: those belong to the
+    /// knowledge and learning pipeline, which does far more with them.
+    #[test]
+    fn content_acts_have_no_canned_reply() {
+        for act in [convo::Act::Question, convo::Act::Statement] {
+            assert!(
+                !SOCIAL_EXEMPLARS.iter().any(|(a, _)| *a == act),
+                "{} must have no exemplar, so the net always defers on it",
+                convo::act_name(act)
+            );
         }
     }
-    
-    println!();
-    println!("  {} Passed: {} / {}", "✓".green(), passed, passed + failed);
-    println!("  {} Failed: {} / {}", "✗".red(), failed, passed + failed);
-    println!("  {} Success rate: {:.1}%", "📊".cyan(), (passed as f64 / (passed + failed) as f64) * 100.0);
-    println!();
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!();
-}
 
-// Helper trait for logger
-trait ValidationLoggerExt {
-    fn log_validation_result(&mut self, sentence: &str, result: &ValidationResult);
-}
+    /// An uncertain or empty verdict yields no reply, so a miss costs nothing and
+    /// the rule-based answer stands.
+    #[test]
+    fn abstention_yields_no_reply() {
+        let uncertain = convo::guard::Understanding::Uncertain {
+            best: convo::Act::Greeting,
+            confidence: 0.99,
+        };
+        assert!(uncertain.confident_act().is_none());
+        assert!(convo::guard::Understanding::Empty.confident_act().is_none());
+    }
 
-impl ValidationLoggerExt for ValidationLogger {
-    fn log_validation_result(&mut self, sentence: &str, result: &ValidationResult) {
-        match result {
-            ValidationResult::Valid => self.log_valid(sentence),
-            ValidationResult::Error => self.log_invalid(sentence),
-            ValidationResult::Warning => self.log_warning(sentence),
+    /// Every exemplar must still reach the rule-based small-talk matcher. A reply
+    /// that came back as grammar feedback would mean the exemplar no longer
+    /// matches — the failure mode this table is most likely to hit as
+    /// `answer::conversation` evolves.
+    #[test]
+    fn every_exemplar_still_draws_a_social_reply() {
+        let mut lexicon = Lexicon::new();
+        lexicon.load_all();
+        init_patterns(&mut lexicon);
+        let validator = Validator::new(&lexicon);
+
+        for (act, reply) in canonical_replies(&lexicon, &validator) {
+            assert!(
+                !reply.trim().is_empty(),
+                "{} produced an empty reply",
+                convo::act_name(act)
+            );
+            assert!(
+                !is_grammar_feedback(&reply),
+                "the exemplar for {} no longer matches the small-talk matcher \
+                 (got grammar feedback: {reply:?})",
+                convo::act_name(act)
+            );
         }
     }
 }
 
-/// Render dictionary/thesaurus output for a word. `command` selects which facet
-/// to show: `:define` → definitions only, `:syn` → synonyms only, `:ant` →
-/// antonyms only, `:thesaurus` → everything.
-fn show_thesaurus(lexicon: &Lexicon, command: &str, word: &str) {
-    let entry = match lexicon.thesaurus(word) {
-        Some(e) => e,
-        None => {
-            pulse_custom(&format!("No dictionary/thesaurus entry for '{}'", word),
-                Color::Yellow, SoundType::Warning, 2);
-            let suggestions = lexicon.suggest_corrections(word);
-            if !suggestions.is_empty() {
-                message(&format!("Did you mean: {}?", suggestions.join(", ")))
-                    .color(Color::Cyan).send();
-            }
-            return;
-        }
-    };
-
-    let show_defs = matches!(command, ":define" | ":thesaurus");
-    let show_syn  = matches!(command, ":syn" | ":thesaurus");
-    let show_ant  = matches!(command, ":ant" | ":thesaurus");
-
-    println!();
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!("  {} {}", "📖".cyan(), word.bold());
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-
-    if show_defs {
-        let defs = entry.definitions();
-        if defs.is_empty() {
-            println!("  {}", "(no definition on file)".dimmed());
-        } else {
-            for (pos, def) in defs {
-                let pos_label = format!("{:?}", pos).to_lowercase();
-                println!("  {} {}", format!("({})", pos_label).magenta(), def);
-            }
-        }
-    }
-
-    if show_syn {
-        let syns = entry.synonyms();
-        if syns.is_empty() {
-            println!("  {} {}", "Synonyms:".green().bold(), "—".dimmed());
-        } else {
-            println!("  {} {}", "Synonyms:".green().bold(), syns.join(", "));
-        }
-    }
-
-    if show_ant {
-        let ants = entry.antonyms();
-        if ants.is_empty() {
-            println!("  {} {}", "Antonyms:".red().bold(), "—".dimmed());
-        } else {
-            println!("  {} {}", "Antonyms:".red().bold(), ants.join(", "));
-        }
-    }
-
-    if command == ":thesaurus" {
-        if !entry.hypernyms.is_empty() {
-            println!("  {} {}", "Broader:".cyan().bold(), entry.hypernyms.join(", "));
-        }
-        // Full ancestor chain to the taxonomy root, shown when it goes deeper
-        // than the immediate parents (e.g. dog → mammal → animal → organism).
-        if entry.ancestors.len() > entry.hypernyms.len() {
-            let chain = std::iter::once(entry.word.clone())
-                .chain(entry.ancestors.iter().cloned())
-                .collect::<Vec<_>>()
-                .join(" → ");
-            println!("  {} {}", "Ancestry:".cyan().bold(), chain);
-        }
-        if !entry.hyponyms.is_empty() {
-            println!("  {} {}", "Kinds:".cyan().bold(), entry.hyponyms.join(", "));
-        }
-        if !entry.part_of.is_empty() {
-            println!("  {} {}", "Part of:".magenta().bold(), entry.part_of.join(", "));
-        }
-        if !entry.parts.is_empty() {
-            println!("  {} {}", "Parts:".magenta().bold(), entry.parts.join(", "));
-        }
-        if !entry.related.is_empty() {
-            println!("  {} {}", "Related:".blue().bold(), entry.related.join(", "));
-        }
-    }
-
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!();
+/// The argument after a `:command`, joined back together — `":element  iron"`
+/// gives `"iron"`, and a bare command gives `""`.
+fn arg_after(input: &str) -> String {
+    input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ")
 }
 
-fn print_calc_help() {
-    println!();
-    println!("{}", "──────────────────  :calc  ──────────────────".cyan());
-    message("Algebraic calculator & calculus engine. Usage: :calc <expression>").send();
-    println!();
-    println!("  {}  :calc 2*(3+4)                 → 14", "▶".green());
-    println!("  {}  :calc x + 2x + 1              → 3*x + 1", "▶".green());
-    println!("  {}  :calc expand (x+1)^2          → x^2 + 2*x + 1", "▶".green());
-    println!("  {}  :calc solve 2x + 3 = 7        → x = 2", "▶".green());
-    println!("  {}  :calc d/dx x^2                → 2*x", "▶".green());
-    println!("  {}  :calc diff x*sin(x)           → sin(x) + x*cos(x)", "▶".green());
-    println!("  {}  :calc integrate x^2           → x^3/3 + C", "▶".green());
-    println!("  {}  :calc integrate x^2 from 0 to 1   → 0.333333", "▶".green());
-    println!("  {}  :calc lim x->0 sin(x)/x       → 1", "▶".green());
-    println!("  {}  :calc taylor exp(x) order 5   → 1 + x + x^2/2 + ...", "▶".green());
-    println!();
-    message("Constants: pi, e, tau   Functions: sin cos tan ln log exp sqrt asin atan sinh ...").send();
-    println!();
-}
+// ---------------------------------------------------------------------------
+// Structured knowledge-base browsers, moved here from the grammar shell.
+//
+// The shell is an ENGINE front-end and now lives in the lexicon_grammaticae
+// crate, which must not gain a periodic table. These commands are Lexi's:
+// `answer::science` already answers science questions in PROSE, and these are
+// the same knowledge base's browse/list view.
+// ---------------------------------------------------------------------------
+
 
 /// `:particle` — list the particle knowledge base, or describe one particle.
 fn show_particle(arg: &str) {
@@ -942,8 +654,8 @@ fn show_particle(arg: &str) {
             println!("  {} {}", icon, p.describe().replace('\n', "\n  "));
         }
         None => {
-            message(&format!("Unknown particle: '{}'", arg)).color(Color::Yellow).send();
-            message("Type ':particle' to list them.").color(Color::Cyan).send();
+            println!("{}", format!("Unknown particle: '{}'", arg).yellow());
+            println!("{}", "Type ':particle' to list them.".cyan());
         }
     }
 }
@@ -989,300 +701,8 @@ fn show_element(arg: &str) {
             println!("  {} {}", icon, e.describe().replace('\n', "\n  "));
         }
         None => {
-            message(&format!("Unknown element: '{}'", arg)).color(Color::Yellow).send();
-            message("Type ':element' for the periodic table summary.").color(Color::Cyan).send();
+            println!("{}", format!("Unknown element: '{}'", arg).yellow());
+            println!("{}", "Type ':element' for the periodic table summary.".cyan());
         }
     }
-}
-
-/// `:function` — explain a function word, or list the closed-class inventory by
-/// category. Shows the word's grammatical job, what it licenses, and its
-/// near-synonyms/contrasts, so a reader can see WHY the engine would choose it.
-fn show_function(arg: &str) {
-    use lexicon_grammaticae::function_words::{self, Category};
-
-    if arg.is_empty() {
-        println!("  {}", "Function words in the knowledge base".cyan().bold());
-        let groups = [
-            (Category::Modal, "Modals"),
-            (Category::Auxiliary, "Auxiliaries (do / have / be)"),
-            (Category::Coordinator, "Coordinating conjunctions"),
-            (Category::Subordinator, "Subordinating conjunctions"),
-            (Category::Correlative, "Correlative conjunctions"),
-            (Category::ConjunctiveAdverb, "Conjunctive adverbs"),
-            (Category::Determiner, "Determiners / quantifiers"),
-            (Category::Preposition, "Prepositions"),
-            (Category::Pronoun, "Pronouns"),
-            (Category::Expletive, "Expletives"),
-            (Category::Degree, "Degree words"),
-            (Category::FocusAdverb, "Focusing adverbs"),
-            (Category::Negator, "Negators"),
-            (Category::InfinitiveMarker, "Infinitive marker"),
-            (Category::WhWord, "Wh-words"),
-        ];
-        for (cat, title) in groups {
-            let ws = function_words::by_category(cat);
-            if ws.is_empty() {
-                continue;
-            }
-            println!("  {}", title.yellow());
-            let joined: Vec<&str> = ws.iter().map(|w| w.word).collect();
-            println!("    {}", joined.join(", ").green());
-        }
-        println!("  {} {}", "→".dimmed(), "':function <word>' for details (e.g. :function unless)".dimmed());
-        return;
-    }
-
-    let readings = function_words::get_all(arg);
-    if readings.is_empty() {
-        message(&format!("Not a function word: '{}'", arg)).color(Color::Yellow).send();
-        message("Type ':function' to list them. (Open-class words like 'return' aren't function words — try :define.)")
-            .color(Color::Cyan).send();
-        return;
-    }
-    for r in readings {
-        println!("  🔧 {}", r.describe().replace('\n', "\n  "));
-    }
-}
-
-fn print_help() {
-    println!();
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!("{}", "                     COMMAND HELP".cyan().bold());
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!();
-    message("").colored_text("Type one or more sentences to validate them.", Color::White).send();
-    println!();
-    message("Status indicators (one beep per pulse):").send();
-    pulse_custom("  ✓ VALID", Color::Green, SoundType::Success, 1);
-    pulse_custom("  ⚠ WARN", Color::Yellow, SoundType::Warning, 1);
-    pulse_custom("  ✗ ERROR", Color::Red, SoundType::Error, 1);
-    println!();
-    message("Commands:").send();
-    println!("  {} :list      — show all words in lexicon", "▶".green());
-    println!("  {} :stats     — show lexicon statistics", "▶".green());
-    println!("  {} :patterns  — show all grammar patterns", "▶".green());
-    println!("  {} :advanced  — show advanced multi-clause patterns", "▶".green());
-    println!("  {} :audio     — toggle audio feedback", "▶".green());
-    println!("  {} :speed     — show/adjust animation speeds", "▶".green());
-    println!("  {} :session   — show session statistics", "▶".green());
-    println!("  {} :clear     — clear word type cache", "▶".green());
-    println!("  {} :reset     — reset session statistics", "▶".green());
-    println!("  {} :verbose   — toggle verbose output", "▶".green());
-    println!("  {} :export    — toggle auto-export to file", "▶".green());
-    println!("  {} :export-ml — export ML training data to JSON", "▶".green());
-    println!("  {} :feature-vector — show feature vector for a word", "▶".green());
-    println!("  {} :debug-what — debug 'what are you' pattern matching", "▶".green());
-    println!("  {} :test      — run validation tests", "▶".green());
-    println!("  {} :batch     — validate sentences from a file", "▶".green());
-    println!("  {} :read      — read a Markdown file/dir and validate its prose", "▶".green());
-    println!("  {} :suggest   — show spelling suggestions", "▶".green());
-    println!("  {} :thesaurus — define + synonyms/antonyms + broader/parts for a word", "▶".green());
-    println!("  {} :define    — dictionary definition(s) for a word", "▶".green());
-    println!("  {} :syn       — synonyms for a word", "▶".green());
-    println!("  {} :ant       — antonyms for a word", "▶".green());
-    println!("  {} :log       — logging commands", "▶".green());
-    println!("  {} :calc      — algebraic calculator + calculus (type :calc for help)", "▶".green());
-    println!("  {} :particle  — list particles, or ':particle <name>' for details", "▶".green());
-    println!("  {} :element   — periodic table; ':element <symbol|name|number>' for details", "▶".green());
-    println!("  {} :function  — list function words, or ':function <word>' for its grammatical job", "▶".green());
-    println!("  {} :->console — enter console mode", "▶".green());
-    println!("  {} :quit      — exit", "▶".green());
-    println!();
-    message("Logging Commands:").send();
-    println!("  • {} :log on       — enable logging to logs/YYYY-DD-MM_month.md", "▶".green());
-    println!("  • {} :log off      — disable logging", "▶".green());
-    println!("  • {} :log summary  — show current session stats", "▶".green());
-    println!("  • {} :log dir      — change log directory (default: logs/)", "▶".green());
-    println!();
-    message("Audio & Visual Feedback:").send();
-    println!("  • Valid sentences: {} + {}", "Green pulse".green(), "single beep".green());
-    println!("  • Warnings: {} + {}", "Yellow pulse".yellow(), "single warning beep".yellow());
-    println!("  • Errors: {} + {}", "BRIGHT RED dramatic pulse".bright_red(), "single error beep".red());
-    println!("  • Unknown words: {} with ⚠ symbol", "Warning style".yellow());
-    println!("  • ONE beep per pulse - perfectly synchronized!");
-    println!("  • Error pulses are extra dramatic with clearing and bright colors!");
-    println!();
-    message("Session Features:").send();
-    println!("  • Track validation statistics with {}", ":session".yellow());
-    println!("  • Reset stats with {}", ":reset".yellow());
-    println!("  • Enable verbose mode with {} for detailed analysis", ":verbose".yellow());
-    println!("  • Auto-export results with {}", ":export".yellow());
-    println!("  • Export ML training data with {}", ":export-ml".yellow());
-    println!("  • View word feature vectors with {}", ":feature-vector".yellow());
-    println!("  • Debug pattern matching with {}", ":debug-what".yellow());
-    println!("  • Run test suite with {}", ":test".yellow());
-    println!("  • Batch process files with {} <filename>", ":batch".yellow());
-    println!("  • Log results to Markdown files with {}", ":log".yellow());
-    println!("  • Enter console mode with {}", ":->console".yellow());
-    println!();
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!();
-}
-
-fn toggle_audio_menu() {
-    println!();
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!("{}", "                     AUDIO SETTINGS".cyan().bold());
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!();
-
-    let is_enabled = *SOUND_ENABLED.lock().unwrap();
-    let config = load_config();
-    println!("  Audio is currently: {}", if is_enabled { "🔊 ON".green() } else { "🔇 OFF".red() });
-    println!("  Volume: {}%", config.volume_percent);
-    println!("  Pulse speed: {}ms", get_pulse_speed_ms());
-    println!();
-    println!("  Beep mode: {}", "SINGLE BEEP PER PULSE".green().bold());
-    println!();
-
-    println!("  Commands:");
-    println!("    • {} - Toggle audio on/off", "A".yellow());
-    println!("    • {} - Volume up", "+".yellow());
-    println!("    • {} - Volume down", "-".yellow());
-    println!("    • {} - Set pulse speed", "S".yellow());
-    println!("    • {} - Test sounds", "T".yellow());
-    println!("    • {} - Back to main", "B".yellow());
-    println!();
-
-    loop {
-        print!("{} ", "audio>".purple().bold());
-        io::stdout().flush().unwrap();
-
-        let mut input = String::new();
-        io::stdin().read_line(&mut input).unwrap();
-        let input = input.trim().to_lowercase();
-
-        match input.as_str() {
-            "a" => {
-                if *SOUND_ENABLED.lock().unwrap() {
-                    disable_sound();
-                    pulse_custom("🔇 Audio disabled", Color::Yellow, SoundType::Warning, 2);
-                } else {
-                    enable_sound();
-                    pulse_custom("🔊 Audio enabled", Color::Green, SoundType::Success, 2);
-                }
-            }
-            "+" => {
-                let mut config = load_config();
-                let new_vol = (config.volume_percent + 5).min(100);
-                config.volume_percent = new_vol;
-                apply_config(&config);
-                pulse_custom(&format!("Volume: {}%", new_vol), Color::Cyan, SoundType::Beep, 1);
-            }
-            "-" => {
-                let mut config = load_config();
-                let new_vol = (config.volume_percent as i32 - 5).max(0) as u32;
-                config.volume_percent = new_vol;
-                apply_config(&config);
-                pulse_custom(&format!("Volume: {}%", new_vol), Color::Cyan, SoundType::Beep, 1);
-            }
-            "s" => {
-                print!("  Enter pulse speed (ms, 50-1000): ");
-                io::stdout().flush().unwrap();
-                let mut speed_input = String::new();
-                io::stdin().read_line(&mut speed_input).unwrap();
-                if let Ok(speed) = speed_input.trim().parse::<u64>() {
-                    let speed = speed.clamp(50, 1000);
-                    set_pulse_speed_ms(speed);
-                    pulse_custom(&format!("Pulse speed set to {}ms", speed), Color::Green, SoundType::Beep, 1);
-                } else {
-                    pulse_custom("Invalid speed value", Color::Red, SoundType::Error, 2);
-                }
-            }
-            "t" => {
-                pulse_custom("Testing sounds...", Color::Cyan, SoundType::Beep, 1);
-                sleep(Duration::from_millis(300));
-                pulse_custom("✓ Success beep", Color::Green, SoundType::Success, 1);
-                sleep(Duration::from_millis(300));
-                pulse_custom("⚠ Warning beep", Color::Yellow, SoundType::Warning, 1);
-                sleep(Duration::from_millis(300));
-                pulse_custom("✗ Error beep", Color::Red, SoundType::Error, 1);
-            }
-            "b" | "back" => {
-                pulse_custom("Returning to main shell", Color::Cyan, SoundType::Beep, 1);
-                break;
-            }
-            _ => {
-                pulse_custom("Unknown command. Use A, +, -, S, T, or B", Color::Yellow, SoundType::Warning, 2);
-            }
-        }
-    }
-    println!();
-}
-
-fn show_speed_menu() {
-    println!();
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!("{}", "                     SPEED SETTINGS".cyan().bold());
-    println!("{}", "════════════════════════════════════════════════════════".cyan());
-    println!();
-
-    println!("  Current settings:");
-    println!("    • Pulse speed: {}ms (between state changes)", get_pulse_speed_ms());
-    println!("    • Spinner speed: {}ms (per frame)", get_spinner_speed_ms());
-    println!("    • Beep interval: {}ms (between multiple beeps)", get_beep_interval_ms());
-    println!();
-
-    println!("  Presets:");
-    println!("    • {} - Slow (500ms)", "1".yellow());
-    println!("    • {} - Normal (300ms)", "2".yellow());
-    println!("    • {} - Fast (150ms)", "3".yellow());
-    println!("    • {} - Very Fast (75ms)", "4".yellow());
-    println!("    • {} - Custom", "5".yellow());
-    println!("    • {} - Back to main", "B".yellow());
-    println!();
-
-    loop {
-        print!("{} ", "speed>".purple().bold());
-        io::stdout().flush().unwrap();
-
-        let mut input = String::new();
-        io::stdin().read_line(&mut input).unwrap();
-        let input = input.trim().to_lowercase();
-
-        match input.as_str() {
-            "1" => {
-                set_pulse_speed_ms(500);
-                set_spinner_speed_ms(150);
-                pulse_custom("Speed set to: SLOW", Color::Cyan, SoundType::Beep, 1);
-            }
-            "2" => {
-                set_pulse_speed_ms(300);
-                set_spinner_speed_ms(100);
-                pulse_custom("Speed set to: NORMAL", Color::Cyan, SoundType::Beep, 1);
-            }
-            "3" => {
-                set_pulse_speed_ms(150);
-                set_spinner_speed_ms(60);
-                pulse_custom("Speed set to: FAST", Color::Cyan, SoundType::Beep, 1);
-            }
-            "4" => {
-                set_pulse_speed_ms(75);
-                set_spinner_speed_ms(30);
-                pulse_custom("Speed set to: VERY FAST", Color::Cyan, SoundType::Beep, 1);
-            }
-            "5" => {
-                print!("  Enter custom pulse speed (ms, 50-1000): ");
-                io::stdout().flush().unwrap();
-                let mut speed_input = String::new();
-                io::stdin().read_line(&mut speed_input).unwrap();
-                if let Ok(speed) = speed_input.trim().parse::<u64>() {
-                    let speed = speed.clamp(50, 1000);
-                    set_pulse_speed_ms(speed);
-                    pulse_custom(&format!("Pulse speed set to {}ms", speed), Color::Green, SoundType::Beep, 1);
-                } else {
-                    pulse_custom("Invalid speed value", Color::Red, SoundType::Error, 2);
-                }
-            }
-            "b" | "back" => {
-                pulse_custom("Returning to main shell", Color::Cyan, SoundType::Beep, 1);
-                break;
-            }
-            _ => {
-                pulse_custom("Unknown command. Use 1-5 or B", Color::Yellow, SoundType::Warning, 2);
-            }
-        }
-    }
-    println!();
 }

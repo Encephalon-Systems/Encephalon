@@ -20,8 +20,9 @@ ba    = "build --release --workspace --all-targets"
 c     = "check --release --workspace --all-targets"
 
 # --- run --------------------------------------------------------------------
+lg    = "run --release -p lexicon_grammaticae --bin lg"
 lexi  = "run --release -p lexi --bin lexi"
-chat  = "run --release -p lexi --example lexi_chat"
+chat  = "run --release -p lexi --bin lexi"
 
 # --- diagnostics ------------------------------------------------------------
 # Probe-first is the house style: measure the real failure before fixing it.

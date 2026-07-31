@@ -18,6 +18,13 @@ pub mod patterns;
 pub mod utils;
 pub mod validator;
 
+/// Terminal front-end for validation output — the presentation layer behind the
+/// `lg` shell. Kept beside the validator it renders so the two are edited
+/// together, but gated with the shell: it pulls in the terminal/audio stack
+/// that a library consumer of the engine has no use for.
+#[cfg(feature = "shell")]
+pub mod validator_cli;
+
 /// The Markdown corpus reader, gated out of the default build. Pure std; the
 /// flag exists so `cargo build`/`cargo test` never compile it unless asked.
 #[cfg(feature = "markdown")]

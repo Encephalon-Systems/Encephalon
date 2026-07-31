@@ -8,10 +8,20 @@ Layout (Cargo workspace, split 2026-07-31):
 
     crates/lexicon-grammaticae/   ENGINE. lexicon, patterns, utils, validator,
                                   decisions, math, function_words, markdown,
-                                  ml/, textgen/. Depends on nothing in-repo.
+                                  ml/, textgen/ + validator_cli and the `lg`
+                                  grammar shell. Depends on nothing in-repo.
     crates/lexi/                  AGENT. memory, concepts, reasoning, planning,
-                                  science, ethics, answer, convo/,
-                                  validator_cli + the `lexi` binary.
+                                  science, ethics, answer, convo/ + the `lexi`
+                                  chatbot binary.
+
+ONE BINARY PER CRATE, each its own crate's front-end: `lg` is the grammar shell,
+`lexi` is the chatbot (promoted from examples/lexi_chat.rs — the shipped binary
+used to be the shell while the good entry point was an example).
+
+The shell is OPTIONAL. `default = ["shell"]` pulls messagio/rustyline/rodio and
+the markdown reader; `default-features = false` gives the grammar library alone,
+which matters because rodio needs ALSA headers present to build. CI builds
+`-p lexicon_grammaticae --lib --no-default-features` so that cannot erode.
 
 Paths below are relative to the owning crate unless written out in full.
 
@@ -33,6 +43,8 @@ make probes                   # list the ~50 diagnostic probes
 # ALWAYS --release; the aliases in .cargo/config.toml bake it in.
 cargo t                       # test --release --workspace
 cargo tlg / cargo tlexi       # one crate only
+cargo lg / cargo lexi         # the two binaries
+make engine-only              # engine as a pure library (no shell, no ALSA)
 cargo probe probe_invariance  # run a probe
 echo "The house that Jack built collapsed." | cargo probe tags
 

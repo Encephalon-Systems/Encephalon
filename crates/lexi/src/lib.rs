@@ -19,11 +19,10 @@
 //! - [`answer`] — Lexi's rule-based conversational AI, which reaches all of the
 //!   above through `reply_with_mind` → `answer::thinking`, so new reasoning
 //!   shows up in the REPL with no extra wiring.
-//! - [`validator_cli`] — the terminal front-end for validation output.
 //!
-//! The REPL binary is `src/main.rs` (`cargo run -p lexi`); the richer chat
-//! entry point is `examples/lexi_chat.rs`, which is the one that persists the
-//! store.
+//! The binary is `src/main.rs` — Lexi's conversational REPL, which persists its
+//! store across runs (`cargo run -p lexi`, or `make chat`). The grammar
+//! validation shell is a separate binary, `lg`, in the engine crate.
 
 pub mod answer;
 pub mod concepts;
@@ -32,7 +31,6 @@ pub mod memory;
 pub mod planning;
 pub mod reasoning;
 pub mod science;
-pub mod validator_cli;
 
 // Re-export the engine under a stable path so downstream code (and the REPL)
 // can reach grammar types without naming the dependency separately.
