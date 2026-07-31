@@ -55,15 +55,41 @@ thread_local! {
     /// use, so re-resolves of inner clause segments (fewer tokens) are
     /// unaffected.
     static CAPS_HINT: RefCell<Vec<u8>> = RefCell::new(Vec::new());
+
+    /// Per-token "was followed by a comma" mask for the sentence currently
+    /// being validated, set by the same guard as CAPS_HINT and consumed by the
+    /// vocative rule. `split_words` strips commas, so without this the resolver
+    /// cannot see a vocative boundary at all — "Girl, you are my angel."
+    /// arrives as ["girl","you","are","my","angel"], indistinguishable from an
+    /// imperative. Length-guarded on use like CAPS_HINT.
+    static COMMA_HINT: RefCell<Vec<bool>> = RefCell::new(Vec::new());
 }
 
-/// RAII guard installing a capitalization mask for `resolve_sentence`'s
-/// proper-noun inference. The mask is cleared on drop, so a stale mask can
-/// never leak into later, unrelated resolves (e.g. the realizer's two-token
-/// pool probes).
+/// RAII guard installing every hint `resolve_sentence` reads off the ORIGINAL
+/// text — capitalization (proper-noun inference) and comma positions (the
+/// vocative rule). Both are cleared on drop, so a stale mask can never leak
+/// into later, unrelated resolves (e.g. the realizer's two-token pool probes).
+///
+/// Deliberately ONE guard taking the raw sentence rather than one guard per
+/// mask: every hint here exists because the validator's pipeline destroys the
+/// signal (lowercasing, punctuation-stripping), so a caller that installs some
+/// hints and not others prints tags the engine never sees. That is the exact
+/// failure mode CLAUDE.md records for the diagnostic examples, and giving the
+/// guard the sentence makes it unrepresentable.
 pub struct CapsHintGuard;
 
 impl CapsHintGuard {
+    /// Install the hints for `sentence`, given in its ORIGINAL case and
+    /// punctuation (i.e. before `downcase_atom`/`split_words`).
+    pub fn install_for(sentence: &str) -> Self {
+        CAPS_HINT.with(|h| *h.borrow_mut() = caps_mask(sentence));
+        COMMA_HINT.with(|h| *h.borrow_mut() = comma_mask(sentence));
+        CapsHintGuard
+    }
+
+    /// Install a capitalization mask alone. Retained for callers that have a
+    /// mask but not the sentence; prefer `install_for`, which cannot forget a
+    /// hint.
     pub fn install(mask: Vec<u8>) -> Self {
         CAPS_HINT.with(|h| *h.borrow_mut() = mask);
         CapsHintGuard
@@ -73,7 +99,43 @@ impl CapsHintGuard {
 impl Drop for CapsHintGuard {
     fn drop(&mut self) {
         CAPS_HINT.with(|h| h.borrow_mut().clear());
+        COMMA_HINT.with(|h| h.borrow_mut().clear());
     }
+}
+
+/// Build the "token was followed by a comma" mask for `sentence`, aligned with
+/// the validator's token pipeline exactly as `caps_mask` is.
+///
+/// `split_words` is whitespace-split then punctuation-trimmed, so raw chunks
+/// map 1:1 onto tokens once empty results are dropped. A contraction
+/// contributes one entry per expanded part, and only the LAST part can carry
+/// the comma ("isn't," -> is, not[,]).
+pub fn comma_mask(sentence: &str) -> Vec<bool> {
+    const TRIM: &[char] = &[',', '.', '!', '?', ';', ':', '"', '\'', '(', ')'];
+    let mut mask = Vec::new();
+    for raw in sentence.split_whitespace() {
+        let tok = if raw == "'s" {
+            raw.to_string()
+        } else {
+            raw.trim_matches(TRIM).to_string()
+        };
+        if tok.is_empty() {
+            continue;
+        }
+        // A comma still counts when a closing quote or bracket follows it
+        // ("...angel," she said) — the tokenizer strips both.
+        let comma = raw
+            .trim_end_matches(&['"', '\'', ')', ']', '}'][..])
+            .ends_with(',');
+        match crate::utils::expand_one(&crate::utils::downcase_atom(&tok)) {
+            Some(parts) => {
+                let n = parts.len();
+                mask.extend((0..n).map(|k| k + 1 == n && comma));
+            }
+            None => mask.push(comma),
+        }
+    }
+    mask
 }
 
 /// Build the capitalization mask for `sentence` (0 = lowercase, 1 =
@@ -2235,6 +2297,66 @@ impl Lexicon {
                 tags[i] = WordType::VerbPl;
             }
         }
+
+        // VOC (last rule). Leading VOCATIVE. A sentence-initial word followed
+        //     by a comma, with a full clause after it, is being ADDRESSED — not
+        //     a verb. "Girl, you are my angel." tagged `girl` VerbBase (it sits
+        //     in verbs/sublexicon.rs) and the imperative reading then forced
+        //     `you` into object case; "Doctor, you are late." did the same with
+        //     a genuine verb. The comma is the entire signal and `split_words`
+        //     deletes it, so this reads the mask installed by CapsHintGuard.
+        //
+        //     Runs LAST, deliberately. Placed early it fired for `girl` but not
+        //     `doctor`, because the rules that settle a leading word on its verb
+        //     reading had not run yet — the rule was racing the cascade. At the
+        //     end the tags are final, so it sees what the engine will actually
+        //     use, and nothing downstream can undo it.
+        //
+        //     The clause test keeps real imperatives safe: "Run, Forrest!" and
+        //     "Stop, thief!" put a bare vocative AFTER the comma and so have no
+        //     finite verb there, while "Girl, you are my angel." does.
+        COMMA_HINT.with(|hint| {
+            let commas = hint.borrow();
+            if commas.len() != words.len() || words.len() < 3 || !commas[0] {
+                return;
+            }
+            if !can_be_noun(&words[0]) {
+                return;
+            }
+            let finite = |t: &WordType| {
+                matches!(
+                    t,
+                    WordType::VerbSg
+                        | WordType::VerbPl
+                        | WordType::VerbPast
+                        | WordType::VerbBe
+                        | WordType::Auxiliary
+                )
+            };
+            let rest = &tags[1..];
+            // A subject the clause can use. PronounObj counts because the
+            // imperative misreading is exactly what put it in object case —
+            // "you"/"it" are the same word either way.
+            let has_subject = rest
+                .iter()
+                .any(|t| is_subject(t) || matches!(t, WordType::PronounObj));
+            if !has_subject || !rest.iter().any(finite) {
+                return;
+            }
+            if matches!(
+                tags[0],
+                WordType::VerbBase | WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+            ) {
+                tags[0] = noun_form(&words[0]);
+            }
+            // With the vocative resolved, a following object-case pronoun that
+            // has a subject form is the clause's subject after all.
+            if matches!(tags[1], WordType::PronounObj)
+                && self.has_type(&words[1], &WordType::PronounSubj)
+            {
+                tags[1] = WordType::PronounSubj;
+            }
+        });
 
         tags
     }

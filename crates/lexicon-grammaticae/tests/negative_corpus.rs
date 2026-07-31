@@ -60,6 +60,10 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("There is many problems.", "existential-agreement"),
     ("A information about the case is needed.", "mass-noun-article"),
     ("The the dog ran.", "doubled-determiner"),
+    // Stripping a leading vocative must not smuggle the clause past the
+    // agreement walk — the address is removed, the grammar still judged.
+    ("Girl, you is my angel.", "vocative-does-not-bypass-agreement"),
+    ("Doctor, they was late.", "vocative-does-not-bypass-agreement"),
     // a/an by SOUND, not by letter. These guard the fix that consolidated the
     // three copies of `starts_with_vowel_sound` into `utils`: each copy kept its
     // u-/eu-/one- exceptions BELOW an early return on the vowel letter, so the
@@ -216,6 +220,16 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     // Before the fix, check_article_errors called sentence.split_whitespace(),
     // tested `"hour"` (leading quote → consonant sound) and rejected all four.
     // See examples/probe_bughunt.rs, which derives these as a property.
+    // Vocatives: a direct address prefixing a clause. See probe_logs.rs.
+    ("Girl, you are my angel.", "leading-vocative"),
+    ("Doctor, you are late.", "leading-vocative"),
+    ("Son, what does it take?", "leading-vocative-question"),
+    ("Stop, thief!", "imperative-plus-vocative"),
+    // NOT listed: "Wait, my friend!". It rejects, but for an unrelated open
+    // bug — check_intransitive_object reads the trailing vocative as a direct
+    // object of "wait" and suggests "wait for my friend". The vocative work
+    // here is about a LEADING address; a trailing one needs the reject checks
+    // to learn about vocatives too.
     ("An \"hour\" passed.", "article-check-punctuation-invariance"),
     ("An (apple) fell.", "article-check-punctuation-invariance"),
     ("The man ate an \"apple\".", "article-check-punctuation-invariance"),

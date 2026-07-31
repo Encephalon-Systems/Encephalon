@@ -206,6 +206,27 @@ Probes: `examples/probe_reason.rs` (verdict battery),
   only in having no lexicon noun entry. `examples/probe_do_support_homograph.rs`
   sweeps all 226 homograph nouns: 5 broken -> 2, and both survivors (`plea`,
   `relief`) are correct, since neither is a verb.
+- **The resolver can see COMMAS now, via `comma_mask`.** `split_words` strips
+  them, so "Girl, you are my angel." reached the resolver as
+  [girl, you, are, my, angel] — indistinguishable from an imperative, and
+  `girl` (which sits in verbs/sublexicon.rs) tagged VerbBase, which then forced
+  `you` into object case. `comma_mask` carries the boundary through exactly as
+  `caps_mask` carries capitalization, installed by the SAME guard
+  (`CapsHintGuard::install_for(sentence)`) so a caller cannot take one hint and
+  forget the other — the drift that made the diagnostic examples lie. The VOC
+  rule runs LAST in the cascade: placed early it fired for `girl` but not
+  `doctor`, because the rules that settle a leading word on its verb reading had
+  not run yet. Two guards keep imperatives safe — the tail must contain a
+  subject AND a finite verb, so "Stop, thief!" and "Look, a bird!" are untouched.
+  On the validator side a leading vocative is STRIPPED and the remainder judged;
+  that path had to force a reject as well as accept, because the pre-existing
+  trailing-adjunct fallback was waving "Girl, you is my angel." through once
+  `girl` became a noun. The forced reject is gated to one comma + a <=2-word
+  address + a tail opening on a subject pronoun, so apposition-heavy corpus
+  prose ("Emmett Till, a boy from Chicago, was murdered.") cannot trip it.
+  STILL OPEN: a TRAILING vocative confuses the reject checks —
+  "Wait, my friend!" is rejected because check_intransitive_object reads the
+  address as a direct object.
 - **`does` is also a plural noun (the deer, *doe*).** Two rules took that
   reading and broke some of the commonest questions in English: rule 0-pre
   nominalized a sentence-initial VerbSg with a plural-noun reading
@@ -250,7 +271,8 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2438 valid, 807 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2440 valid, 805 rejected.
+(Was 2438/807, +2 from the leading-vocative work — see the comma_mask note below.)
 (Was 2436/809, moved +2 by the property-probe bug hunt: the token-based
 `is_negative` (which also gave the negative route the declarative fallback tiers
 it was dead-ending past), `unwrap_wrapped` for quoted dialogue, and resolver rule

@@ -54,7 +54,7 @@ pub struct Validator<'a> {
 /// is dropped here, so callers get no ambient state.
 pub fn resolve_like_validator(lex: &Lexicon, sentence: &str) -> (Vec<String>, Vec<WordType>) {
     let words = expand_contractions(split_words(&downcase_atom(sentence)));
-    let _caps = crate::lexicon::CapsHintGuard::install(crate::lexicon::caps_mask(sentence));
+    let _caps = crate::lexicon::CapsHintGuard::install_for(sentence);
     let tags = lex.resolve_sentence(&words);
     (words, tags)
 }
@@ -1753,7 +1753,7 @@ impl<'a> Validator<'a> {
         // Record the original capitalization for resolve_sentence's proper-noun
         // inference ("Emmett Till") before the case information is lost. The
         // RAII guard clears the mask whichever path returns.
-        let _caps = crate::lexicon::CapsHintGuard::install(crate::lexicon::caps_mask(sentence));
+        let _caps = crate::lexicon::CapsHintGuard::install_for(sentence);
 
         if words.is_empty() {
             return ValidationDetails {
@@ -2117,6 +2117,99 @@ impl<'a> Validator<'a> {
             }
         }
 
+        // Set when a leading vocative is positively identified but the clause it
+        // addresses does NOT validate. Such a sentence is exactly as good as its
+        // tail, so this forces the reject instead of letting a looser fallback
+        // pick it up — "Girl, you is my angel." was being waved through by the
+        // trailing-adjunct path once the vocative rule made `girl` a noun.
+        let mut vocative_bad_clause = false;
+
+        // Leading VOCATIVE. A direct address is not a constituent of the clause
+        // it prefixes — "Girl, you are my angel." is "you are my angel." spoken
+        // to someone — so strip it and judge what remains. The resolver's VOC
+        // rule already stops the vocative being read as an imperative verb; this
+        // is the other half, because no POS pattern licenses address + clause.
+        //
+        // Deliberately NOT gated on `!is_question`, unlike the comma-structure
+        // path below: "Son, what does it take?" is exactly this shape. Gated
+        // instead on the first segment being a SHORT nominal — a vocative is a
+        // name or a bare address noun ("Girl", "Doctor", "My friend"), never a
+        // predication — so this cannot swallow a real clause. Accept-only.
+        // Runs even when something has already matched, because the reject
+        // direction has to OVERRIDE a looser fallback: the trailing-adjunct path
+        // accepted "Girl, you is my angel." once the vocative rule made `girl` a
+        // noun. The accept direction stays gated on `!has_match`.
+        if !has_unknowns && sentence.contains(',') {
+            if let Some((head, tail)) = sentence.split_once(',') {
+                let head_words = expand_contractions(split_words(&downcase_atom(head)));
+                let tail_words = expand_contractions(split_words(&downcase_atom(tail)));
+                if !head_words.is_empty()
+                    && head_words.len() <= 3
+                    && tail_words.len() >= 2
+                {
+                    // Use the tags resolved for the WHOLE sentence, not a fresh
+                    // resolve of the head alone: in isolation "girl" has no
+                    // comma to key on and reverts to the verb reading it carries
+                    // in verbs/sublexicon.rs, which is the very thing the VOC
+                    // rule exists to correct.
+                    let htags: &[WordType] = tagged
+                        .get(..head_words.len())
+                        .unwrap_or(&[]);
+                    let nominal_only = !htags.is_empty() && htags.iter().all(|t| {
+                        matches!(
+                            t,
+                            WordType::NounSg
+                                | WordType::NounPl
+                                | WordType::ProperNoun
+                                | WordType::Determiner
+                                | WordType::Adjective
+                        )
+                    });
+                    let has_head_noun = htags.iter().any(|t| {
+                        matches!(t, WordType::NounSg | WordType::NounPl | WordType::ProperNoun)
+                    });
+                    if nominal_only && has_head_noun {
+                        // Judge the remainder with the FULL validator, not just
+                        // the matchers. Pattern matching alone skips the
+                        // agreement stage, and with the vocative still in the
+                        // token list that stage pairs "girl" with "is" and is
+                        // satisfied — so "Girl, you is my angel." validated
+                        // while "You is my angel." did not. Re-validating the
+                        // tail alone puts the real subject next to its verb.
+                        //
+                        // Re-entrant, but safely: this path is gated on nothing
+                        // having matched AND a short nominal head, recursion
+                        // strips one comma per level, and the hint masks the
+                        // nested call installs and clears are length-guarded, so
+                        // the remaining resolves here (shorter segments) ignore
+                        // them either way.
+                        let ok = self.is_valid(tail.trim());
+                        if ok {
+                            if !has_match {
+                                pattern_matches.push("vocative_address".to_string());
+                                has_match = true;
+                            }
+                        } else {
+                            // Force the reject only where the vocative reading is
+                            // unmistakable: ONE comma, a one- or two-word address,
+                            // and a tail that opens with its own subject pronoun.
+                            // An appositive fails all three — "Emmett Till, a boy
+                            // from Chicago, was murdered." has two commas and a
+                            // tail starting with a determiner — so this cannot
+                            // reject the corpus's apposition-heavy prose.
+                            let one_comma = sentence.matches(',').count() == 1;
+                            let tail_subject_pronoun = tagged
+                                .get(head_words.len())
+                                .is_some_and(|t| matches!(t, WordType::PronounSubj));
+                            if one_comma && head_words.len() <= 2 && tail_subject_pronoun {
+                                vocative_bad_clause = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Comma-delimited structure. The tokenizer strips commas, fusing
         // appositives, interrupting parentheticals, trailing relatives and serial
         // lists into one unparseable run. Re-split the RAW sentence on commas and
@@ -2351,7 +2444,8 @@ impl<'a> Validator<'a> {
         // gated behind it: only a grammatically valid sentence is worth judging
         // for meaning, and semantic findings never bleed into grammar_issues.
         let grammar_result = if !has_unknowns && has_match {
-            if !article_errors.is_empty()
+            if vocative_bad_clause
+                || !article_errors.is_empty()
                 || intransitive_issue.is_some()
                 || existential_issue.is_some()
                 || modal_issue.is_some()

@@ -819,3 +819,63 @@ fn a_do_operator_before_a_subject_is_never_a_noun() {
         "\"The does grazed quietly.\" — after a determiner, does is the deer"
     );
 }
+
+/// A leading vocative is an ADDRESS, not the clause's verb.
+///
+/// "Girl, you are my angel." tagged `girl` as VerbBase — it sits in
+/// verbs/sublexicon.rs — and the imperative reading then forced `you` into
+/// object case. `split_words` strips the comma, so the resolver could not see
+/// the boundary at all until `comma_mask` carried it through, the same way
+/// `caps_mask` carries capitalization. From a real reject log; see
+/// examples/probe_logs.rs.
+///
+/// Asserts TAGS, not `is_valid`, and holds the imperative side too: the rule
+/// must not nominalize "Run, Forrest!".
+#[test]
+fn a_leading_vocative_is_a_noun_not_an_imperative_verb() {
+    let lexicon = build();
+
+    let first_two = |s: &str| {
+        let (_, tags) = resolve_like_validator(&lexicon, s);
+        (tags[0].clone(), tags.get(1).cloned())
+    };
+
+    // Vocative + clause: the address is nominal, and the pronoun after it is
+    // the clause SUBJECT (the imperative misreading had made it an object).
+    for s in [
+        "Girl, you are my angel.",
+        "Girl, you're my angel.",
+        "Doctor, you are late.",
+    ] {
+        let (head, second) = first_two(s);
+        assert!(
+            matches!(head, WordType::NounSg | WordType::NounPl | WordType::ProperNoun),
+            "{s:?}: vocative resolved as {head:?}, not a noun"
+        );
+        assert_eq!(
+            second,
+            Some(WordType::PronounSubj),
+            "{s:?}: the word after a vocative is the clause subject"
+        );
+    }
+
+    // IMPERATIVE + vocative — the mirror case. The comma is present, but what
+    // follows it is a bare address with no finite verb, so the leading word
+    // must keep its verb reading.
+    //
+    // NB "Run, Forrest!" is deliberately NOT here. It resolves `run` as a
+    // ProperNoun, but that is the caps-driven name-run promotion ("BULL
+    // Connor") reading Run+Forrest as a name pair — a separate, pre-existing
+    // behaviour. The vocative rule cannot reach it: it requires three or more
+    // tokens, and that sentence has two.
+    for s in ["Stop, thief!", "Look, a bird!", "Wait, my friend!", "Sing, my child!"] {
+        let (head, _) = first_two(s);
+        assert!(
+            matches!(
+                head,
+                WordType::VerbBase | WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+            ),
+            "{s:?}: imperative resolved as {head:?}; the vocative rule over-reached"
+        );
+    }
+}
