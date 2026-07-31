@@ -2,7 +2,7 @@
 
 **A real-time English grammar validation library and interactive shell with dynamic lexicon loading and audio-visual feedback.**
 
-Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 31,000+ grammatical structures, an interactive grammar shell, and a grammar-aware chatbot — both with synchronized audio-visual feedback. Three optional, quarantined neural models built on it let Lexi also *judge* grammaticality (a confidence-scoring classifier), *generate* fresh, grammatical sentences, and *understand* a conversation's intent (a dialogue-act classifier). A fourth quarantined, dependency-free module lets it *read* external Markdown corpora — extracting sentences from `.md` files and feeding them to the engine.
+Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 127,000+ grammatical structures, an interactive grammar shell, and a grammar-aware conversational REPL — both with synchronized audio-visual feedback. Three optional, quarantined neural models built on it let Lexi also *judge* grammaticality (a confidence-scoring classifier), *generate* fresh, grammatical sentences, and *understand* a conversation's intent (a dialogue-act classifier). A fourth quarantined, dependency-free module lets it *read* external Markdown corpora — extracting sentences from `.md` files and feeding them to the engine.
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexicon_grammaticae_example.mp4" controls width="100%"></video>
 
@@ -44,15 +44,15 @@ assert!(validator.is_valid("The house that Jack built collapsed."));
 
 ## Features
 
-- **31,000+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more. The catalogue includes hand-authored constructions plus *systematic frame generators* (`extended_clause_frames`, `clause_frames_extended2`) that cross-product subjects, predicates, and adjuncts into thousands of guaranteed-grammatical skeletons.
-- **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, with ~18,000 generated verb forms and 6,800 noun forms.
+- **127,000+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more. The catalogue includes hand-authored constructions plus *systematic frame generators* (`extended_clause_frames`, `clause_frames_extended2`) that cross-product subjects, predicates, and adjuncts into thousands of guaranteed-grammatical skeletons.
+- **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, from ~2,550 base verbs, alongside ~81,000 singular and ~81,000 plural noun forms.
 - **Context-Aware Disambiguation**: Resolves words with multiple parts of speech based on surrounding context. Rules cover Auxiliary preference after subject pronouns, VerbIng/NounSg after VerbBe, pre-nominal Adjective detection, and more than a dozen other context patterns.
 - **Multi-Definition Words**: A dedicated disambiguation engine handles 60+ high-frequency ambiguous words (`run`, `fast`, `good`, `light`, `that`, WH-words, etc.) with context-sensitive rule cascades.
 - **Dictionary + Thesaurus**: The same word list doubles as a lexical resource. `lexicon.thesaurus(word)` (or the `:thesaurus`/`:define`/`:syn`/`:ant` shell commands) returns consolidated definitions, synonyms, antonyms, and semantically-related words — drawing on an authored dataset, the multi-definition sense data, WordNet relations, and semantic-field grouping. The authored dataset alone now holds **15,000+ hand-curated entries** (≈4,700 adjectives, ≈5,200 verbs, ≈3,800 nouns, ≈1,300 adverbs), organized A–Z and by semantic category under `crates/lexicon-grammaticae/src/lexicon/thesaurus/`. When a word has no authored gloss, a fallback definition is synthesized from its structural relations (`a kind of fish`, `a part of a car`) so every word the engine reasons about stays definable.
 - **Subject-Verb Agreement**: Full enforcement for be-verb forms (`am/is/are/was/were`), do-support (`does/do/did`), singular/plural agreement, and base-form selection after auxiliaries and negation.
 - **Live Pattern Count**: The pattern count is read at runtime from the live lexicon — add new patterns and every binary reflects the new total automatically.
 - **Interactive Shell** (`lexi`): A user-friendly CLI for testing sentences in real time with color-coded pulse feedback and detailed word-tagging display.
-- **Grammar-Aware Chatbot** (`chatbot`): A conversational assistant that validates grammar as you chat, remembers your name and topics, and optionally speaks responses via `espeak`.
+- **Grammar-Aware Conversational REPL** (`lexi_chat`): Lexi validates your grammar as you chat, remembers what you tell it *across sessions*, reasons over a concept graph and always shows its derivation. Run it with `make chat`.
 - **Sentence Generator** (`crates/lexicon-grammaticae/examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
 - **Audio-Visual Feedback**: Synchronized visual pulses and optional audio beeps — green for valid, yellow for warnings, red for errors.
 - **Optional Learning Models** (`ml` feature): Three quarantined, off-by-default [Burn](https://burn.dev/) neural networks that *learn from* the engine and never modify it — see [Machine Learning](#machine-learning-optional):
@@ -200,7 +200,7 @@ arithmetic, since every token must be a number or operator for the rule to fire.
 
 ## Chatbot
 
-Run with `cargo run --example chatbot`. The chatbot, **Lexi**, is a grammar-aware conversational assistant. It validates your grammar as you chat and reports the live pattern count at startup.
+Run with `make chat` (or `cargo chat`). **Lexi** is a grammar-aware conversational assistant. It validates your grammar as you chat and reports the live pattern count at startup.
 
 <video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexi_example.mp4" controls width="100%"></video>
 
@@ -254,18 +254,19 @@ strict contract:
 - **Off by default.** Burn is an optional dependency behind the `ml` Cargo
   feature. A plain `cargo build` / `cargo test` never compiles any model, so the
   engine is completely unaffected.
-- **Never modify the engine.** They live in `src/ml/`, `src/textgen/`, and
-  `src/convo/` and are pulled into the examples via `#[path]`, so the library and
+- **Never modify the engine.** They live in `crates/lexicon-grammaticae/src/ml/`,
+  `crates/lexicon-grammaticae/src/textgen/` and `crates/lexi/src/convo/`, and are
+  pulled into the examples via `#[path]`, so the library and
   binary are never touched. They only *read* the public engine API (the
   `Validator`'s verdicts and POS tags, the pattern catalogue, the lexicon); their
   sole output is their own learned weights under each module's `model/` folder.
 - **CPU only.** Use Burn's `ndarray` backend — no GPU or driver dependencies.
-- **Enforced, not just promised.** `tests/quarantine.rs` (a plain `cargo test`,
+- **Enforced, not just promised.** `crates/lexicon-grammaticae/tests/quarantine.rs` (a plain `cargo test`,
   no Burn) fails if any model is declared in `lib.rs`/`main.rs`, links Burn
   outside the quarantine, takes a mutable borrow of engine state, writes outside
   its own `model/` folder, or drops its required `ml`-feature gate.
 
-### 1. Grammaticality classifier (`src/ml/`)
+### 1. Grammaticality classifier (`crates/lexicon-grammaticae/src/ml/`)
 
 The trainer synthesizes sentences (template fills, word-order corruptions, random
 bags) with vocabulary drawn live from the lexicon, asks the `Validator` whether
@@ -288,10 +289,10 @@ Training:
 Learned judgments:
   ✓ model: grammatical    (validator: true)   "the dog barked"
   ✓ model: ungrammatical  (validator: false)  "big is dog the"
-Saved weights to src/ml/model/grammar.postcard
+Saved weights to <workspace>/crates/lexicon-grammaticae/src/ml/model/grammar.postcard
 ```
 
-### 2. Sentence generator (`src/textgen/`)
+### 2. Sentence generator (`crates/lexicon-grammaticae/src/textgen/`)
 
 A *hybrid* generative model. A small Burn MLP — a **neural n-gram over POS tags** —
 learns sentence *skeletons* from the engine's own declarative patterns (10,000+
@@ -312,10 +313,10 @@ Generated sentences (sampled -> realized -> validated):
   • The fossil crept.
   • They were blissful.
   • My blithe identity will circumscribe hamlets by that scan.
-Saved skeleton model to src/textgen/model/skeleton.postcard
+Saved skeleton model to <workspace>/crates/lexicon-grammaticae/src/textgen/model/skeleton.postcard
 ```
 
-### 3. Conversational understanding (`src/convo/`)
+### 3. Conversational understanding (`crates/lexi/src/convo/`)
 
 A **dialogue-act classifier**: where the other two judge and produce single
 sentences, this one *comprehends* a conversational turn, labelling its
@@ -325,7 +326,7 @@ rule-based moves Lexi already recognises, but learned). The trainer synthesises
 utterances from per-act templates (content words drawn live from the lexicon),
 encodes each as a **hashed lexical bag + first-word hash + coarse POS + cue
 scalars**, and trains a 3-layer MLP to **~98 % validation accuracy**. A guardrail
-layer (`src/convo/guard.rs`) wraps inference so the model abstains — returning
+layer (`crates/lexi/src/convo/guard.rs`) wraps inference so the model abstains — returning
 `Uncertain`/`Empty` instead of a confident wrong guess — on empty,
 out-of-distribution, or low-confidence/near-tie input.
 
@@ -338,7 +339,7 @@ Understood dialogue acts:
   greeting     ( 96.3%)  "good evening everyone"
   question     ( 99.1%)  "what is a mountain"
   statement    ( 99.8%)  "the small cat slept"
-Saved weights to src/convo/model/intent.postcard
+Saved weights to <workspace>/crates/lexi/src/convo/model/intent.postcard
 ```
 
 ### Use them in the chat REPL
@@ -369,8 +370,8 @@ are compiled out entirely.
 
 A fourth **quarantined**, opt-in capability lets the engine *read* external
 Markdown. Like the ML models it is off by default (behind the `markdown` Cargo
-feature) and lives entirely outside the library — `src/markdown/` is pulled into
-`examples/markdown.rs` via `#[path]` and is **never** referenced by `lib.rs` or
+feature) and lives entirely outside the default build — `crates/lexicon-grammaticae/src/markdown/` is pulled into
+`crates/lexicon-grammaticae/examples/markdown.rs` via `#[path]` and is **never** referenced by `lib.rs` or
 the binary — but unlike them it adds **no dependencies at all** (pure `std`). A
 plain `cargo build` / `cargo test` never compiles it.
 
@@ -404,7 +405,7 @@ Total: 103 files, 2054 sentences, 37475 words read from Markdown.
 
 ## Pattern Coverage
 
-Patterns are organized into modules under `src/patterns/`. Each module targets a specific grammatical domain:
+Patterns are organized into modules under `crates/lexicon-grammaticae/src/patterns/`. Each module targets a specific grammatical domain:
 
 | Module | Coverage |
 | :--- | :--- |
@@ -499,16 +500,16 @@ crates/lexicon-grammaticae/
 │   ├── mod.rs              # Lexicon struct, WordType enum, disambiguation, caching
 │   ├── common.rs           # Core words (pronouns, be-verbs, auxiliaries, determiners)
 │   ├── multi_def_speech.rs # 60+ ambiguous words with context-sensitive disambiguation
-│   ├── verbs/              # Verb subsystem (dynamic detection, ~18,000 generated forms)
+│   ├── verbs/              # Verb subsystem (dynamic detection from ~2,550 bases)
 │   │   ├── irregular.rs    # Irregular verb paradigms
 │   │   ├── rules.rs        # Suffix-rule engine (ing/s/ed generation)
 │   │   └── sublexicon.rs   # ~1,000 base verbs (A–Z)
-│   ├── nouns/              # Noun subsystem (plurals, ~6,800 forms)
+│   ├── nouns/              # Noun subsystem (plurals, ~81,000 forms)
 │   │   ├── rules.rs        # Plural detection heuristics
 │   │   └── sublexicon/     # Abstract, animals, body, food, health, nature, objects,
 │   │                       # people, places, transport
-│   ├── adjectives/         # 2,100+ adjectives (age, color, emotion, quality, etc.)
-│   ├── adverbs/            # 1,350+ adverbs (manner, time, place, degree, frequency, etc.)
+│   ├── adjectives/         # 22,800+ adjectives (age, color, emotion, quality, etc.)
+│   ├── adverbs/            # 2,150+ adverbs (manner, time, place, degree, frequency, etc.)
 │   ├── prepositions/       # 776 prepositions (simple, compound, spatial, temporal, etc.)
 │   ├── numbers/            # Cardinal, ordinal, fractional number forms
 │   ├── thesaurus/          # Authored dictionary/thesaurus dataset (15,000+ entries)
@@ -659,7 +660,7 @@ under review, which teaches people to ignore it.
 
 Contributions are welcome. Areas for improvement:
 
-- **New Patterns**: Register new patterns in `init_patterns()` and they are picked up automatically by the shell, chatbot, and generator.
+- **New Patterns**: Register new patterns in `init_patterns()` and they are picked up automatically by the shell, the chat REPL, and the generator.
 - **Disambiguation Rules**: Extend `lexicon/multi_def_speech.rs` or `resolve_with_context` in `lexicon/mod.rs` for finer-grained context handling.
 - **Performance**: Swap the `HashMap` for `ahash` or `fxhash` for faster word lookups.
 - **Serialization**: Add `serde` support to serialize the compiled lexicon and reduce startup time.
