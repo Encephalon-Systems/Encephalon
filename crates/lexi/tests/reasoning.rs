@@ -11,6 +11,7 @@
 // look like a passing suite.
 
 use lexi::concepts::{ConceptGraph, Edge};
+use lexicon_grammaticae::WordNet;
 use lexi::reasoning::{Reasoner, Verdict};
 
 #[test]
@@ -309,7 +310,11 @@ fn category_properties_are_inherited_by_everything_beneath_them() {
     // into "a dog is ___". A verb phrase in the table ("bears live young") makes
     // every generated summary ungrammatical.
     let text = r.describe("dog").expect("dog is describable");
-    assert!(text.starts_with("A dog is a mammal"), "{text}");
+    // "canine", not "mammal": the taxonomy gained intermediate orders so that
+    // similarity can tell a dog from a whale, and a concept's parents are
+    // listed most-specific-first. The more precise answer is the better one,
+    // and `lowest_common_hypernym` improves for the same reason.
+    assert!(text.starts_with("A dog is a canine"), "{text}");
     assert!(text.contains("It is warm-blooded"), "{text}");
 }
 
@@ -387,4 +392,63 @@ fn relating_and_generalizing_two_concepts() {
     // Unrelated within the depth bound → no path, rather than a vacuous one
     // routed through the top of the taxonomy.
     assert!(r.how_related("dog", "blorptangle").is_none());
+}
+
+/// Graded taxonomic similarity: a puppy is closer to a dog than to a whale.
+///
+/// The engine's verdicts are three-valued (yes / no / unknown). This is the
+/// ranking layer over the same taxonomy — it answers "how alike?", not just
+/// "is it one?". Asserted as TRIPLES rather than absolute scores: the exact
+/// numbers are an artefact of where the taxonomy happens to be deep, whereas
+/// the ORDERING is the claim worth defending. See
+/// crates/lexicon-grammaticae/examples/probe_similarity.rs.
+#[test]
+fn taxonomic_similarity_ranks_by_shared_specificity() {
+    let wn = WordNet::new();
+
+    let nearer = |target: &str, near: &str, far: &str| {
+        let (sn, lca_n) = wn.similarity(target, near).expect("near is in the taxonomy");
+        let (sf, _) = wn.similarity(target, far).expect("far is in the taxonomy");
+        assert!(
+            sn > sf,
+            "{target}/{near} ({sn:.3} via {lca_n:?}) should beat {target}/{far} ({sf:.3})"
+        );
+    };
+
+    // The motivating case, and the reason young-animal terms were added.
+    nearer("puppy", "dog", "whale");
+    nearer("kitten", "cat", "salmon");
+    // Intermediate mammal orders: without canine/cetacean these tie, because
+    // every mammal used to be a direct child of "mammal".
+    nearer("dog", "wolf", "whale");
+    nearer("cow", "horse", "tiger");
+    // Across the vertebrate classes, which always worked.
+    nearer("eagle", "sparrow", "dog");
+    nearer("salmon", "shark", "dog");
+    // Artifacts.
+    nearer("car", "truck", "dog");
+    nearer("rose", "flower", "hammer");
+
+    // Two things that must NOT be conflated. An unknown word is unjudgeable;
+    // two KNOWN concepts under different roots score 0 and say why (nothing).
+    assert!(wn.similarity("gizmo", "dog").is_none(), "unknown word is unjudgeable");
+    let (score, shared) = wn.similarity("car", "dog").expect("both are known");
+    assert_eq!(score, 0.0);
+    assert!(shared.is_none(), "car and dog share no ancestor");
+
+    // Identity, and the derivation that comes with every score.
+    assert_eq!(wn.similarity("dog", "dog").map(|(s, _)| s), Some(1.0));
+    assert_eq!(
+        wn.similarity("dog", "wolf").and_then(|(_, l)| l).as_deref(),
+        Some("canine"),
+        "the score must carry the ancestor that justifies it"
+    );
+
+    // Depth is the LONGEST chain, not the shortest: the taxonomy carries
+    // redundant edges (dog lists both canine and mammal), and a shortest-path
+    // walk reports dog at the same depth as mammal, collapsing the signal.
+    assert!(
+        wn.depth("dog").unwrap() > wn.depth("mammal").unwrap(),
+        "a dog must sit deeper than the category it belongs to"
+    );
 }

@@ -152,6 +152,28 @@ are easy to get wrong:
   entries adjectival — a verb phrase makes every generated summary
   ungrammatical.
 
+**Graded similarity sits alongside the three-valued verdicts.**
+`WordNet::similarity(a, b)` returns Wu-Palmer — `2*depth(LCA)/(depth(a)+depth(b))`
+— WITH the shared ancestor that justifies it, because a bare number is not a
+derivation. Three things about it:
+
+- **`depth` is the LONGEST chain up, not the shortest.** The taxonomy carries
+  redundant edges (`dog` lists canine AND mammal AND animal), so a shortest-path
+  walk reports dog at the same depth as mammal and collapses the very signal
+  Wu-Palmer needs.
+- **Two kinds of "no".** `None` = a word is outside the taxonomy, unjudgeable.
+  `Some((0.0, None))` = both known but sharing no ancestor (car/dog sit under
+  different roots). Never conflate them.
+- **A tie usually means the taxonomy is FLAT there, not that the concepts are
+  equally alike.** Every mammal used to be a direct child of `mammal`, so
+  dog/wolf and dog/whale scored identically. That is why canine/feline/cetacean/
+  bovine/equine/marsupial/ungulate now exist, following the `rodent`/`primate`
+  precedent already in the file, and why young-animal terms (puppy, kitten,
+  calf, foal, lamb, piglet, cub) were added as hyponyms of their adults.
+  Parents are listed MOST-SPECIFIC-FIRST, so `describe("dog")` now says "a
+  canine"; keep `animal` in the list too, as two unit tests read direct parents.
+  Battery: `examples/probe_similarity.rs` (13 triples, ties reported separately).
+
 The exclusivity rule itself lives once, in `WordNet::exclusive_witness`,
 parameterized over an ancestor source, because two callers need it over
 different hierarchies (`ConceptGraph` includes taught facts; `coherence.rs` must

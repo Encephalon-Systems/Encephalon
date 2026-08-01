@@ -252,16 +252,16 @@ impl WordNet {
             self.hypernyms.insert(w.to_string(), list.iter().map(|s| s.to_string()).collect());
         };
         // Animals → mammal/bird/fish/reptile/insect → animal
-        hyp("dog", &["mammal", "animal"]);
-        hyp("cat", &["mammal", "animal"]);
-        hyp("horse", &["mammal", "animal"]);
-        hyp("lion", &["mammal", "animal"]);
-        hyp("tiger", &["mammal", "animal"]);
+        hyp("dog", &["canine", "mammal", "animal"]);
+        hyp("cat", &["feline", "mammal", "animal"]);
+        hyp("horse", &["equine", "mammal", "animal"]);
+        hyp("lion", &["feline", "mammal", "animal"]);
+        hyp("tiger", &["feline", "mammal", "animal"]);
         hyp("elephant", &["mammal", "animal"]);
-        hyp("wolf", &["mammal", "animal"]);
+        hyp("wolf", &["canine", "mammal", "animal"]);
         hyp("bear", &["mammal", "animal"]);
-        hyp("whale", &["mammal", "animal"]);
-        hyp("dolphin", &["mammal", "animal"]);
+        hyp("whale", &["cetacean", "mammal", "animal"]);
+        hyp("dolphin", &["cetacean", "mammal", "animal"]);
         hyp("bird", &["vertebrate", "animal"]);
         hyp("eagle", &["bird", "animal"]);
         hyp("owl", &["bird", "animal"]);
@@ -356,12 +356,12 @@ impl WordNet {
 
         // ── Expanded hypernyms ───────────────────────────────────────────────
         // More mammals
-        hyp("cow", &["mammal", "animal"]);
-        hyp("pig", &["mammal", "animal"]);
-        hyp("sheep", &["mammal", "animal"]);
-        hyp("goat", &["mammal", "animal"]);
-        hyp("deer", &["mammal", "animal"]);
-        hyp("fox", &["mammal", "animal"]);
+        hyp("cow", &["bovine", "mammal", "animal"]);
+        hyp("pig", &["ungulate", "mammal", "animal"]);
+        hyp("sheep", &["ungulate", "mammal", "animal"]);
+        hyp("goat", &["ungulate", "mammal", "animal"]);
+        hyp("deer", &["ungulate", "mammal", "animal"]);
+        hyp("fox", &["canine", "mammal", "animal"]);
         hyp("rabbit", &["mammal", "animal"]);
         hyp("mouse", &["rodent", "mammal", "animal"]);
         hyp("rat", &["rodent", "mammal", "animal"]);
@@ -369,21 +369,21 @@ impl WordNet {
         hyp("monkey", &["primate", "mammal", "animal"]);
         hyp("gorilla", &["primate", "mammal", "animal"]);
         hyp("chimpanzee", &["primate", "mammal", "animal"]);
-        hyp("giraffe", &["mammal", "animal"]);
-        hyp("zebra", &["mammal", "animal"]);
-        hyp("kangaroo", &["mammal", "animal"]);
+        hyp("giraffe", &["ungulate", "mammal", "animal"]);
+        hyp("zebra", &["equine", "mammal", "animal"]);
+        hyp("kangaroo", &["marsupial", "mammal", "animal"]);
         hyp("hippopotamus", &["mammal", "animal"]);
         hyp("rhinoceros", &["mammal", "animal"]);
-        hyp("leopard", &["mammal", "animal"]);
-        hyp("cheetah", &["mammal", "animal"]);
+        hyp("leopard", &["feline", "mammal", "animal"]);
+        hyp("cheetah", &["feline", "mammal", "animal"]);
         hyp("panda", &["mammal", "animal"]);
-        hyp("koala", &["mammal", "animal"]);
+        hyp("koala", &["marsupial", "mammal", "animal"]);
         hyp("bat", &["mammal", "animal"]);
         hyp("otter", &["mammal", "animal"]);
         hyp("seal", &["mammal", "animal"]);
-        hyp("camel", &["mammal", "animal"]);
-        hyp("donkey", &["mammal", "animal"]);
-        hyp("bull", &["mammal", "animal"]);
+        hyp("camel", &["ungulate", "mammal", "animal"]);
+        hyp("donkey", &["equine", "mammal", "animal"]);
+        hyp("bull", &["bovine", "mammal", "animal"]);
         // More birds
         hyp("hawk", &["bird", "animal"]);
         hyp("falcon", &["bird", "animal"]);
@@ -697,6 +697,33 @@ impl WordNet {
         hyp("arachnid", &["invertebrate", "animal"]);
         hyp("crustacean", &["invertebrate", "animal"]);
         hyp("mollusk", &["invertebrate", "animal"]);
+        // Intermediate mammal orders. Without these every mammal was a DIRECT
+        // child of "mammal", so the taxonomy could not tell that a dog is more
+        // like a wolf than like a whale — `similarity` scored both pairs
+        // identically because both shared only "mammal". "rodent" and "primate"
+        // below were already doing this job for their branches; these extend the
+        // same idea to the rest. See examples/probe_similarity.rs.
+        hyp("canine", &["mammal", "animal"]);
+        hyp("feline", &["mammal", "animal"]);
+        hyp("cetacean", &["mammal", "animal"]);
+        // Hoofed grazers share a level above their individual orders, so that
+        // a cow reads as nearer a horse than a tiger.
+        hyp("ungulate", &["mammal", "animal"]);
+        hyp("bovine", &["ungulate", "mammal", "animal"]);
+        hyp("equine", &["ungulate", "mammal", "animal"]);
+        hyp("marsupial", &["mammal", "animal"]);
+
+        // Young animals, as hyponyms of their adult species. A puppy IS a dog,
+        // so it inherits everything a dog has and sits one level deeper — which
+        // is what makes it nearer to "dog" than to "whale".
+        hyp("puppy", &["dog"]);
+        hyp("kitten", &["cat"]);
+        hyp("calf", &["cow"]);
+        hyp("foal", &["horse"]);
+        hyp("lamb", &["sheep"]);
+        hyp("piglet", &["pig"]);
+        hyp("cub", &["bear"]);
+
         hyp("rodent", &["mammal", "animal"]);
         hyp("primate", &["mammal", "animal"]);
         hyp("animal", &["organism"]);
@@ -1250,6 +1277,145 @@ impl WordNet {
         let mut anc_b = vec![b.to_string()];
         anc_b.extend(self.get_all_hypernyms(b));
         chain_a.into_iter().find(|x| anc_b.contains(x))
+    }
+
+    /// Every ancestor of `word` (and `word` itself) with the number of hops to
+    /// reach it, by SHORTEST path. The taxonomy is a DAG — "dog" has both
+    /// "mammal" and "animal" as direct parents — so a node can be reachable by
+    /// several routes and only the shortest is meaningful.
+    fn ancestor_hops(&self, word: &str) -> std::collections::HashMap<String, usize> {
+        use std::collections::{HashMap, VecDeque};
+        let mut hops: HashMap<String, usize> = HashMap::new();
+        let mut queue: VecDeque<(String, usize)> = VecDeque::new();
+        hops.insert(word.to_string(), 0);
+        queue.push_back((word.to_string(), 0));
+        while let Some((w, d)) = queue.pop_front() {
+            if let Some(parents) = self.hypernyms.get(&w) {
+                for p in parents {
+                    if !hops.contains_key(p) {
+                        hops.insert(p.clone(), d + 1);
+                        queue.push_back((p.clone(), d + 1));
+                    }
+                }
+            }
+        }
+        hops
+    }
+
+    /// How far `word` sits below the top of the taxonomy: the LONGEST chain of
+    /// hypernyms above it. Used as the "specificity" term in [`similarity`] —
+    /// a deep concept says more than a shallow one.
+    ///
+    /// Longest, not shortest, because the taxonomy carries redundant edges:
+    /// "dog" lists both "mammal" AND "animal" as direct parents, so a
+    /// shortest-path walk takes the shortcut and reports dog at the same depth
+    /// as mammal — collapsing exactly the information Wu-Palmer needs.
+    ///
+    /// `None` when the word is not in the taxonomy at all, which callers must
+    /// distinguish from "depth 0": an unknown word is not a root concept, it is
+    /// simply unjudgeable.
+    pub fn depth(&self, word: &str) -> Option<usize> {
+        if !self.hypernyms.contains_key(word) && self.get_hyponyms(word).is_empty() {
+            return None;
+        }
+        Some(self.longest_depth(word, &mut Vec::new()))
+    }
+
+    /// Longest hypernym chain above `word`. `seen` breaks the cycles the data
+    /// is not supposed to contain but must not hang on.
+    fn longest_depth(&self, word: &str, seen: &mut Vec<String>) -> usize {
+        if seen.iter().any(|w| w == word) {
+            return 0;
+        }
+        let Some(parents) = self.hypernyms.get(word) else {
+            return 0;
+        };
+        if parents.is_empty() {
+            return 0;
+        }
+        seen.push(word.to_string());
+        let d = parents
+            .iter()
+            .map(|p| 1 + self.longest_depth(p, seen))
+            .max()
+            .unwrap_or(0);
+        seen.pop();
+        d
+    }
+
+    /// Hops from `a` up to their lowest common ancestor and back down to `b`.
+    /// 0 means the same concept; `None` means no shared ancestor, so they are
+    /// not comparable rather than infinitely far apart.
+    ///
+    /// "dog"/"cat" -> 2 (both via mammal); "dog"/"salmon" -> 2 (both via
+    /// animal, which sits one level higher); note that EQUAL distances here do
+    /// not mean equal similarity — see [`similarity`], which weights by how
+    /// specific the shared ancestor is.
+    pub fn taxonomic_distance(&self, a: &str, b: &str) -> Option<usize> {
+        let ha = self.ancestor_hops(a);
+        let hb = self.ancestor_hops(b);
+        ha.iter()
+            .filter_map(|(anc, da)| hb.get(anc).map(|db| da + db))
+            .min()
+    }
+
+    /// Graded taxonomic similarity in `0.0..=1.0`, with the shared ancestor that
+    /// justifies it — the reasoning layer never states a conclusion it cannot
+    /// derive, and a bare number is not a derivation.
+    ///
+    /// This is Wu-Palmer: `2 * depth(LCA) / (depth(a) + depth(b))`. Distance
+    /// alone is not enough, because two concepts can be equally far apart while
+    /// sharing an ancestor of very different specificity — sharing "dog" says
+    /// far more than sharing "organism". Weighting by the ancestor's depth is
+    /// what makes a puppy nearer a dog than a whale.
+    ///
+    /// The outer `None` means at least one word is OUTSIDE the taxonomy —
+    /// unjudgeable. The inner `None` means both are known but share no ancestor
+    /// at all ("car" and "dog" sit under different roots), which scores 0.0.
+    /// The two are different answers and callers must not conflate them.
+    pub fn similarity(&self, a: &str, b: &str) -> Option<(f64, Option<String>)> {
+        let (da, db) = (self.depth(a)?, self.depth(b)?);
+        if a == b {
+            return Some((1.0, Some(a.to_string())));
+        }
+        let ha = self.ancestor_hops(a);
+        let hb = self.ancestor_hops(b);
+        // Among the shared ancestors take the DEEPEST — the most specific thing
+        // that can be said about both.
+        let lca = ha
+            .keys()
+            .filter(|anc| hb.contains_key(*anc))
+            .filter_map(|anc| self.depth(anc).map(|d| (d, anc.clone())))
+            .max_by_key(|(d, _)| *d);
+        let Some((dl, lca)) = lca else {
+            return Some((0.0, None)); // known, but nothing in common
+        };
+        let denom = (da + db) as f64;
+        if denom == 0.0 {
+            return Some((1.0, Some(lca)));
+        }
+        Some(((2.0 * dl as f64) / denom, Some(lca)))
+    }
+
+    /// Of `b` and `c`, which is taxonomically nearer to `a`? Returns the nearer
+    /// word with both scores, or `None` when they tie or cannot be compared —
+    /// a tie is a real answer here and must not be reported as a preference.
+    ///
+    /// Ties are common and usually mean the taxonomy is too FLAT at that point
+    /// rather than that the concepts are equally alike: every mammal is a direct
+    /// child of "mammal", so dog/wolf and dog/whale score identically until an
+    /// intermediate level exists to separate them.
+    pub fn closer_of(&self, a: &str, b: &str, c: &str) -> Option<(String, f64, f64)> {
+        let (sb, _) = self.similarity(a, b)?;
+        let (sc, _) = self.similarity(a, c)?;
+        if (sb - sc).abs() < f64::EPSILON {
+            return None;
+        }
+        Some(if sb > sc {
+            (b.to_string(), sb, sc)
+        } else {
+            (c.to_string(), sc, sb)
+        })
     }
 
     /// Meronyms read as "what `word` is a part of" (its holonyms), e.g.
