@@ -219,6 +219,19 @@ const MUST_REJECT: &[(&str, &str)] = &[
 /// the restore modal- and be-aware; a blunt one trades 10 false rejects for 2
 /// true ones. Do not re-attempt without re-running prose_scan before/after.
 const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
+    // A manner adverb cannot postmodify a NOUN predicate — a state has no
+    // manner. Still quarantined, and deliberately so: the fix was written,
+    // measured, and REVERTED. Keying on `is_manner_only` correctly spared the
+    // legitimate postmodifiers ("a teacher briefly / yesterday / once"), but a
+    // copula + nominal + adverb pattern family is generated with "quickly" in
+    // the adverb slot, so the zero ratchet broke on 16 instances, and the
+    // corpus lost a real sentence (2442 -> 2441). One contrived sentence is not
+    // worth a false reject in real prose.
+    //
+    // What would make it payable: teach the GENERATOR not to fill an adverb
+    // slot after a copular nominal with a manner-only word — the pattern stays
+    // satisfiable either way, it is the filler choice that is wrong — and then
+    // find the corpus sentence that regressed before re-landing the check.
     ("Snow was art loudly.", "manner-adverb-on-nominal-predicate"),
 ];
 
@@ -236,6 +249,13 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     // Before the fix, check_article_errors called sentence.split_whitespace(),
     // tested `"hour"` (leading quote → consonant sound) and rejected all four.
     // See examples/probe_bughunt.rs, which derives these as a property.
+    // Controls for manner_adverb_after_nominal: every OTHER adverb class may
+    // postmodify a noun predicate quite happily — duration, time, affirmation,
+    // frequency. Only manner is ruled out, and these prove the check knows it.
+    ("She was a teacher briefly.", "duration-adverb-after-nominal"),
+    ("She was a teacher yesterday.", "time-adverb-after-nominal"),
+    ("He was a doctor once.", "frequency-adverb-after-nominal"),
+    ("The man was a hero truly.", "affirmation-adverb-after-nominal"),
     // Controls for check_wh_copula_agreement — every correct pairing must pass,
     // or the check has simply learned to refuse wh-copular questions.
     ("What am I?", "wh-copula-agreement-control"),

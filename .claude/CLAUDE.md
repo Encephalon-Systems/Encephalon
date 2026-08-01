@@ -166,6 +166,14 @@ that invariant is what makes the grading safe to add to a checker whose
 precision was won the hard way. "The dog ate the bone." stays 1.00; "The dog ate
 the theorem." is 0.55 with its reason attached, and still plausible.
 
+**UNCLASSIFIED is not abstract.** The note requires POSITIVE evidence
+(`coherence::is_abstract`: Emotion/Thought/Time/Space/Quantity/Quality), not
+merely `!is_concrete`. Reading absence as abstractness produced "'pill' is
+abstract" — false; `pill` is in neither the field map nor the taxonomy, and the
+honest answer about it is nothing. The flip side is that a missing entry in
+`semantic_fields.rs` silently costs a note, which is why `theorem` and its kin
+had to be listed there before "the dog ate the theorem" would say anything.
+
 Do NOT extend the grading to objects that PASS the hard check. It was tried and
 measured badly: Wu-Palmer is depth-sensitive, so canonical objects in shallow
 branches ("eat"/meat, "drink"/water) scored 0.67 and drew misgivings they had

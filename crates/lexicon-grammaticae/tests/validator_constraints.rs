@@ -917,6 +917,12 @@ fn abstract_objects_are_odd_but_never_rejected() {
         "The dog ate the meat.",
         "The man drank the water.",
         "The man read the book.",
+        // UNCLASSIFIED is not abstract. "pill" is in neither the field map nor
+        // the taxonomy; reading that silence as abstractness produced the note
+        // "'pill' is abstract", which is false. Positive evidence is required.
+        "He swallowed the pill.",
+        "The man poured the water.",
+        "She buttoned the shirt.",
     ] {
         if let Some(r) = judge(s) {
             assert!(r.plausible, "{s:?} must stay plausible");

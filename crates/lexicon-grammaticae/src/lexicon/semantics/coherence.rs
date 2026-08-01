@@ -285,9 +285,9 @@ impl CoherenceChecker {
                                 None => 0.2,
                             };
                             score -= 0.6 + extra;
-                        } else if !concrete {
-                            // The object is ABSTRACT, so the hard check above
-                            // deliberately said nothing — that gate is what lets
+                        } else if is_abstract(&obj_field) {
+                            // The object is POSITIVELY abstract, so the hard
+                            // check above deliberately said nothing — that gate is what lets
                             // "devour a book" and "eat your words" survive. But
                             // silence made "ate the bone" and "ate the theorem"
                             // the same answer, 1.00 apiece. A note expresses the
@@ -966,6 +966,29 @@ static OBJECT_SELECTION: Lazy<Vec<ObjSel>> = Lazy::new(|| {
             label: "edible",
         },
         // Drinking — strictly a liquid now that liquids are their own field.
+        // Digestion — the ingestion family's downstream half. Same admissible
+        // objects as "eat"; kept separate only because the label reads better.
+        ObjSel {
+            verbs: &["digest", "ingest", "swallow"],
+            allowed: &[Food, Liquid, Plant, Animal, Body],
+            label: "edible",
+        },
+        // Pouring and spilling. Uncontroversially liquids, and unlike "fill" or
+        // "empty" there is no common non-liquid idiom ("pour scorn" takes an
+        // abstract object, which the concreteness gate skips anyway and which
+        // the graded note is the right answer for).
+        ObjSel {
+            verbs: &["pour", "spill", "decant"],
+            allowed: &[Liquid],
+            label: "pourable",
+        },
+        // Wearing. Deliberately NOT "wear", which is thoroughly polysemous
+        // ("wear a smile", "wear thin") — these three are not.
+        ObjSel {
+            verbs: &["button", "unbutton", "lace"],
+            allowed: &[Clothing],
+            label: "clothing",
+        },
         ObjSel {
             verbs: &["drink", "sip", "gulp", "guzzle", "swig", "slurp"],
             allowed: &[Liquid],
@@ -1182,6 +1205,19 @@ fn noun_phrase(word: &str, tag: &WordType) -> String {
 /// Concrete, physically-typed fields whose membership is a reliable signal for
 /// object selection. Abstract / unknown fields are excluded so they draw no
 /// opinion (consistent with the animacy check's treatment of `Unknown`).
+/// Is this field POSITIVELY abstract? Distinct from `!is_concrete`, which is
+/// merely "not known to be concrete" and so swallows every unclassified word.
+///
+/// The difference showed up as a false misgiving: "He swallowed the pill." drew
+/// the note "'pill' is abstract", because `pill` is in neither the field map nor
+/// the taxonomy and the graded branch read that silence as abstractness. A pill
+/// is not abstract; it is unclassified, and the honest answer about it is
+/// nothing at all.
+fn is_abstract(field: &SemanticField) -> bool {
+    use SemanticField::*;
+    matches!(field, Emotion | Thought | Time | Space | Quantity | Quality)
+}
+
 fn is_concrete(field: &SemanticField) -> bool {
     use SemanticField::*;
     matches!(

@@ -202,7 +202,12 @@ static SEMANTIC_MAP: Lazy<HashMap<&'static str, SemanticField>> = Lazy::new(|| {
     }
 
     // Thought / mental
-    for thought in ["idea", "thought", "concept", "notion", "belief", "opinion", "memory", "dream", "plan", "theory", "knowledge", "wisdom", "reason", "logic", "imagination", "doubt", "guess", "decision"] {
+    // Objects of thought. The graded sense note keys on POSITIVE abstractness
+    // (see coherence::is_abstract), so a missing entry here does not read as
+    // "concrete" — it reads as "no opinion", which is why "the dog ate the
+    // theorem" drew no misgiving until `theorem` was listed.
+    for thought in ["idea", "thought", "concept", "notion", "belief", "opinion", "memory", "dream", "plan", "theory", "knowledge", "wisdom", "reason", "logic", "imagination", "doubt", "guess", "decision",
+                    "theorem", "axiom", "hypothesis", "premise", "argument", "proof", "principle", "doctrine", "assumption", "conclusion", "inference", "insight", "intuition", "rationale"] {
         m.insert(thought, SemanticField::Thought);
     }
 

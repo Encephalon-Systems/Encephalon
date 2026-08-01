@@ -35,12 +35,22 @@ const CASES: &[(&str, Band)] = &[
     ("The man drank the water.", Fine),
     ("The man read the book.", Fine),
     ("The horse ate the grass.", Fine),
+    // UNCLASSIFIED is not abstract. "pill" is in neither the field map nor the
+    // taxonomy, and reading that silence as abstractness produced the note
+    // "'pill' is abstract" — which is simply false. The note now requires
+    // POSITIVE evidence (coherence::is_abstract), so an unknown word draws
+    // nothing at all, which is the honest answer.
+    ("He swallowed the pill.", Fine),
+    ("The man poured the water.", Fine),
+    ("She buttoned the shirt.", Fine),
     // Abstract objects — odd, not wrong. Never rejected: metaphor lives here.
     ("The dog ate the theorem.", Odd),
     ("The man drank the idea.", Odd),
+    ("The man digested the argument.", Odd),
     // Concrete objects of the wrong kind — genuine violations, as before.
     ("The dog ate the wrench.", Wrong),
     ("The man read the rock.", Wrong),
+    ("The man poured the wrench.", Wrong),
 ];
 
 fn main() {
