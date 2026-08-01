@@ -152,6 +152,24 @@ are easy to get wrong:
   entries adjectival — a verb phrase makes every generated summary
   ungrammatical.
 
+**The sense checker separates ODD from WRONG.** `CoherenceResult` carries
+`notes` beside `violations`: a violation claims the sentence is wrong, a note
+claims it is merely unlikely. Notes floor at `SOFT_FLOOR` (0.55) and
+`plausible` is `plausibility > 0.5`, so **a note can never create a rejection** —
+that invariant is what makes the grading safe to add to a checker whose
+precision was won the hard way. "The dog ate the bone." stays 1.00; "The dog ate
+the theorem." is 0.55 with its reason attached, and still plausible.
+
+Do NOT extend the grading to objects that PASS the hard check. It was tried and
+measured badly: Wu-Palmer is depth-sensitive, so canonical objects in shallow
+branches ("eat"/meat, "drink"/water) scored 0.67 and drew misgivings they had
+not earned — a checker that doubts "the man drank the water" is worse than one
+that says nothing. The graded signal belongs where the hard check is SILENT: the
+concreteness gate skips abstract objects (so metaphor survives), and that
+silence is what used to make bone and theorem the same answer. Similarity is
+also used to deepen an EXISTING violation by taxonomic distance, which cannot
+create a new reject. Battery: `examples/probe_sense_grading.rs`, three bands.
+
 **Graded similarity sits alongside the three-valued verdicts.**
 `WordNet::similarity(a, b)` returns Wu-Palmer — `2*depth(LCA)/(depth(a)+depth(b))`
 — WITH the shared ancestor that justifies it, because a bare number is not a

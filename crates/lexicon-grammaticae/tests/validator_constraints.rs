@@ -879,3 +879,60 @@ fn a_leading_vocative_is_a_noun_not_an_imperative_verb() {
         );
     }
 }
+
+/// The sense checker distinguishes ODD from WRONG.
+///
+/// Selectional checks were binary: "The dog ate the bone." and "The dog ate the
+/// theorem." both scored 1.00, because the concreteness gate deliberately skips
+/// abstract objects. That gate is load-bearing — it is what lets "devour a book"
+/// and "eat your words" through — so the grading is additive: a NOTE lowers
+/// plausibility and must never flip the verdict.
+///
+/// See crates/lexicon-grammaticae/examples/probe_sense_grading.rs.
+#[test]
+fn abstract_objects_are_odd_but_never_rejected() {
+    use lexicon_grammaticae::CoherenceChecker;
+    let lexicon = build();
+    let checker = CoherenceChecker::new();
+
+    let judge = |s: &str| {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        checker.check_tagged(&words, &tags)
+    };
+
+    // Abstract object: a misgiving, WITH its reason, and still plausible.
+    for s in ["The dog ate the theorem.", "The man drank the idea."] {
+        let r = judge(s).unwrap_or_else(|| panic!("{s:?} should be judged"));
+        assert!(r.plausible, "{s:?} must NOT be rejected — metaphor lives here");
+        assert!(r.violations.is_empty(), "{s:?} is odd, not wrong");
+        assert!(!r.notes.is_empty(), "{s:?} should carry a note saying why it is odd");
+        assert!(r.plausibility < 1.0, "{s:?} should score below a canonical object");
+    }
+
+    // Canonical objects stay silent. These are the regression guard: grading
+    // passers by taxonomic similarity flagged "meat" and "water" at 0.67,
+    // because Wu-Palmer is depth-sensitive and those sit in shallow branches.
+    for s in [
+        "The dog ate the bone.",
+        "The dog ate the meat.",
+        "The man drank the water.",
+        "The man read the book.",
+    ] {
+        if let Some(r) = judge(s) {
+            assert!(r.plausible, "{s:?} must stay plausible");
+            assert!(
+                r.notes.is_empty(),
+                "{s:?} drew an unearned misgiving: {:?}",
+                r.notes
+            );
+            assert_eq!(r.plausibility, 1.0, "{s:?} is a canonical object");
+        }
+    }
+
+    // Genuine violations still reject, and now grade by distance.
+    for s in ["The dog ate the wrench.", "The man read the rock."] {
+        let r = judge(s).unwrap_or_else(|| panic!("{s:?} should be judged"));
+        assert!(!r.plausible, "{s:?} is a real selectional violation");
+        assert!(!r.violations.is_empty());
+    }
+}

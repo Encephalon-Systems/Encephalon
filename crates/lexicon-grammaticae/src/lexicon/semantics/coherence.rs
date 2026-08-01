@@ -26,11 +26,50 @@ fn taxonomy_excludes(a: &str, b: &str) -> Option<(String, String)> {
     WORDNET.disjoint(a, b)
 }
 
+/// `plausible` is `plausibility > 0.5`, so a graded note must never take the
+/// score to or below that. Soft signals express doubt, not refusal — every
+/// rejection in this file comes from a `violations` entry, and that stays true.
+const SOFT_FLOOR: f32 = 0.55;
+
+/// How well `object` fits the categories `allowed` admits, in `0.0..=1.0`, with
+/// the anchor concept that justifies it. `None` when the object is outside the
+/// taxonomy — unknown is not the same as unlikely, and must not be scored.
+///
+/// This is the graded counterpart to `taxonomy_allows`, which answers the same
+/// question with a yes/no. "The dog ate the bone." and "The dog ate the
+/// theorem." both pass the hard check — the first because a bone is edible, the
+/// second because the concreteness gate skips abstract objects so metaphor
+/// survives — and used to be indistinguishable at 1.00.
+fn object_affinity(object: &str, allowed: &[SemanticField]) -> Option<(f32, String)> {
+    let mut best: Option<(f32, String)> = None;
+    for field in allowed {
+        for anchor in field_taxonomy_categories(field) {
+            for cand in noun_singular_candidates(object) {
+                if let Some((score, _)) = WORDNET.similarity(&cand, anchor) {
+                    let score = score as f32;
+                    if best.as_ref().is_none_or(|(b, _)| score > *b) {
+                        best = Some((score, (*anchor).to_string()));
+                    }
+                }
+            }
+        }
+    }
+    best
+}
+
 #[derive(Debug, Clone)]
 pub struct CoherenceResult {
     pub plausible: bool,
     pub plausibility: f32,
     pub violations: Vec<String>,
+    /// Graded misgivings that are NOT violations: things the engine finds
+    /// unlikely but will not refuse. A note lowers `plausibility` and never
+    /// flips `plausible`, so nothing here can create a new rejection.
+    ///
+    /// Kept separate from `violations` on purpose. A violation is a claim the
+    /// sentence is wrong; a note is a claim it is odd, and conflating the two
+    /// is how a selectional checker starts refusing metaphor.
+    pub notes: Vec<String>,
 }
 
 pub struct CoherenceChecker;
@@ -79,6 +118,7 @@ impl CoherenceChecker {
             plausible: plausibility > 0.5,
             plausibility,
             violations,
+            notes: Vec::new(),
         }
     }
     
@@ -112,6 +152,7 @@ impl CoherenceChecker {
     /// fragments, or a plain copular "X is heavy".
     pub fn check_tagged(&self, words: &[String], tags: &[WordType]) -> Option<CoherenceResult> {
         let mut violations = Vec::new();
+        let mut notes: Vec<String> = Vec::new();
         let mut score: f32 = 1.0;
         let mut judged = false;
 
@@ -236,7 +277,35 @@ impl CoherenceChecker {
                                 object,
                                 sel.label
                             ));
-                            score -= 0.6;
+                            // Severity by taxonomic distance: a wrench is a
+                            // further thing to eat than leather is. Only ever
+                            // deepens a penalty already incurred.
+                            let extra = match object_affinity(&object, sel.allowed) {
+                                Some((affinity, _)) => 0.2 * (1.0 - affinity),
+                                None => 0.2,
+                            };
+                            score -= 0.6 + extra;
+                        } else if !concrete {
+                            // The object is ABSTRACT, so the hard check above
+                            // deliberately said nothing — that gate is what lets
+                            // "devour a book" and "eat your words" survive. But
+                            // silence made "ate the bone" and "ate the theorem"
+                            // the same answer, 1.00 apiece. A note expresses the
+                            // misgiving without ever refusing.
+                            //
+                            // Deliberately NOT extended to objects that PASS the
+                            // hard check. Grading those by similarity looked
+                            // attractive and measured badly: Wu-Palmer scores are
+                            // depth-sensitive, so canonical objects in shallow
+                            // parts of the taxonomy ("eat"/meat, "drink"/water)
+                            // came out at 0.67 and drew a misgiving they had not
+                            // earned. A checker that doubts "the man drank the
+                            // water" is worse than one that says nothing.
+                            notes.push(format!(
+                                "'{}' is abstract; '{}' usually takes something {}",
+                                object, base, sel.label
+                            ));
+                            score = score.min(SOFT_FLOOR);
                         }
                     }
                 }
@@ -298,6 +367,7 @@ impl CoherenceChecker {
             plausible: plausibility > 0.5,
             plausibility,
             violations,
+            notes,
         })
     }
 
