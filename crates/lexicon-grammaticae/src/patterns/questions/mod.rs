@@ -1,7 +1,6 @@
 // patterns/questions/mod.rs - Question patterns coordinator
 
-use crate::lexicon::{Lexicon, WordType, Slot, PatternPurpose};
-use super::{r, o};
+use crate::lexicon::{Lexicon, PatternPurpose};
 
 mod yes_no;
 mod wh_questions;

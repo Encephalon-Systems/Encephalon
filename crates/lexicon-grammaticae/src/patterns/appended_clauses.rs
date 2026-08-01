@@ -2,7 +2,7 @@
 // Patterns like "Or am I?", "Or so I thought", "Not that it matters"
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use super::{r, o};
+use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     let question = PatternPurpose::Question;

@@ -2,7 +2,7 @@
 // All subjunctive patterns are COMPLETE SENTENCES
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use super::{r, o};
+use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     let sentence_purpose = PatternPurpose::Sentence;

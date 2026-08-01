@@ -1,7 +1,7 @@
 // src/validator_cli.rs - CLI-specific formatting for validator output
 
 use colored::*;
-use crate::validator::{Validator, ValidationResult, ValidationDetails};
+use crate::validator::{Validator, ValidationResult};
 use crate::lexicon::WordType;
 use messagio::{pulse_custom, message, SoundType, Color};
 use std::io::Write;

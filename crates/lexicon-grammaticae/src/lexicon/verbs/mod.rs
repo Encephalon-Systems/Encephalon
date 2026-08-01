@@ -47,16 +47,6 @@ fn load_bulk_verbs(lexicon: &mut Lexicon) {
     println!("   ✓ Bulk verbs loaded ({n} base verbs)");
 }
 
-pub fn validate_verbs(_lexicon: &Lexicon) {
-    println!("\n========================================");
-    println!("VERB VALIDATION REPORT");
-    println!("========================================");
-    println!("✓ Regular verb rules active");
-    println!("✓ -ing, -ed, -s forms detected dynamically");
-    println!("✓ Irregular verbs handled separately");
-    println!("========================================\n");
-}
-
 #[cfg(test)]
 mod tests {
     use crate::lexicon::{Lexicon, WordType};

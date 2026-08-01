@@ -2,7 +2,7 @@
 // All conditional patterns are FRAGMENTS (need main clause)
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use super::{r, o};
+use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     let fragment = PatternPurpose::Fragment;

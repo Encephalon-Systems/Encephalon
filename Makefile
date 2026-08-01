@@ -8,11 +8,10 @@
 #     it is unusable.
 #   * The corpus scan takes its sentence cap as the THIRD argument. Passing it
 #     second silently sets the MODE instead and leaves the cap at 400.
-#   * ~61 build warnings are pre-existing (mostly dead code and unused
-#     imports). They are not regressions and nothing here treats them as
-#     failures. That figure was ~169 before the workspace split, because the
-#     `lexi` binary compiled its own copy of the engine and re-reported the
-#     engine's warnings; only ~61 were ever distinct.
+#   * The tree builds at ZERO warnings, across every feature combination, and
+#     CI gates on it with -D warnings. If you add one, fix it in the same
+#     commit — that is far cheaper than the 63 this repo carried until they
+#     were cleared in one pass.
 
 CARGO   ?= cargo
 REL     := --release
@@ -23,7 +22,7 @@ MAXVAL  ?= 4000
 .DEFAULT_GOAL := help
 .PHONY: help build build-all check test test-fast test-lg test-lexi ratchet \
         corpus corpus-drift probes lg lexi chat ml ml-gpu lint fmt fmt-check \
-        hooks docker docker-test audit clean tree engine-only
+        hooks docker docker-test audit clean tree engine-only warnings
 
 ## ---------------------------------------------------------------- help ----
 
@@ -120,13 +119,13 @@ ml-gpu: ## Quarantined trainer, GPU (Vulkan via CubeCL); LEXI_BATCH is the lever
 
 ## ---------------------------------------------------------------- lint ----
 
-# Deliberately NOT `-D warnings` — for now. ~61 warnings predate this tooling,
-# mostly dead code and unused imports, so gating today would make every CI run
-# red for reasons unrelated to the change under review. At 61 (of which cargo
-# offers to fix ~53 automatically) clearing them and turning the gate ON is a
-# realistic next step, unlike at the pre-split figure of ~169.
-lint: ## Clippy report (advisory — pre-existing warnings are not failures)
+# rustc warnings are a hard gate (see `warnings`); clippy stays advisory, being
+# a much larger and more opinionated surface.
+lint: ## Clippy report (advisory)
 	$(CARGO) clippy $(REL) $(WS) --all-targets 2>&1 | tail -40
+
+warnings: ## Fail if the workspace has ANY rustc warning (what CI gates on)
+	RUSTFLAGS="-D warnings" $(CARGO) build $(REL) $(WS) --all-targets
 
 # Likewise advisory: the tree is ~6k rustfmt diffs away from default style, so a
 # hard fmt gate would be a repo-wide reformat masquerading as a lint. Run it on

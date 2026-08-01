@@ -221,7 +221,7 @@ fn lexi_learns_recalls_and_forgets_across_a_conversation() {
     let mut ctx = Context::new();
     let mut mem = LongTermMemory::new();
 
-    let mut say = |ctx: &mut Context, mem: &mut LongTermMemory, s: &str| {
+    let say = |ctx: &mut Context, mem: &mut LongTermMemory, s: &str| {
         reply_with_memory(ctx, mem, &lex, &v, s).to_lowercase()
     };
 
@@ -274,7 +274,7 @@ fn possessive_names_are_taught_about_the_person_and_can_be_asked_back() {
     let v = Validator::new(&lex);
     let mut ctx = Context::new();
     let mut mem = LongTermMemory::new();
-    let mut say = |ctx: &mut Context, mem: &mut LongTermMemory, s: &str| {
+    let say = |ctx: &mut Context, mem: &mut LongTermMemory, s: &str| {
         reply_with_memory(ctx, mem, &lex, &v, s)
     };
 

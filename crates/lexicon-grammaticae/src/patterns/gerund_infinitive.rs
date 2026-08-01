@@ -5,7 +5,7 @@ use super::{r, o};
 
 pub fn load(lexicon: &mut Lexicon) {
     let sentence = PatternPurpose::Sentence;
-    let fragment = PatternPurpose::Fragment;
+    let _fragment = PatternPurpose::Fragment;
     
     // =====================================================
     // VERB + GERUND (enjoy doing, avoid doing, etc.)

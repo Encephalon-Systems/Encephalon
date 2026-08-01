@@ -1,7 +1,7 @@
 // patterns/participle_phrases.rs - Participle phrase patterns
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use super::{r, o};
+use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     let sentence = PatternPurpose::Sentence;

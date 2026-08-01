@@ -123,7 +123,7 @@ fn a_false_premise_is_contradicted_with_grounds() {
     let lex = engine();
     let v = Validator::new(&lex);
     let (mut ctx, mut mind) = (Context::new(), Mind::new());
-    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+    let ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
         reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
     };
 
@@ -145,7 +145,7 @@ fn property_questions_are_answered_from_the_hierarchy() {
     let lex = engine();
     let v = Validator::new(&lex);
     let (mut ctx, mut mind) = (Context::new(), Mind::new());
-    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+    let ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
         reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
     };
 
@@ -171,7 +171,7 @@ fn part_whole_questions_reach_the_reasoner() {
     let lex = engine();
     let v = Validator::new(&lex);
     let (mut ctx, mut mind) = (Context::new(), Mind::new());
-    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+    let ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
         reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
     };
 
@@ -191,7 +191,7 @@ fn describing_a_concept_does_not_shadow_the_dictionary() {
     let lex = engine();
     let v = Validator::new(&lex);
     let (mut ctx, mut mind) = (Context::new(), Mind::new());
-    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+    let ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
         reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
     };
 
@@ -219,7 +219,7 @@ fn a_negative_fact_can_be_taught_and_is_attributed() {
     let lex = engine();
     let v = Validator::new(&lex);
     let (mut ctx, mut mind) = (Context::new(), Mind::new());
-    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+    let ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
         reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
     };
 
@@ -329,7 +329,7 @@ fn plural_questions_resolve_to_the_same_concepts_as_singular_ones() {
     let lex = engine();
     let v = Validator::new(&lex);
     let (mut ctx, mut mind) = (Context::new(), Mind::new());
-    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+    let ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
         reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
     };
 
@@ -375,7 +375,7 @@ fn relate_and_generalize_accept_plurals_too() {
     let lex = engine();
     let v = Validator::new(&lex);
     let (mut ctx, mut mind) = (Context::new(), Mind::new());
-    let mut ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
+    let ask = |ctx: &mut Context, mind: &mut Mind, q: &str| {
         reply_with_mind(ctx, mind, &lex, &v, q).to_lowercase()
     };
 

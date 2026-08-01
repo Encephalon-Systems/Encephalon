@@ -15,9 +15,11 @@ if ! cargo build --release --workspace --all-targets 2>&1 | grep -E '^error' -A 
     :  # grep exits 1 when there are no errors, which is the good case
 fi
 
-# Fail on a genuine build failure rather than on the ~61 pre-existing warnings.
-if ! cargo build --release --workspace --all-targets >/dev/null 2>&1; then
-    echo "pre-commit: BUILD FAILED — see the errors above." >&2
+# The tree builds at zero warnings and CI gates on it, so catch a new one here
+# rather than after a push.
+if ! RUSTFLAGS="-D warnings" cargo build --release --workspace --all-targets >/dev/null 2>&1; then
+    echo "pre-commit: BUILD FAILED (warnings are errors) — see the errors above." >&2
+    echo "  Reproduce with: make warnings" >&2
     exit 1
 fi
 

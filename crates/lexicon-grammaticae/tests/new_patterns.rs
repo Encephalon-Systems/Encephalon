@@ -1,7 +1,7 @@
 // Integration test exercising the 20 new grammar pattern modules.
 // Run with:  cargo test --test new_patterns -- --nocapture
 
-use lexicon_grammaticae::{init_patterns, Lexicon, Validator, ValidationResult, WordType};
+use lexicon_grammaticae::{init_patterns, Lexicon, Validator, ValidationResult};
 
 fn build() -> Lexicon {
     let mut lexicon = Lexicon::new();

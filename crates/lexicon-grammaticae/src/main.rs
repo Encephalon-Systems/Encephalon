@@ -8,21 +8,19 @@
 // the library still built. It now consumes the engine as a normal dependency,
 // and that whole failure mode is gone.
 
-use std::fs::OpenOptions;
 use std::io::{self, Write};
-use std::time::Instant;
 
 use lexicon_grammaticae::lexicon::{self, Lexicon, PatternPurpose, WordType};
-use lexicon_grammaticae::patterns::{self, init_patterns};
+use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::utils::{
-    self, downcase_atom, split_sentences, split_words, Console, ValidationLogger,
+    split_sentences, Console, ValidationLogger,
 };
 use lexicon_grammaticae::math;
-use lexicon_grammaticae::validator::{self, ValidationResult};
+use lexicon_grammaticae::validator::ValidationResult;
 #[cfg(feature = "markdown")]
 use lexicon_grammaticae::markdown;
 
-use lexicon_grammaticae::validator_cli::{self, CliValidator};
+use lexicon_grammaticae::validator_cli::CliValidator;
 
 use colored::*;
 use messagio::{
@@ -583,7 +581,7 @@ fn validate_input(
     }
 }
 
-fn batch_validate(validator: &CliValidator, filename: &str, stats: &mut SessionStats, settings: &Settings, logger: &mut ValidationLogger) {
+fn batch_validate(validator: &CliValidator, filename: &str, stats: &mut SessionStats, _settings: &Settings, logger: &mut ValidationLogger) {
     match std::fs::read_to_string(filename) {
         Ok(content) => {
             println!();

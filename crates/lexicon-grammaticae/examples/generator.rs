@@ -525,7 +525,6 @@ impl SentenceGenerator {
     // ---- word pickers for curated templates ----
     fn t_noun(&mut self) -> String { self.select_word(&WordType::NounSg, None, false) }
     fn t_noun2(&mut self) -> String { self.select_word(&WordType::NounSg, None, false) }
-    fn t_verb_sg(&mut self) -> String { self.select_word(&WordType::VerbSg, None, true) }
     fn t_adj(&mut self) -> String { self.select_word(&WordType::Adjective, None, true) }
     fn t_adv(&mut self) -> String { self.select_word(&WordType::Adverb, None, true) }
     fn t_subj(&mut self) -> &'static str {

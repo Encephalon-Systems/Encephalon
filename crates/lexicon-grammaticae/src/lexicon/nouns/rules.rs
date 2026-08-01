@@ -361,11 +361,6 @@ fn strip_plural_suffix(word: &str) -> Option<String> {
     None
 }
 
-pub fn clear_noun_cache() {
-    if let Ok(mut cache) = PLURAL_CACHE.lock() {
-        cache.clear();
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::make_plural;

@@ -392,7 +392,7 @@ impl<'a> Validator<'a> {
         if words.len() >= 4
             && matches!(words[0].as_str(),
                 "those" | "these" | "all" | "many" | "some" | "few" | "most"
-                | "several" | "others" | "anyone" | "those")
+                | "several" | "others" | "anyone")
             && matches!(words[1].as_str(), "who" | "that" | "which")
         {
             let tags = self.lexicon.resolve_sentence(words);
@@ -3709,7 +3709,7 @@ impl<'a> Validator<'a> {
             // first order was handled, so every "Don't you …?" was reported as a
             // do-operator with no main verb — with the subject named as the
             // culprit ("'you' is not one"), which is the tell.
-            let mut skip_subject = |j: &mut usize, skipped: &mut bool| {
+            let skip_subject = |j: &mut usize, skipped: &mut bool| {
                 if !*skipped
                     && matches!(
                         tags.get(*j),

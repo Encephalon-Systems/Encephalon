@@ -374,11 +374,6 @@ fn cache_verb(word: &str) {
     }
 }
 
-pub fn clear_verb_cache() {
-    if let Ok(mut cache) = VERB_CACHE.write() {
-        cache.clear();
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::make_ing_form;

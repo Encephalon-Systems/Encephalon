@@ -59,16 +59,22 @@ at the default batch 256 Vulkan is only ~1.17x the CPU. The lever is batch size
 (`LEXI_BATCH`) — 2048 gives ~4.6x over the CPU baseline at equal validation
 accuracy. Raising it is nearly free on the GPU and does NOT help on the CPU.
 
-Baseline is GREEN: all tests pass. ~61 build warnings are pre-existing (mostly
-dead code and unused imports; 41 of them in the engine lib), as is one
-`unreachable pattern` in validator.rs (a duplicate `"those"` arm). Don't treat
-those as your regressions.
+Baseline is GREEN: all tests pass, and the tree builds at **ZERO warnings**
+across every feature combination (default, `--no-default-features`, `markdown`,
+`ml`). CI gates on it with `RUSTFLAGS=-D warnings`, `make warnings` reproduces
+it, and the pre-commit hook checks it. Add a warning, fix it in the same commit.
 
-That figure was ~169 before the workspace split and is quoted as such in older
-notes. It did not drop because anything was cleaned: the `lexi` binary used to
-compile its own copy of the engine's module tree, so every engine warning was
-reported twice. Only ~61 were ever distinct. `cargo fix` offers to resolve ~53
-of them.
+Older notes quote ~169 and then ~61; both are historical. The 169 figure was
+inflated by the `lexi` binary compiling its own copy of the engine and
+re-reporting every engine warning — only 63 were ever distinct, and those were
+cleared in one pass (41 unused imports, 11 needless `mut`, 9 dead items, the
+duplicate `"those"` arm in validator.rs, 2 unused variables).
+
+The quarantined ML modules carry a scoped `#![allow(dead_code)]`. That is not a
+loophole: each consumer pulls the whole module in via `#[path]` and uses only
+half its API — the `lexi` binary wants inference, `examples/convo.rs` wants
+training — so dead_code fires on whichever half the current consumer does not
+call. Deleting those items to satisfy the lint would break the other consumer.
 
 ## The invariant that matters
 

@@ -70,7 +70,7 @@ pub fn load(lexicon: &mut Lexicon) {
     ];
 
     let mut i = 0usize;
-    let mut emit = |lexicon: &mut Lexicon, head: &[Slot], comp: &[Slot], i: &mut usize| {
+    let emit = |lexicon: &mut Lexicon, head: &[Slot], comp: &[Slot], i: &mut usize| {
         let mut slots: Vec<Slot> = head.to_vec();
         slots.push(r(QuestionWord)); // how / what / where / when
         slots.push(r(Preposition)); // infinitival "to"

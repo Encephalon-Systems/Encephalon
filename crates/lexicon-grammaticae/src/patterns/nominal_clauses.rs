@@ -2,7 +2,7 @@
 // These are FRAGMENTS (can be subjects or objects) and COMPLETE SENTENCES
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use super::{r, o};
+use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     let sentence = PatternPurpose::Sentence;

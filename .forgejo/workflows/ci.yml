@@ -4,15 +4,15 @@
 # The syntax is GitHub-Actions-compatible, so this same file works unchanged if
 # the repo is ever mirrored to GitHub — move or symlink it to .github/workflows/.
 #
-# Two deliberate non-gates, both because a gate that is red for reasons unrelated
-# to the change under review trains people to ignore CI:
+# Warnings ARE a gate now. The tree built clean at zero warnings across every
+# feature combination (default, --no-default-features, markdown, ml), so
+# `-D warnings` costs nothing to keep and catches the next one on the commit
+# that introduces it rather than a hundred commits later.
 #
-#   * No `-D warnings`. ~61 build warnings predate this pipeline (mostly dead
-#     code and unused imports, plus one unreachable pattern in the validator).
-#     They are documented as pre-existing and are not regressions. Clearing
-#     them and switching this to a real gate is tracked as a follow-up.
-#   * No rustfmt gate. The tree is ~6k hunks from default rustfmt style; gating
-#     on it would be a repo-wide reformat wearing a lint's clothing.
+# One deliberate non-gate remains: no rustfmt. The tree is ~6k hunks from
+# default rustfmt style, so gating on it would be a repo-wide reformat wearing
+# a lint's clothing — and a gate that is red for reasons unrelated to the
+# change under review trains people to ignore CI.
 #
 # What IS gated: the workspace builds, and the whole test suite passes — which
 # includes the three ratchets that carry this project's real invariants.
@@ -72,7 +72,9 @@ jobs:
 
       # ALWAYS --release: a debug build loads a 100k-word lexicon and
       # instantiates every pattern per test binary, which is not merely slow.
-      - name: Build workspace
+      - name: Build workspace (warnings are errors)
+        env:
+          RUSTFLAGS: -D warnings
         run: cargo build --release --workspace --all-targets
 
       - name: Test workspace
@@ -93,6 +95,8 @@ jobs:
       # ever needs ALSA installed, the engine has regained a front-end
       # dependency and the split has quietly eroded.
       - name: Build the engine as a LIBRARY (no shell, no audio)
+        env:
+          RUSTFLAGS: -D warnings
         run: cargo build --release -p lexicon_grammaticae --lib --no-default-features
       - name: Engine tests, default features (markdown stays gated out)
         run: cargo test --release -p lexicon_grammaticae
@@ -112,8 +116,15 @@ jobs:
           apt-get update -qq
           apt-get install -y --no-install-recommends libasound2-dev pkg-config
       - name: markdown feature
+        env:
+          RUSTFLAGS: -D warnings
         run: cargo check --release -p lexicon_grammaticae --features markdown --all-targets
+      # The quarantined modules carry a scoped #![allow(dead_code)] — each
+      # consumer pulls the whole module via #[path] and uses only half its API —
+      # so this is clean under -D warnings too.
       - name: ml feature (Burn, CPU/NdArray backend)
+        env:
+          RUSTFLAGS: -D warnings
         run: cargo check --release -p lexicon_grammaticae --features ml --all-targets
 
   # Advisory only — reports, never fails. See the header for why.

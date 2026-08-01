@@ -1195,22 +1195,13 @@ fn is_concrete(field: &SemanticField) -> bool {
     )
 }
 
-/// Locate the head noun(s) of the verb's *direct* object, including coordinated
-/// conjuncts: "eats a cake and an apple" yields both heads, so a single bad
-/// conjunct ("a cake and a wrench") is still caught. Each object NP is the first
-/// noun after the verb (or after a coordinating "and"/"or"), skipping
-/// determiners/adjectives/numerals. The scan stops — returning whatever it has —
-/// the moment a preposition, another verb, or any non-NP token intervenes before
-/// a noun head, so an oblique ("eats *at the table*") or a coordinated VP ("eats
-/// rice and *sleeps*") is never treated as a direct object. Empty when there is
-/// no clean direct object at all.
-fn find_objects(tags: &[WordType], verb_i: usize) -> Vec<usize> {
-    find_objects_from(tags, verb_i + 1)
-}
 
-/// As `find_objects`, but scanning from an arbitrary token. Used for the theme
-/// of a ditransitive, which starts after the recipient rather than after the
-/// verb.
+/// The direct-object token positions for a verb, scanning from `start`. Only a
+/// bare noun-phrase counts, so an oblique ("eats *at the table*") or a
+/// coordinated VP ("eats rice and *sleeps*") is never treated as a direct
+/// object; empty when there is no clean direct object at all. `start` is a
+/// parameter because a ditransitive's theme begins after the recipient rather
+/// than after the verb.
 fn find_objects_from(tags: &[WordType], start: usize) -> Vec<usize> {
     use WordType::*;
     let mut objects = Vec::new();

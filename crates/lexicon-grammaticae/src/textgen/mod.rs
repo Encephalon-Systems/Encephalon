@@ -1,3 +1,10 @@
+// Each consumer pulls this whole module in via `#[path]` and uses only part of
+// it — the `lexi` binary wants inference, `examples/textgen.rs` wants training —
+// so dead_code fires on whichever half the current consumer does not call. The
+// items are the module's API, not abandoned code, and deleting them to silence
+// the lint would break the other consumer. Scoped to this module only.
+#![allow(dead_code)]
+
 // src/textgen/ - Quarantined neural sentence-skeleton generator (Burn).
 //
 // ================================ QUARANTINE =================================

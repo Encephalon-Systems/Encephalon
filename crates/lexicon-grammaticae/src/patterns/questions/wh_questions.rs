@@ -2,7 +2,7 @@
 // PRIORITY: 200 (higher than error patterns which are 100)
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use super::super::{r, o};
+use super::super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     // =====================================================

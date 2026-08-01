@@ -33,7 +33,6 @@ pub struct SemanticResult {
 
 /// Semantic analyzer that uses the lexicon for word meanings
 pub struct SemanticAnalyzer {
-    lexicon: Lexicon,
     word_meanings: WordMeaningDB,
     sentiment: SentimentAnalyzer,
     coherence: CoherenceChecker,
@@ -41,9 +40,12 @@ pub struct SemanticAnalyzer {
 }
 
 impl SemanticAnalyzer {
-    pub fn new(lexicon: Lexicon) -> Self {
+    /// The lexicon is taken but not retained: every stage below resolves
+    /// through the thesaurus and the taxonomy instead, and storing it meant
+    /// every analyzer held a full clone of a 100k-word lexicon it never read.
+    /// The parameter stays so callers are unaffected.
+    pub fn new(_lexicon: Lexicon) -> Self {
         Self {
-            lexicon,
             word_meanings: WordMeaningDB::new(),
             sentiment: SentimentAnalyzer::new(),
             coherence: CoherenceChecker::new(),

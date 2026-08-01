@@ -1,7 +1,7 @@
 // patterns/inversion.rs - Inversion patterns for emphasis
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use super::{r, o};
+use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     let sentence = PatternPurpose::Sentence;

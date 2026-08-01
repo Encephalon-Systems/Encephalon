@@ -368,13 +368,11 @@ fn plural_phrase(relation: &Relation) -> String {
     }
 }
 
-/// Handle a memory turn, or return None to let the normal pipeline run.
-pub fn respond(memory: &mut LongTermMemory, lower: &str) -> Option<String> {
-    respond_with_original(memory, lower, lower)
-}
 
-/// As [`respond`], but with the caller's UNTOUCHED input alongside the
-/// normalised form, so a stored name keeps its capitalisation.
+/// Handle a memory turn, or return None to let the normal pipeline run.
+///
+/// Takes the caller's UNTOUCHED input alongside the normalised form, so a
+/// stored name keeps its capitalisation.
 pub fn respond_with_original(
     memory: &mut LongTermMemory,
     lower: &str,

@@ -2,7 +2,7 @@
 // Covers: "all things considered", "little did I know", locative inversion, "come to think of it"
 
 use crate::lexicon::{Lexicon, WordType, PatternPurpose};
-use super::{r, o};
+use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     let valid_fragment = PatternPurpose::ValidFragment;
