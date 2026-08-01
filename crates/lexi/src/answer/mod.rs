@@ -560,6 +560,33 @@ pub fn sense_objection(details: &ValidationDetails) -> Option<String> {
     ))
 }
 
+/// A soft aside for a sentence the checker finds ODD but not wrong — the
+/// `notes` the coherence stage attaches when it will not object.
+///
+/// Deliberately NOT part of [`sense_objection`], and never returned in its
+/// place. An objection REPLACES the reply and stops Lexi believing the
+/// statement; a misgiving must do neither, or the distinction the checker works
+/// to maintain — odd is not wrong — is thrown away at the last moment. "The dog
+/// ate the theorem." is still learned, still answered, and merely remarked on.
+///
+/// The `!plausible` guard is belt-and-braces: notes and violations are
+/// currently disjoint by construction (a note is only attached where the hard
+/// check stayed silent), so no sentence has both today. It is here so that
+/// stops being an accident if a future check ever attaches both.
+pub fn sense_misgiving(details: &ValidationDetails) -> Option<String> {
+    let sense = details.sense.as_ref()?;
+    if !sense.plausible || sense.notes.is_empty() {
+        return None;
+    }
+    let mut reasons: Vec<&str> = Vec::new();
+    for n in &sense.notes {
+        if !reasons.contains(&n.as_str()) {
+            reasons.push(n);
+        }
+    }
+    Some(format!("Odd, but I'll take it: {}.", join_clauses(&reasons)))
+}
+
 /// "a", "a and b", "a, b and c" — for stitching violations into one sentence.
 fn join_clauses(parts: &[&str]) -> String {
     match parts {

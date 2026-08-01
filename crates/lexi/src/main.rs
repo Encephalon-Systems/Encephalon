@@ -30,7 +30,7 @@ use std::io::{self, BufRead, Write};
 
 use colored::*;
 
-use lexi::answer::{phrase_fact, reply_with_mind, Context, Mind};
+use lexi::answer::{phrase_fact, reply_with_mind, sense_misgiving, Context, Mind};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::{ValidationResult, Validator};
 use lexicon_grammaticae::Lexicon;
@@ -259,6 +259,17 @@ fn main() {
         }
 
         print_reply(&reply);
+
+        // A misgiving is an ASIDE, printed after the reply rather than instead
+        // of it: `sense_objection` replaces the answer and stops Lexi believing
+        // the statement, and a note must do neither. Questions are exempt for
+        // the same reason objections are — remarking on the sense of "can a rock
+        // sleep?" reads as a non-sequitur.
+        if !input.trim_end().ends_with('?') {
+            if let Some(aside) = sense_misgiving(&validator.validate(input)) {
+                println!("       {}", aside.dimmed());
+            }
+        }
     }
 
     // Save on the way out, including on EOF, so a piped session persists too.
@@ -399,6 +410,20 @@ fn report_sense(validator: &Validator, sentence: &str) {
         // The checker is precision-first, so "no opinion" is its usual answer
         // and must not be dressed up as approval.
         None => println!("  {} {}", "sense:  ".bold(), "no opinion".dimmed()),
+        // Three bands, not two. A note says the sentence is ODD; only a
+        // violation says it is wrong, and showing both as "plausible" threw
+        // away the distinction the checker exists to draw.
+        Some(s) if s.plausible && !s.notes.is_empty() => {
+            println!(
+                "  {} {} {}",
+                "sense:  ".bold(),
+                "plausible".green(),
+                format!("— but odd ({:.2})", s.plausibility).yellow()
+            );
+            for n in &s.notes {
+                println!("    {} {}", "·".dimmed(), n.yellow());
+            }
+        }
         Some(s) if s.plausible => println!("  {} {}", "sense:  ".bold(), "plausible".green()),
         Some(s) => {
             println!("  {} {}", "sense:  ".bold(), "implausible".red());
@@ -510,6 +535,7 @@ fn print_help() {
         ("forget about gizmo", "I'll drop it, and stop inferring from it"),
         ("my name is Joey", "I'll remember you"),
         (":sense The rock sleeps.", "grammar and sense, judged separately"),
+        (":sense The dog ate the theorem.", "odd is a third answer, not a refusal"),
         (":know dog", "everything I hold about a concept, with sources"),
         (":element iron", "browse the periodic table (bare :element summarises)"),
         (":particle muon", "browse the particle ontology (bare :particle lists)"),

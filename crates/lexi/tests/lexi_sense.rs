@@ -120,3 +120,66 @@ fn a_coherent_first_person_statement_still_gets_its_follow_up() {
     let r = say(&lex, &v, "I am happy");
     assert!(r.contains("Why are you"), "{r}");
 }
+
+/// A misgiving is an ASIDE; an objection REPLACES the reply. Keeping them
+/// distinct is the whole point of `notes` existing beside `violations`, and it
+/// is easy to lose by routing both through `sense_objection`.
+#[test]
+fn odd_sentences_are_remarked_on_not_refused() {
+    use lexi::answer::{sense_misgiving, sense_objection};
+
+    let lex = engine();
+    let v = Validator::new(&lex);
+
+    // ODD: abstract object. A misgiving, no objection — and Lexi still answers
+    // the turn normally, which is what "odd, not wrong" has to mean in practice.
+    for s in ["The dog ate the theorem.", "The man drank the idea."] {
+        let details = v.validate(s);
+        assert!(
+            sense_misgiving(&details).is_some(),
+            "{s:?} should draw a misgiving"
+        );
+        assert!(
+            sense_objection(&details).is_none(),
+            "{s:?} is odd, not wrong — it must NOT be objected to"
+        );
+        let reply = say(&lex, &v, s);
+        assert!(
+            !reply.contains("doesn't add up"),
+            "{s:?} must still get an ordinary reply, got {reply:?}"
+        );
+    }
+
+    // WRONG: a real selectional violation. An objection, and no misgiving.
+    // Note that notes and violations are disjoint by construction today — a
+    // note is only attached where the hard check stayed silent — so this half
+    // holds for that reason rather than because of the `!plausible` guard in
+    // sense_misgiving. It is still worth pinning: it is the property that would
+    // break first if a future check started attaching both.
+    for s in ["The dog ate the wrench.", "The man read the rock."] {
+        let details = v.validate(s);
+        assert!(
+            sense_objection(&details).is_some(),
+            "{s:?} should still be objected to"
+        );
+        assert!(
+            sense_misgiving(&details).is_none(),
+            "{s:?} is wrong, not merely odd — it must not be softened to a misgiving"
+        );
+    }
+
+    // FINE: canonical objects stay completely silent. The regression guard for
+    // an over-eager note (grading passers by similarity flagged "meat"/"water").
+    for s in [
+        "The dog ate the bone.",
+        "The dog ate the meat.",
+        "The man drank the water.",
+    ] {
+        let details = v.validate(s);
+        assert!(
+            sense_misgiving(&details).is_none(),
+            "{s:?} drew an unearned misgiving"
+        );
+        assert!(sense_objection(&details).is_none(), "{s:?} is fine");
+    }
+}

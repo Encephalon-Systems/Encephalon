@@ -170,6 +170,15 @@ silence is what used to make bone and theorem the same answer. Similarity is
 also used to deepen an EXISTING violation by taxonomic distance, which cannot
 create a new reject. Battery: `examples/probe_sense_grading.rs`, three bands.
 
+Lexi SPEAKS the notes, on two surfaces, and neither may become a refusal:
+`:sense` gains a third band ("plausible — but odd (0.55)") between plausible and
+implausible, and in conversation `answer::sense_misgiving` prints a dimmed ASIDE
+AFTER the reply. It is deliberately not part of `sense_objection`, which
+REPLACES the reply and stops Lexi believing the statement — route a note through
+that and "odd is not wrong" is thrown away at the last moment. Questions are
+exempt from both, since remarking on the sense of "can a rock sleep?" reads as a
+non-sequitur.
+
 **Graded similarity sits alongside the three-valued verdicts.**
 `WordNet::similarity(a, b)` returns Wu-Palmer — `2*depth(LCA)/(depth(a)+depth(b))`
 — WITH the shared ancestor that justifies it, because a bare number is not a
