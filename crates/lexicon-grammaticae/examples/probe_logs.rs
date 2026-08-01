@@ -83,7 +83,13 @@ const GROUPS: &[(&str, &[Case])] = &[
             ("gerund fragment", "Being out here on this highway.", false),
             ("gerund fragment, coordinated", "Being out here on this highway, breathing diesel smoke.", false),
             ("free-relative fragment", "Whatever it takes.", false),
-            ("no terminal punctuation, fragment", "Don't you wanna see", false),
+            // NB the log's "Don't you wanna see" (no question mark) is NOT
+            // listed as a must-reject. It appeared in the log as INVALID
+            // because "wanna" was not an expandable contraction, so the clause
+            // lost its verb — not because the "?" was missing. Terminal
+            // punctuation is INVARIANT for this engine, which
+            // examples/probe_invariance.rs family A pins from the other side;
+            // expecting a reject here would contradict that.
         ],
     ),
 ];

@@ -122,6 +122,14 @@ pub(crate) fn expand_one(w: &str) -> Option<Vec<&'static str>> {
         "shan't"     => vec!["shall", "not"],
         "daren't"    => vec!["dare", "not"],
         "ain't"      => vec!["is", "not"],
+        // Informal reductions. Not contractions in the apostrophe sense, but
+        // the same job: without these "Don't you wanna see?" tags `wanna` as a
+        // NOUN and the clause loses its verb. `ain't` above already sets the
+        // policy that nonstandard-but-real forms are expanded rather than
+        // refused; these follow it.
+        "wanna"      => vec!["want", "to"],
+        "gonna"      => vec!["going", "to"],
+        "gotta"      => vec!["got", "to"],
         // --- 'm / 're / 've / 'll / 'd / 's ---------------------------------
         "i'm"        => vec!["i", "am"],
         "you're"     => vec!["you", "are"],

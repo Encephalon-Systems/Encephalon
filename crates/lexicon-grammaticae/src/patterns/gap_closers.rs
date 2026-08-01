@@ -153,4 +153,88 @@ pub fn load(lexicon: &mut Lexicon) {
     lexicon.add_pattern_with_purpose("betterlate_than", vec![
         r(VerbBase), r(Adverb), r(Preposition), r(Adverb)
     ], vf);
+
+    // ── From the reject log (logs/2026-31-07_July.md) ────────────────────────
+    // Real sentences a user typed at the shell. Each shape below is the one the
+    // engine tagged correctly and then had no pattern for; the tag sequence in
+    // the comment is what the resolver actually produces, taken from
+    // examples/probe_logs.rs rather than guessed.
+
+    // Wh-object question with do-support and a trailing adverb.
+    // "What does it take now?" → [QuestionWord, VerbSg, PronounSubj, VerbBase, Adverb]
+    lexicon.add_pattern_with_purpose("q_wh_do_obj_adv", vec![
+        r(QuestionWord), r(VerbSg), r(PronounSubj), r(VerbBase), r(Adverb)
+    ], q.clone());
+    lexicon.add_pattern_with_purpose("q_wh_do_obj_adv_pl", vec![
+        r(QuestionWord), r(VerbPl), r(PronounSubj), r(VerbBase), r(Adverb)
+    ], q.clone());
+
+    // Same, with an infinitival purpose tail. "to" tags Preposition here, and
+    // the coordinated second verb keeps its base form.
+    // "What does it take to reach out and touch your dreams?"
+    //   → [QuestionWord, VerbSg, PronounSubj, VerbBase, Preposition, VerbPl,
+    //      Adverb, Conjunction, VerbBase, Determiner, NounPl]
+    lexicon.add_pattern_with_purpose("q_wh_do_obj_inf_tail", vec![
+        r(QuestionWord), r(VerbSg), r(PronounSubj), r(VerbBase),
+        r(Preposition), r(VerbPl), r(Adverb), r(Conjunction), r(VerbBase),
+        r(Determiner), r(NounPl)
+    ], q.clone());
+    // The same question opened by a discourse marker ("So, what does it take…").
+    lexicon.add_pattern_with_purpose("q_conj_wh_do_obj_inf_tail", vec![
+        r(Conjunction), r(QuestionWord), r(VerbSg), r(PronounSubj), r(VerbBase),
+        r(Preposition), r(VerbPl), r(Adverb), r(Conjunction), r(VerbBase),
+        r(Determiner), r(NounPl)
+    ], q.clone());
+
+    // Negated inverted question with a to-infinitive complement. Contractions
+    // are expanded before resolution, so "Don't" arrives as [do, not].
+    // "Don't you want to see?" → [VerbPl, Adverb, PronounSubj, VerbPl, Preposition, VerbPl]
+    lexicon.add_pattern_with_purpose("q_neg_inv_want_inf", vec![
+        r(VerbPl), r(Adverb), r(PronounSubj), r(VerbPl), r(Preposition), r(VerbPl)
+    ], q.clone());
+    // …with a bare "be" as the complement: "Don't you want to be?"
+    lexicon.add_pattern_with_purpose("q_neg_inv_want_inf_be", vec![
+        r(VerbPl), r(Adverb), r(PronounSubj), r(VerbPl), r(Preposition), r(VerbBe)
+    ], q.clone());
+    // …and with an object: "Don't you want to see it?"
+    lexicon.add_pattern_with_purpose("q_neg_inv_want_inf_obj", vec![
+        r(VerbPl), r(Adverb), r(PronounSubj), r(VerbPl), r(Preposition), r(VerbPl),
+        r(PronounObj)
+    ], q.clone());
+
+    // be-to future with a passive infinitive. "to" tags Preposition, and the
+    // participle keeps VerbPast.
+    // "I am to be forgotten." → [PronounSubj, VerbBe, Preposition, VerbBe, VerbPast]
+    lexicon.add_pattern_with_purpose("be_to_passive_inf", vec![
+        r(PronounSubj), r(VerbBe), r(Preposition), r(VerbBe), r(VerbPast)
+    ], s.clone());
+    // "I am not to be forgotten." — the negated counterpart.
+    lexicon.add_pattern_with_purpose("be_to_passive_inf_neg", vec![
+        r(PronounSubj), r(VerbBe), r(Adverb), r(Preposition), r(VerbBe), r(VerbPast)
+    ], PatternPurpose::Negative);
+
+    // Passive with a from-PP whose object carries a participial premodifier.
+    // "We are made from broken hearts."
+    //   → [PronounSubj, VerbBe, VerbPast, Preposition, VerbPast, NounPl]
+    lexicon.add_pattern_with_purpose("passive_from_participial_np", vec![
+        r(PronounSubj), r(VerbBe), r(VerbPast), r(Preposition), r(VerbPast), r(NounPl)
+    ], s.clone());
+
+    // Nominalized COORDINATED adjectives as the head of a prepositional object
+    // ("the sick and rotten" = the people who are sick and rotten).
+    // "This is the anthem for the sick and rotten."
+    //   → [PronounSubj, VerbBe, Determiner, NounSg, Preposition, Determiner,
+    //      Adjective, Conjunction, Adjective]
+    lexicon.add_pattern_with_purpose("copular_pp_nominal_adj_coord", vec![
+        r(PronounSubj), r(VerbBe), r(Determiner), r(NounSg), r(Preposition),
+        r(Determiner), r(Adjective), r(Conjunction), r(Adjective)
+    ], s.clone());
+
+    // Free-relative predicate with a degree adverb between copula and clause.
+    // Without the adverb this already validated, which is what isolated it.
+    // "This is just who we are."
+    //   → [PronounSubj, VerbBe, Adverb, QuestionWord, PronounSubj, VerbBe]
+    lexicon.add_pattern_with_purpose("copular_adv_free_relative", vec![
+        r(PronounSubj), r(VerbBe), r(Adverb), r(QuestionWord), r(PronounSubj), r(VerbBe)
+    ], s.clone());
 }

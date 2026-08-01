@@ -2301,8 +2301,14 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
-        let be_agreement_issue = if has_match && !is_question && !has_unknowns {
-            Self::check_be_agreement(&words, &tagged)
+        let be_agreement_issue = if has_match && !has_unknowns {
+            if is_question {
+                // The wh-copular case only; everything else about questions is
+                // still out of scope for agreement here.
+                Self::check_wh_copula_agreement(&words, &tagged)
+            } else {
+                Self::check_be_agreement(&words, &tagged)
+            }
         } else {
             None
         };
@@ -3094,6 +3100,54 @@ impl<'a> Validator<'a> {
         None
     }
 
+    /// Subject-verb agreement inside a wh-fronted COPULAR QUESTION:
+    /// "What are I?", "Who is they?", "How am he?".
+    ///
+    /// `check_be_agreement` cannot see these. It is gated behind `!is_question`
+    /// — for good reason, since in an inverted clause the subject follows the
+    /// verb and its backwards scan would misfire — so every wh-copular question
+    /// escaped agreement entirely. The pattern that matched them, `q_what_am_i`,
+    /// is a bare `[QuestionWord, VerbBe, PronounSubj]` slot sequence, and slot
+    /// patterns cannot express "these two must agree".
+    ///
+    /// Deliberately narrow: wh-word, be-form, PRONOUN subject, and that is the
+    /// whole clause bar an optional trailing complement. Pronouns only, because
+    /// a singular noun may take notional plural agreement ("What are the
+    /// staff?"), and the subjunctive "were" is left alone throughout.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_wh_copula_agreement(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        if words.len() < 3 || tags[0] != QuestionWord || tags[1] != VerbBe {
+            return None;
+        }
+        if !matches!(tags[2], PronounSubj | PronounSg3) {
+            return None;
+        }
+        let be = words[1].to_lowercase();
+        let subject = words[2].to_lowercase();
+        let corrected = match (subject.as_str(), be.as_str()) {
+            ("i", "is") | ("i", "are") => "am",
+            ("i", "were") => "was",
+            ("he" | "she" | "it", "am") | ("he" | "she" | "it", "are") => "is",
+            ("he" | "she" | "it", "were") => "was",
+            ("we" | "they" | "you", "am") | ("we" | "they" | "you", "is") => "are",
+            // "was" with a plural subject. "you was" is dialectal but not
+            // standard; "were" is the correction either way.
+            ("we" | "they" | "you", "was") => "were",
+            _ => return None,
+        };
+        let mut fixed = words.to_vec();
+        fixed[1] = corrected.to_string();
+        Some((
+            format!("subject '{subject}' disagrees with '{be}' — use '{corrected}'"),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
     /// Detect a 3rd-person-singular pronoun subject with an unagreeing "do" or
     /// "have", e.g. "he do not know" (contractions are expanded before checks,
     /// so "he don't know" arrives in this shape) or "she have seen the movie"
@@ -3625,13 +3679,26 @@ impl<'a> Validator<'a> {
             }
             let mut j = i + 1;
             let mut negated = false;
-            // Skip the inverted subject, then any adverbs/negators.
-            if matches!(
-                tags.get(j),
-                Some(WordType::PronounSubj) | Some(WordType::PronounSg3)
-            ) {
-                j += 1;
-            }
+            let mut subject_skipped = false;
+            // Skip the inverted subject, then any adverbs/negators. The subject
+            // may sit on EITHER side of the negator: "Did he not eat?" puts it
+            // first, but the far commoner contracted form "Don't you want to
+            // see?" expands to [do, not, you, want] and puts it second. Only the
+            // first order was handled, so every "Don't you …?" was reported as a
+            // do-operator with no main verb — with the subject named as the
+            // culprit ("'you' is not one"), which is the tell.
+            let mut skip_subject = |j: &mut usize, skipped: &mut bool| {
+                if !*skipped
+                    && matches!(
+                        tags.get(*j),
+                        Some(WordType::PronounSubj) | Some(WordType::PronounSg3)
+                    )
+                {
+                    *j += 1;
+                    *skipped = true;
+                }
+            };
+            skip_subject(&mut j, &mut subject_skipped);
             while j < words.len() {
                 let w = words[j].to_lowercase();
                 if matches!(w.as_str(), "not" | "never") {
@@ -3645,7 +3712,13 @@ impl<'a> Validator<'a> {
                     }
                     j += 1;
                 } else {
-                    break;
+                    // The subject may follow the negator instead of preceding
+                    // it; take it here if it has not been taken already.
+                    let before = j;
+                    skip_subject(&mut j, &mut subject_skipped);
+                    if j == before {
+                        break;
+                    }
                 }
             }
             if !negated {

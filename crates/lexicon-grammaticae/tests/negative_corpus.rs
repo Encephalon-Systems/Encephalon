@@ -60,6 +60,16 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("There is many problems.", "existential-agreement"),
     ("A information about the case is needed.", "mass-noun-article"),
     ("The the dog ran.", "doubled-determiner"),
+    // wh-fronted COPULAR questions escaped agreement entirely: check_be_agreement
+    // is gated behind !is_question, and the pattern that matched these is a bare
+    // [QuestionWord, VerbBe, PronounSubj] slot sequence which cannot express
+    // "these two must agree". Fixed by Validator::check_wh_copula_agreement.
+    ("What are I?", "wh-copula-agreement"),
+    ("Who are I?", "wh-copula-agreement"),
+    ("What is I?", "wh-copula-agreement"),
+    ("How are I?", "wh-copula-agreement"),
+    ("What am they?", "wh-copula-agreement"),
+    ("Who is we?", "wh-copula-agreement"),
     // Stripping a leading vocative must not smuggle the clause past the
     // agreement walk — the address is removed, the grammar still judged.
     ("Girl, you is my angel.", "vocative-does-not-bypass-agreement"),
@@ -220,6 +230,22 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     // Before the fix, check_article_errors called sentence.split_whitespace(),
     // tested `"hour"` (leading quote → consonant sound) and rejected all four.
     // See examples/probe_bughunt.rs, which derives these as a property.
+    // Controls for check_wh_copula_agreement — every correct pairing must pass,
+    // or the check has simply learned to refuse wh-copular questions.
+    ("What am I?", "wh-copula-agreement-control"),
+    ("What are you?", "wh-copula-agreement-control"),
+    ("What are they?", "wh-copula-agreement-control"),
+    ("Who is he?", "wh-copula-agreement-control"),
+    ("Where were they?", "wh-copula-agreement-control"),
+    // Patterns recovered from the reject log; see probe_logs.rs.
+    ("What does it take now?", "wh-do-question-adverb-tail"),
+    ("Don't you want to see?", "negated-inverted-question-infinitive"),
+    ("Don't you want to see it?", "negated-inverted-question-infinitive"),
+    ("Don't you wanna see?", "informal-reduction"),
+    ("I am to be forgotten.", "be-to-passive-infinitive"),
+    ("I am not to be forgotten.", "be-to-passive-infinitive"),
+    ("We are made from broken hearts.", "passive-from-participial-np"),
+    ("This is just who we are.", "free-relative-predicate"),
     // Vocatives: a direct address prefixing a clause. See probe_logs.rs.
     ("Girl, you are my angel.", "leading-vocative"),
     ("Doctor, you are late.", "leading-vocative"),

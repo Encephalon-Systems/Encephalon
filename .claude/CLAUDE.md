@@ -276,6 +276,18 @@ Probes: `examples/probe_reason.rs` (verdict battery),
   STILL OPEN: a TRAILING vocative confuses the reject checks —
   "Wait, my friend!" is rejected because check_intransitive_object reads the
   address as a direct object.
+- **Agreement checks are gated behind `!is_question`**, so a wh-fronted COPULAR
+  question escaped them entirely: `What are I?`, `Who are I?`, `What is I?` all
+  validated. The pattern that matched them (`q_what_am_i`) is a bare
+  `[QuestionWord, VerbBe, PronounSubj]` slot sequence, and slot patterns cannot
+  express "these two must agree". `check_wh_copula_agreement` covers just that
+  shape and DOES run on questions; the old gate is untouched, since in ordinary
+  inversion the subject follows the verb and the backwards scan would misfire.
+- **A do-operator's subject can sit on EITHER side of the negator.**
+  `check_do_support_main_verb` skipped it only before ("Did he not eat?"), so
+  the commoner contracted form — "Don't you want to see?", which expands to
+  [do, not, you, want] — was reported as an operator with no main verb, naming
+  the SUBJECT as the culprit ("'you' is not one"). That message is the tell.
 - **`does` is also a plural noun (the deer, *doe*).** Two rules took that
   reading and broke some of the commonest questions in English: rule 0-pre
   nominalized a sentence-initial VerbSg with a plural-noun reading
@@ -320,7 +332,8 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2440 valid, 805 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2442 valid, 803 rejected.
+(Was 2440/805, +2 from closing the reject log — see probe_logs.rs.)
 (Was 2438/807, +2 from the leading-vocative work — see the comma_mask note below.)
 (Was 2436/809, moved +2 by the property-probe bug hunt: the token-based
 `is_negative` (which also gave the negative route the declarative fallback tiers
