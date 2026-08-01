@@ -60,6 +60,12 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("There is many problems.", "existential-agreement"),
     ("A information about the case is needed.", "mass-noun-article"),
     ("The the dog ran.", "doubled-determiner"),
+    // The minimal pair for the trailing-vocative exemption. WITHOUT a comma
+    // this really is an intransitive verb reaching for a direct object, and
+    // must keep rejecting — the comma is the only thing that makes the
+    // accepted form an address rather than an object.
+    ("Wait my friend!", "intransitive-object-no-comma"),
+    ("He waits the train.", "intransitive-object"),
     // wh-fronted COPULAR questions escaped agreement entirely: check_be_agreement
     // is gated behind !is_question, and the pattern that matched these is a bare
     // [QuestionWord, VerbBe, PronounSubj] slot sequence which cannot express
@@ -246,6 +252,12 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("I am not to be forgotten.", "be-to-passive-infinitive"),
     ("We are made from broken hearts.", "passive-from-participial-np"),
     ("This is just who we are.", "free-relative-predicate"),
+    // TRAILING vocatives. check_intransitive_object read the address as a
+    // direct object of "wait"/"listen"; split_words strips the comma, so the
+    // token run was identical to the must-reject pair above.
+    ("Wait, my friend!", "trailing-vocative"),
+    ("Listen, my friend!", "trailing-vocative"),
+    ("Sit, boy!", "trailing-vocative"),
     // Vocatives: a direct address prefixing a clause. See probe_logs.rs.
     ("Girl, you are my angel.", "leading-vocative"),
     ("Doctor, you are late.", "leading-vocative"),

@@ -2650,6 +2650,28 @@ impl<'a> Validator<'a> {
                 continue;
             }
 
+            // A trailing VOCATIVE is an address, not an object: "Wait, my
+            // friend!" is "Wait!" spoken to someone. `split_words` strips the
+            // comma, so this run looked exactly like "wait my friend" — which
+            // SHOULD reject, and still does. The comma is the only thing that
+            // tells them apart, and `comma_mask` now carries it through.
+            //
+            // Tight on purpose: the run must start immediately after the comma
+            // and continue to the end of the sentence. "He ate, quickly, the
+            // bread." does not qualify (an adverb intervenes), and neither does
+            // anything with material after the supposed address.
+            if j > 0 && crate::lexicon::comma_after(j - 1, words.len()) {
+                let tail_is_np = tags[j..].iter().all(|t| {
+                    matches!(
+                        t,
+                        Determiner | Adjective | NounSg | NounPl | ProperNoun | PronounObj
+                    )
+                });
+                if tail_is_np {
+                    continue;
+                }
+            }
+
             // A bare locative goal noun functions adverbially ("go home",
             // "walked downtown") — only the determiner-less noun reads that way,
             // so "go the home" would still be flagged.

@@ -103,6 +103,19 @@ impl Drop for CapsHintGuard {
     }
 }
 
+/// Was the token at `i` followed by a comma in the ORIGINAL sentence?
+///
+/// Reads the mask `CapsHintGuard` installs. `total` is the caller's token count
+/// and is checked against the mask's, so a re-resolve of an inner clause segment
+/// — which has fewer tokens and would otherwise read the wrong positions —
+/// quietly answers false rather than guessing.
+pub fn comma_after(i: usize, total: usize) -> bool {
+    COMMA_HINT.with(|h| {
+        let m = h.borrow();
+        m.len() == total && m.get(i).copied().unwrap_or(false)
+    })
+}
+
 /// Build the "token was followed by a comma" mask for `sentence`, aligned with
 /// the validator's token pipeline exactly as `caps_mask` is.
 ///

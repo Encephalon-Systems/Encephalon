@@ -273,9 +273,13 @@ Probes: `examples/probe_reason.rs` (verdict battery),
   `girl` became a noun. The forced reject is gated to one comma + a <=2-word
   address + a tail opening on a subject pronoun, so apposition-heavy corpus
   prose ("Emmett Till, a boy from Chicago, was murdered.") cannot trip it.
-  STILL OPEN: a TRAILING vocative confuses the reject checks —
-  "Wait, my friend!" is rejected because check_intransitive_object reads the
-  address as a direct object.
+  A TRAILING vocative is handled too: `check_intransitive_object` read the
+  address as a direct object of "wait"/"listen", because the stripped comma made
+  "Wait, my friend!" and "Wait my friend!" the same token run. The second SHOULD
+  reject and still does — `lexicon::comma_after` is the only thing separating
+  them. The exemption is tight: the run must start immediately after the comma
+  and reach the end of the sentence, so "He ate, quickly, the bread." does not
+  qualify.
 - **Agreement checks are gated behind `!is_question`**, so a wh-fronted COPULAR
   question escaped them entirely: `What are I?`, `Who are I?`, `What is I?` all
   validated. The pattern that matched them (`q_what_am_i`) is a bare
