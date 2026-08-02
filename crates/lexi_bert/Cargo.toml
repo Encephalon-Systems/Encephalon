@@ -27,7 +27,19 @@ colored.workspace = true
 rand.workspace = true
 
 # The model stack. Unconditional — see the note above.
+#
+# Burn backs the engine's own small nets (the classifier and the skeleton
+# generator, whose weights are checked in). Candle backs DistilBERT, because
+# candle-transformers ships the architecture INCLUDING the masked-LM head —
+# hand-writing a transformer in Burn to reach the same place would be work
+# without a payoff. Two ML stacks in one experiment crate is a real cost,
+# accepted here because each is doing a job the other cannot.
 burn.workspace = true
+candle-core = "0.11"
+candle-nn = "0.11"
+candle-transformers = "0.11"
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
+serde_json = "1"
 
 # Persistence is Postcard, matching the quarantined model recorders in the
 # engine (`ml/`, `textgen/`) rather than inventing a second format for the same
