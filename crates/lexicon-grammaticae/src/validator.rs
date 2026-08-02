@@ -2650,26 +2650,24 @@ impl<'a> Validator<'a> {
                 continue;
             }
 
-            // A trailing VOCATIVE is an address, not an object: "Wait, my
-            // friend!" is "Wait!" spoken to someone. `split_words` strips the
-            // comma, so this run looked exactly like "wait my friend" — which
-            // SHOULD reject, and still does. The comma is the only thing that
-            // tells them apart, and `comma_mask` now carries it through.
+            // A COMMA immediately before the candidate means it is not this
+            // verb's object at all — English does not separate a verb from its
+            // direct object with a comma. `split_words` strips commas, so the
+            // token run alone cannot tell these apart, and `comma_mask` is what
+            // carries the boundary through. Two constructions rely on it:
             //
-            // Tight on purpose: the run must start immediately after the comma
-            // and continue to the end of the sentence. "He ate, quickly, the
-            // bread." does not qualify (an adverb intervenes), and neither does
-            // anything with material after the supposed address.
+            //   "Wait, my friend!"                    a trailing VOCATIVE, an
+            //                                         address rather than an
+            //                                         object
+            //   "Because the cat slept, the dog       a fronted SUBORDINATE
+            //    barked."                             clause, where the comma
+            //                                         starts the MAIN clause
+            //
+            // The comma-less forms are untouched and still reject: "Wait my
+            // friend!" really is an intransitive verb reaching for an object,
+            // and standard English requires the comma in the fronted case too.
             if j > 0 && crate::lexicon::comma_after(j - 1, words.len()) {
-                let tail_is_np = tags[j..].iter().all(|t| {
-                    matches!(
-                        t,
-                        Determiner | Adjective | NounSg | NounPl | ProperNoun | PronounObj
-                    )
-                });
-                if tail_is_np {
-                    continue;
-                }
+                continue;
             }
 
             // A bare locative goal noun functions adverbially ("go home",

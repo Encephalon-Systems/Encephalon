@@ -276,6 +276,14 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     // direct object of "wait"/"listen"; split_words strips the comma, so the
     // token run was identical to the must-reject pair above.
     ("Wait, my friend!", "trailing-vocative"),
+    // Fronted subordinate clauses. The comma starts the MAIN clause, and
+    // check_intransitive_object was reading its subject as an object of the
+    // subordinate verb. Works for every subordinator, not just the ones that
+    // happen to tag QuestionWord ("when") or Preposition ("after").
+    ("Because the cat slept, the dog barked.", "fronted-subordination"),
+    ("If the cat slept, the dog barked.", "fronted-subordination"),
+    ("Although the cat slept, the dog barked.", "fronted-subordination"),
+    ("While the cat slept, the dog barked.", "fronted-subordination"),
     ("Listen, my friend!", "trailing-vocative"),
     ("Sit, boy!", "trailing-vocative"),
     // Vocatives: a direct address prefixing a clause. See probe_logs.rs.

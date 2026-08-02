@@ -339,7 +339,8 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2444 valid, 801 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2446 valid, 799 rejected.
+(Was 2444/801, +2 from fronted subordination — see the comma note below.)
 (Was 2442/803, +2 from the age-noun verb promotion above.)
 NB `gaps` prints its reject list as a SAMPLE, so diffing two runs' printed lines
 reports sentences that did not actually change verdict. Attribute a suspected
