@@ -369,6 +369,22 @@ reaching them would reverse the crate dependency.
   Found in a real reject log; `examples/probe_logs.rs` keeps that log as a
   battery, with the sentences that SHOULD reject (gerund fragments) listed so a
   future fix cannot quietly start waving them through.
+- **Invented past tenses (`runned`, `goed`, `hitted`) used to validate.** The
+  dynamic `-ed` detector manufactures a past for any base it can find, and
+  nothing said which bases do not take one — the exact mirror of
+  `nouns::is_invalid_s_plural`, which had guarded the noun side for ages.
+  `verbs::is_invalid_ed_past` now does. It fires ONLY when the stem is in the
+  irregular table AND the table's own past forms exclude this word AND the stem
+  is not in `DUAL_PAST`, because the same detector produces every REGULAR past
+  in the language and a false reject there is far more expensive than a missed
+  non-word. Two traps, both paid for:
+  the table records one past per verb, so `dream -> dreamt` alone would reject
+  the perfectly good "dreamed"/"learned"/"burned"; and HOMOGRAPH verbs have two
+  senses with two pasts — `lie` is *lay* when you recline and *lied* when you
+  deceive, `wind` is *wound*/*winded*, `ring` is *rang*/*ringed*. Missing `lie`
+  rejected "The fact that he lied matters.", caught by `tests/new_patterns.rs`,
+  which is precisely why CLAUDE.md says to re-check that report after a tagging
+  change. Found by crates/lexi_bert chasing a model/engine disagreement.
 - **The thesaurus is hard-enforced.** Every lexicon noun/adjective/adverb needs a
   thesaurus entry or the engine's `tests/thesaurus_coverage.rs` fails. The scanner reads
   quoted tokens **naively, including inside comments** — a word in quotes in a

@@ -959,6 +959,80 @@ static FORM_TO_BASE: Lazy<HashMap<&'static str, &'static str>> = Lazy::new(|| {
 /// silently did nothing in the past tense unless its verb happened to appear in
 /// a hand-copied table over in `semantics/coherence.rs` — which is how the whole
 /// recipient tier came to be dead for "sent", "gave" and "taught".
+/// Irregular verbs that ALSO take a perfectly good regular "-ed" past.
+///
+/// The table above records one past per verb, so it says `dream -> dreamt` and
+/// nothing else — but "dreamed" is ordinary English, as are "learned",
+/// "burned", "spelled", "leaped", "kneeled". Without this list a guard keyed on
+/// "the stem is irregular" would reject all of them.
+///
+/// Several here differ in MEANING rather than register and must never be
+/// flagged: "hanged" (executed) vs "hung", "lighted" vs "lit", "shined" (polished)
+/// vs "shone", "wetted"/"fitted"/"knitted". When in doubt a verb belongs on this
+/// list — a false reject on real prose costs far more than a missed non-word.
+const DUAL_PAST: &[&str] = &[
+    "dream", "learn", "burn", "spell", "leap", "kneel", "smell", "spill",
+    "spoil", "lean", "dwell", "hang", "wake", "shine", "speed", "plead",
+    "light", "prove", "thrive", "strive", "knit", "wed", "sweat", "bet",
+    "quit", "fit", "wet", "dive", "dare", "weave", "hew", "sew", "saw",
+    "bid", "broadcast", "forecast", "input", "output", "misspell", "spoilt",
+    // HOMOGRAPH verbs: two senses, two pasts, and the table records only one.
+    // "lie" is lay when you recline and LIED when you deceive; "wind" is wound
+    // when you coil and WINDED when you knock the breath out; "ring" is rang
+    // when a bell does it and RINGED when you encircle. Missing these rejected
+    // "The fact that he lied matters." — caught by the pattern-coverage report,
+    // which is exactly what CLAUDE.md says to re-check after a tagging change.
+    "lie", "wind", "ring", "cost", "cast", "grind", "string", "wound",
+    "abide", "chide", "cleave", "clothe", "geld", "gird", "shear", "slay",
+    "smite", "speed", "stave", "sweep", "swell", "thrust", "wont",
+];
+
+/// True when `word` is an INVENTED regular past — "runned", "goed", "eated",
+/// "hitted". Its stem is an irregular verb whose recorded past is something
+/// else entirely, so the "-ed" form is a non-word.
+///
+/// The mirror of `nouns::is_invalid_s_plural`, and for the same reason: the
+/// dynamic "-ed" detector will happily manufacture a past for any base, so
+/// something has to say which bases do not take one.
+///
+/// Conservative by construction. It only fires when the stem is in the
+/// irregular table AND the table's own past forms do not include this word AND
+/// the stem is not a known dual-past verb. Anything it cannot place is left
+/// alone, because the "-ed" detector also produces every REGULAR past in the
+/// language and a false reject there is far more expensive than a missed
+/// non-word.
+pub fn is_invalid_ed_past(word: &str) -> bool {
+    let w = word.to_lowercase();
+    if !w.ends_with("ed") || w.len() < 4 {
+        return false;
+    }
+    let stem = &w[..w.len() - 2];
+    // The ways a regular past is built, run backwards.
+    let mut candidates = vec![stem.to_string(), format!("{stem}e")];
+    // doubled consonant: "hitted" -> "hitt" -> "hit"
+    if stem.len() > 1 && stem.chars().last() == stem.chars().rev().nth(1) {
+        candidates.push(stem[..stem.len() - 1].to_string());
+    }
+    // "-ied": "tried" -> "tri" -> "try"
+    if let Some(front) = stem.strip_suffix('i') {
+        candidates.push(format!("{front}y"));
+    }
+
+    for base in candidates {
+        if DUAL_PAST.contains(&base.as_str()) {
+            return false;
+        }
+        if let Some(&(_, _, pasts)) = IRREGULARS.iter().find(|(b, _, _)| *b == base) {
+            // The table stores alternatives slash-separated ("dared/durst").
+            let recorded_ok = pasts.split('/').any(|p| p.trim() == w);
+            if !recorded_ok {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub fn base_of_irregular(word: &str) -> Option<&'static str> {
     FORM_TO_BASE.get(word.to_lowercase().as_str()).copied()
 }
