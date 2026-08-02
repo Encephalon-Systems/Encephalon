@@ -18,7 +18,10 @@
 //! this a chatbot demo rather than an experiment.
 
 use colored::*;
-use lexi_bert::{agreement::Agreement, generator::Generator, judge, model, store, tinyllama::TinyLlama, Run};
+use lexi_bert::{
+    agreement::Agreement, generator::Generator, judge, model, store, store::Conversation,
+    recall, tinyllama::TinyLlama, Run,
+};
 use lexicon_grammaticae::Validator;
 use rand::SeedableRng;
 use std::io::{self, BufRead, Write};
@@ -43,7 +46,7 @@ fn main() {
     println!("┌──────────────────────────────────────────────────────────┐");
     println!("│  lexi_bert — a model and a grammar engine, out loud      │");
     println!("│  every turn: engine verdict · model verdict · a reply    │");
-    println!("│  :stats  ·  :save  ·  quit                               │");
+    println!("│  :stats · :save · :forget · quit                         │");
     println!("└──────────────────────────────────────────────────────────┘");
     println!("  scorer:    {}", scorer_note.dimmed());
     match (&llama, &generator) {
@@ -63,8 +66,34 @@ fn main() {
     let mut stdout = io::stdout();
     let mut tally = Agreement::default();
     let mut turns: Vec<String> = Vec::new();
-    let mut history: Vec<(String, String)> = Vec::new();
     let mut seed: u64 = 1;
+
+    // What the model remembers between runs. It is stateless — every reply is
+    // a fresh forward pass — so "memory" is the transcript replayed into the
+    // prompt. Without it, it forgets your name the moment you stop typing.
+    let memory_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runs/memory.postcard");
+    let mut memory = match store::load_conversation(&memory_path) {
+        Ok(c) => c,
+        Err(e) => {
+            println!("  {}", format!("(couldn't read memory: {e} — starting fresh)").yellow());
+            Conversation::default()
+        }
+    };
+    if !memory.is_empty() {
+        let known = recall::facts(&memory);
+        println!(
+            "  memory:    {}",
+            format!(
+                "{} exchange(s), {} fact(s) remembered from last time",
+                memory.len(),
+                known.len()
+            )
+            .dimmed()
+        );
+        for f in &known {
+            println!("             {}", f.statement.dimmed());
+        }
+    }
 
     loop {
         print!("{} ", "you  >".green().bold());
@@ -87,6 +116,14 @@ fn main() {
         }
         if input == ":save" {
             save(&tally, &turns, scorer.name());
+            save_memory(&memory, &memory_path);
+            continue;
+        }
+        if input == ":forget" {
+            memory = Conversation::default();
+            save_memory(&memory, &memory_path);
+            println!("  {}", "memory cleared".dimmed());
+            println!();
             continue;
         }
 
@@ -126,7 +163,13 @@ fn main() {
             let mut said: Option<(String, bool, usize)> = None;
             for attempt in 1..=3 {
                 seed = seed.wrapping_add(1);
-                match llama.reply(&history, input, seed) {
+                // Draw the prompt history from persisted memory, so the model
+                // picks up where the LAST session left off, not just this one.
+                // Translate the Postcard store into stated facts, not just
+                // replayed turns — the transcript alone did not make the model
+                // recall a name it had literally been told.
+                let known = recall::as_prompt_block(&recall::facts(&memory));
+                match llama.reply_with_facts(&memory.recent(4), input, &known, seed) {
                     Ok(reply) if !reply.trim().is_empty() => {
                         let ok = validator.is_valid(&reply);
                         said = Some((reply, ok, attempt));
@@ -150,7 +193,7 @@ fn main() {
                         "the engine REJECTS its own speaker's reply".yellow()
                     };
                     println!("      {} {}", verdict, format!("({attempts} attempt(s))").dimmed());
-                    history.push((input.to_string(), reply));
+                    memory.remember(input, &reply);
                 }
                 None => println!("  {} {}", "lexi_bert >".cyan().bold(), "(nothing generated)".yellow()),
             }
@@ -183,6 +226,8 @@ fn main() {
     }
 
     report(&tally);
+    // Save on the way out, so a session is remembered without having to ask.
+    save_memory(&memory, &memory_path);
     println!("{}", "  bye.".dimmed());
 }
 
@@ -233,6 +278,16 @@ fn report(tally: &Agreement) {
         println!("      {} {:<34} {}", "·".dimmed(), d.sentence, who.dimmed());
     }
     println!();
+}
+
+fn save_memory(memory: &Conversation, path: &std::path::Path) {
+    match store::save_conversation(memory, path) {
+        Ok(()) => println!(
+            "  {}",
+            format!("{} exchange(s) remembered", memory.len()).dimmed()
+        ),
+        Err(e) => println!("  {}", format!("could not save memory: {e}").yellow()),
+    }
 }
 
 fn save(tally: &Agreement, turns: &[String], model_name: &str) {

@@ -64,6 +64,38 @@ impl TinyLlama {
     /// TinyLlama's chat template. Getting this wrong does not error — it just
     /// makes the model behave like a text completer, which is the usual reason
     /// a small chat model "does not work".
+    fn prompt_with_facts(
+        &self,
+        history: &[(String, String)],
+        user: &str,
+        facts: &str,
+    ) -> String {
+        let mut p = self.prompt(history, user);
+        // Splice the fact block into the SYSTEM turn. Stating a fact outright
+        // is what makes a small model use it; leaving it buried in replayed
+        // dialogue does not — see crate::recall for the session that proved it.
+        if !facts.is_empty() {
+            if let Some(i) = p.find("</s>") {
+                p.insert_str(i, facts);
+            }
+        }
+        p
+    }
+
+    /// Reply, given both the recent transcript and the facts read out of
+    /// persistent memory.
+    pub fn reply_with_facts(
+        &self,
+        history: &[(String, String)],
+        user: &str,
+        facts: &str,
+        seed: u64,
+    ) -> Result<String, String> {
+        let prompt = self.prompt_with_facts(history, user, facts);
+        let raw = self.generate(&prompt, seed, 0.7)?;
+        Ok(clean(&raw))
+    }
+
     fn prompt(&self, history: &[(String, String)], user: &str) -> String {
         // TinyLlama treats a chatty system prompt as CONTENT and starts
         // writing letters — real sessions produced "Dear Lexi, I am excited to

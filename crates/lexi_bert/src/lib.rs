@@ -41,6 +41,7 @@ pub mod generator;
 pub mod grammar_net;
 pub mod masked;
 pub mod model;
+pub mod recall;
 pub mod store;
 pub mod tinyllama;
 
