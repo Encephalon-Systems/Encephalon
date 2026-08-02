@@ -241,6 +241,34 @@ Probes: `examples/probe_reason.rs` (verdict battery),
 `examples/probe_pred_nominal.rs` (sense tier + its controls),
 `examples/probe_pred_nominal_corpus.rs` (precision sweep over real prose).
 
+## The query language
+
+`src/query/` — one syntax over the engine's three surfaces, exposed as
+`lexicon_grammaticae::query()` and the `lg` shell's `:query`:
+
+```text
+words     where kind_of mammal and property warm-blooded
+words     where similar_to dog > 0.7 limit 10
+patterns  where purpose Question and slot VerbBe and len < 5
+sentences where valid and contains because
+```
+
+Three things are load-bearing:
+
+- **The DOMAIN is named first** because the three surfaces have different
+  domains — a word, a pattern and a sentence are not the same kind of thing.
+  A predicate from the wrong domain is REFUSED, not silently matched against
+  nothing: an empty result the caller cannot distinguish from a typo is the
+  worst failure mode a query language has. `tests/query.rs` pins that.
+- **`sentences` is evaluated over a caller-supplied slice.** The engine gains
+  no I/O, and the `lg` shell says so rather than returning empty.
+- **Narrow before filtering.** `kind_of mammal` walks the taxonomy's hyponyms
+  and `tag NounSg` uses the lexicon's by-type index; with neither, the
+  candidate set is the taxonomy's concepts, not all 160k lexicon words.
+
+It queries what the ENGINE owns. Lexi's learned facts are deliberately absent —
+reaching them would reverse the crate dependency.
+
 ## Lexicon gotchas
 
 - **Age nouns used to eat the verb (FIXED).** `The child hit the ball.` was

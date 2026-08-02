@@ -519,6 +519,10 @@ fn run(lexicon: &Lexicon) {
                             }
                         }
                     }
+                    cmd if cmd == ":query" || cmd.starts_with(":query ") => {
+                        let q = input.splitn(2, ' ').nth(1).unwrap_or("").trim().to_string();
+                        run_query(&lexicon, &q);
+                    }
                     cmd if cmd == ":function" || cmd == ":functions"
                         || cmd.starts_with(":function ") || cmd.starts_with(":functions ") =>
                     {
@@ -867,6 +871,61 @@ fn show_thesaurus(lexicon: &Lexicon, command: &str, word: &str) {
 
     println!("{}", "════════════════════════════════════════════════════════".cyan());
     println!();
+}
+
+/// `:query` — the query language over the lexicon, the pattern catalogue and
+/// the taxonomy. The `sentences` domain needs prose, which this shell does not
+/// hold, so it says so rather than returning a silent empty result.
+fn run_query(lexicon: &Lexicon, q: &str) {
+    if q.is_empty() {
+        println!("{}", "  usage: :query <query>".dimmed());
+        for example in [
+            ":query words where kind_of mammal and property warm-blooded",
+            ":query words where similar_to dog > 0.7 limit 10",
+            ":query patterns where purpose Question and slot VerbBe and len < 5",
+        ] {
+            println!("    {}", example.cyan());
+        }
+        println!();
+        return;
+    }
+    match lexicon_grammaticae::query(lexicon, q, &[]) {
+        Err(e) => {
+            println!("  {} {}", "query:".bold(), e.to_string().yellow());
+            println!();
+        }
+        Ok(a) => {
+            if a.domain == lexicon_grammaticae::Domain::Sentences {
+                println!(
+                    "{}",
+                    "  the `sentences` domain needs prose — use :read to load a corpus first"
+                        .yellow()
+                );
+                println!();
+                return;
+            }
+            if a.is_empty() {
+                println!("  {}", "no matches".dimmed());
+                println!();
+                return;
+            }
+            for row in &a.rows {
+                match &row.detail {
+                    Some(d) => println!("    {:<28} {}", row.item.cyan(), d.dimmed()),
+                    None => println!("    {}", row.item.cyan()),
+                }
+            }
+            if a.truncated() {
+                println!(
+                    "  {}",
+                    format!("showing {} of {} matches", a.rows.len(), a.total).dimmed()
+                );
+            } else {
+                println!("  {}", format!("{} match(es)", a.total).dimmed());
+            }
+            println!();
+        }
+    }
 }
 
 fn print_calc_help() {

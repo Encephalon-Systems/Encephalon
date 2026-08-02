@@ -15,6 +15,11 @@ pub mod function_words;
 pub mod lexicon;
 pub mod math;
 pub mod patterns;
+
+/// A small query language over the lexicon, the pattern catalogue and the
+/// taxonomy — see [`query::Query`].
+pub mod query;
+
 pub mod utils;
 pub mod validator;
 
@@ -36,6 +41,7 @@ pub use lexicon::WordType;
 pub use lexicon::LexicalEntry;
 pub use lexicon::thesaurus;
 pub use patterns::init_patterns;
+pub use query::{query, Answer, Domain, Query};
 pub use utils::split_words;
 pub use decisions::DecisionEngine;
 pub use validator::{resolve_like_validator, Validator, ValidationResult, ValidationDetails};
