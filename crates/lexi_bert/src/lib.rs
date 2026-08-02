@@ -37,6 +37,7 @@
 //! and the stub otherwise, saying which it chose.
 
 pub mod agreement;
+pub mod generator;
 pub mod grammar_net;
 pub mod masked;
 pub mod model;

@@ -35,6 +35,10 @@ burn.workspace = true
 postcard.workspace = true
 serde = { version = "1", features = ["derive"] }
 
+[[bin]]
+name = "lexi_bert"
+path = "src/main.rs"
+
 [features]
 # Declared so the ml module's `#[cfg(feature = "ml-vulkan")]` is a KNOWN cfg
 # rather than an unexpected one. The GPU backend is the engine's business;
