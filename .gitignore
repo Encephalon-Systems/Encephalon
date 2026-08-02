@@ -31,6 +31,9 @@ crates/lexi_bert/runs/
 *.onnx
 *.gguf
 tokenizer.json
+# Tokenizers converted to RON are DERIVED from downloaded weights — regenerate
+# with `cargo run -p lexi_bert --example to_ron`, do not commit.
+*.tokenizer.ron
 
 # Media files (large, not for git)
 *.mp4

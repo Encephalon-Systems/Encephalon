@@ -36,6 +36,9 @@ rand.workspace = true
 messagio.workspace = true
 rodio.workspace = true
 rustyline.workspace = true
+# The RON tokenizer is pure data + string work: no ML stack enters this crate.
+ron.workspace = true
+serde.workspace = true
 
 # The quarantined dialogue-act model (src/convo/) — same contract as the
 # engine's ml/textgen: optional, off by default, pulled in via #[path] by the

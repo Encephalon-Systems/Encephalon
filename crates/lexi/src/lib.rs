@@ -32,6 +32,11 @@ pub mod planning;
 pub mod reasoning;
 pub mod science;
 
+/// A RON-backed tokenizer — the data of a HuggingFace tokenizer, without the
+/// ML toolchain. `lexi_bert` converts; this side only reads. See the module
+/// docs for what is exact and what is approximate.
+pub mod tokenizer;
+
 // Re-export the engine under a stable path so downstream code (and the REPL)
 // can reach grammar types without naming the dependency separately.
 pub use lexicon_grammaticae as grammar;
