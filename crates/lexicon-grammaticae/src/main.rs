@@ -252,6 +252,11 @@ fn run(lexicon: &Lexicon) {
     let mut stats = SessionStats::new();
     let mut settings = Settings::default();
     let mut logger = ValidationLogger::new();
+    // Prose loaded by `:read`, kept so `:query sentences …` has something to
+    // query. The engine's query module deliberately does no I/O of its own —
+    // the caller decides where sentences come from, and in this shell that is
+    // whatever was last read.
+    let mut corpus: Vec<String> = Vec::new();
     let validator = CliValidator::new(lexicon);
     
     loop {
@@ -476,7 +481,13 @@ fn run(lexicon: &Lexicon) {
                                 .color(Color::Cyan)
                                 .send();
                         } else {
-                            read_markdown(&validator, parts[1], &mut stats, &mut logger);
+                            read_markdown(
+                                &validator,
+                                parts[1],
+                                &mut stats,
+                                &mut logger,
+                                &mut corpus,
+                            );
                         }
                     }
                     cmd if cmd.starts_with(":suggest") => {
@@ -521,7 +532,7 @@ fn run(lexicon: &Lexicon) {
                     }
                     cmd if cmd == ":query" || cmd.starts_with(":query ") => {
                         let q = input.splitn(2, ' ').nth(1).unwrap_or("").trim().to_string();
-                        run_query(&lexicon, &q);
+                        run_query(lexicon, &q, &corpus);
                     }
                     cmd if cmd == ":function" || cmd == ":functions"
                         || cmd.starts_with(":function ") || cmd.starts_with(":functions ") =>
@@ -631,6 +642,7 @@ fn read_markdown(
     path: &str,
     stats: &mut SessionStats,
     logger: &mut ValidationLogger,
+    corpus: &mut Vec<String>,
 ) {
     let p = std::path::Path::new(path);
     if !p.exists() {
@@ -663,6 +675,14 @@ fn read_markdown(
     println!();
     pulse_custom(&format!("📖 Reading Markdown: {}", path), Color::Cyan, SoundType::Beep, 1);
     println!();
+
+    // Replace rather than append: `:read` names the corpus under study, and
+    // silently accumulating across reads would make `:query sentences` answer
+    // about a mixture the user never asked for.
+    corpus.clear();
+    for (_, doc) in &docs {
+        corpus.extend(doc.sentences.iter().cloned());
+    }
 
     for (label, doc) in &docs {
         if docs.len() > 1 {
@@ -876,29 +896,30 @@ fn show_thesaurus(lexicon: &Lexicon, command: &str, word: &str) {
 /// `:query` — the query language over the lexicon, the pattern catalogue and
 /// the taxonomy. The `sentences` domain needs prose, which this shell does not
 /// hold, so it says so rather than returning a silent empty result.
-fn run_query(lexicon: &Lexicon, q: &str) {
+fn run_query(lexicon: &Lexicon, q: &str, corpus: &[String]) {
     if q.is_empty() {
         println!("{}", "  usage: :query <query>".dimmed());
         for example in [
             ":query words where kind_of mammal and property warm-blooded",
             ":query words where similar_to dog > 0.7 limit 10",
             ":query patterns where purpose Question and slot VerbBe and len < 5",
+            ":query sentences where not valid          (after :read)",
         ] {
             println!("    {}", example.cyan());
         }
         println!();
         return;
     }
-    match lexicon_grammaticae::query(lexicon, q, &[]) {
+    match lexicon_grammaticae::query(lexicon, q, corpus) {
         Err(e) => {
             println!("  {} {}", "query:".bold(), e.to_string().yellow());
             println!();
         }
         Ok(a) => {
-            if a.domain == lexicon_grammaticae::Domain::Sentences {
+            if a.domain == lexicon_grammaticae::Domain::Sentences && corpus.is_empty() {
                 println!(
                     "{}",
-                    "  the `sentences` domain needs prose — use :read to load a corpus first"
+                    "  no prose loaded — use `:read <path>` first, then query `sentences`"
                         .yellow()
                 );
                 println!();

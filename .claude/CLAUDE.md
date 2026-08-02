@@ -261,7 +261,11 @@ Three things are load-bearing:
   nothing: an empty result the caller cannot distinguish from a typo is the
   worst failure mode a query language has. `tests/query.rs` pins that.
 - **`sentences` is evaluated over a caller-supplied slice.** The engine gains
-  no I/O, and the `lg` shell says so rather than returning empty.
+  no I/O. In the `lg` shell that slice is whatever `:read` last loaded, so the
+  workflow is `:read <path>` then `:query sentences where not valid` — which
+  turns the shell into a corpus-triage tool. `:read` REPLACES the store rather
+  than appending, so a query can never answer about a mixture of corpora; with
+  nothing loaded the shell says so instead of returning empty.
 - **Narrow before filtering.** `kind_of mammal` walks the taxonomy's hyponyms
   and `tag NounSg` uses the lexicon's by-type index; with neither, the
   candidate set is the taxonomy's concepts, not all 160k lexicon words.
