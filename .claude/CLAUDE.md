@@ -243,32 +243,21 @@ Probes: `examples/probe_reason.rs` (verdict battery),
 
 ## Lexicon gotchas
 
-- **OPEN BUG — age nouns eat the verb.** `The child hit the ball.` is REJECTED:
-  `child`, `infant`, `baby`, `toddler`, `teen`, `adult` are registered as
-  ADJECTIVES in `lexicon/adjectives/age.rs` (for attributive *child care*, *infant
-  mortality*), so `Det + [adj-capable] + [noun∩verb homograph]` resolves as
-  Adjective + Noun — the homograph becomes the head noun and the clause has no
-  verb. Controls are clean both ways: `kid`/`boy`/`man`/`woman`/`dog` (not in
-  that list) pass, and `The child grabbed the ball.` passes because *grabbed*
-  has no noun reading. `examples/probe_past_homograph.rs` shows saw/rose/hit/cut
-  failing against 4/4 clean pure-verb controls. The fix belongs in the RESOLVER
-  (prefer the reading that yields a predicate), not in scrubbing age.rs — so it
-  needs tag-asserting tests plus a corpus re-measure, and check
-  `tests/new_patterns.rs` after, since patterns may be authored against the
-  current tagging.
-- **Do-support has TWO retag rules, and only one existed.** Rule 2b in
-  `lexicon/mod.rs` promotes a post-subject noun homograph to a verb in an
-  INVERTED question (*Does the wolf hunt?*). Declarative order had no
-  counterpart, so `He does not care.` was REJECTED: `care` is registered as a
-  noun in BOTH `common.rs` and `nouns/homograph_nouns.rs`, took a NounSg
-  primary, and the clause had no predicate — `check_do_support_main_verb` then
-  reported the operator had no main verb. A tagger bug wearing a validator hat.
-  Rule 2c now covers it, scoped to the NEGATED operator because *do* is also a
-  lexical verb (`He does the work.` must keep *work* nominal). Controls are
-  what isolate this: `walk`/`sleep`/`run`/`eat` were always clean, and differ
-  only in having no lexicon noun entry. `examples/probe_do_support_homograph.rs`
-  sweeps all 226 homograph nouns: 5 broken -> 2, and both survivors (`plea`,
-  `relief`) are correct, since neither is a verb.
+- **Age nouns used to eat the verb (FIXED).** `The child hit the ball.` was
+  REJECTED: `child`/`infant`/`baby`/`toddler`/`teen`/`adult` are registered as
+  ADJECTIVES in `lexicon/adjectives/age.rs` (for attributive *child care*), so
+  `Det + [adj-capable] + [noun∩verb homograph]` resolved Adjective + Noun and
+  the clause had no predicate. Rule 0-np already fixed the HEAD and its comment
+  promised "Rule 1 restores it once the head is fixed" — nothing did. It now
+  promotes the FOLLOWER as well.
+  Two guards, both bought with a corpus regression:
+  the clause must have no finite verb, and an OBJECT must follow the promoted
+  verb (Determiner/Noun/Pronoun/Adjective/Number). "Something follows" was not
+  enough — it turned the title "A Free Man in New York" into a clause, because a
+  PP follows `man`; and with no follower at all it turned the NP "the safe
+  place" into one. `examples/probe_past_homograph.rs` is the battery: 28
+  candidates, 1 residual (`spoke`, whose frame "spoke the ball" is correctly
+  rejected as an intransitive with an object — a bad probe frame, not a bug).
 - **The resolver can see COMMAS now, via `comma_mask`.** `split_words` strips
   them, so "Girl, you are my angel." reached the resolver as
   [girl, you, are, my, angel] — indistinguishable from an imperative, and
@@ -350,7 +339,11 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2442 valid, 803 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2444 valid, 801 rejected.
+(Was 2442/803, +2 from the age-noun verb promotion above.)
+NB `gaps` prints its reject list as a SAMPLE, so diffing two runs' printed lines
+reports sentences that did not actually change verdict. Attribute a suspected
+regression by stashing the change and re-validating the sentence directly.
 (Was 2440/805, +2 from closing the reject log — see probe_logs.rs.)
 (Was 2438/807, +2 from the leading-vocative work — see the comma_mask note below.)
 (Was 2436/809, moved +2 by the property-probe bug hunt: the token-based

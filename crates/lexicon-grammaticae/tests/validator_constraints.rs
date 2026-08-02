@@ -942,3 +942,58 @@ fn abstract_objects_are_odd_but_never_rejected() {
         assert!(!r.violations.is_empty());
     }
 }
+
+/// An age noun does not eat the clause's verb.
+///
+/// `child`/`baby`/`infant`/`adult`/`teen` are registered as ADJECTIVES so that
+/// attributive uses work ("child care", "infant mortality"). That made
+/// `Det + [adj-capable] + [noun∩verb homograph]` resolve as Adjective + Noun,
+/// and with the homograph taken as the head the clause had no predicate at all:
+/// "The child hit the ball." came out [Det, NounSg, NounSg, Det, NounSg] and was
+/// rejected. Rule 0-np fixed the HEAD but left the follower nominal.
+///
+/// Asserts TAGS, not `is_valid`: the point is that the clause acquires a
+/// predicate, and an is_valid-only test would pass under either tagging for
+/// several of these.
+#[test]
+fn an_age_noun_does_not_swallow_the_verb() {
+    let lexicon = build();
+    let verb_at = |s: &str, idx: usize| {
+        let (_, tags) = resolve_like_validator(&lexicon, s);
+        tags[idx].clone()
+    };
+    let is_verb = |t: &WordType| {
+        matches!(t, WordType::VerbPast | WordType::VerbBase | WordType::VerbSg | WordType::VerbPl)
+    };
+
+    // The age nouns, each with a noun∩verb homograph as the predicate.
+    for s in [
+        "The child hit the ball.",
+        "The baby saw the dog.",
+        "The adult cut the rope.",
+        "The infant felt the blanket.",
+        "The teen read the book.",
+    ] {
+        let t = verb_at(s, 2);
+        assert!(is_verb(&t), "{s:?}: predicate resolved as {t:?}, leaving no verb");
+    }
+
+    // Controls that were ALWAYS clean and must stay so — they are what isolated
+    // the cause. `kid`/`man` are not in the age-adjective list; `grabbed` has no
+    // noun reading, so it never needed the promotion.
+    for s in ["The kid hit the ball.", "The man cut the rope.", "The child grabbed the ball."] {
+        let t = verb_at(s, 2);
+        assert!(is_verb(&t), "{s:?}: control regressed to {t:?}");
+    }
+
+    // The ATTRIBUTIVE reading is why these words are adjectives at all, and the
+    // promotion must not take it: it fires only in a clause with no finite verb,
+    // and these have one.
+    for (s, idx) in [("The young man walked.", 1), ("The old dog slept.", 1)] {
+        assert_eq!(
+            verb_at(s, idx),
+            WordType::Adjective,
+            "{s:?}: attributive adjective lost its reading"
+        );
+    }
+}

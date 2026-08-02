@@ -1459,13 +1459,51 @@ impl Lexicon {
             // PREVIOUS word merely has an adjective sense, so "a safe holds the
             // gold" arrives here as Det+Adj+NounPl. Rule 1 (missing-verb
             // promotion) restores it once the head is fixed.
-            let follower_is_verb = is_main_verb_tag(&tags[j])
-                || (is_noun(&tags[j]) && can_be_verb(&words[j]) && !clause_has_verb);
+            // An OBJECT must follow the promoted verb. A bare noun phrase has no
+            // verb either, and promoting there invents a predicate where the NP
+            // is the whole utterance: "the safe place" (nothing follows) and
+            // "A Free Man in New York" (a PP follows, so `man` is still the
+            // head, not a verb) are both noun phrases, and both regressed when
+            // the guard was merely "something follows".
+            let object_starts = |t: &WordType| {
+                matches!(
+                    t,
+                    WordType::Determiner
+                        | WordType::NounSg
+                        | WordType::NounPl
+                        | WordType::ProperNoun
+                        | WordType::PronounObj
+                        | WordType::Adjective
+                        | WordType::Number
+                        | WordType::Ordinal
+                )
+            };
+            let follower_promotable = is_noun(&tags[j])
+                && can_be_verb(&words[j])
+                && !clause_has_verb
+                && tags.get(j + 1).is_some_and(object_starts);
+            let follower_is_verb = is_main_verb_tag(&tags[j]) || follower_promotable;
             if !follower_is_verb {
                 continue; // headed ("the quick brown fox jumped"), or the-comparative
             }
             if let Some(k) = (i + 1..j).rev().find(|&k| can_be_noun(&words[k])) {
                 tags[k] = noun_form(&words[k]);
+            }
+            // Promote the FOLLOWER too, not just the head. Without this the
+            // clause is left with two nouns and no predicate: "The child hit the
+            // ball." resolved [Det, NounSg, NounSg, Det, NounSg] and was
+            // rejected, because `child` is registered as an ADJECTIVE (for
+            // attributive "child care") and `hit` has a noun reading, so the
+            // per-word pass nominalized both. The comment above promised "Rule 1
+            // restores it once the head is fixed"; nothing did.
+            //
+            // Only in a clause with NO finite verb, which is what makes the verb
+            // reading the sole coherent one — the same argument the head fix
+            // already rests on. Controls: `kid`/`man` are not in the age
+            // adjective list and were always clean, and "The child grabbed the
+            // ball." never needed this, `grabbed` having no noun reading.
+            if follower_promotable {
+                tags[j] = verb_form(&words[j]);
             }
         }
 

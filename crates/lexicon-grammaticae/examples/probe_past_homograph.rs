@@ -12,6 +12,11 @@
 use lexicon_grammaticae::{init_patterns, resolve_like_validator, Lexicon, ValidationResult, Validator, WordType};
 
 /// Past-tense verbs that are ALSO common nouns.
+///
+/// NB `spoke` stays on this list but is expected to reject: "The child spoke
+/// the ball." is genuinely bad English — `speak` is intransitive here and the
+/// object trips check_intransitive_object, correctly. That is a bad FRAME, not
+/// an engine bug, and the row is kept so the distinction stays visible.
 const CANDIDATES: &[&str] = &[
     "saw", "felt", "left", "rose", "fell", "hit", "cut", "set", "put", "read",
     "spoke", "drove", "bore", "broke", "held", "found", "made", "drew", "grew",
@@ -48,7 +53,13 @@ fn main() {
         let Some(idx) = w.iter().position(|x| x == c) else { continue };
         let tag = t[idx].clone();
         let ok = matches!(v.validate(&s).result, ValidationResult::Valid);
-        let is_verb = matches!(tag, WordType::VerbPast | WordType::VerbBase | WordType::VerbSg);
+        // VerbPl included: the missing-verb promotion in rule 0-np restores the
+        // base/plural form, not the past — the point is that the clause HAS a
+        // predicate, not which finite form it lands on.
+        let is_verb = matches!(
+            tag,
+            WordType::VerbPast | WordType::VerbBase | WordType::VerbSg | WordType::VerbPl
+        );
         if !is_verb || !ok {
             bad.push((*c, tag.clone(), ok));
         }
