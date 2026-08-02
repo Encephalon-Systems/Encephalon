@@ -272,6 +272,20 @@ crate. Correct for the engine's own trainers, wrong for a foreign consumer —
 lexi_bert must build the path to the engine crate itself, or it silently finds
 no weights and falls back to the stub.
 
+### Found by talking to it (open)
+
+Real lexi_bert sessions surface engine false rejects that no synthetic battery
+produced. Recorded, not yet fixed:
+
+- `Do you know what my name is?` — REJECTED. A perfectly ordinary embedded
+  wh-clause (`know` + `what ... is`). Worth a probe: the wh-clause is the
+  OBJECT of `know`, and the engine likely reads the inner `is` as the matrix
+  verb.
+- Multi-sentence input (`I am interested. Where does my name originate?`) is
+  validated as ONE string and rejected. Arguably correct — but the REPL should
+  probably split on terminators first, the way `utils::split_sentences` already
+  can.
+
 ## The query language
 
 `src/query/` — one syntax over the engine's three surfaces, exposed as

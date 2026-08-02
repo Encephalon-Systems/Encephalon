@@ -18,7 +18,7 @@
 //! this a chatbot demo rather than an experiment.
 
 use colored::*;
-use lexi_bert::{agreement::Agreement, generator::Generator, judge, model, store, Run};
+use lexi_bert::{agreement::Agreement, generator::Generator, judge, model, store, tinyllama::TinyLlama, Run};
 use lexicon_grammaticae::Validator;
 use rand::SeedableRng;
 use std::io::{self, BufRead, Write};
@@ -29,6 +29,12 @@ fn main() {
     println!("{}", "loading the engine…".dimmed());
     let lexicon = lexi_bert::engine();
     let validator = Validator::new(&lexicon);
+    // TinyLlama does BOTH jobs when present: it scores what you type and it
+    // speaks. The skeleton generator stays as the fallback speaker, because it
+    // needs no download — but it produces grammatical sentences that mean
+    // nothing, and the banner says so rather than letting them pass for a reply.
+    let weights = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights/tinyllama");
+    let llama = TinyLlama::load(&weights).ok();
     let (scorer, scorer_note) = model::load_default(&lexicon);
     let generator = Generator::load(&lexicon);
     let mut rng = rand::rngs::StdRng::from_entropy();
@@ -40,9 +46,16 @@ fn main() {
     println!("│  :stats  ·  :save  ·  quit                               │");
     println!("└──────────────────────────────────────────────────────────┘");
     println!("  scorer:    {}", scorer_note.dimmed());
-    match &generator {
-        Ok(_) => println!("  generator: {}", "skeleton model (Burn), replies validated by the engine".dimmed()),
-        Err(e) => println!("  generator: {}", format!("{e} — replies disabled").yellow()),
+    match (&llama, &generator) {
+        (Some(_), _) => println!(
+            "  speaker:   {}",
+            "TinyLlama generates, the engine validates".dimmed()
+        ),
+        (None, Ok(_)) => println!(
+            "  speaker:   {}",
+            "skeleton model — GRAMMATICAL BUT MEANINGLESS (no TinyLlama weights)".yellow()
+        ),
+        (None, Err(e)) => println!("  speaker:   {}", format!("{e} — replies disabled").yellow()),
     }
     println!();
 
@@ -50,6 +63,8 @@ fn main() {
     let mut stdout = io::stdout();
     let mut tally = Agreement::default();
     let mut turns: Vec<String> = Vec::new();
+    let mut history: Vec<(String, String)> = Vec::new();
+    let mut seed: u64 = 1;
 
     loop {
         print!("{} ", "you  >".green().bold());
@@ -93,7 +108,7 @@ fn main() {
         let model_valid = scorer.accepts(input);
         let agree = model_valid == v.valid;
         println!(
-            "  {} {:.2} ({}) — {}",
+            "  {} {:.4} ({}) — {}",
             "model: ".bold(),
             score,
             if model_valid { "accepts" } else { "rejects" },
@@ -101,39 +116,69 @@ fn main() {
         );
         record(&mut tally, input, v.valid, model_valid, score, v.issues);
 
-        // ---- a reply the model proposed and the engine accepted ----------
-        match &generator {
-            Err(_) => println!(),
-            Ok(g) => {
-                let p = g.reply_about(&validator, &mut rng, input, MAX_PROPOSALS);
-                match &p.sentence {
-                    Some(s) => {
-                        println!("  {} {}", "lexi_bert >".cyan().bold(), s);
-                        println!(
-                            "      {}",
-                            format!(
-                                "{} proposal(s), {} rejected by the engine",
-                                p.attempts,
-                                p.rejected.len()
-                            )
-                            .dimmed()
-                        );
-                        if let Some(first) = p.rejected.first() {
-                            println!("      {} {}", "e.g. rejected:".dimmed(), first.dimmed());
+        // ---- a reply the model proposed and the engine judged -------------
+        if let Some(llama) = &llama {
+            // Generation is the slow part on CPU, so retry only a couple of
+            // times. The engine's verdict is REPORTED either way rather than
+            // used to suppress the reply: a small model saying something
+            // meaningful but imperfectly formed is more useful than silence,
+            // and hiding the verdict would waste the measurement.
+            let mut said: Option<(String, bool, usize)> = None;
+            for attempt in 1..=3 {
+                seed = seed.wrapping_add(1);
+                match llama.reply(&history, input, seed) {
+                    Ok(reply) if !reply.trim().is_empty() => {
+                        let ok = validator.is_valid(&reply);
+                        said = Some((reply, ok, attempt));
+                        if ok {
+                            break;
                         }
                     }
-                    None => println!(
-                        "  {} {}",
-                        "lexi_bert >".cyan().bold(),
-                        format!(
-                            "(nothing survived {} proposals — the engine rejected them all)",
-                            p.attempts
-                        )
-                        .yellow()
-                    ),
+                    Ok(_) => {}
+                    Err(e) => {
+                        println!("  {}", format!("generation failed: {e}").yellow());
+                        break;
+                    }
                 }
-                println!();
             }
+            match said {
+                Some((reply, ok, attempts)) => {
+                    println!("  {} {}", "lexi_bert >".cyan().bold(), reply);
+                    let verdict = if ok {
+                        "the engine accepts this reply".green()
+                    } else {
+                        "the engine REJECTS its own speaker's reply".yellow()
+                    };
+                    println!("      {} {}", verdict, format!("({attempts} attempt(s))").dimmed());
+                    history.push((input.to_string(), reply));
+                }
+                None => println!("  {} {}", "lexi_bert >".cyan().bold(), "(nothing generated)".yellow()),
+            }
+            println!();
+        } else if let Ok(g) = &generator {
+            let p = g.reply_about(&validator, &mut rng, input, MAX_PROPOSALS);
+            match &p.sentence {
+                Some(s) => {
+                    println!("  {} {}", "lexi_bert >".cyan().bold(), s);
+                    println!(
+                        "      {}",
+                        format!(
+                            "{} proposal(s), {} rejected — grammatical, but not a reply",
+                            p.attempts,
+                            p.rejected.len()
+                        )
+                        .dimmed()
+                    );
+                }
+                None => println!(
+                    "  {} {}",
+                    "lexi_bert >".cyan().bold(),
+                    format!("(nothing survived {} proposals)", p.attempts).yellow()
+                ),
+            }
+            println!();
+        } else {
+            println!();
         }
     }
 

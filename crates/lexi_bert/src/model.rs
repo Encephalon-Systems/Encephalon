@@ -109,17 +109,17 @@ impl LanguageModel for StubModel {
 /// caller must be able to see that in the output rather than infer it.
 pub fn load_default(lexicon: &lexicon_grammaticae::Lexicon) -> (Box<dyn LanguageModel + '_>, String) {
     // Prefer the PRETRAINED model. The engine's own classifier learned from the
-    // Validator, so it agrees with the engine partly by construction; DistilBERT
+    // Validator, so it agrees with the engine partly by construction; TinyLlama
     // knows nothing about this project and is therefore the more informative
-    // comparison. Weights are a gitignored download, so this is the branch that
-    // does not fire on a fresh clone.
-    let weights = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights");
-    match crate::distilbert::DistilBert::load(&weights) {
+    // comparison — and unlike an encoder it can also SPEAK. Weights are a
+    // gitignored download, so this branch does not fire on a fresh clone.
+    let weights = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights/tinyllama");
+    match crate::tinyllama::TinyLlama::load(&weights) {
         Ok(m) => {
             let note = format!("using {}", m.name());
             return (Box::new(m), note);
         }
-        Err(e) => eprintln!("  (no DistilBERT: {e})"),
+        Err(e) => eprintln!("  (no TinyLlama: {e})"),
     }
     match crate::grammar_net::GrammarNet::load(lexicon) {
         Ok(m) => {
