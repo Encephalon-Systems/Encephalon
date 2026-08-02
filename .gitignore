@@ -27,6 +27,7 @@ src.zip
 # without these still builds and tests.
 crates/lexi_bert/weights/
 crates/lexi_bert/runs/
+crates/lexi/weights/
 *.safetensors
 *.onnx
 *.gguf

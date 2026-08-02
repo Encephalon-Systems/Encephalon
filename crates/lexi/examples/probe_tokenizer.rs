@@ -1,9 +1,12 @@
 // Load a converted RON tokenizer and exercise it — the check that the format
 // survives a real 32k vocabulary, not just the inline fixtures in the tests.
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| {
-        "crates/lexi_bert/weights/tinyllama/tinyllama.tokenizer.ron".into()
-    });
+    // Default to lexi's OWN weights directory: a converted tokenizer belongs
+    // with the crate that reads it, not with the one that produced it. Both
+    // are gitignored — the file is derived from a downloaded model.
+    let path = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "crates/lexi/weights/tinyllama.tokenizer.ron".into());
     let t = match lexi::tokenizer::load(std::path::Path::new(&path)) {
         Ok(t) => t,
         Err(e) => {
