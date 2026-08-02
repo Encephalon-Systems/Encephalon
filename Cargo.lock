@@ -3341,6 +3341,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lexi_bert"
+version = "0.3.0"
+dependencies = [
+ "burn",
+ "colored 2.2.0",
+ "lexi",
+ "lexicon_grammaticae",
+ "postcard",
+ "rand 0.8.6",
+ "serde",
+]
+
+[[package]]
 name = "lexicon_grammaticae"
 version = "0.3.0"
 dependencies = [

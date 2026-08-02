@@ -219,6 +219,23 @@ const MUST_REJECT: &[(&str, &str)] = &[
 /// the restore modal- and be-aware; a blunt one trades 10 false rejects for 2
 /// true ones. Do not re-attempt without re-running prose_scan before/after.
 const KNOWN_OVER_ACCEPTED: &[(&str, &str)] = &[
+    // INVENTED PAST TENSE. The regular -ed past of an irregular verb is a
+    // non-word (run->ran, go->went, eat->ate), exactly as the regular -s
+    // plural of a suppletive noun is (child->children) — and that side IS
+    // guarded, by nouns::is_invalid_s_plural. There is no verb counterpart.
+    //
+    // Found by crates/lexi_bert on its first run: the trained classifier and
+    // the engine disagreed, and chasing the disagreement found the engine
+    // wrong. That is the harness working as intended.
+    //
+    // The fix mirrors the plural one: a verbs::is_invalid_ed_past consulted by
+    // the dynamic past-form detector. Left quarantined rather than rushed,
+    // because the -ed detector also produces every REGULAR past and a
+    // too-eager guard would cost far more than it gains.
+    ("He runned home.", "invented-past-tense"),
+    ("She goed home.", "invented-past-tense"),
+    ("They eated the bread.", "invented-past-tense"),
+    ("The child hitted the ball.", "invented-past-tense"),
     // A manner adverb cannot postmodify a NOUN predicate — a state has no
     // manner. Still quarantined, and deliberately so: the fix was written,
     // measured, and REVERTED. Keying on `is_manner_only` correctly spared the

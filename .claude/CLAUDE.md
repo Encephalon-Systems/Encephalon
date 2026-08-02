@@ -241,6 +241,37 @@ Probes: `examples/probe_reason.rs` (verdict battery),
 `examples/probe_pred_nominal.rs` (sense tier + its controls),
 `examples/probe_pred_nominal_corpus.rs` (precision sweep over real prose).
 
+## crates/lexi_bert — the model experiment
+
+A THIRD crate, measuring a language model against the engine and vice versa.
+Burn is a PLAIN dependency there, not an optional one, and that is safe for
+exactly one reason: **nothing depends on lexi_bert**. The edge runs
+`lexi_bert -> {engine, lexi}` and never back, so Burn cannot re-enter a default
+build through the side door. `crates/lexi_bert/tests/isolation.rs` enforces it
+by reading the manifests, and `cargo tree -p lexicon_grammaticae
+--no-default-features` still shows zero Burn.
+
+Two arms, because "how well does a model handle LG" is two questions:
+
+- **model -> engine** (`agreement.rs`): score the model on sentences the engine
+  has labelled and keep every DISAGREEMENT, not just the rate. The aggregate is
+  the least useful output.
+- **engine -> model** (`masked.rs`): give the model a masked slot and check
+  whether its favourite filler survives the engine's verdict.
+
+The backend is the engine's ALREADY-TRAINED grammaticality classifier
+(`src/ml/model/grammar.postcard`, checked in), wrapped as a `LanguageModel`, so
+the harness measures something real on a fresh clone. Agreement with the engine
+is partly circular — the net learned from the Validator — so the interesting
+number is where they differ. Runs persist as Postcard, matching the engine's
+model recorders rather than adding a second format.
+
+**Gotcha that cost a debugging round:** `ml::MODEL_PATH` is anchored to
+`CARGO_MANIFEST_DIR`, which under a `#[path]` include expands to the CONSUMING
+crate. Correct for the engine's own trainers, wrong for a foreign consumer —
+lexi_bert must build the path to the engine crate itself, or it silently finds
+no weights and falls back to the stub.
+
 ## The query language
 
 `src/query/` — one syntax over the engine's three surfaces, exposed as

@@ -1,0 +1,46 @@
+# lexi_bert — the language-model experiment harness.
+#
+# Burn is a PLAIN dependency here, not an optional one. That is the point of
+# the crate: the ML quarantine exists to keep Burn out of the engine and the
+# agent, and the way to satisfy it while experimenting with a real model is
+# isolation, not feature flags. Only this crate knows Burn exists, and the
+# dependency edge runs lexi_bert -> {engine, lexi} and never back — which
+# `tests/isolation.rs` enforces.
+[package]
+name = "lexi_bert"
+description = "Experiment harness: a language model against the Lexicon Grammaticae engine, and vice versa."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "lexi_bert"
+path = "src/lib.rs"
+
+[dependencies]
+lexicon_grammaticae.workspace = true
+lexi.workspace = true
+colored.workspace = true
+# The engine's ml/ module is pulled in via #[path] and brings its own needs.
+rand.workspace = true
+
+# The model stack. Unconditional — see the note above.
+burn.workspace = true
+
+# Persistence is Postcard, matching the quarantined model recorders in the
+# engine (`ml/`, `textgen/`) rather than inventing a second format for the same
+# job. serde's derive is what postcard needs to see the record types.
+postcard.workspace = true
+serde = { version = "1", features = ["derive"] }
+
+[features]
+# Declared so the ml module's `#[cfg(feature = "ml-vulkan")]` is a KNOWN cfg
+# rather than an unexpected one. The GPU backend is the engine's business;
+# here it only needs to be nameable.
+ml-vulkan = ["burn/vulkan"]
+
+[[example]]
+name = "experiment"
+path = "examples/experiment.rs"

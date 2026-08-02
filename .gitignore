@@ -21,6 +21,17 @@
 # Ad-hoc source archives
 src.zip
 
+# Model weights for crates/lexi_bert. Downloaded, not authored — hundreds of MB
+# of binary that must never enter the history. The crate treats a missing
+# weights file as "no model available" and falls back to the stub, so a clone
+# without these still builds and tests.
+crates/lexi_bert/weights/
+crates/lexi_bert/runs/
+*.safetensors
+*.onnx
+*.gguf
+tokenizer.json
+
 # Media files (large, not for git)
 *.mp4
 *.mov
