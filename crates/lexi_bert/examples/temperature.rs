@@ -18,7 +18,7 @@
 
 use std::collections::HashSet;
 
-use lexi_bert::tinyllama::TinyLlama;
+use lexi_bert::gguf::GgufModel;
 use lexicon_grammaticae::WordNet;
 
 /// (question, the category it is about) — the category is what lets the
@@ -97,8 +97,8 @@ fn contradictions(wn: &WordNet, reply: &str, category: &str) -> Vec<String> {
 
 fn main() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights/tinyllama");
-    let Ok(model) = TinyLlama::load(&dir) else {
-        eprintln!("no TinyLlama weights at {}", dir.display());
+    let Ok(model) = GgufModel::load(&dir) else {
+        eprintln!("no GGUF weights at {}", dir.display());
         return;
     };
     let wn = WordNet::new();

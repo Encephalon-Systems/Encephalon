@@ -1,0 +1,233 @@
+//! Finding out which language models are actually on disk.
+//!
+//! Weights are a gitignored download, so what a given checkout can run is a
+//! question about the filesystem, not about the code. This answers it, and
+//! answers it HONESTLY: a model that is present but unsupported is listed with
+//! the reason rather than hidden, because "my download is not in the menu" is
+//! a far worse experience than "your download is the wrong format".
+
+use std::path::{Path, PathBuf};
+
+/// How a model's weights are stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// Quantized GGUF. Loadable today, and the format llama.cpp's Vulkan
+    /// backend needs.
+    Gguf,
+    /// Full-precision safetensors. candle can read these, but only with an
+    /// architecture implementation for the specific model — and they cannot be
+    /// used by the GGUF path at all.
+    Safetensors,
+}
+
+impl Format {
+    pub fn label(self) -> &'static str {
+        match self {
+            Format::Gguf => "GGUF",
+            Format::Safetensors => "safetensors",
+        }
+    }
+}
+
+/// A model found on disk.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Discovered {
+    /// Directory name, which is what the user picks by.
+    pub name: String,
+    pub dir: PathBuf,
+    /// The weights file itself.
+    pub weights: PathBuf,
+    pub format: Format,
+    pub bytes: u64,
+    /// A tokenizer beside the weights. Without one the model cannot be used,
+    /// however good the weights are.
+    pub tokenizer: Option<PathBuf>,
+    /// Empty when this model can be loaded; otherwise why it cannot.
+    pub blocker: Option<String>,
+}
+
+impl Discovered {
+    pub fn usable(&self) -> bool {
+        self.blocker.is_none()
+    }
+
+    /// Human-readable size, because "1234567890" tells nobody anything.
+    pub fn size(&self) -> String {
+        const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
+        let mut v = self.bytes as f64;
+        let mut u = 0;
+        while v >= 1024.0 && u < UNITS.len() - 1 {
+            v /= 1024.0;
+            u += 1;
+        }
+        format!("{v:.0} {}", UNITS[u])
+    }
+}
+
+/// Scan `weights_dir` for models: one subdirectory per model.
+///
+/// Sorted by name so the menu is stable between runs — a list whose order
+/// shifts makes "press 2" a different choice each time.
+pub fn discover(weights_dir: &Path) -> Vec<Discovered> {
+    let Ok(entries) = std::fs::read_dir(weights_dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Discovered> = Vec::new();
+
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let name = dir
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+
+        // Pick the weights file. A partial download (".part") is ignored: it
+        // is not a model yet, and offering it would fail confusingly at load.
+        let mut weights: Option<(PathBuf, Format)> = None;
+        let mut tokenizer = None;
+        if let Ok(files) = std::fs::read_dir(&dir) {
+            for f in files.flatten() {
+                let p = f.path();
+                let fname = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                if fname.ends_with(".part") {
+                    continue;
+                }
+                if fname == "tokenizer.json" {
+                    tokenizer = Some(p.clone());
+                } else if fname.ends_with(".gguf") {
+                    weights = Some((p, Format::Gguf));
+                } else if fname.ends_with(".safetensors") && weights.is_none() {
+                    // GGUF wins if both are present: it is the format this
+                    // crate can actually run.
+                    weights = Some((p, Format::Safetensors));
+                }
+            }
+        }
+
+        let Some((weights, format)) = weights else { continue };
+        let bytes = std::fs::metadata(&weights).map(|m| m.len()).unwrap_or(0);
+
+        let blocker = if tokenizer.is_none() {
+            Some("no tokenizer.json beside the weights".to_string())
+        } else if format == Format::Safetensors {
+            Some(
+                "safetensors — this crate loads GGUF; re-download a .gguf build \
+                 (it is also what the Vulkan backend needs)"
+                    .to_string(),
+            )
+        } else if is_probably_incomplete(&dir, &weights) {
+            Some("download looks unfinished (a .part file is still present)".to_string())
+        } else {
+            None
+        };
+
+        out.push(Discovered { name, dir, weights, format, bytes, tokenizer, blocker });
+    }
+
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// A sibling `.part` alongside the weights means the download is still running,
+/// and loading now would read a truncated file.
+fn is_probably_incomplete(dir: &Path, _weights: &Path) -> bool {
+    std::fs::read_dir(dir)
+        .map(|files| {
+            files.flatten().any(|f| {
+                f.path()
+                    .file_name()
+                    .map(|s| s.to_string_lossy().ends_with(".part"))
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("lexi_bert_models_{name}"));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn model(root: &Path, name: &str, files: &[(&str, &str)]) {
+        let d = root.join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        for (f, body) in files {
+            std::fs::write(d.join(f), body).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_complete_gguf_model_is_usable() {
+        let root = scratch("ok");
+        model(&root, "tinyllama", &[("model.gguf", "x"), ("tokenizer.json", "{}")]);
+        let found = discover(&root);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].usable(), "{:?}", found[0].blocker);
+        assert_eq!(found[0].format, Format::Gguf);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_unsupported_format_is_listed_with_its_reason_not_hidden() {
+        // "my download is not in the menu" is worse than "wrong format".
+        let root = scratch("st");
+        model(&root, "deepseek", &[("model.safetensors", "x"), ("tokenizer.json", "{}")]);
+        let found = discover(&root);
+        assert_eq!(found.len(), 1, "it must still appear");
+        assert!(!found[0].usable());
+        assert!(found[0].blocker.as_ref().unwrap().contains("gguf"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_download_in_progress_is_not_offered() {
+        let root = scratch("part");
+        model(
+            &root,
+            "half",
+            &[("model.gguf", "x"), ("tokenizer.json", "{}"), ("model.abc.gguf.part", "")],
+        );
+        let found = discover(&root);
+        assert!(!found[0].usable(), "a live download must not be offered");
+        assert!(found[0].blocker.as_ref().unwrap().contains("unfinished"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn weights_without_a_tokenizer_cannot_be_used() {
+        let root = scratch("notok");
+        model(&root, "orphan", &[("model.gguf", "x")]);
+        let found = discover(&root);
+        assert!(!found[0].usable());
+        assert!(found[0].blocker.as_ref().unwrap().contains("tokenizer"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_listing_is_sorted_so_the_menu_is_stable() {
+        let root = scratch("sort");
+        for n in ["zeta", "alpha", "mid"] {
+            model(&root, n, &[("model.gguf", "x"), ("tokenizer.json", "{}")]);
+        }
+        let names: Vec<String> = discover(&root).into_iter().map(|d| d.name).collect();
+        assert_eq!(names, vec!["alpha", "mid", "zeta"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_empty_or_missing_directory_is_no_models_not_a_panic() {
+        assert!(discover(Path::new("/nonexistent/lexi_bert/weights")).is_empty());
+        let root = scratch("empty");
+        assert!(discover(&root).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

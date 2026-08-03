@@ -38,13 +38,14 @@
 
 pub mod agreement;
 pub mod generator;
+pub mod gguf;
 pub mod grounding;
 pub mod grammar_net;
 pub mod masked;
 pub mod model;
 pub mod recall;
+pub mod models;
 pub mod store;
-pub mod tinyllama;
 
 pub use agreement::{Agreement, Disagreement};
 pub use masked::{FillerVerdict, MaskedTrial};

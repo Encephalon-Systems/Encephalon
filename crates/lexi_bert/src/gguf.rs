@@ -1,4 +1,4 @@
-//! TinyLlama — a DECODER model, so it can actually hold a conversation.
+//! A GGUF decoder model — so it can actually hold a conversation.
 //!
 //! DistilBERT could score a sentence and fill a blank and nothing else: an
 //! encoder has no way to produce continuations. Replies therefore came from the
@@ -6,7 +6,9 @@
 //! nothing. This is the model that fixes that.
 //!
 //! Loaded from a quantized GGUF (~670MB at Q4_K_M rather than 2.2GB of f32),
-//! which candle reads directly.
+//! which candle reads directly. Any Llama-family GGUF works — the type is
+//! named for the FORMAT rather than for TinyLlama, because the same loader now
+//! has to serve whatever is in `weights/`.
 //!
 //! The architecture the crate is really testing:
 //!
@@ -50,22 +52,32 @@ const MAX_NEW_TOKENS: usize = 60;
 /// crate::grounding, which CHECKS claims against the taxonomy.
 pub const DEFAULT_TEMPERATURE: f64 = 0.3;
 
-pub struct TinyLlama {
+pub struct GgufModel {
     model: std::cell::RefCell<ModelWeights>,
     tokenizer: Tokenizer,
     device: Device,
     name: String,
 }
 
-impl TinyLlama {
-    /// Load from a directory holding `model.gguf` and `tokenizer.json`.
+impl GgufModel {
+    /// Load from a directory holding any `*.gguf` plus `tokenizer.json`.
+    ///
+    /// The filename is not fixed: a downloaded GGUF arrives called whatever the
+    /// publisher called it, and requiring a rename is a papercut that turns
+    /// into "why does my model not load".
     pub fn load(dir: &Path) -> Result<Self, String> {
-        let gguf = dir.join("model.gguf");
+        let gguf = std::fs::read_dir(dir)
+            .map_err(|e| format!("cannot read {}: {e}", dir.display()))?
+            .flatten()
+            .map(|f| f.path())
+            .find(|p| {
+                p.extension().map(|e| e == "gguf").unwrap_or(false)
+                    && !p.to_string_lossy().ends_with(".part")
+            })
+            .ok_or_else(|| format!("no .gguf in {}", dir.display()))?;
         let tok = dir.join("tokenizer.json");
-        for (what, p) in [("weights", &gguf), ("tokenizer", &tok)] {
-            if !p.exists() {
-                return Err(format!("no {what} at {}", p.display()));
-            }
+        if !tok.exists() {
+            return Err(format!("no tokenizer at {}", tok.display()));
         }
         let mut file = std::fs::File::open(&gguf).map_err(|e| e.to_string())?;
         let content = gguf_file::Content::read(&mut file).map_err(|e| e.to_string())?;
@@ -77,7 +89,12 @@ impl TinyLlama {
             model: std::cell::RefCell::new(model),
             tokenizer,
             device,
-            name: "TinyLlama-1.1B-Chat (Q4_K_M, candle)".to_string(),
+            // Named for what was actually loaded, so a report can never
+            // attribute one model's numbers to another.
+            name: format!(
+                "{} (GGUF, candle)",
+                dir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+            ),
         })
     }
 
@@ -253,7 +270,7 @@ fn clean(raw: &str) -> String {
     }
 }
 
-impl LanguageModel for TinyLlama {
+impl LanguageModel for GgufModel {
     fn name(&self) -> &str {
         &self.name
     }

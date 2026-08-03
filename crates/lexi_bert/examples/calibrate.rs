@@ -1,12 +1,12 @@
 // What per-token likelihood does TinyLlama actually assign? The `accepts`
 // threshold has to be a measurement, not a guess — and the first guess (0.05)
 // rejected everything, which made the scorer useless rather than merely wrong.
-use lexi_bert::{model::LanguageModel, tinyllama::TinyLlama};
+use lexi_bert::{gguf::GgufModel, model::LanguageModel};
 
 fn main() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights/tinyllama");
-    let Ok(m) = TinyLlama::load(&dir) else {
-        eprintln!("no TinyLlama weights");
+    let Ok(m) = GgufModel::load(&dir) else {
+        eprintln!("no GGUF weights");
         return;
     };
     println!("{:<44} {:>10}", "sentence", "score");

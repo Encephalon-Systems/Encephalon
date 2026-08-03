@@ -20,7 +20,7 @@
 use colored::*;
 use lexi_bert::{
     agreement::Agreement, generator::Generator, judge, model, store, store::Conversation,
-    grounding, recall, tinyllama::TinyLlama, Run,
+    gguf::GgufModel, grounding, model::LanguageModel as _, models, recall, Run,
 };
 use lexicon_grammaticae::{Validator, WordNet};
 use rand::SeedableRng;
@@ -32,12 +32,18 @@ fn main() {
     println!("{}", "loading the engine…".dimmed());
     let lexicon = lexi_bert::engine();
     let validator = Validator::new(&lexicon);
-    // TinyLlama does BOTH jobs when present: it scores what you type and it
-    // speaks. The skeleton generator stays as the fallback speaker, because it
-    // needs no download — but it produces grammatical sentences that mean
-    // nothing, and the banner says so rather than letting them pass for a reply.
-    let weights = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights/tinyllama");
-    let llama = TinyLlama::load(&weights).ok();
+    // Which model? Weights are a gitignored download, so what this checkout can
+    // run is a question about the filesystem. Ask it, then let the user choose.
+    let weights_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights");
+    let available = models::discover(&weights_root);
+    let chosen = choose_model(&available);
+    let llama = chosen.as_ref().and_then(|d| match GgufModel::load(&d.dir) {
+        Ok(m) => Some(m),
+        Err(e) => {
+            println!("  {}", format!("could not load {}: {e}", d.name).yellow());
+            None
+        }
+    });
     let (scorer, scorer_note) = model::load_default(&lexicon);
     let generator = Generator::load(&lexicon);
     let mut rng = rand::rngs::StdRng::from_entropy();
@@ -50,9 +56,9 @@ fn main() {
     println!("└──────────────────────────────────────────────────────────┘");
     println!("  scorer:    {}", scorer_note.dimmed());
     match (&llama, &generator) {
-        (Some(_), _) => println!(
+        (Some(m), _) => println!(
             "  speaker:   {}",
-            "TinyLlama generates, the engine validates".dimmed()
+            format!("{} generates, the engine validates", m.name()).dimmed()
         ),
         (None, Ok(_)) => println!(
             "  speaker:   {}",
@@ -299,6 +305,100 @@ fn report(tally: &Agreement) {
         println!("      {} {:<34} {}", "·".dimmed(), d.sentence, who.dimmed());
     }
     println!();
+}
+
+/// Pick a model at start-up.
+///
+/// Three ways in, in order: an explicit `--model <name>` argument, an
+/// interactive menu, and — when stdin is not a terminal — the first usable
+/// model automatically. That last case is not a nicety: this REPL is driven by
+/// piped input in tests and scripts, and a menu that blocks on a tty that is
+/// not there would hang them forever.
+///
+/// Unusable models are SHOWN with their reason rather than filtered out.
+/// "my download is missing from the menu" is a worse failure than "your
+/// download is the wrong format".
+fn choose_model(available: &[models::Discovered]) -> Option<models::Discovered> {
+    use std::io::IsTerminal;
+
+    if available.is_empty() {
+        println!("  {}", "no models in weights/ — see the README for what to download".yellow());
+        return None;
+    }
+
+    // --model <name> wins outright.
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        if a == "--model" {
+            let want = args.next().unwrap_or_default();
+            return match available.iter().find(|d| d.name == want) {
+                Some(d) if d.usable() => Some(d.clone()),
+                Some(d) => {
+                    println!("  {}", format!("{}: {}", d.name, d.blocker.clone().unwrap_or_default()).yellow());
+                    None
+                }
+                None => {
+                    println!("  {}", format!("no model called {want:?} in weights/").yellow());
+                    None
+                }
+            };
+        }
+    }
+
+    println!("{}", "  models found in weights/:".bold());
+    for (i, d) in available.iter().enumerate() {
+        match &d.blocker {
+            None => println!(
+                "    {}) {:<12} {:>8}  {}",
+                i + 1,
+                d.name,
+                d.size(),
+                d.format.label().dimmed()
+            ),
+            Some(why) => println!(
+                "    {}  {:<12} {:>8}  {}",
+                "-".dimmed(),
+                d.name.dimmed(),
+                d.size().dimmed(),
+                why.yellow()
+            ),
+        }
+    }
+    let first_usable = available.iter().find(|d| d.usable()).cloned();
+
+    if !std::io::stdin().is_terminal() {
+        if let Some(d) = &first_usable {
+            println!("  {}", format!("(not a terminal — using {})", d.name).dimmed());
+        }
+        return first_usable;
+    }
+
+    let Some(default) = first_usable.clone() else {
+        println!("  {}", "none of these can be loaded".yellow());
+        return None;
+    };
+    print!("  select [{}] (0 for none): ", default.name);
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    if std::io::stdin().read_line(&mut line).is_err() {
+        return Some(default);
+    }
+    let pick = line.trim();
+    if pick.is_empty() {
+        return Some(default);
+    }
+    if pick == "0" {
+        println!("  {}", "no language model — the engine's own nets only".dimmed());
+        return None;
+    }
+    match pick.parse::<usize>().ok().and_then(|n| available.get(n.wrapping_sub(1))) {
+        Some(d) if d.usable() => Some(d.clone()),
+        Some(d) => {
+            println!("  {}", format!("{}: {}", d.name, d.blocker.clone().unwrap_or_default()).yellow());
+            Some(default)
+        }
+        None => Some(default),
+    }
 }
 
 fn save_memory(memory: &Conversation, path: &std::path::Path) {
