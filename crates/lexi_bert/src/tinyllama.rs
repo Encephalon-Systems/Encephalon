@@ -30,6 +30,26 @@ use crate::model::LanguageModel;
 /// drifts fast.
 const MAX_NEW_TOKENS: usize = 60;
 
+/// Sampling temperature for ordinary replies.
+///
+/// 0.3, from examples/temperature.rs rather than from taste:
+///
+/// ```text
+/// temp   consistency   contradictions
+/// 0.0          1.000                3
+/// 0.3          0.369                4
+/// 0.7          0.200                3
+/// ```
+///
+/// The finding that matters is the SECOND column: temperature barely moves
+/// factual accuracy. Greedy decoding repeats itself perfectly and is wrong
+/// just as often, because it commits to its single most likely continuation
+/// and a confident fabrication is exactly that. So temperature is chosen for
+/// consistency, not truth — 0.3 is far steadier than 0.7 without making every
+/// reply identical — and the actual anti-hallucination work is done by
+/// crate::grounding, which CHECKS claims against the taxonomy.
+pub const DEFAULT_TEMPERATURE: f64 = 0.3;
+
 pub struct TinyLlama {
     model: std::cell::RefCell<ModelWeights>,
     tokenizer: Tokenizer,
@@ -91,8 +111,22 @@ impl TinyLlama {
         facts: &str,
         seed: u64,
     ) -> Result<String, String> {
+        self.reply_at(history, user, facts, seed, DEFAULT_TEMPERATURE)
+    }
+
+    /// Reply at an explicit temperature, so the effect of sampling on
+    /// confabulation can be MEASURED rather than assumed. See
+    /// examples/temperature.rs.
+    pub fn reply_at(
+        &self,
+        history: &[(String, String)],
+        user: &str,
+        facts: &str,
+        seed: u64,
+        temperature: f64,
+    ) -> Result<String, String> {
         let prompt = self.prompt_with_facts(history, user, facts);
-        let raw = self.generate(&prompt, seed, 0.7)?;
+        let raw = self.generate(&prompt, seed, temperature)?;
         Ok(clean(&raw))
     }
 
@@ -120,7 +154,14 @@ impl TinyLlama {
         let encoding = self.tokenizer.encode(prompt, true).map_err(|e| e.to_string())?;
         let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
         let mut model = self.model.borrow_mut();
-        let mut logits_processor = LogitsProcessor::new(seed, Some(temperature), Some(0.9));
+        // At (or near) zero, sample deterministically — argmax. Passing a
+        // temperature of 0.0 to a softmax is a division by zero, so the
+        // greedy path has to be selected explicitly rather than approached.
+        let mut logits_processor = if temperature <= f64::EPSILON {
+            LogitsProcessor::new(seed, None, None)
+        } else {
+            LogitsProcessor::new(seed, Some(temperature), Some(0.9))
+        };
         let eos = self.tokenizer.token_to_id("</s>").unwrap_or(2);
 
         let mut out_tokens: Vec<u32> = Vec::new();

@@ -20,9 +20,9 @@
 use colored::*;
 use lexi_bert::{
     agreement::Agreement, generator::Generator, judge, model, store, store::Conversation,
-    recall, tinyllama::TinyLlama, Run,
+    grounding, recall, tinyllama::TinyLlama, Run,
 };
-use lexicon_grammaticae::Validator;
+use lexicon_grammaticae::{Validator, WordNet};
 use rand::SeedableRng;
 use std::io::{self, BufRead, Write};
 
@@ -67,6 +67,8 @@ fn main() {
     let mut tally = Agreement::default();
     let mut turns: Vec<String> = Vec::new();
     let mut seed: u64 = 1;
+    // The taxonomy is what lets a claim be TESTED rather than trusted.
+    let wordnet = WordNet::new();
 
     // What the model remembers between runs. It is stateless — every reply is
     // a fresh forward pass — so "memory" is the transcript replayed into the
@@ -160,7 +162,12 @@ fn main() {
             // used to suppress the reply: a small model saying something
             // meaningful but imperfectly formed is more useful than silence,
             // and hiding the verdict would waste the measurement.
-            let mut said: Option<(String, bool, usize)> = None;
+            // What is this question ABOUT? If the taxonomy recognises the
+            // topic it can check the answer; if not it says nothing rather
+            // than guessing.
+            let topic = grounding::topic_category(&wordnet, input);
+
+            let mut said: Option<(String, bool, Vec<grounding::Contradiction>, usize)> = None;
             for attempt in 1..=3 {
                 seed = seed.wrapping_add(1);
                 // Draw the prompt history from persisted memory, so the model
@@ -171,9 +178,17 @@ fn main() {
                 let known = recall::as_prompt_block(&recall::facts(&memory));
                 match llama.reply_with_facts(&memory.recent(4), input, &known, seed) {
                     Ok(reply) if !reply.trim().is_empty() => {
-                        let ok = validator.is_valid(&reply);
-                        said = Some((reply, ok, attempt));
-                        if ok {
+                        let grammatical = validator.is_valid(&reply);
+                        let wrong = topic
+                            .as_deref()
+                            .map(|c| grounding::contradictions(&wordnet, &reply, c))
+                            .unwrap_or_default();
+                        let clean = grammatical && wrong.is_empty();
+                        said = Some((reply, grammatical, wrong, attempt));
+                        // Retry on a FALSE CLAIM as well as bad grammar. This is
+                        // the anti-hallucination lever that actually works —
+                        // temperature only makes the model repeat itself.
+                        if clean {
                             break;
                         }
                     }
@@ -185,14 +200,20 @@ fn main() {
                 }
             }
             match said {
-                Some((reply, ok, attempts)) => {
+                Some((reply, grammatical, wrong, attempts)) => {
                     println!("  {} {}", "lexi_bert >".cyan().bold(), reply);
-                    let verdict = if ok {
+                    let verdict = if grammatical {
                         "the engine accepts this reply".green()
                     } else {
                         "the engine REJECTS its own speaker's reply".yellow()
                     };
                     println!("      {} {}", verdict, format!("({attempts} attempt(s))").dimmed());
+                    // REPORT the contradiction rather than suppressing the
+                    // reply: the disagreement is the measurement, and hiding it
+                    // would make this a chatbot instead of an experiment.
+                    for c in &wrong {
+                        println!("      {} {}", "false claim:".red(), c.to_string().yellow());
+                    }
                     memory.remember(input, &reply);
                 }
                 None => println!("  {} {}", "lexi_bert >".cyan().bold(), "(nothing generated)".yellow()),

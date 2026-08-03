@@ -38,6 +38,7 @@
 
 pub mod agreement;
 pub mod generator;
+pub mod grounding;
 pub mod grammar_net;
 pub mod masked;
 pub mod model;
