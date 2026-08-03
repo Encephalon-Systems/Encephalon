@@ -23,14 +23,22 @@ use std::path::Path;
 use candle_core::quantized::gguf_file;
 use candle_core::{Device, Tensor};
 use candle_transformers::generation::LogitsProcessor;
-use candle_transformers::models::quantized_llama::ModelWeights;
+use candle_transformers::models::{quantized_llama, quantized_qwen2};
 use tokenizers::Tokenizer;
 
+use crate::chat::{self, Template};
 use crate::model::LanguageModel;
 
 /// Kept small on purpose: a reply longer than this is drifting, and TinyLlama
 /// drifts fast.
 const MAX_NEW_TOKENS: usize = 60;
+
+/// R1 distills reason inside a `<think>` block BEFORE answering, and
+/// `chat::clean` returns nothing when that block is opened and never closed —
+/// correctly, since an unfinished thought is not a reply. At 60 tokens the
+/// block never closed and every DeepSeek turn came back "(nothing generated)".
+/// Reasoning needs room.
+const MAX_NEW_TOKENS_REASONING: usize = 384;
 
 /// Sampling temperature for ordinary replies.
 ///
@@ -52,14 +60,41 @@ const MAX_NEW_TOKENS: usize = 60;
 /// crate::grounding, which CHECKS claims against the taxonomy.
 pub const DEFAULT_TEMPERATURE: f64 = 0.3;
 
+/// A GGUF file states its own architecture, and the loaders are not
+/// interchangeable: candle's `quantized_llama` looks for `llama.*` metadata
+/// keys and a Qwen2 file has `qwen2.*`, which fails as
+/// "cannot find llama.attention.head_count in metadata" — an error that names
+/// a missing key rather than the actual problem, which is the wrong loader.
+enum Weights {
+    Llama(quantized_llama::ModelWeights),
+    Qwen2(quantized_qwen2::ModelWeights),
+}
+
+impl Weights {
+    fn forward(&mut self, x: &Tensor, index_pos: usize) -> candle_core::Result<Tensor> {
+        match self {
+            Weights::Llama(m) => m.forward(x, index_pos),
+            Weights::Qwen2(m) => m.forward(x, index_pos),
+        }
+    }
+}
+
 pub struct GgufModel {
-    model: std::cell::RefCell<ModelWeights>,
+    model: std::cell::RefCell<Weights>,
     tokenizer: Tokenizer,
     device: Device,
+    template: Template,
+    architecture: String,
     name: String,
 }
 
 impl GgufModel {
+    /// Which GGUF architecture this file declared, so a report can say which
+    /// loader actually ran rather than leaving it to be inferred.
+    pub fn architecture(&self) -> &str {
+        &self.architecture
+    }
+
     /// Load from a directory holding any `*.gguf` plus `tokenizer.json`.
     ///
     /// The filename is not fixed: a downloaded GGUF arrives called whatever the
@@ -82,88 +117,42 @@ impl GgufModel {
         let mut file = std::fs::File::open(&gguf).map_err(|e| e.to_string())?;
         let content = gguf_file::Content::read(&mut file).map_err(|e| e.to_string())?;
         let device = Device::Cpu;
-        let model = ModelWeights::from_gguf(content, &mut file, &device)
-            .map_err(|e| e.to_string())?;
+
+        // Dispatch on what the FILE says it is, rather than assuming Llama.
+        let architecture = content
+            .metadata
+            .get("general.architecture")
+            .and_then(|v| v.to_string().ok().cloned())
+            .unwrap_or_else(|| "llama".to_string());
+        let model = match architecture.as_str() {
+            "qwen2" => quantized_qwen2::ModelWeights::from_gguf(content, &mut file, &device)
+                .map(Weights::Qwen2)
+                .map_err(|e| e.to_string())?,
+            "llama" => quantized_llama::ModelWeights::from_gguf(content, &mut file, &device)
+                .map(Weights::Llama)
+                .map_err(|e| e.to_string())?,
+            other => {
+                return Err(format!(
+                    "GGUF architecture {other:?} is not supported here — this crate \
+                     loads llama and qwen2"
+                ))
+            }
+        };
         let tokenizer = Tokenizer::from_file(&tok).map_err(|e| e.to_string())?;
+        let template = Template::detect(&tokenizer);
         Ok(Self {
             model: std::cell::RefCell::new(model),
             tokenizer,
             device,
+            template,
             // Named for what was actually loaded, so a report can never
             // attribute one model's numbers to another.
             name: format!(
-                "{} (GGUF, candle)",
+                "{} ({architecture} GGUF, candle)",
                 dir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
             ),
+            architecture,
         })
-    }
-
-    /// TinyLlama's chat template. Getting this wrong does not error — it just
-    /// makes the model behave like a text completer, which is the usual reason
-    /// a small chat model "does not work".
-    fn prompt_with_facts(
-        &self,
-        history: &[(String, String)],
-        user: &str,
-        facts: &str,
-    ) -> String {
-        let mut p = self.prompt(history, user);
-        // Splice the fact block into the SYSTEM turn. Stating a fact outright
-        // is what makes a small model use it; leaving it buried in replayed
-        // dialogue does not — see crate::recall for the session that proved it.
-        if !facts.is_empty() {
-            if let Some(i) = p.find("</s>") {
-                p.insert_str(i, facts);
-            }
-        }
-        p
-    }
-
-    /// Reply, given both the recent transcript and the facts read out of
-    /// persistent memory.
-    pub fn reply_with_facts(
-        &self,
-        history: &[(String, String)],
-        user: &str,
-        facts: &str,
-        seed: u64,
-    ) -> Result<String, String> {
-        self.reply_at(history, user, facts, seed, DEFAULT_TEMPERATURE)
-    }
-
-    /// Reply at an explicit temperature, so the effect of sampling on
-    /// confabulation can be MEASURED rather than assumed. See
-    /// examples/temperature.rs.
-    pub fn reply_at(
-        &self,
-        history: &[(String, String)],
-        user: &str,
-        facts: &str,
-        seed: u64,
-        temperature: f64,
-    ) -> Result<String, String> {
-        let prompt = self.prompt_with_facts(history, user, facts);
-        let raw = self.generate(&prompt, seed, temperature)?;
-        Ok(clean(&raw))
-    }
-
-    fn prompt(&self, history: &[(String, String)], user: &str) -> String {
-        // TinyLlama treats a chatty system prompt as CONTENT and starts
-        // writing letters — real sessions produced "Dear Lexi, I am excited to
-        // assist you today". Naming the assistant in the prompt was the cause:
-        // the model echoed the name back as a salutation. Keep it impersonal
-        // and explicitly forbid the letter shape.
-        let mut p = String::from(
-            "<|system|>\nAnswer the user directly in one or two short sentences. \
-             Do not write letters, salutations, sign-offs, or lists.</s>\n",
-        );
-        // A little history so it is a conversation and not a series of
-        // unrelated answers. Bounded, because context costs time on CPU.
-        for (u, a) in history.iter().rev().take(3).rev() {
-            p.push_str(&format!("<|user|>\n{u}</s>\n<|assistant|>\n{a}</s>\n"));
-        }
-        p.push_str(&format!("<|user|>\n{user}</s>\n<|assistant|>\n"));
-        p
     }
 
     /// Generate a continuation. Returns the raw text, untrimmed.
@@ -183,8 +172,12 @@ impl GgufModel {
 
         let mut out_tokens: Vec<u32> = Vec::new();
         let mut index_pos = 0usize;
+        let budget = match self.template {
+            Template::DeepSeekR1 => MAX_NEW_TOKENS_REASONING,
+            Template::Zephyr => MAX_NEW_TOKENS,
+        };
 
-        for step in 0..MAX_NEW_TOKENS {
+        for step in 0..budget {
             // First pass feeds the whole prompt; afterwards one token at a
             // time, with the KV cache carried by `index_pos`.
             let (context, start) = if step == 0 {
@@ -229,46 +222,37 @@ impl GgufModel {
         user: &str,
         seed: u64,
     ) -> Result<String, String> {
-        let prompt = self.prompt(history, user);
-        let raw = self.generate(&prompt, seed, 0.7)?;
-        Ok(clean(&raw))
+        self.reply_at(history, user, "", seed, DEFAULT_TEMPERATURE)
+    }
+
+    /// Reply, given the recent transcript AND the facts read out of persistent
+    /// memory — stating a fact outright is what makes a small model use it.
+    pub fn reply_with_facts(
+        &self,
+        history: &[(String, String)],
+        user: &str,
+        facts: &str,
+        seed: u64,
+    ) -> Result<String, String> {
+        self.reply_at(history, user, facts, seed, DEFAULT_TEMPERATURE)
+    }
+
+    /// Reply at an explicit temperature, so the effect of sampling on
+    /// confabulation can be MEASURED rather than assumed. See
+    /// examples/temperature.rs.
+    pub fn reply_at(
+        &self,
+        history: &[(String, String)],
+        user: &str,
+        facts: &str,
+        seed: u64,
+        temperature: f64,
+    ) -> Result<String, String> {
+        let prompt = self.template.prompt(history, user, facts);
+        Ok(chat::clean(&self.generate(&prompt, seed, temperature)?))
     }
 }
 
-/// Trim a small chat model's usual debris: leaked role tags, and a trailing
-/// half-finished sentence. Keeping a dangling clause would make the engine
-/// reject a reply the model had essentially got right.
-fn clean(raw: &str) -> String {
-    let mut s = raw.trim().to_string();
-    for tag in ["<|user|>", "<|assistant|>", "<|system|>", "</s>"] {
-        if let Some(i) = s.find(tag) {
-            s.truncate(i);
-        }
-    }
-    // First paragraph only. A reply is a reply, not correspondence — TinyLlama
-    // reliably continues into a second paragraph that restarts as a letter.
-    if let Some(i) = s.find("\n\n") {
-        s.truncate(i);
-    }
-    // Strip a leading salutation ("Dear Lexi," / "Lexi, a concise assistant,")
-    // — the model addressing itself, which is never part of the answer.
-    let lowered = s.to_lowercase();
-    if lowered.starts_with("dear ") || lowered.starts_with("lexi,") || lowered.starts_with("hi lexi") {
-        // The LAST comma of the opening sentence, not the first: a salutation
-        // is often two clauses ("Lexi, a concise assistant,") and cutting at
-        // the first comma leaves the apposition behind.
-        let first_sentence_end = s.find('.').unwrap_or(s.len());
-        if let Some(i) = s[..first_sentence_end].rfind(',') {
-            s = s[i + 1..].to_string();
-        }
-    }
-    let s = s.trim();
-    // Keep whole sentences only.
-    match s.rfind(['.', '!', '?']) {
-        Some(i) => s[..=i].trim().to_string(),
-        None => s.to_string(),
-    }
-}
 
 impl LanguageModel for GgufModel {
     fn name(&self) -> &str {
@@ -367,22 +351,3 @@ impl LanguageModel for GgufModel {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::clean;
-
-    #[test]
-    fn cleaning_strips_role_tags_and_partial_sentences() {
-        assert_eq!(clean("Hello there. And then<|user|> more"), "Hello there.");
-        assert_eq!(clean("  A full reply.  "), "A full reply.");
-        // Only the first paragraph survives; the letter that follows does not.
-        assert_eq!(clean("An answer. \n\nDear Lexi,\n\nI am excited."), "An answer.");
-        // A salutation the model addressed to itself is not part of the answer.
-        assert_eq!(clean("Lexi, a concise assistant, is here."), "is here.");
-        assert_eq!(clean("No terminator here"), "No terminator here");
-        // The trailing clause has no terminator, so it is dropped entirely —
-        // keeping "Three but unfinis" would hand the engine a fragment to
-        // reject for a reason the model never committed.
-        assert_eq!(clean("One. Two. Three but unfinis"), "One. Two.");
-    }
-}

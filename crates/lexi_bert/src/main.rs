@@ -20,7 +20,8 @@
 use colored::*;
 use lexi_bert::{
     agreement::Agreement, generator::Generator, judge, model, store, store::Conversation,
-    gguf::GgufModel, grounding, model::LanguageModel as _, models, recall, Run,
+    gguf::GgufModel, grounding, model::LanguageModel as _, models, recall,
+    safetensors::SafetensorsModel, Run,
 };
 use lexicon_grammaticae::{Validator, WordNet};
 use rand::SeedableRng;
@@ -37,7 +38,7 @@ fn main() {
     let weights_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights");
     let available = models::discover(&weights_root);
     let chosen = choose_model(&available);
-    let llama = chosen.as_ref().and_then(|d| match GgufModel::load(&d.dir) {
+    let llama = chosen.as_ref().and_then(|d| match Speaker::load(d) {
         Ok(m) => Some(m),
         Err(e) => {
             println!("  {}", format!("could not load {}: {e}", d.name).yellow());
@@ -123,7 +124,7 @@ fn main() {
             continue;
         }
         if input == ":save" {
-            save(&tally, &turns, scorer.name());
+            save(&tally, &turns, llama.as_ref().map(|m| m.name()).unwrap_or(scorer.name()));
             save_memory(&memory, &memory_path);
             continue;
         }
@@ -149,8 +150,13 @@ fn main() {
         }
 
         // ---- what the MODEL makes of it ----------------------------------
-        let score = scorer.score_sentence(input);
-        let model_valid = scorer.accepts(input);
+        // The SELECTED model scores as well as speaks, when one was chosen —
+        // reporting one model's verdict beside another's reply would make the
+        // agreement column meaningless.
+        let (score, model_valid) = match &llama {
+            Some(m) => (m.score_sentence(input), m.accepts(input)),
+            None => (scorer.score_sentence(input), scorer.accepts(input)),
+        };
         let agree = model_valid == v.valid;
         println!(
             "  {} {:.4} ({}) — {}",
@@ -305,6 +311,62 @@ fn report(tally: &Agreement) {
         println!("      {} {:<34} {}", "·".dimmed(), d.sentence, who.dimmed());
     }
     println!();
+}
+
+/// Whichever decoder backend was selected.
+///
+/// An enum rather than a trait object because replying takes conversation
+/// history and persisted facts, which is more than the [`LanguageModel`] trait
+/// carries — and widening that trait for two implementations would make every
+/// future backend implement chat whether or not it can generate.
+enum Speaker {
+    Gguf(GgufModel),
+    Safetensors(SafetensorsModel),
+}
+
+impl Speaker {
+    fn load(d: &models::Discovered) -> Result<Self, String> {
+        match d.format {
+            models::Format::Gguf => GgufModel::load(&d.dir).map(Speaker::Gguf),
+            models::Format::Safetensors => {
+                SafetensorsModel::load(&d.dir).map(Speaker::Safetensors)
+            }
+        }
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            Speaker::Gguf(m) => m.name(),
+            Speaker::Safetensors(m) => m.name(),
+        }
+    }
+
+    fn reply_with_facts(
+        &self,
+        history: &[(String, String)],
+        user: &str,
+        facts: &str,
+        seed: u64,
+    ) -> Result<String, String> {
+        match self {
+            Speaker::Gguf(m) => m.reply_with_facts(history, user, facts, seed),
+            Speaker::Safetensors(m) => m.reply_with_facts(history, user, facts, seed),
+        }
+    }
+
+    fn score_sentence(&self, s: &str) -> f32 {
+        match self {
+            Speaker::Gguf(m) => m.score_sentence(s),
+            Speaker::Safetensors(m) => m.score_sentence(s),
+        }
+    }
+
+    fn accepts(&self, s: &str) -> bool {
+        match self {
+            Speaker::Gguf(m) => m.accepts(s),
+            Speaker::Safetensors(m) => m.accepts(s),
+        }
+    }
 }
 
 /// Pick a model at start-up.

@@ -38,12 +38,14 @@
 
 pub mod agreement;
 pub mod generator;
+pub mod chat;
 pub mod gguf;
 pub mod grounding;
 pub mod grammar_net;
 pub mod masked;
 pub mod model;
 pub mod recall;
+pub mod safetensors;
 pub mod models;
 pub mod store;
 

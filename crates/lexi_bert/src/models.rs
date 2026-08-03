@@ -14,9 +14,9 @@ pub enum Format {
     /// Quantized GGUF. Loadable today, and the format llama.cpp's Vulkan
     /// backend needs.
     Gguf,
-    /// Full-precision safetensors. candle can read these, but only with an
-    /// architecture implementation for the specific model — and they cannot be
-    /// used by the GGUF path at all.
+    /// Full-precision safetensors, run through candle's Qwen2 implementation.
+    /// Needs a `config.json` beside the weights — safetensors carry tensors but
+    /// not the architecture. CPU only: candle has no Vulkan backend.
     Safetensors,
 }
 
@@ -112,12 +112,10 @@ pub fn discover(weights_dir: &Path) -> Vec<Discovered> {
 
         let blocker = if tokenizer.is_none() {
             Some("no tokenizer.json beside the weights".to_string())
-        } else if format == Format::Safetensors {
-            Some(
-                "safetensors — this crate loads GGUF; re-download a .gguf build \
-                 (it is also what the Vulkan backend needs)"
-                    .to_string(),
-            )
+        } else if format == Format::Safetensors && !dir.join("config.json").exists() {
+            // Weights alone are not a model: safetensors store tensors, not the
+            // architecture that arranges them.
+            Some("safetensors without config.json — fetch the model's config".to_string())
         } else if is_probably_incomplete(&dir, &weights) {
             Some("download looks unfinished (a .part file is still present)".to_string())
         } else {
@@ -177,14 +175,29 @@ mod tests {
     }
 
     #[test]
-    fn an_unsupported_format_is_listed_with_its_reason_not_hidden() {
-        // "my download is not in the menu" is worse than "wrong format".
+    fn safetensors_needs_a_config_and_says_so() {
+        // "my download is not in the menu" is worse than a stated reason —
+        // and weights alone are not a model.
         let root = scratch("st");
         model(&root, "deepseek", &[("model.safetensors", "x"), ("tokenizer.json", "{}")]);
         let found = discover(&root);
         assert_eq!(found.len(), 1, "it must still appear");
         assert!(!found[0].usable());
-        assert!(found[0].blocker.as_ref().unwrap().contains("gguf"));
+        assert!(found[0].blocker.as_ref().unwrap().contains("config.json"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn safetensors_with_a_config_is_usable() {
+        let root = scratch("st_ok");
+        model(
+            &root,
+            "deepseek",
+            &[("model.safetensors", "x"), ("tokenizer.json", "{}"), ("config.json", "{}")],
+        );
+        let found = discover(&root);
+        assert!(found[0].usable(), "{:?}", found[0].blocker);
+        assert_eq!(found[0].format, Format::Safetensors);
         let _ = std::fs::remove_dir_all(&root);
     }
 
