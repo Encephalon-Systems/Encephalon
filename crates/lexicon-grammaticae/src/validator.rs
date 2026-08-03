@@ -2303,9 +2303,12 @@ impl<'a> Validator<'a> {
         };
         let be_agreement_issue = if has_match && !has_unknowns {
             if is_question {
-                // The wh-copular case only; everything else about questions is
-                // still out of scope for agreement here.
+                // Two copular cases in questions; everything else about
+                // questions is still out of scope for agreement here. The
+                // second covers an EMBEDDED clause inside a question, where the
+                // subject precedes its copula — see the comment on the check.
                 Self::check_wh_copula_agreement(&words, &tagged)
+                    .or_else(|| Self::check_embedded_copula_agreement(&words, &tagged))
             } else {
                 Self::check_be_agreement(&words, &tagged)
             }
@@ -3166,6 +3169,90 @@ impl<'a> Validator<'a> {
             format!("subject '{subject}' disagrees with '{be}' — use '{corrected}'"),
             Some(Self::recapitalize(&fixed)),
         ))
+    }
+
+    /// Subject-verb agreement for a copula inside an EMBEDDED clause, when the
+    /// sentence as a whole is a question: "Do you know what my name are?".
+    ///
+    /// The same `!is_question` gate that hid wh-copular questions hides these,
+    /// and for the same reason there is no slot pattern that could catch it —
+    /// `[QuestionWord, Determiner, NounSg, VerbBe]` cannot say "these two must
+    /// agree". Authoring the embedded-wh wave without this would have made
+    /// "Do you know what my name are?" grammatical, which the negative probe
+    /// caught before the patterns were committed.
+    ///
+    /// The signature that makes this safe is ORDER. In matrix inversion the
+    /// copula comes first ("Are the dogs hungry?"); here the subject comes
+    /// first and follows a wh-word, which only happens in an embedded clause.
+    /// So the check requires wh + subject + be, in that order, and never fires
+    /// on an inverted matrix clause.
+    ///
+    /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
+    fn check_embedded_copula_agreement(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 0..tags.len() {
+            if tags[i] != QuestionWord {
+                continue;
+            }
+            // The subject NP between the wh-word and the copula: a pronoun, or
+            // a determiner + optional modifiers + a head noun.
+            let mut j = i + 1;
+            let mut head: Option<(usize, bool)> = None; // (index, is_plural)
+            while j < tags.len() {
+                match tags[j] {
+                    PronounSubj | PronounSg3 => {
+                        head = Some((j, false));
+                        j += 1;
+                        break;
+                    }
+                    Determiner | Adjective | Number => j += 1,
+                    NounSg | ProperNoun => {
+                        head = Some((j, false));
+                        j += 1;
+                        break;
+                    }
+                    NounPl => {
+                        head = Some((j, true));
+                        j += 1;
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+            let Some((h, plural)) = head else { continue };
+            // The copula must come straight after the subject; anything else
+            // between them is a different construction this check cannot judge.
+            if j >= tags.len() || tags[j] != VerbBe {
+                continue;
+            }
+            let be = words[j].to_lowercase();
+            let subject = words[h].to_lowercase();
+            // Pronouns carry person as well as number, so they use the fuller
+            // table; a NOUN subject is judged on number alone, and only when
+            // the determiner already forced it — a bare singular noun can take
+            // notional plural agreement ("what the staff are").
+            let corrected = match (subject.as_str(), be.as_str()) {
+                ("i", "is") | ("i", "are") => "am",
+                ("i", "were") => "was",
+                ("he" | "she" | "it", "am") | ("he" | "she" | "it", "are") => "is",
+                ("he" | "she" | "it", "were") => "was",
+                ("we" | "they" | "you", "am") | ("we" | "they" | "you", "is") => "are",
+                ("we" | "they" | "you", "was") => "were",
+                _ if matches!(tags[h], NounSg | ProperNoun) && matches!(be.as_str(), "are") => "is",
+                _ if plural && matches!(be.as_str(), "is" | "am") => "are",
+                _ => continue,
+            };
+            let mut fixed = words.to_vec();
+            fixed[j] = corrected.to_string();
+            return Some((
+                format!("subject '{subject}' disagrees with '{be}' — use '{corrected}'"),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
     }
 
     /// Detect a 3rd-person-singular pronoun subject with an unagreeing "do" or

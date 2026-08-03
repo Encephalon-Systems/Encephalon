@@ -88,6 +88,18 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("How are I?", "wh-copula-agreement"),
     ("What am they?", "wh-copula-agreement"),
     ("Who is we?", "wh-copula-agreement"),
+    // The same gate hid the copula of an EMBEDDED clause inside a question.
+    // The embedded-wh wave (patterns/embedded_wh_crossed.rs) authored
+    // [QuestionWord, Determiner, NounSg, VerbBe] so that "Do you know what my
+    // name is?" would validate, and slot patterns cannot say "these two must
+    // agree" — so without Validator::check_embedded_copula_agreement the wave
+    // would have made every one of these grammatical too. Caught by a negative
+    // probe run against a stubbed-out wave BEFORE the patterns were committed,
+    // which is the only way to tell a new leak from an old one.
+    ("Do you know what my name are?", "embedded-copula-agreement"),
+    ("Do you know what he are?", "embedded-copula-agreement"),
+    ("Did you know where they is?", "embedded-copula-agreement"),
+    ("Do you remember what the dogs is?", "embedded-copula-agreement"),
     // Stripping a leading vocative must not smuggle the clause past the
     // agreement walk — the address is removed, the grammar still judged.
     ("Girl, you is my angel.", "vocative-does-not-bypass-agreement"),
@@ -288,6 +300,20 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("What are they?", "wh-copula-agreement-control"),
     ("Who is he?", "wh-copula-agreement-control"),
     ("Where were they?", "wh-copula-agreement-control"),
+    // Embedded wh-clauses, crossed. The matrix and embedded clauses have
+    // separate subjects, so their verb forms are independent — the older
+    // families varied them together and only ever authored the diagonal. Each
+    // of these is a real reject a lexi_bert session or probe_embedded_wh.rs
+    // produced; see patterns/embedded_wh_crossed.rs.
+    ("Do you know what my name is?", "embedded-wh-interrogative-matrix"),
+    ("Do you remember where we met?", "embedded-wh-interrogative-matrix"),
+    ("I know where he lives.", "embedded-wh-crossed-number"),
+    ("I know how it works.", "embedded-wh-crossed-number"),
+    ("Nobody knows what happened.", "embedded-wh-subject-gap"),
+    // Controls for check_embedded_copula_agreement — the correct pairings must
+    // survive, or the check has simply learned to refuse embedded copulas.
+    ("Do you know what he is?", "embedded-copula-agreement-control"),
+    ("Did you know where they were?", "embedded-copula-agreement-control"),
     // Patterns recovered from the reject log; see probe_logs.rs.
     ("What does it take now?", "wh-do-question-adverb-tail"),
     ("Don't you want to see?", "negated-inverted-question-infinitive"),

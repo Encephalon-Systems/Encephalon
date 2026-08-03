@@ -335,14 +335,58 @@ grounded / model. 24/24 route correctly and symmetrically.
 Real lexi_bert sessions surface engine false rejects that no synthetic battery
 produced. Recorded, not yet fixed:
 
-- `Do you know what my name is?` — REJECTED. A perfectly ordinary embedded
-  wh-clause (`know` + `what ... is`). Worth a probe: the wh-clause is the
-  OBJECT of `know`, and the engine likely reads the inner `is` as the matrix
-  verb.
 - Multi-sentence input (`I am interested. Where does my name originate?`) is
   validated as ONE string and rejected. Arguably correct — but the REPL should
   probably split on terminators first, the way `utils::split_sentences` already
   can.
+
+FIXED: `Do you know what my name is?` — see the embedded-wh wave below.
+
+## The embedded-wh wave (patterns/embedded_wh_crossed.rs)
+
++144 patterns, and the wave that closed the lexi_bert reject above. Four things
+worth keeping:
+
+- **The bug was the DIAGONAL of a product.** `embedded_questions.rs` and
+  `embedded_wh_expanded.rs` vary the matrix and embedded verb forms TOGETHER —
+  vpl with vpl, vsg with vsg. The two clauses have separate subjects, so their
+  forms are independent. The new module crosses matrix subject × matrix verb ×
+  embedded clause, adds the subject-GAP case ("Nobody knows what happened",
+  which neither older module had at all), and adds the interrogative matrix
+  ("Do you know …", Question purpose).
+- **Identical tags, opposite verdicts — so the tags cannot be the explanation.**
+  `I know what he wants.` and `I know where he lives.` resolve the same and used
+  to disagree. `examples/probe_embedded_wh.rs` prints `matched_patterns` for the
+  PASSES, not just tags for the failures, and that is what showed the first was
+  riding `trailing_adjunct`, a fallback, rather than an analysis. When two
+  sentences share tags, print what MATCHED.
+- **Do not cross what cannot agree.** The subject table pairs each subject shape
+  with the verb forms it licenses, so a det+noun subject never gets VerbPl. A
+  full cross product would have authored "The man know what he wants."
+- **A wave needs its own negative probe, run TWICE.**
+  `examples/probe_embwh_neg.rs` is minimal pairs; running it with the wave
+  stubbed out is the only way to tell a new leak from an old one. It found one:
+  `Do you know what my name are?`, because agreement checks are gated behind
+  `!is_question` and a slot pattern cannot say "these two must agree". Closed by
+  `Validator::check_embedded_copula_agreement` — the trigger is ORDER, wh-word
+  then subject then copula, which happens in an embedded clause and never in an
+  inverted matrix one. Three OTHER leaks predate the wave and remain open (they
+  ride `trailing_adjunct`).
+
+The zero ratchet then failed with 6 `embwhq` instances, and the fault was the
+GENERATOR, not the patterns: `clause_numbers` keeps the matrix subject's number
+across the embedded clause, so it filled "do they eat what he **are**". The
+pronoun filler was already right (it agrees with its own next finite verb);
+`embedded_wh_subject_plural` now mirrors the validator check — same trigger,
+same span — so the generator cannot emit a sentence that check must reject.
+
+Residual, deliberately NOT patched with patterns: `Nobody knows what happens.`
+still rejects while `Nobody knows what happened.` passes, because `what` retags
+to PronounSubj before a present-tense embedded verb and stays QuestionWord
+before a past one. Same construction, different tag by tense — that is a
+RESOLUTION bug, and per the note under prose_scan, authoring patterns for both
+tags would paper over it. The pairing is printed at the end of
+`probe_embedded_wh.rs`.
 
 ## The tokenizer (crates/lexi/src/tokenizer)
 
@@ -524,7 +568,11 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2446 valid, 799 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2447 valid, 798 rejected.
+(Was 2446/799, +1 from the embedded-wh wave — 144 patterns for one corpus
+sentence, which is the expected ratio: the wave was aimed at questions a chat
+produces, and this corpus is proper-noun-heavy narrative prose. Judge a wave by
+the probe it was written against, not by this number.)
 (Was 2444/801, +2 from fronted subordination — see the comma note below.)
 (Was 2442/803, +2 from the age-noun verb promotion above.)
 NB `gaps` prints its reject list as a SAMPLE, so diffing two runs' printed lines

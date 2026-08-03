@@ -155,6 +155,41 @@ fn pronoun_subject_plural(types: &[WordType], i: usize) -> bool {
     false
 }
 
+/// Number of the subject of an EMBEDDED wh-clause whose copula sits at `i`, or
+/// None when `i` is not in that shape.
+///
+/// Mirrors `Validator::check_embedded_copula_agreement` — same trigger (a
+/// wh-word, then a subject, then the copula, in that order), same span — so the
+/// generator cannot emit a sentence that check must reject. `clause_numbers`
+/// cannot answer this: it keeps the MATRIX subject's number across the embedded
+/// clause, which is right for a relative modifier and wrong for a clause with a
+/// subject of its own.
+fn embedded_wh_subject_plural(types: &[WordType], i: usize) -> Option<bool> {
+    use WordType::*;
+    if i == 0 {
+        return None;
+    }
+    let head = i - 1;
+    let plural = match types[head] {
+        NounPl => true,
+        NounSg | ProperNoun | PronounSg3 => false,
+        // Reuse the pronoun filler's own rule, so the two agree by construction.
+        PronounSubj => pronoun_subject_plural(types, head),
+        _ => return None,
+    };
+    // Walk back over the rest of the subject NP to the wh-word.
+    let mut j = head;
+    while j > 0 {
+        j -= 1;
+        match types[j] {
+            Determiner | Adjective | Number => continue,
+            QuestionWord => return Some(plural),
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// Per-position subject number (true = plural), assigned clause by clause so each
 /// clause's `be`/subject pronoun agrees with *its own* subject. The subject is the
 /// first subject token of the clause that is neither a prepositional object ("the
@@ -414,7 +449,14 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                 if after_aux {
                     "be".to_string()
                 } else {
-                    pick(if plural[i] { &["are", "were"] } else { &["is", "was"] }, i)
+                    // An embedded wh-clause carries its OWN subject, which is not
+                    // the clause subject `clause_numbers` tracks — in "do they eat
+                    // what he is" the number that governs the copula is `he`, not
+                    // `they`. The pronoun filler already agrees with its own next
+                    // finite verb; without the same rule here the two disagreed
+                    // and produced "what he are".
+                    let pl = embedded_wh_subject_plural(types, i).unwrap_or(plural[i]);
+                    pick(if pl { &["are", "were"] } else { &["is", "was"] }, i)
                 }
             }
             // Digit-fill repair seed: digits resolve to `Number` in every position.
