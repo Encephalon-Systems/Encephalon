@@ -21,7 +21,7 @@ use colored::*;
 use lexi_bert::{
     agreement::Agreement, generator::Generator, judge, model, store, store::Conversation,
     gguf::GgufModel, grounding, model::LanguageModel as _, models, recall,
-    safetensors::SafetensorsModel, Run,
+    safetensors::SafetensorsModel, tools, Run,
 };
 use lexicon_grammaticae::{Validator, WordNet};
 use rand::SeedableRng;
@@ -167,6 +167,25 @@ fn main() {
         );
         record(&mut tally, input, v.valid, model_valid, score, v.issues);
 
+        // ---- what the ENGINE can answer ITSELF -----------------------------
+        // Consulted AFTER scoring, never before, so using the engine as a tool
+        // cannot remove a turn from the agreement tally this crate exists to
+        // measure. A computed answer ends the turn; a looked-up one is handed
+        // to the model below as a fact.
+        let consulted = tools::consult(&lexicon, input);
+        if let Some(c) = &consulted {
+            if c.is_final() {
+                println!("  {} {}", "lexi_bert >".cyan().bold(), c.answer);
+                println!(
+                    "      {}",
+                    "the engine computed this exactly — no model was asked".dimmed()
+                );
+                memory.remember(input, &c.answer);
+                println!();
+                continue;
+            }
+        }
+
         // ---- a reply the model proposed and the engine judged -------------
         if let Some(llama) = &llama {
             // Generation is the slow part on CPU, so retry only a couple of
@@ -178,6 +197,13 @@ fn main() {
             // topic it can check the answer; if not it says nothing rather
             // than guessing.
             let topic = grounding::topic_category(&wordnet, input);
+            // A looked-up answer is TRUE but wants phrasing, so it goes in the
+            // prompt rather than on the screen. Announced, because a reply that
+            // is suddenly well-informed should say where that came from.
+            let reference = consulted.as_ref().map(|c| c.as_prompt_block()).unwrap_or_default();
+            if !reference.is_empty() {
+                println!("      {}", "the engine supplied a definition to answer from".dimmed());
+            }
 
             let mut said: Option<(String, bool, Vec<grounding::Contradiction>, usize)> = None;
             for attempt in 1..=3 {
@@ -187,7 +213,7 @@ fn main() {
                 // Translate the Postcard store into stated facts, not just
                 // replayed turns — the transcript alone did not make the model
                 // recall a name it had literally been told.
-                let known = recall::as_prompt_block(&recall::facts(&memory));
+                let known = recall::as_prompt_block(&recall::facts(&memory)) + &reference;
                 match llama.reply_with_facts(&memory.recent(4), input, &known, seed) {
                     Ok(reply) if !reply.trim().is_empty() => {
                         let grammatical = validator.is_valid(&reply);

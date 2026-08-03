@@ -436,13 +436,32 @@ fn singular_candidates(word: &str) -> Vec<String> {
     out
 }
 
+/// The part of [`answer`] the engine COMPUTES rather than looks up: arithmetic,
+/// algebra, calculus, and the truth of a numeric claim.
+///
+/// Split out because the two kinds of answer deserve different treatment by a
+/// caller that also has a language model. A computed answer is EXACT — the CAS
+/// derived it — so it is the answer, and asking a model to paraphrase it can
+/// only make it worse. A looked-up answer is prose, and a model phrasing it is
+/// an improvement. See `lexi_bert::tools`.
+///
+/// Deliberately takes no `Lexicon`: nothing on this path consults one, and
+/// requiring it would suggest the result depends on the vocabulary loaded.
+pub fn computed(input: &str) -> Option<String> {
+    let lower = normalize(input);
+    if lower.is_empty() {
+        return None;
+    }
+    math::try_math(&lower)
+}
+
 pub fn answer(lexicon: &Lexicon, input: &str) -> Option<String> {
     let lower = normalize(input);
     if lower.is_empty() {
         return None;
     }
 
-    // 1. Arithmetic / algebra.
+    // 1. Arithmetic / algebra. Shared with `computed`, which is this step alone.
     if let Some(ans) = math::try_math(&lower) {
         return Some(ans);
     }
@@ -618,4 +637,39 @@ fn normalize(input: &str) -> String {
         .trim_end_matches(['?', '.', '!', ' '])
         .trim()
         .to_lowercase()
+}
+
+#[cfg(test)]
+mod computed_tests {
+    use super::*;
+
+    /// `computed` is a WINDOW onto `answer`, not a second implementation. If the
+    /// two ever disagree, a caller routing on `computed` gets one answer and a
+    /// caller routing on `answer` gets another for the same question — which is
+    /// exactly the sort of split that makes a tool layer untrustworthy.
+    #[test]
+    fn everything_computed_is_what_answer_would_have_said() {
+        let lexicon = Lexicon::new();
+        for q in [
+            "2 + 2",
+            "What is 2 + 2?",
+            "12 times 12",
+            "sqrt(16)",
+            "derivative of x^2",
+            "solve x + 3 = 7",
+            "2 + 2 = 5",
+        ] {
+            let c = computed(q).unwrap_or_else(|| panic!("{q:?} should compute"));
+            assert_eq!(Some(c), answer(&lexicon, q), "{q:?}");
+        }
+    }
+
+    /// A definition is not a computation. Routing a lookup through the exact
+    /// path would hand the model's job to a prose template.
+    #[test]
+    fn a_lookup_is_not_computed() {
+        for q in ["What is a dog?", "helium", "a synonym for happy", "hello"] {
+            assert_eq!(computed(q), None, "{q:?}");
+        }
+    }
 }

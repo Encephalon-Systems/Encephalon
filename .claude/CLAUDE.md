@@ -272,6 +272,64 @@ crate. Correct for the engine's own trainers, wrong for a foreign consumer —
 lexi_bert must build the path to the engine crate itself, or it silently finds
 no weights and falls back to the stub.
 
+### The engine as a TOOL (src/tools.rs)
+
+A third arm, and the one that answers "can the model USE LG?". The other two
+grade; this one CONSULTS. Prompted by a 1.5B reasoning model spending four
+hundred tokens of chain-of-thought on `2 + 2`.
+
+`tools::consult` returns one of two kinds, and the split is the whole design:
+
+- **`Computed`** — the CAS DERIVED it (arithmetic, algebra, calculus, the truth
+  of a numeric claim). It IS the answer: the REPL prints it and the model is
+  never asked. A paraphrase of an exact result can only lose information.
+- **`LookedUp`** — a knowledge base KNOWS it (definition, element, particle,
+  synonym set). That is prose, and the model phrases prose better than a
+  template, so it goes into the prompt via `Consulted::as_prompt_block` — one
+  line, capped at 240 chars, concatenated onto `recall::as_prompt_block`. This
+  is grounding, not routing.
+
+Consulted AFTER scoring, never before, so the tool cannot remove a turn from
+the agreement tally the crate exists to measure.
+
+`lexi::answer::computed` is the exact half, split out of `answer::answer` and
+pinned to agree with it (`computed_tests`). One gate on the lookup half, and it
+is narrow: `answer` already recognises its own query frames, so a plain
+statement falls through — the single over-firing shape is a BARE content word,
+which `answer` defines on sight, and "hello" is a word.
+
+**Making calc an oracle meant fixing three silently WRONG answers first.** A
+tool that answers wrongly is worse than no tool, because a computed answer
+DISPLACES the model rather than being checked by it. All three were found by
+`examples/probe_tools.rs` (12 question/control pairs, both halves printed):
+
+- `derivative of x^2` -> `x^2`. The filler `of` parsed as a variable and it
+  differentiated with respect to it. `strip_of`, plus `strip_article` for "THE
+  derivative of", gated on a command word following so an article can never go
+  missing from an ordinary expression.
+- `diff(x^2)` -> `diff*x^2`, `solve(x + 3 = 7)` -> a parser error. Implicit
+  multiplication. `split_command` splits at a paren only when the prefix is a
+  known command (so `sin(x)` and `f(x)` are untouched) and `strip_wrapping_parens`
+  checks balance (so `(x+1)*(x+2)` survives).
+- Any prose with an operator and a digit became a product of its own words.
+  `parse_expr` now refuses a multi-letter free variable: **an English word is
+  not a variable**, every variable in this engine's tests is a single letter,
+  and an error is a verdict a caller can route around where junk is not.
+
+Two more came from the ROUTING, not the CAS: `what is the square root of 16`
+answered **"Sulfur (S) — element 16"** and `what is x if x + 3 = 7` answered
+**Nitrogen**. `answer::science::try_science` falls back to the LAST word of the
+phrase, and `elements::get` reads a bare integer as an atomic number. The
+fallback now skips numeric and ≤2-char tokens; a whole target that is a number
+or a symbol still resolves. The phrases themselves are now computed —
+`calc::as_english_call` ("square root of" -> `sqrt(...)`), `calc::is_math_request`
+(exported so the NL front end need not keep its own command table, since the
+phrase has no operator character to gate on), and an `" if "` split in
+`answer::math::try_equation`.
+
+The probe's second table is the useful one: for each phrasing, COMPUTED /
+grounded / model. 24/24 route correctly and symmetrically.
+
 ### Found by talking to it (open)
 
 Real lexi_bert sessions surface engine false rejects that no synthetic battery

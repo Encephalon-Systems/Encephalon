@@ -111,10 +111,25 @@ pub fn thesaurus_query(lower: &str) -> Option<(Relation, String)> {
 /// ordered longest-first so a leading article is consumed with the frame.
 fn match_relation_frame(lower: &str) -> Option<(Relation, String)> {
     use Relation::*;
-    const FRAMES: [(&str, Relation); 25] = [
+    // A SLICE, not a fixed-size array: the length was a hand-maintained number
+    // that every addition had to update, which is exactly the kind of friction
+    // that leaves a table half-filled — the antonym side had its "what is the
+    // ... of" question forms and the synonym side did not, so "a synonym for
+    // happy" answered while "what is a synonym for happy?" fell through to the
+    // definitional route and returned nothing.
+    const FRAMES: &[(&str, Relation)] = &[
         // Antonyms.
         ("what is the antonym of", Antonym),
+        ("what is the antonym for", Antonym),
         ("what's the antonym of", Antonym),
+        ("what is an antonym of", Antonym),
+        ("what is an antonym for", Antonym),
+        ("what's an antonym of", Antonym),
+        ("what's an antonym for", Antonym),
+        ("what are the antonyms of", Antonym),
+        ("what are the antonyms for", Antonym),
+        ("what are antonyms of", Antonym),
+        ("what are antonyms for", Antonym),
         ("what is the opposite of", Antonym),
         ("what's the opposite of", Antonym),
         ("whats the opposite of", Antonym),
@@ -130,6 +145,18 @@ fn match_relation_frame(lower: &str) -> Option<(Relation, String)> {
         ("what is another word for", Synonym),
         ("what's another word for", Synonym),
         ("whats another word for", Synonym),
+        ("what is a synonym of", Synonym),
+        ("what is a synonym for", Synonym),
+        ("what's a synonym of", Synonym),
+        ("what's a synonym for", Synonym),
+        ("whats a synonym for", Synonym),
+        ("what is the synonym of", Synonym),
+        ("what is the synonym for", Synonym),
+        ("what are the synonyms of", Synonym),
+        ("what are the synonyms for", Synonym),
+        ("what are synonyms of", Synonym),
+        ("what are synonyms for", Synonym),
+        ("what are other words for", Synonym),
         ("another word for", Synonym),
         ("other words for", Synonym),
         ("synonyms for", Synonym),
@@ -143,7 +170,7 @@ fn match_relation_frame(lower: &str) -> Option<(Relation, String)> {
     for (frame, rel) in FRAMES {
         if let Some(rest) = strip_word_prefix(lower, frame) {
             if let Some(target) = clean_target(rest) {
-                return Some((rel, target));
+                return Some((*rel, target));
             }
         }
     }

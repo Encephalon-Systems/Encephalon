@@ -45,10 +45,13 @@ pub fn try_math(lower: &str) -> Option<String> {
     }
 
     // A bare symbolic expression: require at least one operator and one digit so
-    // ordinary prose never reaches the CAS.
+    // ordinary prose never reaches the CAS. A phrase the CAS recognises by shape
+    // ("square root of 16", "solve …") is admitted on that basis instead —
+    // it has no operator character at all, and without this it fell through to
+    // the definitional path, where the trailing 16 came back as element 16.
     let has_operator = candidate.chars().any(|c| "+-*/^%!()".contains(c));
     let has_digit = candidate.chars().any(|c| c.is_ascii_digit());
-    if has_operator && has_digit {
+    if (has_operator || calc::is_math_request(candidate)) && has_digit {
         if let Ok(result) = calc::evaluate(candidate) {
             let normalized = candidate.replace(' ', "");
             if !result.is_empty() && result != normalized {
@@ -62,6 +65,16 @@ pub fn try_math(lower: &str) -> Option<String> {
 /// Answer an equation `candidate` (already known to contain '='): a numeric
 /// equality is verified, an equation with a variable is solved.
 fn try_equation(candidate: &str) -> Option<String> {
+    // "x if x + 3 = 7" — the asked-for unknown restated in front of the
+    // condition. Everything before "if" is the question, everything after is
+    // the equation; keeping the lot made `solve` fail and the whole phrase fell
+    // through to the definitional path, where the trailing 7 came back as
+    // element 7.
+    let candidate = match candidate.split_once(" if ") {
+        Some((_, cond)) if cond.contains('=') => cond.trim(),
+        _ => candidate,
+    };
+
     // Pure-numeric equality ("2 + 2 = 4") -> truth verdict. Returns None when
     // the claim can't be reduced to constants (i.e. it has a free variable).
     let words = split_words(candidate);

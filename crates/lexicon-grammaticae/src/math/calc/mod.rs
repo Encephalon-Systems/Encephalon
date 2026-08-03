@@ -51,6 +51,19 @@ pub fn check_equation(src: &str) -> Option<(f64, f64, bool)> {
     Some((l, r, (l - r).abs() < 1e-9))
 }
 
+/// Does `input` OPEN with something this engine is asked to do — a command word
+/// (`diff`, `solve`, `integrate`, …) or a function named in English ("square
+/// root of")?
+///
+/// Exported so a natural-language front end can decide whether to hand a phrase
+/// to the CAS without keeping its own copy of the command table. It answers a
+/// question about SHAPE, not about whether the expression is well-formed;
+/// `evaluate` still has to succeed.
+pub fn is_math_request(input: &str) -> bool {
+    let input = strip_article(input.trim());
+    as_english_call(input).is_some() || is_command(&split_command(input).0.to_lowercase())
+}
+
 /// Evaluate a calculator command and return a human-readable result string.
 pub fn evaluate(input: &str) -> Result<String, String> {
     let input = input.trim();
@@ -63,7 +76,24 @@ pub fn evaluate(input: &str) -> Result<String, String> {
         return do_diff(&expr, Some(&var));
     }
 
-    let (cmd, rest) = split_first_word(input);
+    // "THE derivative of x^2" — an article in front of the command word. The
+    // article is dropped only when a command follows it, so a bare `the` can
+    // never turn an ordinary expression into a command.
+    let input = strip_article(input);
+
+    // "the square root of 16" — a function spelled out in English. Rewritten to
+    // a call rather than added to the command table, because it is an operand
+    // in a larger expression, not an instruction.
+    if let Some(call) = as_english_call(input) {
+        return evaluate(&call);
+    }
+
+    let (cmd, rest) = split_command(input);
+    // "the derivative OF x^2". Without this the filler word parses as a
+    // variable — `of * x^2` — and differentiating that with respect to `of`
+    // returns `x^2`, a confidently WRONG answer rather than an error. Anything
+    // consulting calc as an oracle would repeat it verbatim.
+    let rest = strip_of(rest);
     match cmd.to_lowercase().as_str() {
         "diff" | "derivative" | "differentiate" => {
             let (expr, var) = split_wrt(rest);
@@ -89,8 +119,32 @@ pub fn evaluate(input: &str) -> Result<String, String> {
     }
 }
 
+/// Parse an expression written by a PERSON, rejecting English words.
+///
+/// The parser is happy to read any letter run as a symbol and multiply the
+/// results together, so "the derivative of x^2" once evaluated to
+/// `derivative*of*the*x^2` and "derivative of the x^2" differentiated
+/// `the * x^2` and answered `x^2` — a confident wrong answer in both cases.
+/// Every variable this engine's own tests use is a single letter, so refusing
+/// multi-letter symbols costs nothing and turns junk into an error.
+///
+/// It matters most to a caller treating calc as an ORACLE: `lexi_bert` prints a
+/// computed answer INSTEAD of asking its language model, so a wrong answer here
+/// displaces the only thing that could have corrected it.
+fn parse_expr(src: &str) -> Result<ast::Expr, String> {
+    let e = parser::parse(src)?;
+    if let Some(word) = e
+        .variables()
+        .into_iter()
+        .find(|v| v.chars().count() > 1 && !matches!(v.as_str(), "pi" | "tau"))
+    {
+        return Err(format!("{word:?} is a word, not a variable"));
+    }
+    Ok(e)
+}
+
 fn do_default(input: &str) -> Result<String, String> {
-    let e = parser::parse(input)?;
+    let e = parse_expr(input)?;
     let s = simplify::simplify(&e);
     // If nothing but built-in constants remains, give a number.
     let free: Vec<String> = s
@@ -99,14 +153,13 @@ fn do_default(input: &str) -> Result<String, String> {
         .filter(|v| v != "pi" && v != "e" && v != "tau")
         .collect();
     if free.is_empty() {
-        Ok(fmt_num(eval::eval_const(&s)?))
-    } else {
-        Ok(s.to_string())
+        return Ok(fmt_num(eval::eval_const(&s)?));
     }
+    Ok(s.to_string())
 }
 
 fn do_diff(expr_src: &str, var: Option<&str>) -> Result<String, String> {
-    let e = parser::parse(expr_src)?;
+    let e = parse_expr(expr_src)?;
     let var = var.map(|s| s.to_string()).unwrap_or_else(|| detect_var(&e));
     Ok(diff::differentiate(&e, &var).to_string())
 }
@@ -126,7 +179,7 @@ fn do_integrate(rest: &str) -> Result<String, String> {
 
     // Strip a trailing integration token like "dx" / "dt".
     let (expr_src, dvar) = strip_dvar(&body);
-    let e = parser::parse(&expr_src)?;
+    let e = parse_expr(&expr_src)?;
     let var = dvar.unwrap_or_else(|| detect_var(&e));
 
     match bounds {
@@ -216,6 +269,128 @@ fn do_taylor(rest: &str) -> Result<String, String> {
 }
 
 // ---- small text/parse helpers ----------------------------------------------
+
+/// The command words `evaluate` dispatches on.
+fn is_command(word: &str) -> bool {
+    matches!(
+        word,
+        "diff"
+            | "derivative"
+            | "differentiate"
+            | "integrate"
+            | "int"
+            | "integral"
+            | "solve"
+            | "lim"
+            | "limit"
+            | "taylor"
+            | "maclaurin"
+            | "series"
+            | "expand"
+            | "simplify"
+            | "eval"
+            | "evaluate"
+    )
+}
+
+/// Split a command off the front, accepting both `diff x^2` and `diff(x^2)`.
+///
+/// The paren spelling used to fall through to `do_default`, where implicit
+/// multiplication turned it into `diff * x^2` — again silently wrong rather
+/// than an error. The paren split is gated on the prefix being a KNOWN command
+/// so that `sin(x)` and `f(x)` stay ordinary expressions.
+fn split_command(input: &str) -> (&str, &str) {
+    let (word, rest) = split_first_word(input);
+    if is_command(&word.to_lowercase()) {
+        return (word, rest);
+    }
+    let head_len = input
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(input.len());
+    let head = &input[..head_len];
+    if input[head_len..].starts_with('(') && is_command(&head.to_lowercase()) {
+        return (head, strip_wrapping_parens(&input[head_len..]));
+    }
+    (word, rest)
+}
+
+/// Drop one balanced pair of parentheses that wraps the WHOLE string.
+///
+/// `solve(x + 3 = 7)` otherwise hands `(x + 3 = 7)` to the equation parser,
+/// which meets `=` inside a group and fails. The balance check is what keeps
+/// `(x+1)*(x+2)` — where the first `(` does not match the last `)` — intact.
+fn strip_wrapping_parens(s: &str) -> &str {
+    let t = s.trim();
+    if !t.starts_with('(') || !t.ends_with(')') {
+        return s;
+    }
+    let mut depth = 0usize;
+    for (i, c) in t.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                // Closed the opening paren before the end: not a wrapper.
+                if depth == 0 && i + 1 < t.len() {
+                    return s;
+                }
+            }
+            _ => {}
+        }
+    }
+    &t[1..t.len() - 1]
+}
+
+/// Drop the `of` in "derivative of x^2" / "integral of x dx".
+fn strip_of(rest: &str) -> &str {
+    rest.strip_prefix("of ").map(str::trim_start).unwrap_or(rest)
+}
+
+/// Rewrite a function named in English to a call: "square root of 16" ->
+/// "sqrt(16)". Returns None when `input` does not open with such a phrase.
+///
+/// The whole remainder becomes the argument, so "the square root of 16 + 9"
+/// reads as sqrt(25) — which is how the English scopes.
+fn as_english_call(input: &str) -> Option<String> {
+    // Only functions `eval` actually knows. A phrase mapped to a name the
+    // evaluator cannot apply would parse and then fail deeper in, with a worse
+    // message than not recognising the phrase at all.
+    const NAMED: [(&str, &str); 3] = [
+        ("square root of ", "sqrt"),
+        ("absolute value of ", "abs"),
+        ("natural log of ", "ln"),
+    ];
+    let lower = input.to_lowercase();
+    for (phrase, func) in NAMED {
+        if let Some(rest) = lower.strip_prefix(phrase) {
+            let rest = rest.trim();
+            if rest.is_empty() {
+                return None;
+            }
+            return Some(format!("{func}({rest})"));
+        }
+    }
+    None
+}
+
+/// Drop a leading article when — and only when — a command word follows it.
+///
+/// Unconditional stripping would be wrong: `the` is a perfectly good variable
+/// name to the parser, and silently deleting it from an expression would change
+/// the expression. Gated on the next word, it can only ever help.
+fn strip_article(input: &str) -> &str {
+    for a in ["the ", "The ", "a ", "A ", "an ", "An "] {
+        if let Some(rest) = input.strip_prefix(a) {
+            let rest = rest.trim_start();
+            if is_command(&split_first_word(rest).0.to_lowercase())
+                || as_english_call(rest).is_some()
+            {
+                return rest;
+            }
+        }
+    }
+    input
+}
 
 fn split_first_word(s: &str) -> (&str, &str) {
     let s = s.trim_start();

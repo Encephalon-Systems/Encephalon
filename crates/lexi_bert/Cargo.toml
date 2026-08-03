@@ -82,3 +82,7 @@ path = "examples/experiment.rs"
 name = "probe_vulkan_raw"
 path = "examples/probe_vulkan_raw.rs"
 required-features = ["vulkan"]
+
+[[example]]
+name = "probe_tools"
+path = "examples/probe_tools.rs"

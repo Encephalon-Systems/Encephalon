@@ -116,3 +116,58 @@ fn errors_are_reported() {
     assert!(evaluate("2 +").is_err());
     assert!(evaluate("solve x + y = 1").is_err()); // ambiguous variable
 }
+
+/// English wrapping around a command, as a person types it. Each of these used
+/// to produce a confident WRONG answer rather than an error: the filler words
+/// parsed as variables and were implicitly multiplied together.
+#[test]
+fn english_filler_around_a_command() {
+    assert_eq!(ev("derivative of x^2"), "2*x");
+    assert_eq!(ev("the derivative of x^2"), "2*x");
+    assert_eq!(ev("diff(x^2)"), "2*x");
+    assert_eq!(ev("solve(x + 3 = 7)"), "x = 4");
+    assert_eq!(ev("integral of x dx"), ev("integrate x dx"));
+}
+
+/// A function named in English. "the square root of 16" reached no operator
+/// character at all, so the natural-language front end never offered it to the
+/// CAS and the trailing 16 came back as element 16, Sulfur.
+#[test]
+fn functions_spelled_out_in_english() {
+    assert_eq!(ev("square root of 16"), "4");
+    assert_eq!(ev("the square root of 16"), "4");
+    // The whole remainder is the argument, which is how the English scopes.
+    assert_eq!(ev("the square root of 16 + 9"), "5");
+    assert_eq!(ev("the absolute value of 0 - 7"), "7");
+    assert!(super::is_math_request("the square root of 16"));
+    assert!(super::is_math_request("solve x + 3 = 7"));
+    assert!(!super::is_math_request("the dog barked"));
+}
+
+/// A parenthesised command is split; a parenthesised FUNCTION is not, and
+/// neither is a product of two groups.
+#[test]
+fn only_command_words_take_the_paren_split() {
+    assert_eq!(ev("sqrt(16)"), "4");
+    assert_eq!(ev("expand (x+1)*(x+2)"), "x^2 + 3*x + 2");
+    // An article is dropped only when a COMMAND follows it, so it cannot go
+    // missing from an ordinary expression — here it survives to be rejected as
+    // a word rather than silently deleted.
+    assert!(evaluate("a + the").is_err());
+    assert_eq!(ev("a + a"), "2*a");
+}
+
+/// An English word is not a variable. The parser will happily read any letter
+/// run as a symbol and multiply the results together, which is how "the
+/// derivative of x^2" once evaluated to `derivative*of*the*x^2`. A caller using
+/// calc as an oracle prints that INSTEAD of asking anything else, so it has to
+/// be an error.
+#[test]
+fn prose_is_an_error_not_a_product() {
+    for junk in ["derivative of the x^2", "I have 3 apples + 2 pears", "chapter 4 of the book"] {
+        assert!(evaluate(junk).is_err(), "{junk:?} -> {:?}", evaluate(junk));
+    }
+    // The single-letter variables the engine actually uses are untouched.
+    assert_eq!(ev("x + x"), "2*x");
+    assert_eq!(ev("a*b + a*b"), "2*a*b");
+}
