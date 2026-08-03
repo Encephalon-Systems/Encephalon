@@ -70,6 +70,26 @@ impl Template {
     }
 }
 
+/// R1 opens its chain of thought with this and closes it with [`THINK_CLOSE`].
+pub const THINK_OPEN: &str = "<think>";
+/// The close tag. Everything before it is reasoning, not reply.
+pub const THINK_CLOSE: &str = "</think>";
+
+/// Injected to end a chain of thought the model never finished.
+///
+/// A 1.5B reasoning model will happily deliberate for a thousand tokens over
+/// "What is a dog?". When the budget runs out mid-thought there is no answer to
+/// show and [`clean`] correctly returns nothing — which reaches the user as
+/// "(nothing generated)", indistinguishable from a broken backend. Feeding the
+/// close tag in and sampling on tells the model the thinking is over and the
+/// reply starts now, which is exactly the state it was trained to answer from.
+pub const FORCED_CLOSE: &str = "\n</think>\n\n";
+
+/// Did generation stop inside an unclosed chain of thought?
+pub fn thought_unfinished(raw: &str) -> bool {
+    raw.contains(THINK_OPEN) && !raw.contains(THINK_CLOSE)
+}
+
 /// Strip a small chat model's usual debris.
 ///
 /// Three jobs, each learned from output this repo actually produced:
@@ -115,6 +135,38 @@ pub fn clean(raw: &str) -> String {
     match s.rfind(['.', '!', '?']) {
         Some(i) => s[..=i].trim().to_string(),
         None => s.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod forced_close_tests {
+    use super::*;
+
+    #[test]
+    fn an_unclosed_thought_is_detected() {
+        assert!(thought_unfinished("<think>\nOkay, so I need to figure out"));
+    }
+
+    #[test]
+    fn a_closed_thought_is_not() {
+        assert!(!thought_unfinished("<think>\nhmm\n</think>\n\nA dog is an animal."));
+    }
+
+    #[test]
+    fn a_reply_with_no_thought_at_all_is_not() {
+        assert!(!thought_unfinished("A dog is an animal."));
+    }
+
+    /// The whole point: an unclosed thought cleans to nothing, and appending
+    /// the forced close is what gives `clean` a reply to find. If this stops
+    /// holding, the empty-reply bug is back.
+    #[test]
+    fn forcing_the_close_is_what_makes_a_reply_recoverable() {
+        let stalled = "<think>\nOkay, so a dog. I think dogs are animals";
+        assert_eq!(clean(stalled), "");
+        let resumed = format!("{stalled}{FORCED_CLOSE}A dog is an animal.");
+        assert!(!thought_unfinished(&resumed));
+        assert_eq!(clean(&resumed), "A dog is an animal.");
     }
 }
 

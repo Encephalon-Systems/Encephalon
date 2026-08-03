@@ -49,6 +49,11 @@ pub mod safetensors;
 pub mod models;
 pub mod store;
 
+/// GPU inference via llama.cpp's Vulkan backend. Behind a feature because it
+/// builds llama.cpp from source and needs a system Vulkan toolchain.
+#[cfg(feature = "vulkan")]
+pub mod vulkan;
+
 pub use agreement::{Agreement, Disagreement};
 pub use masked::{FillerVerdict, MaskedTrial};
 pub use model::{LanguageModel, StubModel};

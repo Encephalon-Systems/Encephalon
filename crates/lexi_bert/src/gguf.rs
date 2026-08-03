@@ -39,6 +39,8 @@ const MAX_NEW_TOKENS: usize = 60;
 /// block never closed and every DeepSeek turn came back "(nothing generated)".
 /// Reasoning needs room.
 const MAX_NEW_TOKENS_REASONING: usize = 384;
+/// After [`chat::FORCED_CLOSE`] is injected, how far to run for the reply.
+const MAX_NEW_TOKENS_AFTER_CLOSE: usize = 128;
 
 /// Sampling temperature for ordinary replies.
 ///
@@ -156,9 +158,64 @@ impl GgufModel {
     }
 
     /// Generate a continuation. Returns the raw text, untrimmed.
+    /// Sample `budget` tokens, feeding the last `pending` of `tokens` first.
+    ///
+    /// Split out of `generate` because generation happens TWICE for a reasoning
+    /// model: once for the thought, and again after the close tag is forced in.
+    /// The two runs differ only in where they start, so they share this.
+    #[allow(clippy::too_many_arguments)]
+    fn run(
+        &self,
+        model: &mut Weights,
+        logits_processor: &mut LogitsProcessor,
+        tokens: &mut Vec<u32>,
+        out_tokens: &mut Vec<u32>,
+        index_pos: &mut usize,
+        pending: usize,
+        budget: usize,
+        eos: u32,
+    ) -> Result<(), String> {
+        let mut first = true;
+        for _ in 0..budget {
+            // The first pass feeds everything not yet seen; afterwards one
+            // token at a time, with the KV cache carried by `index_pos`.
+            let take = if first { pending } else { 1 };
+            let context = &tokens[tokens.len() - take..];
+            let start = *index_pos;
+            first = false;
+            let input = Tensor::new(context, &self.device)
+                .and_then(|t| t.reshape((1, context.len())))
+                .map_err(|e| e.to_string())?;
+            let logits = model.forward(&input, start).map_err(|e| e.to_string())?;
+            let logits = logits
+                .squeeze(0)
+                .and_then(|l| l.to_dtype(candle_core::DType::F32))
+                .map_err(|e| e.to_string())?;
+            // The row for the LAST position is the next-token distribution.
+            let logits = if logits.rank() == 2 {
+                let n = logits.dim(0).map_err(|e| e.to_string())?;
+                logits.get(n - 1).map_err(|e| e.to_string())?
+            } else {
+                logits
+            };
+            *index_pos += context.len();
+
+            let next = logits_processor.sample(&logits).map_err(|e| e.to_string())?;
+            if next == eos {
+                break;
+            }
+            tokens.push(next);
+            out_tokens.push(next);
+        }
+        Ok(())
+    }
+
     fn generate(&self, prompt: &str, seed: u64, temperature: f64) -> Result<String, String> {
         let encoding = self.tokenizer.encode(prompt, true).map_err(|e| e.to_string())?;
         let mut tokens: Vec<u32> = encoding.get_ids().to_vec();
+        if tokens.is_empty() {
+            return Ok(String::new());
+        }
         let mut model = self.model.borrow_mut();
         // At (or near) zero, sample deterministically — argmax. Passing a
         // temperature of 0.0 to a softmax is a division by zero, so the
@@ -177,42 +234,47 @@ impl GgufModel {
             Template::Zephyr => MAX_NEW_TOKENS,
         };
 
-        for step in 0..budget {
-            // First pass feeds the whole prompt; afterwards one token at a
-            // time, with the KV cache carried by `index_pos`.
-            let (context, start) = if step == 0 {
-                (tokens.as_slice(), 0)
-            } else {
-                (&tokens[tokens.len() - 1..], index_pos)
-            };
-            let input = Tensor::new(context, &self.device)
-                .and_then(|t| t.reshape((1, context.len())))
-                .map_err(|e| e.to_string())?;
-            let logits = model.forward(&input, start).map_err(|e| e.to_string())?;
-            let logits = logits
-                .squeeze(0)
-                .and_then(|l| l.to_dtype(candle_core::DType::F32))
-                .map_err(|e| e.to_string())?;
-            // The row for the LAST position is the next-token distribution.
-            let logits = if logits.rank() == 2 {
-                let n = logits.dim(0).map_err(|e| e.to_string())?;
-                logits.get(n - 1).map_err(|e| e.to_string())?
-            } else {
-                logits
-            };
-            index_pos += context.len();
+        let pending = tokens.len();
+        self.run(
+            &mut model,
+            &mut logits_processor,
+            &mut tokens,
+            &mut out_tokens,
+            &mut index_pos,
+            pending,
+            budget,
+            eos,
+        )?;
 
-            let next = logits_processor.sample(&logits).map_err(|e| e.to_string())?;
-            if next == eos {
-                break;
+        let mut text = self.tokenizer.decode(&out_tokens, true).map_err(|e| e.to_string())?;
+
+        // Ran out of budget mid-thought: close it and let the model answer.
+        // Without this the whole generation is chain-of-thought, `chat::clean`
+        // rightly returns nothing, and the user sees an empty reply.
+        if chat::thought_unfinished(&text) {
+            let close = self
+                .tokenizer
+                .encode(chat::FORCED_CLOSE, false)
+                .map_err(|e| e.to_string())?;
+            let close = close.get_ids();
+            if !close.is_empty() {
+                tokens.extend_from_slice(close);
+                out_tokens.extend_from_slice(close);
+                let pending = close.len();
+                self.run(
+                    &mut model,
+                    &mut logits_processor,
+                    &mut tokens,
+                    &mut out_tokens,
+                    &mut index_pos,
+                    pending,
+                    MAX_NEW_TOKENS_AFTER_CLOSE,
+                    eos,
+                )?;
+                text = self.tokenizer.decode(&out_tokens, true).map_err(|e| e.to_string())?;
             }
-            tokens.push(next);
-            out_tokens.push(next);
         }
-
-        self.tokenizer
-            .decode(&out_tokens, true)
-            .map_err(|e| e.to_string())
+        Ok(text)
     }
 
     /// Propose a reply to `user`, given the conversation so far.

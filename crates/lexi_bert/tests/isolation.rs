@@ -58,3 +58,40 @@ fn lexi_bert_persists_in_postcard() {
     let toml = manifest("lexi_bert");
     assert!(toml.contains("postcard"), "lexi_bert stores its runs as Postcard");
 }
+
+/// The GPU backend is a heavier quarantine than Burn's.
+///
+/// `llama-cpp-2` builds llama.cpp from source and, with `vulkan`, compiles
+/// SPIR-V shaders — so it needs a C++ toolchain, cmake, the Vulkan SDK and
+/// SPIRV-Headers present. A default `cargo build` must never require any of
+/// that, and the two library crates must never require it at all. Same shape
+/// as the Burn rule above, enforced the same way: read the manifests.
+#[test]
+fn the_gpu_backend_is_optional_and_confined_to_lexi_bert() {
+    for krate in ["lexicon-grammaticae", "lexi"] {
+        assert!(
+            !manifest(krate).contains("llama-cpp-2"),
+            "{krate} names llama-cpp-2 — building it would demand cmake, a C++ \
+             toolchain and the Vulkan SDK for a plain grammar build"
+        );
+    }
+
+    let toml = manifest("lexi_bert");
+    let section = toml
+        .split("[dependencies.llama-cpp-2]")
+        .nth(1)
+        .expect("lexi_bert should declare llama-cpp-2 as its GPU backend");
+    // Stop at the next section header, so `optional` cannot be borrowed from
+    // a later dependency's block.
+    let block = section.split("\n[").next().unwrap_or_default();
+    assert!(
+        block.contains("optional = true"),
+        "llama-cpp-2 must be optional — a plain `cargo build -p lexi_bert` has \
+         to work on a machine with no Vulkan SDK"
+    );
+
+    assert!(
+        toml.contains("vulkan = [\"dep:llama-cpp-2\""),
+        "the `vulkan` feature is what turns the GPU backend on; nothing else may"
+    );
+}

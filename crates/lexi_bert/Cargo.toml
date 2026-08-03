@@ -51,7 +51,24 @@ serde = { version = "1", features = ["derive"] }
 name = "lexi_bert"
 path = "src/main.rs"
 
+# GPU inference through llama.cpp's Vulkan backend. OPTIONAL because building
+# it compiles llama.cpp from source and needs Vulkan headers, a loader and
+# SPIRV-Headers present — none of which a CI container has, and the workspace
+# gates on `cargo build --all-targets`.
+[dependencies.llama-cpp-2]
+version = "0.1.153"
+features = ["vulkan"]
+optional = true
+
+# token_to_piece decodes incrementally so a multi-byte character spanning two
+# tokens does not become replacement characters.
+[dependencies.encoding_rs]
+version = "0.8"
+optional = true
+
 [features]
+# Measured 7.5x over CPU on an RX 7600 XT; see src/vulkan.rs.
+vulkan = ["dep:llama-cpp-2", "dep:encoding_rs"]
 # Declared so the ml module's `#[cfg(feature = "ml-vulkan")]` is a KNOWN cfg
 # rather than an unexpected one. The GPU backend is the engine's business;
 # here it only needs to be nameable.
@@ -60,3 +77,8 @@ ml-vulkan = ["burn/vulkan"]
 [[example]]
 name = "experiment"
 path = "examples/experiment.rs"
+
+[[example]]
+name = "probe_vulkan_raw"
+path = "examples/probe_vulkan_raw.rs"
+required-features = ["vulkan"]
