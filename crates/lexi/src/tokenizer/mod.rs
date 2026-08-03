@@ -22,13 +22,33 @@
 //! that need byte-exact parity with a specific model must not use this yet;
 //! see [`Tokenizer::is_exact`].
 
+pub mod distill;
 mod ron_io;
 
+pub use distill::{distill, DistillOptions, DistillReport};
 pub use ron_io::{load, save, TokenizerError};
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
+
+/// How `encode` is defined for a given vocabulary.
+///
+/// The distinction is not cosmetic. Greedy longest-match over a vocabulary
+/// BORROWED from another model approximates that model's BPE and will differ
+/// on rare words — so a caller needing parity must be warned. Over a
+/// vocabulary built FOR greedy longest-match it is not an approximation of
+/// anything; it is the definition, and `is_exact` can say so honestly.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Encoding {
+    /// Longest vocabulary entry wins. Exact by construction — this IS the
+    /// specification for tokenizers produced by [`distill`].
+    GreedyLongestMatch,
+    /// The vocabulary came from a merge-ranked BPE model and this tokenizer
+    /// only approximates it.
+    #[default]
+    ApproximatesBpe,
+}
 
 /// The special tokens a model needs named rather than guessed at.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +76,11 @@ pub struct Tokenizer {
     /// Stored rather than inferred, because inferring it wrong silently
     /// corrupts every decode.
     pub continuation_prefix: Option<String>,
+    /// What `encode` means here. Defaults to [`Encoding::ApproximatesBpe`], so
+    /// a tokenizer converted from someone else's model is honest about itself
+    /// without the converter having to remember to say so.
+    #[serde(default)]
+    pub encoding: Encoding,
 }
 
 impl Tokenizer {
@@ -67,11 +92,14 @@ impl Tokenizer {
         self.vocab.is_empty()
     }
 
-    /// Whether encoding is byte-exact against the source tokenizer. False
-    /// while `encode` is greedy longest-match; kept as a method so callers can
-    /// assert on it rather than read this doc comment and hope.
+    /// Whether `encode` is exact for THIS vocabulary.
+    ///
+    /// True once the vocabulary was built for greedy longest-match (see
+    /// [`distill`]); false while it merely borrows another model's BPE
+    /// vocabulary and approximates its merges. A method rather than a doc
+    /// comment so callers can assert on it.
     pub fn is_exact(&self) -> bool {
-        false
+        matches!(self.encoding, Encoding::GreedyLongestMatch)
     }
 
     pub fn id(&self, token: &str) -> Option<u32> {
@@ -91,17 +119,15 @@ impl Tokenizer {
     /// Greedy longest-match encode. See the module note on exactness.
     pub fn encode(&self, text: &str) -> Vec<u32> {
         let mut out = Vec::new();
-        for (i, word) in text.split_whitespace().enumerate() {
-            let mut rest = if i == 0 {
-                word.to_string()
-            } else {
-                // A non-initial word carries the continuation marker when the
-                // vocabulary uses one at word STARTS (Llama's "▁"), which is
-                // the opposite convention to BERT's "##" on continuations.
-                match &self.continuation_prefix {
-                    Some(p) if p == "\u{2581}" => format!("{p}{word}"),
-                    _ => word.to_string(),
-                }
+        for word in text.split_whitespace() {
+            // EVERY word start carries the marker under the Llama convention,
+            // including the first. Exempting the first was a bug with a
+            // measurable cost: a leading word could never match a "▁"-prefixed
+            // entry, so "nations" fell back to "nat"+"ions" even with "▁nations"
+            // in the vocabulary — which made whole-word additions look useless.
+            let mut rest = match &self.continuation_prefix {
+                Some(p) if p == "\u{2581}" => format!("{p}{word}"),
+                _ => word.to_string(),
             };
             let mut first_piece = true;
             while !rest.is_empty() {
@@ -230,6 +256,7 @@ mod tests {
                 pad: None,
             },
             continuation_prefix: Some("##".into()),
+            encoding: Encoding::ApproximatesBpe,
         }
     }
 
@@ -272,14 +299,15 @@ mod tests {
             merges: vec![],
             special: SpecialTokens::default(),
             continuation_prefix: Some("\u{2581}".into()),
+            encoding: Encoding::ApproximatesBpe,
         };
         assert_eq!(t.decode(&[10, 11, 12]), "the dogs");
     }
 
     #[test]
     fn exactness_is_advertised_not_assumed() {
-        // Greedy longest-match is an approximation for rank-driven BPE. A
-        // caller needing parity must be able to ask.
+        // A BORROWED vocabulary approximates its source model's BPE, and a
+        // caller needing parity must be able to ask. distill() flips this.
         assert!(!bert_like().is_exact());
     }
 }

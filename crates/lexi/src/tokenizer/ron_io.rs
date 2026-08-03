@@ -63,6 +63,7 @@ mod tests {
             merges: vec![("t".into(), "he".into())],
             special: SpecialTokens { unk: Some("[UNK]".into()), ..Default::default() },
             continuation_prefix: Some("##".into()),
+            encoding: crate::tokenizer::Encoding::ApproximatesBpe,
         };
         let dir = std::env::temp_dir().join("lexi_ron_tok_test");
         let path = dir.join("tok.ron");

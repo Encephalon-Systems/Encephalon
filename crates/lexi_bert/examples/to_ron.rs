@@ -60,6 +60,9 @@ fn main() {
         merges: Vec::new(),
         special,
         continuation_prefix,
+        // A converted vocabulary approximates its source model's BPE. distill()
+        // is what turns greedy longest-match into the specification.
+        encoding: lexi::tokenizer::Encoding::ApproximatesBpe,
     };
 
     match lexi::tokenizer::save(&tok, std::path::Path::new(dst)) {

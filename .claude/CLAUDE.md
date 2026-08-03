@@ -286,6 +286,40 @@ produced. Recorded, not yet fixed:
   probably split on terminators first, the way `utils::split_sentences` already
   can.
 
+## The tokenizer (crates/lexi/src/tokenizer)
+
+A HuggingFace tokenizer's DATA in RON, so the agent tokenizes without the
+`tokenizers` crate — `cargo tree -p lexi` must keep showing ZERO ML deps.
+`lexi_bert` converts (`--example to_ron`), lexi reads.
+
+`distill::distill` cuts a general tokenizer to English and expands it back.
+Measured against TinyLlama's 32k over the corpus + the 123k-form lexicon:
+
+    dropped 52.9%   + 3,006 whole words   20,000 final   -9.0% tokens/sentence
+
+Four things are load-bearing:
+
+- **Evidence, not codepoint ranges.** A token survives by FIRING, and by firing
+  `min_occurrences` times — presence-only is filtering, not distilling, and it
+  starves the expansion of budget (1,476 words -> 3,006 when the threshold went
+  from 1 to 3).
+- **The floor guarantees encodability.** Every single character survives, and
+  under the `▁` convention the MARKED form is synthesized too even when the
+  source lacked it. Without that a dropped word cannot be spelled out and
+  becomes UNK. `anything_can_still_be_spelled_out_after_an_aggressive_cut`
+  pins it at `min_occurrences: 999`.
+- **`Encoding` makes `is_exact()` honest.** A borrowed vocabulary
+  APPROXIMATES its source model's BPE; a distilled one IS greedy longest-match
+  by definition. Same method, different truthful answer.
+- **Renumbering is dense and deterministic** (sorted, specials first). Only
+  safe because the output is for a model trained AGAINST it, never for the
+  source model.
+
+**The bug that made expansion look useless:** `encode` applied the `▁`
+word-start marker to every word EXCEPT the first, so a leading word could never
+match a `▁`-prefixed entry — "nations" fell back to `nat`+`ions` with `▁nations`
+sitting in the vocabulary. Fixing it took `enslaved` from 3 tokens to 1.
+
 ## The query language
 
 `src/query/` — one syntax over the engine's three surfaces, exposed as
