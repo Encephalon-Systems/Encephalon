@@ -3350,13 +3350,42 @@ impl Lexicon {
                         // the slot — keeps "they eats" rejected even in a Sg3 slot.
                         WordType::PronounSubj | WordType::PronounSg3 => {
                             let subj_lower = words[wi].to_lowercase();
-                            matches!(subj_lower.as_str(), "we" | "they" | "you")
+                            match subj_lower.as_str() {
+                                "we" | "they" | "you" => true,
+                                // Bare QUANTIFIER subjects arrive in this arm
+                                // because resolver rule 0e retags them
+                                // PronounSubj ("Both were executed", "Many
+                                // died"). That rule and this table were written
+                                // apart and disagreed, so every one of them was
+                                // judged third-singular: "Both were young."
+                                // rejected while "They were young." — the same
+                                // tags, slot for slot — passed. These four are
+                                // plural in every reading; the ambiguous ones
+                                // are handled below by refusing to judge.
+                                "both" | "many" | "several" | "few" => true,
+                                _ => false,
+                            }
                         }
                         // A proper noun is third-person singular (agrees like
                         // "he"/"she"): "King runs" ok, "King run"/"King are" out.
                         WordType::NounSg | WordType::ProperNoun => false,
                         _ => false,
                     });
+
+                    // Quantifiers that are number-AMBIGUOUS as bare subjects:
+                    // "All is well" and "All were freed" are both English, as
+                    // are "Most of it is gone" and "Most resumed". Guessing
+                    // either way turns one of them into a false reject, so
+                    // leave the subject UNJUDGED — `None` skips the agreement
+                    // block entirely, which is the honest verdict when neither
+                    // reading is an error.
+                    if matches!(slots[si].word_type,
+                        WordType::PronounSubj | WordType::PronounSg3)
+                        && matches!(words[wi].to_lowercase().as_str(),
+                            "all" | "most" | "some" | "none" | "any" | "more")
+                    {
+                        subject_is_plural = None;
+                    }
 
                     // Compound subject: two noun phrases joined by "and" before the
                     // verb are plural ("the boy and the girl eat"). Scan forward from
@@ -3786,18 +3815,32 @@ impl Lexicon {
         }
     }
 
+    /// Does a numeral agree in number with the noun it counts? "one case" and
+    /// "three cases" hold; "one cases" and "three case" do not.
+    ///
+    /// A numeral this function cannot READ is unjudged, not wrong. That is the
+    /// whole of the second `unwrap_or`, and it used to say `false`: since
+    /// `parse_number_value` only knows spelled-out cardinals, every DIGIT and
+    /// every Roman numeral standing before a noun was reported as a disagreement
+    /// and hard-rejected the sentence. "He won 14 of the 19 cases." died here,
+    /// with no issue reported, while "He won 14 of the cases." passed — the
+    /// numeral was the only difference.
+    ///
+    /// Digits are deliberately NOT taught to the parser instead. A four-digit
+    /// numeral before a noun is usually a year, and a year is a modifier rather
+    /// than a count: reading "the 1935 revision" as 1935 revisions would trade
+    /// this false reject for a new one. Unjudged is the honest verdict, and it
+    /// leaves the check exactly as strong as it was for the words it can read.
     pub fn check_number_agreement(&self, number_word: &str, _noun_word: &str, noun_type: &WordType) -> bool {
         use crate::lexicon::numbers::parse_number_value;
-        
-        let value = parse_number_value(number_word);
-        
+
+        let Some(value) = parse_number_value(number_word) else {
+            return true;
+        };
+
         match noun_type {
-            WordType::NounSg => {
-                value.map(|v| v == 1).unwrap_or(false)
-            }
-            WordType::NounPl => {
-                value.map(|v| v != 1).unwrap_or(false)
-            }
+            WordType::NounSg => value == 1,
+            WordType::NounPl => value != 1,
             _ => true,
         }
     }

@@ -96,6 +96,20 @@ const MUST_REJECT: &[(&str, &str)] = &[
     // would have made every one of these grammatical too. Caught by a negative
     // probe run against a stubbed-out wave BEFORE the patterns were committed,
     // which is the only way to tell a new leak from an old one.
+    // Bare QUANTIFIER subjects. Resolver rule 0e retags these PronounSubj, but
+    // the agreement table only knew we/they/you, so every one of them was
+    // judged third-singular and "Both were young." rejected with the same tags
+    // as "They were young.". Teaching the table both/many/several/few fixed the
+    // false reject AND bought this precision: the disagreeing form must now
+    // reject, where before neither direction was judged.
+    ("Both was young.", "quantifier-subject-agreement"),
+    ("Many was young.", "quantifier-subject-agreement"),
+    ("Several was executed during the purge.", "quantifier-subject-agreement"),
+    // Numeral-noun agreement survives the loosening that let DIGITS through.
+    // `check_number_agreement` now treats a numeral it cannot read as unjudged
+    // rather than wrong — but a numeral it CAN read is still enforced.
+    ("He won one cases.", "numeral-noun-agreement"),
+    ("He won three case.", "numeral-noun-agreement"),
     ("Do you know what my name are?", "embedded-copula-agreement"),
     ("Do you know what he are?", "embedded-copula-agreement"),
     ("Did you know where they is?", "embedded-copula-agreement"),
@@ -314,6 +328,32 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     // survive, or the check has simply learned to refuse embedded copulas.
     ("Do you know what he is?", "embedded-copula-agreement-control"),
     ("Did you know where they were?", "embedded-copula-agreement-control"),
+    // Harvested from logs/2026-03-08_August.md — see patterns/log_august.rs and
+    // examples/probe_log_august.rs. Each was paired with a control differing in
+    // one slot that already validated, which is what identified it as a missing
+    // pattern rather than a mis-tagged word.
+    ("Did he go to the store?", "do-support-question-complement"),
+    ("Did you ever think about that?", "do-support-question-mid-adverb"),
+    ("When did Martin Luther King die?", "wh-do-question-proper-noun-subject"),
+    ("He has numerous connections.", "adjective-bare-plural-object"),
+    ("Let us keep the issues where they are.", "let-us-hortative-complement"),
+    ("Secondly, let us keep the issues where they are.", "let-us-fronted-adverb"),
+    (
+        "Rodenberg was never publicly confronted by medical associations.",
+        "proper-noun-passive-two-adverbs",
+    ),
+    // Controls for the bare-quantifier agreement fix, from both sides: the
+    // plural quantifiers now agree, and the AMBIGUOUS ones ("All is well" /
+    // "All were freed") are left unjudged rather than forced either way, so
+    // both readings must survive.
+    ("Both were young.", "quantifier-subject-agreement-control"),
+    ("Both were executed during the purge.", "quantifier-subject-agreement-control"),
+    ("All is well.", "ambiguous-quantifier-unjudged"),
+    ("All were freed.", "ambiguous-quantifier-unjudged"),
+    // The numeral loosening. A DIGIT before a noun used to be reported as a
+    // number-agreement failure, because the parser only reads spelled-out
+    // cardinals and "cannot read" was returned as "disagrees".
+    ("He won 14 of the 19 cases.", "digit-numeral-unjudged"),
     // Patterns recovered from the reject log; see probe_logs.rs.
     ("What does it take now?", "wh-do-question-adverb-tail"),
     ("Don't you want to see?", "negated-inverted-question-infinitive"),

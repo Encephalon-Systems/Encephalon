@@ -388,6 +388,65 @@ RESOLUTION bug, and per the note under prose_scan, authoring patterns for both
 tags would paper over it. The pairing is printed at the end of
 `probe_embedded_wh.rs`.
 
+## The August log wave (patterns/log_august.rs)
+
+902 rejected rows from `logs/2026-03-08_August.md`. The lesson of this one is
+the TRIAGE, not the patterns.
+
+**Triage before authoring.** `examples/probe_log_triage.rs` sorts a log's
+INVALID rows by what would have to change — UNKNOWN (vocabulary), ISSUE (a
+reject check fired and named a reason), FRAGMENT (a heading, which SHOULD
+reject), NOMATCH (all words known, no check objected, nothing matched) — then
+groups NOMATCH by TAG SEQUENCE so a shape occurring twenty times reads as one
+job. For this log: **0 UNKNOWN**, 153 FRAGMENT, 15 ISSUE, 412 NOMATCH.
+Vocabulary was not the blocker at all. Cap the sentence length: validating
+60-word narrative prose 900 times dominates the runtime and answers a different
+question.
+
+**A recurring tag sequence is NOT a diagnosis.** It is equally consistent with a
+missing pattern and with a mis-read word, and `probe_log_august.rs` separates
+them by pairing every case with a control differing in ONE slot:
+
+    "He has many connections."      ok  |  "He has numerous connections."    no
+    "When did he die?"              ok  |  "When did Martin Luther King die?" no
+    "He won some of the cases."     ok  |  "He won 14 of the 19 cases."       no
+    "They were young."              ok  |  "Both were young."                 no
+
+Its `Case` tuple carries a fourth field naming the word a sentence MIS-TAGS, so
+the probe reports "N pattern gaps · N tagging bugs" rather than one undivided
+failure count. Final state: **0 pattern gaps, 0 leaks, 21 tagging bugs** — the
+residual from this log is entirely RESOLUTION, listed at the end of the probe
+(`Still`→Adverb, `poor`→NounSg, `kind`→Adjective, `Louise`→VerbBase,
+`behind bars`→Adverb+VerbSg, title-case `Born`→ProperNoun, …). Do not author
+patterns over those; a later tagger fix would break them.
+
++391 patterns for the families whose tags were RIGHT: do-support questions with
+any subject and complement (the engine had only the wh + do + PRONOUN case, so
+"Did he go to the store?" and "When did Martin Luther King die?" both failed),
+adjective-modified bare plural objects, let-us hortatives with a complement,
+proper-noun-subject passives with stacked adverbs, and partitive numerals.
+
+Two of the log's rejects were not patterns at all, and both were the same shape
+as the embedded-wh finding — two pieces of the engine written apart and
+disagreeing:
+
+- **Bare quantifier subjects.** Resolver rule 0-e retags `both`/`many`/`most`/…
+  to PronounSubj before a finite verb, but the agreement table only knew
+  `we`/`they`/`you`, so all of them were judged third-singular and
+  "Both were young." rejected with tags identical to "They were young.".
+  `both`/`many`/`several`/`few` are now plural — which also buys precision, as
+  "Both was young." now rejects where neither direction was judged before.
+  `all`/`most`/`some`/`none`/`any`/`more` are left **unjudged** (`None`), because
+  "All is well" and "All were freed" are both English and guessing either way
+  manufactures a false reject.
+- **`check_number_agreement` reported "cannot read" as "disagrees".**
+  `parse_number_value` knows only spelled-out cardinals, so every DIGIT and
+  Roman numeral before a noun hard-rejected its sentence with no issue reported.
+  An unreadable numeral is now unjudged. Digits are deliberately NOT taught to
+  the parser instead: a four-digit numeral before a noun is usually a YEAR, a
+  modifier rather than a count, and reading "the 1935 revision" as 1935
+  revisions would just trade one false reject for another.
+
 ## The tokenizer (crates/lexi/src/tokenizer)
 
 A HuggingFace tokenizer's DATA in RON, so the agent tokenizes without the
@@ -568,7 +627,13 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2447 valid, 798 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2454 valid, 791 rejected.
+(Was 2447/798, +7 from the August log wave. Almost none of that is the 391 new
+patterns: the movers are the two AGREEMENT fixes shipped beside them — an
+unreadable numeral is no longer reported as a disagreement, and bare quantifier
+subjects are no longer all third-singular. Both were silent hard rejects with
+no issue attached, which is why no amount of pattern authoring had found them.
+The rule holds: when the corpus number is the goal, fix resolution.)
 (Was 2446/799, +1 from the embedded-wh wave — 144 patterns for one corpus
 sentence, which is the expected ratio: the wave was aimed at questions a chat
 produces, and this corpus is proper-noun-heavy narrative prose. Judge a wave by
