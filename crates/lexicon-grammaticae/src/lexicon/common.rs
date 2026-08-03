@@ -133,6 +133,19 @@ pub fn load_common(lexicon: &mut Lexicon) {
         lexicon.add_word(det, WordType::Determiner);
     }
 
+    // "another" and "other" were absent from the lexicon ENTIRELY — not
+    // mis-registered, UNKNOWN — so `get_type_dynamic` fell through to
+    // `detect_noun_form` and read both as NounSg. Every "another race" and
+    // "the other company" in the corpus therefore resolved with a bare noun
+    // where its determiner belongs, and no rule could recover: the noun reading
+    // was the only reading there was. Found by examples/probe_log_tagging.rs,
+    // whose control ("Another race came by.") failed too — which is what
+    // separates a missing WORD from a disambiguation bug.
+    lexicon.add_word("another", WordType::Determiner);
+    lexicon.add_word("other", WordType::Adjective);
+    // "the others left" — the pronominal/nominal use keeps its noun reading.
+    lexicon.add_word("other", WordType::NounSg);
+
     // =====================================================
     // MODAL AUXILIARIES
     // =====================================================
@@ -182,6 +195,13 @@ pub fn load_common(lexicon: &mut Lexicon) {
     for adj in adjectives {
         lexicon.add_word(adj, WordType::Adjective);
     }
+
+    // "a KIND of thing". `kind` carried three Adjective registrations and no
+    // noun reading at all, so the head of "a kind of X" could not be tagged as
+    // one. Registered AFTER the adjective loop deliberately: `get_type_dynamic`
+    // returns the FIRST type, so this adds the reading without displacing "a
+    // kind person". Resolver rule 0-kind picks it when an "of" follows.
+    lexicon.add_word("kind", WordType::NounSg);
 
     // =====================================================
     // CONJUNCTIONS

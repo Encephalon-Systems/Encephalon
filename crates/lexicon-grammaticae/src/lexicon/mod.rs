@@ -662,22 +662,79 @@ impl Lexicon {
                     tags[i] = WordType::ProperNoun;
                 }
             }
+            // Surnames are ordinary words far more often than `content` allows
+            // for. "William STILL" and "Louise LITTLE" are real people whose
+            // names tag Adverb and Determiner, so every name-run rule below
+            // skipped them. A capitalised token adjacent to a proper noun is
+            // part of the name whatever its part of speech — except a genuine
+            // function word, which never is.
+            let function_word = |w: &str| {
+                matches!(w, "the" | "a" | "an" | "and" | "or" | "but" | "of" | "in"
+                    | "on" | "at" | "to" | "for" | "with" | "by" | "from" | "as"
+                    | "is" | "was" | "were" | "are" | "be" | "been" | "that"
+                    | "this" | "these" | "those" | "not" | "no")
+            };
+            let name_content = |i: usize, tags: &[WordType]| {
+                content(&tags[i])
+                    || (matches!(tags[i], WordType::Adverb | WordType::Determiner
+                        | WordType::Preposition)
+                        && !function_word(&words[i]))
+            };
             for i in 1..words.len() {
                 if caps[i] == 1
-                    && content(&tags[i])
+                    && name_content(i, &tags)
                     && self.has_type(&words[i], &WordType::ProperNoun)
                 {
                     tags[i] = WordType::ProperNoun;
                 }
             }
             for i in 1..words.len() {
-                if caps[i] >= 1 && tags[i - 1] == WordType::ProperNoun && content(&tags[i]) {
+                if caps[i] >= 1 && tags[i - 1] == WordType::ProperNoun && name_content(i, &tags) {
                     tags[i] = WordType::ProperNoun;
                 }
             }
             for i in (0..words.len().saturating_sub(1)).rev() {
-                if caps[i] >= 1 && tags[i + 1] == WordType::ProperNoun && content(&tags[i]) {
+                if caps[i] >= 1 && tags[i + 1] == WordType::ProperNoun && name_content(i, &tags) {
                     tags[i] = WordType::ProperNoun;
+                }
+            }
+            // A capitalised RUN opening the sentence, followed by a finite verb.
+            //
+            // The adjacency rules above are seeded by a token that is ALREADY a
+            // proper noun, so a full name of two ordinary words seeds nothing:
+            // in "Louise Little was born in Grenada." `louise` is verb-primary
+            // and `little` determiner-primary, each waiting for the other — the
+            // same mutual block as `behind bars`. Position 0's capital carries
+            // no information on its own (every sentence has one), but a RUN of
+            // them followed by the clause's finite verb is a subject name
+            // phrase and nothing else. A leading article is dropped first, so
+            // "The Great Depression began." does not make `the` a name.
+            let mut start = 0;
+            if caps.first() == Some(&1) && matches!(tags.first(), Some(WordType::Determiner)) {
+                start = 1;
+            }
+            // Every token in the run must be name-eligible. Testing only for
+            // "capitalised and not a function word" was not enough: "If I were
+            // you…" opens with a capitalised conjunction and the pronoun "I",
+            // which is capitalised in every sentence of English, so the rule
+            // promoted both and destroyed the clause. `name_content` admits
+            // content words and non-function adverbs/determiners/prepositions,
+            // and excludes conjunctions, pronouns and question words outright.
+            let mut end = start;
+            while end < words.len()
+                && caps[end] >= 1
+                && !function_word(&words[end])
+                && name_content(end, &tags)
+            {
+                end += 1;
+            }
+            let finite = |t: &WordType| {
+                matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
+                    | WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary)
+            };
+            if end - start >= 2 && tags.get(end).is_some_and(finite) {
+                for t in tags.iter_mut().take(end).skip(start) {
+                    *t = WordType::ProperNoun;
                 }
             }
             // Coordination carries proper-noun-hood ACROSS the conjunction. The
@@ -1765,13 +1822,116 @@ impl Lexicon {
         const QUANTIFIERS: [&str; 10] =
             ["both", "all", "many", "most", "some", "several", "few", "each",
              "none", "neither"];
+        // The prior-tag test includes Adverb because "most" and "all" are
+        // ADVERB-primary ("most beautiful", "all alone"), so the two commonest
+        // members of this very list never reached the rule: "Most resumed their
+        // careers." left `most` an adverb, which in turn let the attributive-
+        // participle rule read `resumed` as an adjective and the sentence had no
+        // verb at all. A quantifier before a finite verb is the subject
+        // whichever of the three tags it happens to carry.
         if words.len() >= 2
             && QUANTIFIERS.contains(&words[0].as_str())
-            && matches!(tags[0], WordType::Determiner | WordType::Adjective)
-            && matches!(tags[1], WordType::VerbBe | WordType::VerbPast
-                | WordType::VerbSg | WordType::VerbPl | WordType::Auxiliary)
+            && matches!(tags[0], WordType::Determiner | WordType::Adjective | WordType::Adverb)
         {
-            tags[0] = WordType::PronounSubj;
+            // The follower may already carry its finite reading, or it may have
+            // been read as an attributive ADJECTIVE — which is what happens to a
+            // participle when the quantifier before it is still an adverb:
+            // "Most resumed their careers." arrives as [Adverb, Adjective, Det,
+            // NounPl], with no verb anywhere. Neither error moves alone, so the
+            // pair is settled together, exactly as `behind bars` is above.
+            let follower_is_finite = matches!(tags[1], WordType::VerbBe | WordType::VerbPast
+                | WordType::VerbSg | WordType::VerbPl | WordType::Auxiliary);
+            let follower_is_stranded_verb = tags[1] == WordType::Adjective
+                && can_be_verb(&words[1])
+                && !tags.iter().any(is_finite);
+            if follower_is_finite {
+                tags[0] = WordType::PronounSubj;
+            } else if follower_is_stranded_verb {
+                tags[0] = WordType::PronounSubj;
+                tags[1] = self
+                    .words
+                    .get(&words[1])
+                    .and_then(|ts| ts.iter().find(|t| is_main_verb_tag(t)).cloned())
+                    .unwrap_or_else(|| verb_form(&words[1]));
+            }
+        }
+
+        // 0-kind. "a KIND of thing". `kind` is adjective-primary ("a kind
+        //    person"), so the head of the commonest partitive frame in English
+        //    tagged Adjective and the noun phrase had no head. An adjective
+        //    sandwiched between a determiner and "of" is that phrase's head
+        //    whenever it has a noun reading at all — an adjective cannot be the
+        //    complement of "of" there ("a kind of X", "a sort of X").
+        for i in 1..words.len().saturating_sub(1) {
+            if tags[i] == WordType::Adjective
+                && matches!(tags[i - 1], WordType::Determiner)
+                && words[i + 1] == "of"
+                && can_be_noun(&words[i])
+            {
+                tags[i] = noun_form(&words[i]);
+            }
+        }
+
+        // 0-nphead. A noun/verb HOMOGRAPH closing a noun phrase, where nothing
+        //    downstream can rescue it.
+        //
+        //    Verbs load before nouns, so `land`, `bars` and `counts` are all
+        //    verb-primary. Rule 1 below already demotes such a word after a
+        //    NOUN, and the clause rules demote it when a finite verb follows —
+        //    which is why "The land was green." resolves and
+        //    "I have seen the promised land." does not. The gap is the three
+        //    contexts where the homograph is the LAST word of its phrase:
+        //
+        //      Det + (Adjective | VerbPast) + homograph   "the promised land"
+        //      Number + homograph                         "all 15 counts"
+        //      Preposition + homograph                    "behind bars"
+        //
+        //    All three require a real finite verb to exist ELSEWHERE in the
+        //    sentence, so a genuine predicate is never demoted: without that
+        //    guard "The men counts." would quietly become a noun phrase instead
+        //    of the agreement error it is.
+        let has_other_finite = |tags: &[WordType], skip: usize| {
+            tags.iter().enumerate().any(|(k, t)| k != skip && is_finite(t))
+        };
+        for i in 1..words.len() {
+            if !is_main_verb_tag(&tags[i]) || !can_be_noun(&words[i]) {
+                continue;
+            }
+            let prev_licenses = match tags[i - 1] {
+                // "the promised land", "the whole thing"
+                WordType::Adjective | WordType::VerbPast if i >= 2 => {
+                    matches!(tags[i - 2], WordType::Determiner | WordType::Number)
+                }
+                // "15 counts", "three bars"
+                WordType::Number => true,
+                // "behind bars", "in counts". A preposition's object is a noun
+                // phrase by definition; nothing else can follow it here —
+                // EXCEPT after infinitival "to", where the next word is a bare
+                // verb. Without that exclusion "how to drive a car" and "so as
+                // to catch the train" both lost their infinitive.
+                WordType::Preposition if words[i - 1] != "to" => true,
+                // "BEHIND bars". The two errors block each other: `behind` is
+                // adverb-primary and the rule that would make it a preposition
+                // needs a noun phrase after it, while `bars` is verb-primary and
+                // needs a preposition before it. Neither moves alone, so the
+                // pair is retagged together — an adverb that HAS a preposition
+                // reading, directly before a noun/verb homograph, is heading a
+                // bare prepositional phrase.
+                WordType::Adverb
+                    if self.words.get(&words[i - 1]).is_some_and(|ts| {
+                        ts.iter().any(|t| *t == WordType::Preposition)
+                    }) =>
+                {
+                    true
+                }
+                _ => false,
+            };
+            if prev_licenses && has_other_finite(&tags, i) {
+                tags[i] = noun_form(&words[i]);
+                if tags[i - 1] == WordType::Adverb {
+                    tags[i - 1] = WordType::Preposition;
+                }
+            }
         }
 
         // 1. Compound-noun head demotion. A verb-tagged homograph sitting directly
@@ -2173,25 +2333,46 @@ impl Lexicon {
         //     follows a fronted wh-word ("Why do dogs bark?", "Where does she
         //     work?").
         let is_do_op = |w: &str| matches!(w, "do" | "does" | "did");
-        let do_op_pos = if words.first().map_or(false, |w| is_do_op(w)) {
-            Some(0)
-        } else if words.len() > 1
-            && tags[0] == WordType::QuestionWord
-            && is_do_op(&words[1])
-        {
-            Some(1)
-        } else {
-            None
+        // The operator opens the clause, but a fronted ADVERB may precede the
+        // wh-word ("Now, what does this mean?", "So why did he leave?"): the
+        // old test looked only at positions 0 and 1, so one leading adverb was
+        // enough to lose the whole rule. Skip any leading adverbs, then an
+        // optional wh-word, and require the operator immediately after.
+        let do_op_pos = {
+            let mut k = 0;
+            while k < words.len() && tags[k] == WordType::Adverb {
+                k += 1;
+            }
+            if k < words.len() && tags[k] == WordType::QuestionWord {
+                k += 1;
+            }
+            (k < words.len() && is_do_op(&words[k])).then_some(k)
         };
         if let Some(op) = do_op_pos {
             // Look for the subject after the operator so a noun inside a fronted
-            // wh-phrase can't be mistaken for it.
-            if let Some(rel) = tags[(op + 1)..].iter().position(|t| is_subject(t)) {
+            // wh-phrase can't be mistaken for it. A DETERMINER counts as opening
+            // one: "What does THIS mean?" and "What does THE MAN take?" are the
+            // same construction as "What does IT take?", and rule 2a-do above
+            // already treats a determiner that way.
+            let opens_subject = |t: &WordType| {
+                is_subject(t) || matches!(t, WordType::Determiner | WordType::ProperNoun)
+            };
+            if let Some(rel) = tags[(op + 1)..].iter().position(opens_subject) {
                 let subj = op + 1 + rel;
                 let has_main_verb_after = tags[(subj + 1)..].iter().any(|t| is_main_verb_tag(t));
                 if !has_main_verb_after {
                     for i in (subj + 1)..words.len() {
-                        if is_noun(&tags[i]) && can_be_verb(&words[i]) {
+                        // An ADJECTIVE-tagged homograph counts as well as a noun
+                        // one. `mean` and `kind` are adjective-primary, so
+                        // "What does this mean?" — about as ordinary a question
+                        // as English has — left the do-operator with no main
+                        // verb and was rejected. The rule already establishes
+                        // that a do-operator is present, that a subject follows
+                        // it, and that no verb follows the subject; nothing but
+                        // the verb reading can be right after that.
+                        let promotable = (is_noun(&tags[i]) || tags[i] == WordType::Adjective)
+                            && can_be_verb(&words[i]);
+                        if promotable {
                             tags[i] = verb_form(&words[i]);
                             break;
                         }
@@ -2786,6 +2967,40 @@ impl Lexicon {
                 if types.iter().any(|t| *t == WordType::VerbIng) {
                     return WordType::VerbIng;
                 }
+                // A MODIFIER, not the head. When the next word continues a noun
+                // phrase this word sits inside that phrase — "are poor PEOPLE",
+                // "are some practical THINGS", "is all this whole THING" — and
+                // taking its noun reading below made it the head, stranding the
+                // real one. The predicate-adjective rule above declines for
+                // precisely this shape (its `next_starts_np` guard), so without
+                // this the two rules between them returned a noun every time,
+                // and "We are poor people." resolved with no head at all.
+                //
+                // Determiner is preferred over Adjective because the words this
+                // reaches are mostly quantifiers ("some", "all"), whose noun
+                // reading is the rarer one.
+                let next_continues_np = next_word.map_or(false, |nw| {
+                    self.has_type(nw, &WordType::Determiner)
+                        || self.has_type(nw, &WordType::Adjective)
+                        || self.has_type(nw, &WordType::NounSg)
+                        || self.has_type(nw, &WordType::NounPl)
+                        || matches!(self.get_type_dynamic(nw),
+                            WordType::NounSg | WordType::NounPl)
+                });
+                // A DEGREE adverb is excluded: "is very big" has an adjective
+                // after the copula too, but `very` modifies it rather than the
+                // noun, and taking its marginal adjective reading cost the
+                // generated corpus six patterns ("the boy will be very big").
+                // The same primary-is-adverb guard the determiner rule uses.
+                let degree_adverb = matches!(self.get_type_dynamic(word), WordType::Adverb);
+                if next_continues_np && !degree_adverb {
+                    if types.iter().any(|t| *t == WordType::Determiner) {
+                        return WordType::Determiner;
+                    }
+                    if types.iter().any(|t| *t == WordType::Adjective) {
+                        return WordType::Adjective;
+                    }
+                }
                 // Predicative: prefer NounSg or Adjective over bare verb forms.
                 if has_noun {
                     if let Some(nt) = types.iter()
@@ -3363,6 +3578,11 @@ impl Lexicon {
                                 // plural in every reading; the ambiguous ones
                                 // are handled below by refusing to judge.
                                 "both" | "many" | "several" | "few" => true,
+                                // Plural DEMONSTRATIVES reach this arm the same
+                                // way, as the subject of "These are good." —
+                                // and were third-singular for the same reason,
+                                // so "These is good." was never judged either.
+                                "these" | "those" => true,
                                 _ => false,
                             }
                         }

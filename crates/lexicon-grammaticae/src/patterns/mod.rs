@@ -166,6 +166,7 @@ mod verb_that_clause_expanded;
 mod embedded_wh_expanded;
 mod embedded_wh_crossed;
 mod log_august;
+mod log_august2;
 mod due_owing_to;
 mod temporal_nominal_relative;
 mod now_that_clause;
@@ -440,6 +441,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     embedded_wh_expanded::load(lexicon);
     embedded_wh_crossed::load(lexicon);
     log_august::load(lexicon);
+    log_august2::load(lexicon);
     due_owing_to::load(lexicon);
     temporal_nominal_relative::load(lexicon);
     now_that_clause::load(lexicon);

@@ -997,3 +997,79 @@ fn an_age_noun_does_not_swallow_the_verb() {
         );
     }
 }
+
+/// The resolution bugs behind the August log's residual rejects
+/// (`examples/probe_log_tagging.rs` is the working battery).
+///
+/// These assert TAGS, not `is_valid`, because most of these sentences validate
+/// under either tagging once a pattern exists — an `is_valid` test here passes
+/// with every one of these fixes stubbed out and so tests nothing.
+#[test]
+fn august_log_resolution_fixes() {
+    let lexicon = build();
+    let tag_of = |s: &str, w: &str| -> WordType {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        let i = words
+            .iter()
+            .position(|x| x == w)
+            .unwrap_or_else(|| panic!("{w:?} not in {s:?} -> {words:?}"));
+        tags[i].clone()
+    };
+    // VerbBase and VerbPl are interchangeable in `slot_accepts`, so a test that
+    // distinguishes them reports a failure the engine cannot act on.
+    let is_base_verb = |t: &WordType| matches!(t, WordType::VerbBase | WordType::VerbPl);
+
+    // `another` and `other` were absent from the lexicon entirely, so
+    // `detect_noun_form` read both as nouns wherever they appeared.
+    assert_eq!(tag_of("Finally a man of another race came by.", "another"), WordType::Determiner);
+    assert_eq!(tag_of("Another race came by.", "another"), WordType::Determiner);
+    assert_eq!(tag_of("And what is the other bread company?", "other"), WordType::Adjective);
+
+    // A modifier after a copula is not the head of the phrase it modifies.
+    // "are poor PEOPLE" — taking the noun reading of `poor` stranded `people`.
+    assert_eq!(tag_of("Now we are poor people.", "poor"), WordType::Adjective);
+    assert_eq!(tag_of("These are some practical things.", "some"), WordType::Determiner);
+    assert_eq!(tag_of("That is all this whole thing is about.", "all"), WordType::Determiner);
+    // The degree-adverb exclusion that guards it: `very` has a marginal
+    // adjective reading and must keep its adverb one.
+    assert_eq!(tag_of("The boy will be very big.", "very"), WordType::Adverb);
+
+    // A noun/verb homograph closing a noun phrase. Verbs load first, so all
+    // three of these are verb-primary.
+    assert_eq!(tag_of("And I have seen the promised land.", "land"), WordType::NounSg);
+    assert_eq!(tag_of("He was convicted on all 15 counts.", "counts"), WordType::NounPl);
+    assert_eq!(tag_of("He died behind bars in 2001.", "bars"), WordType::NounPl);
+    // ...and the preposition that was blocked by it, retagged in the same pass.
+    assert_eq!(tag_of("He died behind bars in 2001.", "behind"), WordType::Preposition);
+    // The infinitival-"to" exclusion. Without it every "to <verb>" became a
+    // prepositional object and the infinitive was lost.
+    assert!(is_base_verb(&tag_of("He learned how to drive a car.", "drive")));
+
+    // "a KIND of thing" — `kind` had no noun reading at all.
+    assert_eq!(tag_of("Let us develop a kind of dangerous unselfishness.", "kind"), WordType::NounSg);
+    assert_eq!(tag_of("The kind person helped.", "kind"), WordType::Adjective);
+
+    // A bare quantifier subject, where the quantifier is adverb-primary and its
+    // verb was read as an attributive participle. Neither moved alone.
+    assert_eq!(tag_of("Most resumed their careers.", "most"), WordType::PronounSubj);
+    assert_eq!(tag_of("Most resumed their careers.", "resumed"), WordType::VerbPast);
+
+    // A do-operator behind a fronted adverb, with a determiner subject: the
+    // clause's only main verb is the last word, and it is adjective-primary.
+    assert!(is_base_verb(&tag_of("Now, what does all of this mean?", "mean")));
+    assert!(is_base_verb(&tag_of("What does this mean?", "mean")));
+
+    // Name runs whose parts are ordinary words. `still` is adverb-primary,
+    // `little` determiner-primary, `louise` verb-primary.
+    assert_eq!(tag_of("Who was William Still?", "still"), WordType::ProperNoun);
+    for w in ["louise", "little"] {
+        assert_eq!(tag_of("Louise Little was born in Grenada.", w), WordType::ProperNoun, "{w}");
+    }
+    // The guards on the sentence-initial name run: a capitalised CONJUNCTION
+    // and the always-capitalised pronoun "I" must never join one, and a leading
+    // article is not part of the name.
+    let (_, tags) = resolve_like_validator(&lexicon, "If I were you I would leave.");
+    assert_eq!(tags[0], WordType::Conjunction, "leading 'if' joined a name run");
+    assert_eq!(tags[1], WordType::PronounSubj, "'I' joined a name run");
+    assert_eq!(tag_of("The Great Depression began.", "the"), WordType::Determiner);
+}

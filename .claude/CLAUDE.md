@@ -330,6 +330,64 @@ phrase has no operator character to gate on), and an `" if "` split in
 The probe's second table is the useful one: for each phrasing, COMPUTED /
 grounded / model. 24/24 route correctly and symmetrically.
 
+### The resolution pass that followed (the important half)
+
+The wave above left 21 mis-tagged words, and fixing them moved the corpus
+**+38** — more than any pattern work ever has. `examples/probe_log_tagging.rs`
+is the battery; it asserts TAGS, never `is_valid`, and pairs each case with a
+control that already tags the word right, which is what separates a missing WORD
+from a disambiguation bug. Six causes:
+
+- **`another` and `other` were not in the lexicon at ALL.** Not mis-registered —
+  absent, so `detect_noun_form` read both as nouns everywhere they appeared.
+  Their controls failed too, which is the signature of a vocabulary gap. Two of
+  the commonest determiners in English.
+- **A modifier after a copula was taken as the head.** The predicate-adjective
+  rule declines when a noun phrase follows (`next_starts_np`), and the
+  VerbBe-predicative rule then returned the word's noun reading — so
+  "We are poor people." made `poor` the head and stranded `people`. Fixed in the
+  second rule, guarded by a degree-adverb exclusion ("is VERY big" cost the
+  generated corpus six patterns before that guard went in).
+- **A noun/verb homograph closing a noun phrase.** Verbs load first, so `land`,
+  `bars`, `counts` are verb-primary; rule 1 demotes them after a NOUN and the
+  clause rules demote them before a finite verb, which left three contexts open:
+  `Det + (Adj|VerbPast) + X`, `Number + X`, `Preposition + X`. All three require
+  a finite verb elsewhere, so a real predicate is never demoted — and
+  infinitival `to` is excluded, or "how to drive a car" loses its infinitive.
+- **Two errors blocking each other**, three times over. `behind bars`: `behind`
+  is adverb-primary and needs a noun phrase to become a preposition, while
+  `bars` is verb-primary and needs a preposition to become a noun. Likewise
+  `Most resumed` (quantifier waiting on its verb, verb read as an attributive
+  participle) and `Louise Little` (each name waiting for the other to be a
+  proper noun). Each is fixed by retagging the PAIR together. Expect this shape:
+  it is the same one the embedded-wh and quantifier-agreement bugs had.
+- **Surnames that are ordinary words.** Every name-run rule gated on `content`,
+  which excludes Adverb and Determiner — so `William STILL` and `Louise LITTLE`
+  were skipped. Widened to non-function adverbs/determiners/prepositions, plus a
+  new rule for a capitalised RUN opening the sentence before a finite verb.
+  Its guards are load-bearing: "If I were you…" opens with a capitalised
+  conjunction and the always-capitalised pronoun `I`, and promoting those
+  destroyed the clause.
+- **A do-operator behind a fronted adverb.** The operator was only looked for at
+  positions 0 and 1, so one leading adverb lost the rule; and the subject search
+  did not accept a determiner. Both fixed, and rule 2b now promotes an
+  ADJECTIVE-primary main verb as well as a noun one — `mean` and `kind` are
+  adjective-primary, so "What does this mean?" had no verb at all.
+
+Then `patterns/log_august2.rs` (+152) for the shapes those fixes UNCOVERED:
+thirteen sentences whose tags were wrong became thirteen honest pattern gaps,
+and closing them needed a fronted-adverb/coordinator opener (both OPTIONAL
+slots, since they stack), a stranded phrasal particle, and the coordinated
+wh-passive that is the log's single commonest row. The battery ends at **0
+pattern gaps, 0 leaks, 4 tagging bugs** — the four left are title-case `Born`,
+`up` as a particle, `come` as a participle, and `it` after a stranded particle.
+
+Two patterns were DROPPED rather than kept unsatisfiable, and the reasons are
+worth knowing: a bare-determiner subject ("What do THESE mean?") cannot be
+instantiated because the generator fills a Determiner slot with "the"; and a
+plural inner NP in the "that is all X is about" cleft needs the plural be-form.
+Raising the ratchet's budget for either would have been the wrong trade.
+
 ### Found by talking to it (open)
 
 Real lexi_bert sessions surface engine false rejects that no synthetic battery
@@ -627,7 +685,12 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2454 valid, 791 rejected.
+Current: 3245/3995 sentences all-known (81%); of those 2492 valid, 753 rejected.
+(Was 2454/791, **+38** from the August RESOLUTION pass — the largest move in the
+project's history, larger than the original +30 tagger wave. +31 of it landed
+before a single new pattern was written. Fifteen mis-tagged words, listed under
+"The August log wave" below; the remaining +7 came from the shapes those fixes
+UNCOVERED, which could not be authored while the tags were wrong.)
 (Was 2447/798, +7 from the August log wave. Almost none of that is the 391 new
 patterns: the movers are the two AGREEMENT fixes shipped beside them — an
 unreadable numeral is no longer reported as a disagreement, and bare quantifier

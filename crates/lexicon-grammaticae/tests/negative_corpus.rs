@@ -105,6 +105,10 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("Both was young.", "quantifier-subject-agreement"),
     ("Many was young.", "quantifier-subject-agreement"),
     ("Several was executed during the purge.", "quantifier-subject-agreement"),
+    // Plural DEMONSTRATIVES reach the same arm of the agreement table as bare
+    // quantifiers, and were third-singular for the same reason.
+    ("These is some practical things.", "demonstrative-subject-agreement"),
+    ("Those was young.", "demonstrative-subject-agreement"),
     // Numeral-noun agreement survives the loosening that let DIGITS through.
     // `check_number_agreement` now treats a numeral it cannot read as unjudged
     // rather than wrong — but a numeral it CAN read is still enforced.
@@ -354,6 +358,31 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     // number-agreement failure, because the parser only reads spelled-out
     // cardinals and "cannot read" was returned as "disagrees".
     ("He won 14 of the 19 cases.", "digit-numeral-unjudged"),
+    // The August RESOLUTION fixes, from the accept side. Each of these was a
+    // false reject caused by one word being read as the wrong part of speech;
+    // `august_log_resolution_fixes` in tests/validator_constraints.rs asserts
+    // the TAGS, and these assert that the sentences now get through.
+    ("Another race came by.", "another-is-a-determiner"),
+    ("The other company failed.", "other-is-a-modifier"),
+    ("Now we are poor people.", "modifier-after-a-copula"),
+    ("And I have seen the promised land.", "noun-verb-homograph-closing-an-np"),
+    ("He died behind bars in 2001.", "bare-pp-object"),
+    ("Most resumed their careers.", "adverb-primary-quantifier-subject"),
+    ("What does this mean?", "do-support-with-a-determiner-subject"),
+    ("Louise Little was born in Grenada.", "sentence-initial-name-run"),
+    ("Who was William Still?", "surname-that-is-an-ordinary-word"),
+    ("Let us develop a kind of dangerous unselfishness.", "kind-of-partitive"),
+    ("And what is the other bread company?", "sentence-initial-coordinator"),
+    ("Finally a man of another race came by.", "fronted-adverb-plus-particle"),
+    ("When and where was David Walker born?", "coordinated-wh-passive"),
+    // Controls for the guards on those fixes — each is a sentence a nearby rule
+    // would have broken. "very" must stay an adverb, infinitival "to" must keep
+    // its verb, a capitalised conjunction and the pronoun "I" must never join a
+    // name run, and a leading article is not part of a name.
+    ("The boy will be very big.", "degree-adverb-control"),
+    ("He learned how to drive a car.", "infinitival-to-control"),
+    ("If I were you I would leave.", "name-run-excludes-function-words"),
+    ("The Great Depression began.", "name-run-drops-a-leading-article"),
     // Patterns recovered from the reject log; see probe_logs.rs.
     ("What does it take now?", "wh-do-question-adverb-tail"),
     ("Don't you want to see?", "negated-inverted-question-infinitive"),
