@@ -589,6 +589,16 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // ("We cannot turn back").
     heading_fragments::load(lexicon);
 
+    // Forty-odd modules author patterns as nested loops over overlapping
+    // tables, and nothing ever checked. One sweep at the end, where every
+    // module has had its say and `fix_conditional_patterns` has finished
+    // rewriting purposes in place, removes every shape a matcher could never
+    // have reached. See `Lexicon::dedup_patterns`.
+    let dropped = lexicon.dedup_patterns();
+    if dropped > 0 {
+        println!("   ✓ Dropped {dropped} duplicate pattern(s)");
+    }
+
     println!("✓ Loaded {} patterns", lexicon.patterns.len());
 }
 

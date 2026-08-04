@@ -730,7 +730,12 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3245/3995 sentences all-known (81%); of those 2492 valid, 753 rejected.
+Current: 3244/3994 sentences all-known (81%); of those 2491 valid, 753 rejected.
+(Was 3245/3995 and 2492. The candidate count is computed BEFORE any matching,
+so a change there can only be segmentation: the merged abbreviation list joined
+two sentences into one that still validates. Rejects flat at 753 — pattern
+DEDUPLICATION, which removed 19% of the set, changed no verdict at all, which
+is what "provably unreachable" should look like from the outside.)
 (Was 2454/791, **+38** from the August RESOLUTION pass — the largest move in the
 project's history, larger than the original +30 tagger wave. +31 of it landed
 before a single new pattern was written. Fifteen mis-tagged words, listed under
@@ -783,6 +788,41 @@ Pattern COUNT does not move this: the 16th wave added 20,411 patterns
 Systematic waves cover synthetic clause shapes; the residual corpus rejects are
 long, messy, proper-noun-heavy prose. Treat a rising pattern count as coverage
 of grammar SPACE, not of this corpus.
+
+## Pattern deduplication
+
+`Lexicon::dedup_patterns`, run once at the end of `init_patterns`, drops every
+pattern whose (slots, purpose, category) another already has. **It removed
+24,388 — 19% of the set** (128,553 -> 104,165), changed no verdict anywhere,
+and made matching **27% faster** (282.5 -> 206.5 us/sentence in
+`examples/bench_match.rs`). Matching takes the FIRST pattern whose slots fit, so
+a same-shaped second one is unreachable by construction; all it ever did was
+cost a scan slot on every sentence that does NOT match.
+
+Three things to know:
+
+- **A sweep, not a door check.** A `HashSet` kept on the Lexicon would outlive
+  the load and cost more than it saved — one heap-allocated shape per SURVIVING
+  pattern against one `Pattern` per dropped one. Measured: peak RSS is flat
+  either way (peak happens mid-load), and the sweep costs ~40ms.
+- **Insertion-time checking would have missed ten of them.**
+  `complex::fix_conditional_patterns` rewrites `purpose` IN PLACE after
+  everything is loaded, so two patterns distinct when inserted became identical
+  afterwards. Anything that edits `patterns` after the sweep must call
+  `dedup_patterns` again; `invalidate_pattern_index` exists for the same reason,
+  since `ensure_index` keys on LENGTH and cannot see an in-place edit.
+- `tests/new_patterns.rs::no_two_patterns_share_a_shape` holds the line, and
+  names the offending pair when it fires.
+
+**How much more is there?** `examples/probe_pattern_earning.rs` attributes every
+corpus match to its authoring module and reports what each module SOLELY covers.
+The systematic waves are almost all unearned on real prose: `cf7` is 59,337
+patterns and matched 8 sentences in 1,500 (3 solely), while `cf6`/`cf3`/`cf4`/
+`cf5`/`cfx`/`clx`/`mc`/`ecf` — 38,737 patterns between them — matched NOTHING.
+That is evidence about this corpus, not proof about English, and the
+generated-corpus ratchet is what speaks for shapes the corpus lacks. Removing
+them is a judgement call about scope, not a free win like the duplicates, so it
+is recorded here rather than done.
 By contrast the TAGGER fixes moved it +30 (2400 -> 2430): the 0-prep retag
 (beside/behind/inside/... resolved Adverb before a noun phrase) gave +27, and
 0-prep-v (near took a VerbBase primary because verbs load first) gave +3. When

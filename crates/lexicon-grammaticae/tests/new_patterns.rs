@@ -1211,3 +1211,50 @@ fn possessive_subjects_take_a_proper_noun_predicate() {
         );
     }
 }
+
+/// No two patterns may share a shape.
+///
+/// Matching takes the FIRST pattern whose slots fit, so a second pattern with
+/// the same slot sequence, purpose and category is unreachable — it can never
+/// change a verdict, and it costs a scan slot on every sentence that does not
+/// match. Forty-odd modules author patterns as nested loops over overlapping
+/// tables and nothing checked, so **19% of the set was duplicates**: 24,388
+/// patterns. `Lexicon::dedup_patterns` sweeps them at the end of
+/// `init_patterns`; this holds the line.
+///
+/// If this fires, do NOT relax it — a new module has started authoring shapes
+/// another already had, and the sweep should have caught it. That means
+/// something now edits patterns after the sweep runs.
+#[test]
+fn no_two_patterns_share_a_shape() {
+    use std::collections::HashMap;
+
+    let lexicon = build();
+    let mut seen: HashMap<String, &str> = HashMap::new();
+    let mut clashes: Vec<(&str, &str)> = Vec::new();
+    for p in &lexicon.patterns {
+        // The matcher's identity for a pattern: slots (type + optionality +
+        // sub-category), purpose, category. The NAME is deliberately excluded.
+        let key = format!(
+            "{:?}|{:?}|{:?}",
+            p.slots
+                .iter()
+                .map(|s| (&s.word_type, s.optional, &s.sub))
+                .collect::<Vec<_>>(),
+            p.purpose,
+            p.category
+        );
+        match seen.get(&key) {
+            Some(first) => clashes.push((p.name.as_str(), first)),
+            None => {
+                seen.insert(key, p.name.as_str());
+            }
+        }
+    }
+    assert!(
+        clashes.is_empty(),
+        "{} unreachable duplicate pattern(s); first few: {:?}",
+        clashes.len(),
+        &clashes[..clashes.len().min(5)]
+    );
+}

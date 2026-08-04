@@ -377,13 +377,48 @@ impl Default for PatternIndex {
     }
 }
 
-#[derive(Debug, Clone)]  // Added Clone derive
+/// What the matcher actually keys a pattern on: the slot sequence, its purpose,
+/// and its category. The NAME is not part of it — two patterns with this same
+/// triple are the same pattern as far as matching is concerned, however
+/// differently they are named.
+type PatternShape = (Vec<(WordType, bool, Option<Category>)>, PatternPurpose, Option<Category>);
+
+fn pattern_shape(p: &Pattern) -> PatternShape {
+    (
+        p.slots
+            .iter()
+            .map(|s| (s.word_type.clone(), s.optional, s.sub.clone()))
+            .collect(),
+        p.purpose.clone(),
+        p.category.clone(),
+    )
+}
+
 pub struct Lexicon {
     pub words: HashMap<String, Vec<WordType>>,
     pub patterns: Vec<Pattern>,
     // Interior mutability: matchers take `&self` but need to populate this cache
     // on first use. Lexicon is only used single-threaded (CLI / library calls).
     index: RefCell<PatternIndex>,
+}
+
+impl Clone for Lexicon {
+    fn clone(&self) -> Self {
+        Lexicon {
+            words: self.words.clone(),
+            patterns: self.patterns.clone(),
+            index: RefCell::new(PatternIndex::default()),
+        }
+    }
+}
+
+impl std::fmt::Debug for Lexicon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lexicon")
+            .field("words", &self.words.len())
+            .field("patterns", &self.patterns.len())
+            .finish()
+    }
 }
 
 impl Lexicon {
@@ -393,6 +428,40 @@ impl Lexicon {
             patterns: Vec::new(),
             index: RefCell::new(PatternIndex::default()),
         }
+    }
+
+    fn push_pattern(&mut self, pattern: Pattern) {
+        self.patterns.push(pattern);
+    }
+
+    /// Drop every pattern whose shape a earlier one already has, and return how
+    /// many went. Run once at the end of `init_patterns`.
+    ///
+    /// Roughly forty modules author patterns as nested loops over subject ×
+    /// verb × complement tables, and nothing ever checked for overlap — so two
+    /// modules that both needed `[Det, NounSg, VerbPast]` both got it. **19% of
+    /// the set was exact duplicates**: 24,388 patterns no matcher could ever
+    /// reach, because matching takes the first pattern whose slots fit.
+    /// Dropping them is free by construction; the only thing lost is the
+    /// duplicate's NAME in `matched_patterns` diagnostics. See
+    /// `examples/probe_pattern_waste.rs`.
+    ///
+    /// Deliberately a SWEEP rather than a check at insertion, for two reasons.
+    /// A set kept on the lexicon would outlive the load and cost more memory
+    /// than the patterns it saved — one heap-allocated shape per surviving
+    /// pattern, against one `Pattern` per dropped one. And insertion is not the
+    /// only way a shape changes: `complex::fix_conditional_patterns` rewrites
+    /// `purpose` in place after everything is loaded, which made ten patterns
+    /// identical only AFTER both had been accepted. A sweep at the end catches
+    /// that; a door check cannot.
+    ///
+    /// Call it after any bulk edit of `patterns`.
+    pub fn dedup_patterns(&mut self) -> usize {
+        let before = self.patterns.len();
+        let mut shapes = std::collections::HashSet::with_capacity(before);
+        self.patterns.retain(|p| shapes.insert(pattern_shape(p)));
+        self.invalidate_pattern_index();
+        before - self.patterns.len()
     }
 
     pub fn load_all(&mut self) {
@@ -3033,31 +3102,43 @@ impl Lexicon {
     }
 
     pub fn add_pattern_slots(&mut self, name: &str, slots: Vec<Slot>) {
-        self.patterns.push(Pattern::new(name, slots));
+        self.push_pattern(Pattern::new(name, slots));
     }
 
     pub fn add_pattern_with_priority(&mut self, name: &str, slots: Vec<Slot>, priority: u8) {
-        self.patterns.push(Pattern::new(name, slots).with_priority(priority));
+        self.push_pattern(Pattern::new(name, slots).with_priority(priority));
     }
     
     pub fn add_pattern_with_purpose(&mut self, name: &str, slots: Vec<Slot>, purpose: PatternPurpose) {
-        self.patterns.push(Pattern::new(name, slots).with_purpose(purpose));
+        self.push_pattern(Pattern::new(name, slots).with_purpose(purpose));
     }
     
     pub fn add_pattern_with_priority_and_purpose(&mut self, name: &str, slots: Vec<Slot>, priority: u8, purpose: PatternPurpose) {
-        self.patterns.push(Pattern::new(name, slots).with_priority(priority).with_purpose(purpose));
+        self.push_pattern(Pattern::new(name, slots).with_priority(priority).with_purpose(purpose));
     }
 
     pub fn add_pattern(&mut self, name: &str, types: Vec<WordType>) {
         let slots: Vec<Slot> = types.iter().map(|t| Slot::req(t.clone())).collect();
-        self.patterns.push(Pattern::new(name, slots));
+        self.push_pattern(Pattern::new(name, slots));
     }
 
     /// Register a composable sub-pattern (e.g. a noun-phrase shape) under a
     /// category. Sub-patterns are matched only as spans inside `Slot::sub` slots,
     /// never as standalone sentences/fragments.
     pub fn add_subpattern(&mut self, category: Category, name: &str, slots: Vec<Slot>) {
-        self.patterns.push(Pattern::new(name, slots).with_category(category));
+        self.push_pattern(Pattern::new(name, slots).with_category(category));
+    }
+
+    /// Force the purpose index to be rebuilt on next use.
+    ///
+    /// `ensure_index` keys on `patterns.len()`, which catches insertion and
+    /// removal but NOT an in-place edit: `fix_conditional_patterns` rewrites
+    /// `purpose` on patterns already in the vector, and the length does not
+    /// move. Today that happens before the index is ever built, so nothing is
+    /// stale in practice — this exists so the next such edit cannot quietly
+    /// leave a pattern filed under the purpose it used to have.
+    fn invalidate_pattern_index(&self) {
+        self.index.borrow_mut().built_for_len = usize::MAX;
     }
 
     /// Rebuild the purpose index if the pattern set has changed (or was never
