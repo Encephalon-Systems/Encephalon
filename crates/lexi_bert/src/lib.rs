@@ -86,6 +86,33 @@ pub struct Verdict {
     pub notes: Vec<String>,
 }
 
+/// The sentences of one typed turn.
+///
+/// A turn is what the user typed; a SENTENCE is what the engine judges. Before
+/// this existed the two were the same thing, so
+/// "I am interested. Where does my name originate?" was validated as one string
+/// and rejected — correct in the narrow sense, since it is not one sentence,
+/// but it punished ordinary typing and put a data point in the agreement tally
+/// about a string neither side had been asked to rule on.
+///
+/// `utils::split_sentences` does the work, including knowing that an
+/// abbreviation's full stop is not a terminator. That part is load-bearing:
+/// without it "Martin Luther King Jr. died in 1968." splits into a name and
+/// "died in 1968.", which is not a sentence, so splitting would MANUFACTURE
+/// rejects rather than remove them. See
+/// `examples/probe_multi_sentence.rs`, which measures both directions.
+///
+/// Guaranteed non-empty, and length one for ordinary input — it runs on every
+/// turn, so it has to be invisible when there is nothing to split.
+pub fn split_turn(input: &str) -> Vec<String> {
+    let parts = lexicon_grammaticae::utils::split_sentences(input);
+    if parts.is_empty() {
+        vec![input.to_string()]
+    } else {
+        parts
+    }
+}
+
 /// Ask the engine about a sentence.
 pub fn judge(validator: &Validator, sentence: &str) -> Verdict {
     let d = validator.validate(sentence);

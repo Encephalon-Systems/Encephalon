@@ -336,37 +336,52 @@ fn split_sentences_into(line: &str, out: &mut Vec<String>) {
 }
 
 /// Whether the `.` at `dot` ends an abbreviation/acronym rather than a sentence.
-/// Looks back at the word ending at `dot` and tests it against common
-/// abbreviations and the dotted-acronym shape ("U.S.", "U.S.A.").
+///
+/// A DELIBERATE second implementation of `utils::is_abbreviation`, and the only
+/// duplicated rule in the engine that is allowed to stay. This module is
+/// `#[path]`-included by a dozen examples, so it must not name `crate::`
+/// anything — the same include gotcha recorded for `ml::MODEL_PATH`, where
+/// `crate` expands to the CONSUMING crate.
+///
+/// The duplication is made safe rather than tolerated: `agrees_with_utils` in
+/// this file's test module (which examples never compile, so it CAN reach
+/// `crate::utils`) asserts the two give the same answer across a battery. When
+/// the two were first compared their lists had diverged by twenty entries, and
+/// the reader kept "Ave." glued while the shell split it — the same prose
+/// segmenting differently depending on which door it came in. Add to both, or
+/// the test will say so.
 fn preceding_is_abbreviation(chars: &[char], dot: usize) -> bool {
     let mut s = dot;
     while s > 0 && !chars[s - 1].is_whitespace() {
         s -= 1;
     }
-    let word: String = chars[s..=dot].iter().collect();
-
-    // Dotted acronym: only letters and internal dots (e.g. "U.S.", "U.S.A.").
-    let core = word.trim_end_matches('.');
-    if !core.is_empty()
-        && core.contains('.')
-        && core.chars().all(|c| c.is_alphabetic() || c == '.')
-    {
-        return true;
+    let token: String = chars[s..dot].iter().collect();
+    if token.is_empty() {
+        return false;
     }
+    let raw = token.trim_end_matches('.');
 
-    // A single-letter initial ("John F. Kennedy", "Edward G. Robinson") —
-    // splitting there yields truncated fragments like "His son, Edward G.".
-    if core.len() == 1 && core.chars().next().is_some_and(|c| c.is_uppercase()) {
-        return true;
-    }
-
-    // Known abbreviations (compared without the trailing dot, case-insensitively).
+    // Known abbreviations, compared without the trailing dot.
     const ABBR: &[&str] = &[
-        "mr", "mrs", "ms", "dr", "jr", "sr", "st", "prof", "gen", "gov", "sen",
-        "rep", "col", "lt", "sgt", "capt", "rev", "vs", "etc",
+        "mr", "mrs", "ms", "dr", "prof", "rev", "hon", "st", "sr", "jr",
+        "lt", "col", "gen", "sgt", "capt", "maj", "cmdr", "adm", "gov", "sen", "rep",
+        "vs", "etc", "eg", "ie", "cf", "al", "no", "vol", "pp", "fig",
+        "ave", "blvd", "rd", "mt", "ft", "approx", "est", "inc", "ltd", "co",
     ];
-    let bare = word.trim_end_matches('.').to_ascii_lowercase();
-    ABBR.contains(&bare.as_str())
+    if ABBR.contains(&raw.to_ascii_lowercase().as_str()) {
+        return true;
+    }
+
+    // A single UPPERCASE initial: "Franklin D. Roosevelt".
+    if raw.chars().count() == 1 && raw.chars().next().is_some_and(|c| c.is_uppercase()) {
+        return true;
+    }
+
+    // A dotted acronym: a period with a letter directly after it, inside the
+    // token. This is what separates "U.S." from an ellipsis, whose periods are
+    // all trailing.
+    let t: Vec<char> = token.chars().collect();
+    t.windows(2).any(|w| w[0] == '.' && w[1].is_alphabetic())
 }
 
 fn push_sentence(slice: &[char], out: &mut Vec<String>) {
@@ -384,6 +399,45 @@ fn has_alpha(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The two implementations of the abbreviation rule must agree.
+    ///
+    /// `preceding_is_abbreviation` cannot call `utils::is_abbreviation`, because
+    /// this module is `#[path]`-included by examples where `crate` means the
+    /// example. A test module is never compiled for those includes, so this is
+    /// the one place that CAN see both — which makes it the only thing standing
+    /// between the two copies and the twenty-entry divergence they had before.
+    #[test]
+    fn agrees_with_utils() {
+        let battery = [
+            "Dr. King spoke there.",
+            "Martin Luther King Jr. died in 1968.",
+            "She works for the U.S. government.",
+            "Franklin D. Roosevelt was president.",
+            "His son, Edward G. Robinson, was famous. He acted.",
+            "I waited... then I left.",
+            "The cat vs. the dog is an old story.",
+            "He bought milk, bread, etc. yesterday.",
+            "I am interested. Where does my name originate?",
+            "The answer is 3.14 exactly.",
+            "She lay in honor in the U.S. Capitol. Then she rested.",
+            "Meet me on Ave. Q at noon.",
+        ];
+        for line in battery {
+            let chars: Vec<char> = line.chars().collect();
+            for (i, c) in chars.iter().enumerate() {
+                if *c != '.' {
+                    continue;
+                }
+                assert_eq!(
+                    preceding_is_abbreviation(&chars, i),
+                    crate::utils::is_abbreviation(&chars, i),
+                    "disagreement at byte {i} of {line:?} — the two abbreviation \
+                     lists have drifted; update BOTH"
+                );
+            }
+        }
+    }
 
     #[test]
     fn front_matter_and_body() {

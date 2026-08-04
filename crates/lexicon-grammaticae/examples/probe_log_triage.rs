@@ -46,14 +46,15 @@ fn main() {
     // (127k patterns against a 60-word sentence, ~900 times over). Cap the
     // length so the triage answers the question it is for: which SHORT shapes,
     // the kind a person actually types, recur often enough to author against.
-    const MAX_WORDS: usize = 20;
+    // Third argument raises the cap when the long tail is what you're after.
+    let max_words: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(20);
     let sentences: Vec<String> = all
         .iter()
-        .filter(|s| s.split_whitespace().count() <= MAX_WORDS)
+        .filter(|s| s.split_whitespace().count() <= max_words)
         .cloned()
         .collect();
     println!(
-        "{} INVALID row(s) in {path}; {} are <= {MAX_WORDS} words and triaged below\n",
+        "{} INVALID row(s) in {path}; {} are <= {max_words} words and triaged below\n",
         all.len(),
         sentences.len()
     );

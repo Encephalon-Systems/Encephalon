@@ -23,6 +23,62 @@ pub fn split_words(sentence: &str) -> Vec<String> {
         .collect()
 }
 
+/// Titles and suffixes whose full stop is an ABBREVIATION mark, never a
+/// sentence terminator. After one of these the next word is capitalised by
+/// convention ("Dr. King", "Martin Luther King Jr. died"), so the capital
+/// carries no boundary information and a splitter that trusts it is wrong every
+/// time.
+const ABBREVIATIONS: &[&str] = &[
+    "mr", "mrs", "ms", "dr", "prof", "rev", "hon", "st", "sr", "jr",
+    "lt", "col", "gen", "sgt", "capt", "maj", "cmdr", "adm", "gov", "sen", "rep",
+    "vs", "etc", "eg", "ie", "cf", "al", "no", "vol", "pp", "fig",
+    "ave", "blvd", "rd", "mt", "ft", "approx", "est", "inc", "ltd", "co",
+];
+
+/// Is the full stop at `i` an abbreviation mark rather than a terminator?
+///
+/// Three shapes, all of them cases where a following capital letter is normal
+/// and so cannot be used as evidence of a boundary:
+///   * a known title or suffix — "Dr.", "Jr.", "vs.";
+///   * a single-letter initial — "Franklin D. Roosevelt";
+///   * an acronym with INTERNAL periods — "U.S.", "Ph.D.". Tested by looking
+///     for a period followed by a letter inside the token, which is what
+///     distinguishes "U.S." from an ellipsis ("waited..."), whose periods are
+///     all trailing.
+/// `i` is the index of the full stop; the token tested is the run of non-space
+/// characters ending just before it.
+///
+/// Public because the markdown reader needs exactly this judgement and used to
+/// carry its own copy. Two implementations of one rule is how they drift — the
+/// lists had already diverged by twenty entries when they were merged here.
+pub fn is_abbreviation(chars: &[char], i: usize) -> bool {
+    // The run of non-space characters ending at this period.
+    let mut start = i;
+    while start > 0 && !chars[start - 1].is_whitespace() {
+        start -= 1;
+    }
+    let token: String = chars[start..i].iter().collect();
+    if token.is_empty() {
+        return false;
+    }
+    let raw = token.trim_end_matches('.');
+    if ABBREVIATIONS.contains(&raw.to_lowercase().as_str()) {
+        return true;
+    }
+    // A single-letter initial: "Franklin D. Roosevelt", "Edward G. Robinson".
+    // The letter must be UPPERCASE — a lone lowercase letter before a full stop
+    // is a list marker or a typo, not an initial, and treating it as one would
+    // silently glue two sentences together.
+    if raw.chars().count() == 1 && raw.chars().next().is_some_and(|c| c.is_uppercase()) {
+        return true;
+    }
+    // An acronym: a period with a letter directly after it, inside the token.
+    // This is what separates "U.S." from an ellipsis ("waited..."), whose
+    // periods are all trailing.
+    let t: Vec<char> = token.chars().collect();
+    t.windows(2).any(|w| w[0] == '.' && w[1].is_alphabetic())
+}
+
 /// Split a block of text into individual sentences on terminal punctuation
 /// (`.`, `?`, `!`), keeping the terminator attached to its sentence so that
 /// downstream question/exclamation detection still works. A `.` flanked by
@@ -30,6 +86,19 @@ pub fn split_words(sentence: &str) -> Vec<String> {
 /// run of terminators ("?!", "...") closes a single sentence. Returns the
 /// trimmed, non-empty sentences; input with no terminator yields one element
 /// (the whole trimmed input).
+///
+/// An ABBREVIATION's full stop does not close a sentence — see
+/// [`is_abbreviation`]. Without that, "Martin Luther King Jr. died in 1968."
+/// split into a name and "died in 1968.", and the second half is not a
+/// sentence: splitting turned a valid input into a rejected one. That matters
+/// most to a caller that splits BEFORE judging, which is what `lexi_bert` now
+/// does with every turn.
+///
+/// Known limitation, deliberate: a sentence genuinely ending in an acronym
+/// ("I live in the U.S. It is big.") is not split, because nothing local
+/// distinguishes it from "the U.S. government". The trade is chosen on
+/// frequency — abbreviations mid-sentence are common, sentences ending in one
+/// are rare — and `abbreviations_do_not_end_a_sentence` pins both directions.
 pub fn split_sentences(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     let mut sentences = Vec::new();
@@ -45,7 +114,14 @@ pub fn split_sentences(text: &str) -> Vec<String> {
                 && chars[i - 1].is_ascii_digit()
                 && i + 1 < chars.len()
                 && chars[i + 1].is_ascii_digit();
-            if !is_decimal {
+            // An abbreviation mark closes nothing — but only mid-text. At the
+            // very end of the input the period IS the sentence's terminator
+            // however the token is spelled, or "She works for the U.S." would
+            // never close at all.
+            let is_abbrev = c == '.'
+                && i + 1 < chars.len()
+                && is_abbreviation(&chars, i);
+            if !is_decimal && !is_abbrev {
                 // Absorb any run of further terminators ("?!", "...").
                 while i + 1 < chars.len() && matches!(chars[i + 1], '.' | '?' | '!') {
                     i += 1;
@@ -384,6 +460,48 @@ mod sentence_split_tests {
         // Periods glued to the surrounding letters (an abbreviation) are not
         // sentence boundaries.
         assert_eq!(split_sentences("U.S.A is big"), vec!["U.S.A is big"]);
+    }
+
+    /// An abbreviation's full stop is not a terminator.
+    ///
+    /// This matters to any caller that splits BEFORE judging: without it,
+    /// "Martin Luther King Jr. died in 1968." — a sentence the validator
+    /// accepts whole — split into a name and "died in 1968.", which is not a
+    /// sentence at all, so splitting manufactured a reject.
+    #[test]
+    fn abbreviations_do_not_end_a_sentence() {
+        for s in [
+            "Martin Luther King Jr. died in 1968.",
+            "Dr. King spoke there.",
+            "She works for the U.S. government.",
+            "Franklin D. Roosevelt was president.",
+            "The cat vs. the dog is an old story.",
+            "He bought milk, bread, etc. yesterday.",
+        ] {
+            assert_eq!(split_sentences(s), vec![s], "{s:?} was split");
+        }
+
+        // An ellipsis is NOT an abbreviation: its periods are all trailing,
+        // with no letter after one, which is exactly the test that separates
+        // "waited..." from "U.S.".
+        assert_eq!(
+            split_sentences("I waited... then I left."),
+            vec!["I waited...", "then I left."]
+        );
+
+        // At the END of the input the period terminates whatever the token is,
+        // or a sentence closing on an abbreviation would never close at all.
+        assert_eq!(split_sentences("She works for the U.S."), vec!["She works for the U.S."]);
+        assert_eq!(
+            split_sentences("I met Dr. King. He spoke."),
+            vec!["I met Dr. King.", "He spoke."]
+        );
+
+        // And genuine boundaries still split.
+        assert_eq!(
+            split_sentences("I am interested. Where does my name originate?"),
+            vec!["I am interested.", "Where does my name originate?"]
+        );
     }
 
     #[test]

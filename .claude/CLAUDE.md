@@ -388,17 +388,62 @@ instantiated because the generator fills a Determiner slot with "the"; and a
 plural inner NP in the "that is all X is about" cleft needs the plural be-form.
 Raising the ratchet's budget for either would have been the wrong trade.
 
+### A TURN is not a SENTENCE
+
+The REPL now splits every turn with `lexi_bert::split_turn` before the engine
+sees it, so "I am interested. Where does my name originate?" is two verdicts
+rather than one guaranteed reject. Four things about it:
+
+- **The measurement is per SENTENCE, not per turn.** A two-sentence turn is two
+  rows in the agreement tally, because a sentence is the unit the engine ruled
+  on. Folding them into one row would report an agreement about a string
+  neither side was asked to judge.
+- **The dangerous half is the turns that DON'T split.** Splitting runs on every
+  turn, so a splitter that fragments ordinary input is worse than the bug it
+  fixes. `utils::split_sentences` had no abbreviation guard, and
+  "Martin Luther King Jr. died in 1968." split into a name and "died in 1968.",
+  which is not a sentence — splitting MANUFACTURED a reject where the whole
+  input validated. `is_abbreviation` now covers titles/suffixes, single-letter
+  initials, and acronyms with internal periods. Tested from both directions
+  (`turns.rs::an_ordinary_turn_is_left_exactly_alone`), and the guard was
+  verified load-bearing by stubbing it out.
+- **The acronym trade is deliberate.** A sentence genuinely ending in one
+  ("I live in the U.S. It is big.") is NOT split, because nothing local tells it
+  from "the U.S. government". Chosen on frequency; both directions are pinned.
+  An ellipsis still splits — its periods are all trailing, with no letter after
+  one, which is exactly the test that separates "waited..." from "U.S.".
+- **A turn is answered directly only when EVERY sentence was computed.** A
+  partial hit ("I am curious. What is 2 + 2?") goes to the model as grounding
+  instead, because mixing a derived answer with a generated one in one reply
+  leaves the reader unable to tell which half to trust. The wording of that
+  prompt line matters: an earlier "use verbatim" read to a 1.5B model as an
+  instruction about code and produced a paragraph on writing a Python function.
+
+**The one duplicated rule that is allowed to stay.** `markdown/mod.rs` has its
+OWN abbreviation test, and by the time the two were compared the lists had
+diverged by twenty entries — the reader kept "Ave." glued while the shell split
+it, so the same prose segmented differently depending on which door it came in.
+It cannot simply delegate: a dozen examples `#[path]`-include that module, where
+`crate::` expands to the EXAMPLE, the same gotcha recorded for `ml::MODEL_PATH`.
+So the duplication is made SAFE instead — `markdown::tests::agrees_with_utils`
+runs both implementations over a battery and asserts they agree, and a test
+module is never compiled for a `#[path]` include, which is what lets it reach
+`crate::utils` at all. Add an abbreviation to one list and that test names the
+other. This is also why the corpus figures did NOT move: prose_scan reads
+through the markdown path, which already handled abbreviations, so the fix
+landed on the shell's and lexi_bert's segmentation, not the corpus's.
+
+Note that `lg` (the grammar shell) has split multi-sentence input all along —
+`validator_cli::validate_input` calls `split_sentences` and prints a per-sentence
+verdict. lexi_bert was the odd one out.
+
 ### Found by talking to it (open)
 
 Real lexi_bert sessions surface engine false rejects that no synthetic battery
-produced. Recorded, not yet fixed:
-
-- Multi-sentence input (`I am interested. Where does my name originate?`) is
-  validated as ONE string and rejected. Arguably correct — but the REPL should
-  probably split on terminators first, the way `utils::split_sentences` already
-  can.
-
-FIXED: `Do you know what my name is?` — see the embedded-wh wave below.
+produced. Both of the shapes recorded here are now FIXED: multi-sentence input
+by the turn splitter above, and `Do you know what my name is?` by the
+embedded-wh wave below. Add the next one here when a session finds it — this
+list has been the most productive source of real bugs in the project.
 
 ## The embedded-wh wave (patterns/embedded_wh_crossed.rs)
 

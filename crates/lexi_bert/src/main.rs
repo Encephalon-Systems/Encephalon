@@ -21,7 +21,7 @@ use colored::*;
 use lexi_bert::{
     agreement::Agreement, generator::Generator, judge, model, store, store::Conversation,
     gguf::GgufModel, grounding, model::LanguageModel as _, models, recall,
-    safetensors::SafetensorsModel, tools, Run,
+    safetensors::SafetensorsModel, split_turn, tools, Run,
 };
 use lexicon_grammaticae::{Validator, WordNet};
 use rand::SeedableRng;
@@ -138,52 +138,97 @@ fn main() {
 
         turns.push(input.to_string());
 
+        // ---- one turn, possibly several SENTENCES --------------------------
+        // A turn is what the user typed; a sentence is what the engine judges.
+        // Conflating them made "I am interested. Where does my name originate?"
+        // a guaranteed reject — correct, since it is not one sentence, but it
+        // punished ordinary typing and poisoned the tally with a data point
+        // about nothing. Split first, then judge each part.
+        //
+        // A one-sentence turn takes exactly the path it always did: `split`
+        // returns a single element and every loop below runs once.
+        let sentences = split_turn(input);
+        let multi = sentences.len() > 1;
+
         // ---- what the ENGINE makes of it ---------------------------------
-        let v = judge(&validator, input);
-        let verdict = if v.valid { "grammatical".green() } else { "rejected".red() };
-        println!("  {} {}", "engine:".bold(), verdict);
-        for issue in v.issues.iter().take(2) {
-            println!("      {} {}", "·".dimmed(), issue.yellow());
+        let verdicts: Vec<_> = sentences.iter().map(|s| judge(&validator, s)).collect();
+        let all_valid = verdicts.iter().all(|v| v.valid);
+        if multi {
+            println!(
+                "  {} {} across {} sentences",
+                "engine:".bold(),
+                if all_valid { "grammatical".green() } else { "some rejected".red() },
+                sentences.len()
+            );
         }
-        for note in v.notes.iter().take(2) {
-            println!("      {} {}", "·".dimmed(), note.dimmed());
+        for (s, v) in sentences.iter().zip(&verdicts) {
+            if multi {
+                let mark = if v.valid { "✓".green() } else { "✗".red() };
+                println!("      {mark} {}", s.dimmed());
+            } else {
+                let verdict = if v.valid { "grammatical".green() } else { "rejected".red() };
+                println!("  {} {}", "engine:".bold(), verdict);
+            }
+            for issue in v.issues.iter().take(2) {
+                println!("      {} {}", "·".dimmed(), issue.yellow());
+            }
+            for note in v.notes.iter().take(2) {
+                println!("      {} {}", "·".dimmed(), note.dimmed());
+            }
         }
 
         // ---- what the MODEL makes of it ----------------------------------
         // The SELECTED model scores as well as speaks, when one was chosen —
         // reporting one model's verdict beside another's reply would make the
         // agreement column meaningless.
-        let (score, model_valid) = match &llama {
-            Some(m) => (m.score_sentence(input), m.accepts(input)),
-            None => (scorer.score_sentence(input), scorer.accepts(input)),
-        };
-        let agree = model_valid == v.valid;
-        println!(
-            "  {} {:.4} ({}) — {}",
-            "model: ".bold(),
-            score,
-            if model_valid { "accepts" } else { "rejects" },
-            if agree { "agrees".green() } else { "DISAGREES".yellow() }
-        );
-        record(&mut tally, input, v.valid, model_valid, score, v.issues);
+        //
+        // Scored and recorded PER SENTENCE, because that is the unit the engine
+        // judged: a two-sentence turn is two comparisons, not one, and folding
+        // them into a single row would report an agreement about a string
+        // neither side was asked to rule on.
+        for (s, v) in sentences.iter().zip(&verdicts) {
+            let (score, model_valid) = match &llama {
+                Some(m) => (m.score_sentence(s), m.accepts(s)),
+                None => (scorer.score_sentence(s), scorer.accepts(s)),
+            };
+            let agree = model_valid == v.valid;
+            let label = if multi { format!("model: {}", clip(s, 28)) } else { "model: ".to_string() };
+            println!(
+                "  {} {:.4} ({}) — {}",
+                label.bold(),
+                score,
+                if model_valid { "accepts" } else { "rejects" },
+                if agree { "agrees".green() } else { "DISAGREES".yellow() }
+            );
+            record(&mut tally, s, v.valid, model_valid, score, v.issues.clone());
+        }
 
         // ---- what the ENGINE can answer ITSELF -----------------------------
         // Consulted AFTER scoring, never before, so using the engine as a tool
         // cannot remove a turn from the agreement tally this crate exists to
-        // measure. A computed answer ends the turn; a looked-up one is handed
-        // to the model below as a fact.
-        let consulted = tools::consult(&lexicon, input);
-        if let Some(c) = &consulted {
-            if c.is_final() {
-                println!("  {} {}", "lexi_bert >".cyan().bold(), c.answer);
-                println!(
-                    "      {}",
-                    "the engine computed this exactly — no model was asked".dimmed()
-                );
-                memory.remember(input, &c.answer);
-                println!();
-                continue;
-            }
+        // measure. Every sentence is consulted separately, so "I am curious.
+        // What is 2 + 2?" gets the arithmetic answered rather than nothing.
+        let consulted: Vec<Option<tools::Consulted>> =
+            sentences.iter().map(|s| tools::consult(&lexicon, s)).collect();
+
+        // The turn ends here only when EVERY sentence was computed exactly.
+        // Mixing a derived answer with a generated one in the same reply would
+        // leave the user unable to tell which half to trust, so a partial hit
+        // becomes grounding for the model instead (below).
+        let computed: Vec<&str> = consulted
+            .iter()
+            .filter_map(|c| c.as_ref().filter(|c| c.is_final()).map(|c| c.answer.as_str()))
+            .collect();
+        if computed.len() == sentences.len() && !computed.is_empty() {
+            let answer = computed.join(" ");
+            println!("  {} {}", "lexi_bert >".cyan().bold(), answer);
+            println!(
+                "      {}",
+                "the engine computed this exactly — no model was asked".dimmed()
+            );
+            memory.remember(input, &answer);
+            println!();
+            continue;
         }
 
         // ---- a reply the model proposed and the engine judged -------------
@@ -200,9 +245,32 @@ fn main() {
             // A looked-up answer is TRUE but wants phrasing, so it goes in the
             // prompt rather than on the screen. Announced, because a reply that
             // is suddenly well-informed should say where that came from.
-            let reference = consulted.as_ref().map(|c| c.as_prompt_block()).unwrap_or_default();
+            //
+            // Every sentence contributes, INCLUDING a computed one that did not
+            // end the turn: in "I am curious. What is 2 + 2?" the arithmetic is
+            // still the answer to half the turn, and dropping it because the
+            // other half needs the model would waste the one exact thing here.
+            let reference: String = consulted
+                .iter()
+                .flatten()
+                .map(|c| {
+                    if c.is_final() {
+                        // Worded as a REFERENCE, deliberately, matching the
+                        // lookup block. An earlier phrasing ("use verbatim")
+                        // read to a 1.5B model as an instruction about code,
+                        // and "I am curious. What is 2 + 2?" came back as a
+                        // paragraph about writing a Python function.
+                        format!(
+                            " Reference (computed exactly, true — state it as the answer): {}",
+                            c.answer
+                        )
+                    } else {
+                        c.as_prompt_block()
+                    }
+                })
+                .collect();
             if !reference.is_empty() {
-                println!("      {}", "the engine supplied a definition to answer from".dimmed());
+                println!("      {}", "the engine supplied facts to answer from".dimmed());
             }
 
             let mut said: Option<(String, bool, Vec<grounding::Contradiction>, usize)> = None;
@@ -288,6 +356,16 @@ fn main() {
     // Save on the way out, so a session is remembered without having to ask.
     save_memory(&memory, &memory_path);
     println!("{}", "  bye.".dimmed());
+}
+
+/// Shorten a sentence for a label, so the per-sentence model column stays a
+/// column when a turn has several long sentences in it.
+fn clip(s: &str, n: usize) -> String {
+    if s.chars().count() > n {
+        format!("{}…", s.chars().take(n - 1).collect::<String>())
+    } else {
+        format!("{s:<n$}")
+    }
 }
 
 fn record(
