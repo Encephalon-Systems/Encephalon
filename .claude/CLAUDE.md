@@ -814,15 +814,57 @@ Three things to know:
 - `tests/new_patterns.rs::no_two_patterns_share_a_shape` holds the line, and
   names the offending pair when it fires.
 
-**How much more is there?** `examples/probe_pattern_earning.rs` attributes every
-corpus match to its authoring module and reports what each module SOLELY covers.
-The systematic waves are almost all unearned on real prose: `cf7` is 59,337
-patterns and matched 8 sentences in 1,500 (3 solely), while `cf6`/`cf3`/`cf4`/
-`cf5`/`cfx`/`clx`/`mc`/`ecf` — 38,737 patterns between them — matched NOTHING.
-That is evidence about this corpus, not proof about English, and the
-generated-corpus ratchet is what speaks for shapes the corpus lacks. Removing
-them is a judgement call about scope, not a free win like the duplicates, so it
-is recorded here rather than done.
+### Deleting the "unused" waves was MEASURED, and rejected
+
+`examples/probe_pattern_earning.rs` attributes every corpus match to its
+authoring module and reports what each SOLELY covers. On 1,500 sentences of real
+prose the systematic waves look worthless: `cf7` is 59,337 patterns and matched
+8 (3 solely), while `cf6`/`cf3`/`cf4`/`cf5`/`cfx`/`clx`/`ecf` — 38,737 patterns
+— matched NOTHING. Deleting those seven was tried and measured:
+
+    patterns   104,165 -> 78,211   (-25%)
+    matching     206.5 -> 166.0 us/sentence
+    generated_corpus runtime  378s -> 146s   (still GREEN)
+    negative_corpus  1 MUST_ACCEPT broke   ("The boy will be very big.")
+    new_patterns     1 coverage case broke ("It cost me ten dollars.")
+    CORPUS           2491 -> 2484 valid, 753 -> 760 rejected
+
+So it is **not** free: seven corpus sentences and two pinned tests. Each broken
+test turned out to hang on a SINGLE pattern inside an otherwise-dead wave
+(`cfx_00030`, `cf3_00200`), which is the shape of the whole problem — the waves
+are 99.99% redundant and 0.01% load-bearing, and nothing marks which is which.
+
+Note also that the generated-corpus ratchet CANNOT catch this: it only
+instantiates patterns that exist, so removing patterns can never fail it. Only
+the corpus and the negative ratchet see the loss.
+
+### The size is ENUMERATION, not grammar — and factoring is blocked
+
+`examples/probe_np_compression.rs` replaces every maximal noun-phrase run in a
+pattern with one constituent and counts what is left: **104,165 patterns are
+14,812 distinct constructions — a 7x factor**, and `cf7` alone collapses 6x.
+The engine is not describing 104k things. It is describing ~15k things, once per
+realization of the noun phrases in them.
+
+That is the honest answer to "make it smaller": FACTOR the cross products with
+`Slot::sub(Category::NounPhrase)`, which loses no construction, rather than
+DELETE waves, which loses seven corpus sentences per 25%.
+
+`examples/probe_np_feasibility.rs` is what stands between that plan and doing
+it. The composition machinery (`Slot::sub` / `add_subpattern`) exists but **no
+pattern module uses it**, and the probe shows why it cannot be used yet:
+
+    1. does a composed pattern match?      3/3   yes
+    2. does AGREEMENT survive it?          0/3   NO
+
+"The dog see the man." validates through a composed NP. The matcher's agreement
+walk reads FLAT slots to find the subject and its verb, so a subject inside a
+sub-span is invisible to it. Factoring today would buy 7x size at the cost of
+the precision the engine exists for.
+
+**The unblocking step is therefore not a pattern change at all**: teach the
+agreement walk in `Lexicon::match_slots` to descend into `Slot::sub` spans and
+find the head of the composed noun phrase. Everything else follows from that.
 By contrast the TAGGER fixes moved it +30 (2400 -> 2430): the 0-prep retag
 (beside/behind/inside/... resolved Adverb before a noun phrase) gave +27, and
 0-prep-v (near took a VerbBase primary because verbs load first) gave +3. When
