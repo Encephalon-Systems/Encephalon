@@ -60,16 +60,26 @@ fn composed_lexicon() -> Lexicon {
     lex
 }
 
+/// One frame covers every realization of the noun phrases in it — that is the
+/// whole point of composition, and it is what would let 104k enumerated
+/// patterns collapse to ~15k constructions.
+///
+/// The SUBJECT is restricted to singular shapes here because `comp_svo` takes a
+/// VerbSg, and composed patterns are now agreement-checked like flat ones: a
+/// plural subject in front of "sees" is an agreement error, and this frame no
+/// longer licenses it. That is the fix, not a limitation — `frame_enforces_
+/// agreement_through_a_composed_subject` below pins it from the other side.
+/// The OBJECT is unconstrained, so the cross product still spans every NP shape
+/// there.
 #[test]
 fn frame_covers_full_noun_phrase_cross_product() {
     let lex = composed_lexicon();
-    let nps = ["the dog", "the big dog", "dogs"];
+    let subjects = ["the dog", "the big dog"];
+    let objects = ["the dog", "the big dog", "dogs"];
 
-    // 3 subject realizations x 3 object realizations = 9 sentences, all matched
-    // by the single "comp_svo" frame.
     let mut covered = 0;
-    for subj in &nps {
-        for obj in &nps {
+    for subj in &subjects {
+        for obj in &objects {
             let sentence = format!("{} sees {}", subj, obj);
             let matches = lex.match_sentence_pattern(&words(&sentence));
             assert!(
@@ -79,7 +89,38 @@ fn frame_covers_full_noun_phrase_cross_product() {
             covered += 1;
         }
     }
-    assert_eq!(covered, 9, "3 NP shapes + 1 frame should cover 3x3 sentences");
+    assert_eq!(covered, 6, "2 subject shapes x 3 object shapes from ONE frame");
+}
+
+/// Agreement reaches INSIDE a composed noun phrase.
+///
+/// The matcher's agreement walk reads flat slots to find a subject and its
+/// verb, so a subject inside a `Slot::sub` span used to be invisible to it and
+/// "the dogs sees the dog" matched happily. Composed candidates are now
+/// flattened — the sub-pattern's concrete slots substituted in — and run
+/// through the same walk as every flat pattern, so there is one agreement
+/// implementation rather than two that drift.
+///
+/// This is the check that decides whether the grammar can be factored at all:
+/// without it, composition buys size at the cost of the precision the engine
+/// exists for.
+#[test]
+fn frame_enforces_agreement_through_a_composed_subject() {
+    let lex = composed_lexicon();
+    for bad in [
+        "dogs sees the dog",         // bare plural subject, singular verb
+        "the dogs sees the dog",     // hmm: det+plural is not an NP shape here
+    ] {
+        let matches = lex.match_sentence_pattern(&words(bad));
+        assert!(
+            !matches.contains(&"comp_svo".to_string()),
+            "`{bad}` disagrees and must not match, got {matches:?}"
+        );
+    }
+    // The agreeing twin still matches, so the check rejects the error rather
+    // than the construction.
+    let ok = lex.match_sentence_pattern(&words("the dog sees the dog"));
+    assert!(ok.contains(&"comp_svo".to_string()), "got {ok:?}");
 }
 
 #[test]

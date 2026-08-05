@@ -934,21 +934,43 @@ That is the honest answer to "make it smaller": FACTOR the cross products with
 `Slot::sub(Category::NounPhrase)`, which loses no construction, rather than
 DELETE waves, which loses seven corpus sentences per 25%.
 
-`examples/probe_np_feasibility.rs` is what stands between that plan and doing
-it. The composition machinery (`Slot::sub` / `add_subpattern`) exists but **no
-pattern module uses it**, and the probe shows why it cannot be used yet:
+### UNBLOCKED: composed patterns are agreement-checked
+
+`examples/probe_np_feasibility.rs` measured the blocker and now measures the
+fix:
 
     1. does a composed pattern match?      3/3   yes
-    2. does AGREEMENT survive it?          0/3   NO
+    2. does AGREEMENT survive it?          3/3   yes   (was 0/3)
 
-"The dog see the man." validates through a composed NP. The matcher's agreement
-walk reads FLAT slots to find the subject and its verb, so a subject inside a
-sub-span is invisible to it. Factoring today would buy 7x size at the cost of
-the precision the engine exists for.
+The bug was one `continue`. A pattern with sub slots was matched by `reach_ends`
+— pure shape, "do the words fit" — and then SKIPPED `match_slots_resolved`, the
+agreement-aware walk, entirely. So "The dog see the man." validated through a
+composed noun phrase.
 
-**The unblocking step is therefore not a pattern change at all**: teach the
-agreement walk in `Lexicon::match_slots` to descend into `Slot::sub` spans and
-find the head of the composed noun phrase. Everything else follows from that.
+The fix is `Lexicon::flattenings`, which replaces `reach_ends`: it returns every
+way the slots can consume the words PAIRED WITH the flat slot sequence that
+analysis used, sub slots replaced by the concrete sub-pattern slots chosen for
+them. The matcher then runs the ordinary walk over each flattening and accepts
+the pattern if ANY is licensed — which is what a parser does, try analyses until
+one survives the constraints. Deliberately NOT a second agreement
+implementation inside the composed path: one walk, one place, or the two drift.
+
+Three things to know:
+
+- **Capped at `MAX_FLATTENINGS` (12).** An ambiguous grammar produces
+  exponentially many parses; a matcher that stalls is worse than one that
+  misses a rare reading. The NP grammar produces a handful per slot.
+- **Matching cost is unchanged** (206.5 -> 209.1 us/sentence): nothing in the
+  shipped grammar uses composition yet, so the new path is not on the hot loop.
+- **`tests/composition.rs` had pinned the bug.** It asserted the full 3x3 NP
+  cross product matched, including "dogs sees the dog" — an agreement error the
+  old composed path could not see. Its subject list is now singular-only for a
+  VerbSg frame, and `frame_enforces_agreement_through_a_composed_subject` pins
+  the fix from the other side.
+
+**The 7x factoring is now available to do.** Migrating a wave means replacing
+its enumerated NP runs with `Slot::sub(Category::NounPhrase)` and registering
+the NP shapes once; the precision ratchet now speaks for the result.
 By contrast the TAGGER fixes moved it +30 (2400 -> 2430): the 0-prep retag
 (beside/behind/inside/... resolved Adverb before a noun phrase) gave +27, and
 0-prep-v (near took a VerbBase primary because verbs load first) gave +3. When

@@ -377,6 +377,13 @@ impl Default for PatternIndex {
     }
 }
 
+/// How many distinct parses of one composed pattern to consider.
+///
+/// An ambiguous grammar can produce exponentially many, and a matcher that
+/// stalls is worse than one that misses a rare reading. Twelve is far above
+/// what the noun-phrase grammar produces in practice (a handful per slot).
+const MAX_FLATTENINGS: usize = 12;
+
 /// What the matcher actually keys a pattern on: the slot sequence, its purpose,
 /// and its category. The NAME is not part of it — two patterns with this same
 /// triple are the same pattern as far as matching is concerned, however
@@ -3236,9 +3243,19 @@ impl Lexicon {
                 continue;
             }
             if p.has_sub_slots() {
-                // Composition (Lever C): a span slot can consume many words, so the
-                // flat length filter doesn't apply — the recursive matcher decides.
-                if self.reach_ends(resolved, &p.slots, 0, 0, 0).contains(&wl) {
+                // Composition (Lever C): a span slot can consume many words, so
+                // the flat length filter doesn't apply — the recursive matcher
+                // decides. Each candidate parse is then FLATTENED and run
+                // through the same agreement-aware walk as every flat pattern,
+                // so a subject inside a composed noun phrase is checked against
+                // its verb. Without that, "The dog see the man." validated.
+                let licensed = self
+                    .flattenings(resolved, &p.slots, 0, 0, 0)
+                    .into_iter()
+                    .any(|(end, flat)| {
+                        end == wl && self.match_slots_resolved(words, resolved, &flat)
+                    });
+                if licensed {
                     out.push((p.name.clone(), p.priority));
                 }
                 continue;
@@ -3283,32 +3300,56 @@ impl Lexicon {
         matches.into_iter().map(|(name, _)| name).collect()
     }
 
-    /// All end positions `e` such that `slots` fully match `words[start..e]` using
-    /// pre-resolved POS tags. Word-type slots advance one position (optional slots
-    /// may also be skipped); composition slots recurse into their category's
-    /// sub-patterns, trying every span each accepts, then continue from there.
+    /// Every way `slots` can consume `words[wi..]`, paired with the FLAT slot
+    /// sequence that analysis used — composition slots replaced by the concrete
+    /// sub-pattern slots chosen for them.
     ///
-    /// A flat pattern with sub slots matches the whole sentence iff the returned
-    /// set contains `words.len()`. This is purely *structural* — the flat
-    /// matcher's subject-verb agreement is not (yet) applied on the composed path.
-    fn reach_ends(
+    /// This is what lets a composed pattern be agreement-checked. `reach_ends`
+    /// answers only "does the shape fit", so the composed path used to skip
+    /// `match_slots_resolved` — the agreement-aware walk — entirely, and
+    /// "The dog see the man." validated through a composed noun phrase. The walk
+    /// reads FLAT slots to find a subject and its verb, so a subject hidden
+    /// inside a sub-span was invisible to it. Handing it the flattening makes
+    /// the composed path use the same agreement machinery as every other
+    /// pattern, rather than a second copy that would drift.
+    ///
+    /// Several analyses can fit the same words ("the old man" as Det+Adj+Noun,
+    /// or Det + an adjective-phrase sub-pattern), so this returns all of them
+    /// and the caller accepts the pattern if ANY is licensed — which is what a
+    /// parser does: try analyses until one survives the constraints.
+    ///
+    /// Capped at [`MAX_FLATTENINGS`]: an ambiguous grammar can produce
+    /// exponentially many parses, and a matcher that stalls is worse than one
+    /// that misses a rare reading.
+    fn flattenings(
         &self,
         resolved: &[WordType],
         slots: &[Slot],
         si: usize,
         wi: usize,
         depth: usize,
-    ) -> Vec<usize> {
-        // Backstop against pathological / self-referential categories.
+    ) -> Vec<(usize, Vec<Slot>)> {
         const MAX_COMPOSE_DEPTH: usize = 256;
         if depth > MAX_COMPOSE_DEPTH {
             return Vec::new();
         }
         if si == slots.len() {
-            return vec![wi];
+            return vec![(wi, Vec::new())];
         }
         let slot = &slots[si];
-        let mut ends: Vec<usize> = Vec::new();
+        let mut out: Vec<(usize, Vec<Slot>)> = Vec::new();
+
+        let push = |out: &mut Vec<(usize, Vec<Slot>)>, head: Vec<Slot>, tail: Vec<(usize, Vec<Slot>)>| {
+            for (e, rest) in tail {
+                if out.len() >= MAX_FLATTENINGS {
+                    return;
+                }
+                let mut flat = head.clone();
+                flat.extend(rest);
+                out.push((e, flat));
+            }
+        };
+
         if let Some(cat) = &slot.sub {
             self.ensure_index();
             let bucket: Vec<usize> = self
@@ -3319,40 +3360,32 @@ impl Lexicon {
                 .cloned()
                 .unwrap_or_default();
             for pi in bucket {
+                if out.len() >= MAX_FLATTENINGS {
+                    break;
+                }
                 let sub_slots = self.patterns[pi].slots.clone();
-                // The sub-pattern consumes words[wi..mid]; continue from each mid.
-                for mid in self.reach_ends(resolved, &sub_slots, 0, wi, depth + 1) {
-                    for e in self.reach_ends(resolved, slots, si + 1, mid, depth + 1) {
-                        if !ends.contains(&e) {
-                            ends.push(e);
-                        }
-                    }
+                // Each way the sub-pattern can consume words[wi..mid] gives a
+                // head; each continuation from mid gives a tail.
+                for (mid, sub_flat) in self.flattenings(resolved, &sub_slots, 0, wi, depth + 1) {
+                    let tail = self.flattenings(resolved, slots, si + 1, mid, depth + 1);
+                    push(&mut out, sub_flat, tail);
                 }
             }
             if slot.optional {
-                for e in self.reach_ends(resolved, slots, si + 1, wi, depth + 1) {
-                    if !ends.contains(&e) {
-                        ends.push(e);
-                    }
-                }
+                let tail = self.flattenings(resolved, slots, si + 1, wi, depth + 1);
+                push(&mut out, Vec::new(), tail);
             }
         } else {
             if wi < resolved.len() && Self::slot_accepts(&resolved[wi], &slot.word_type) {
-                for e in self.reach_ends(resolved, slots, si + 1, wi + 1, depth + 1) {
-                    if !ends.contains(&e) {
-                        ends.push(e);
-                    }
-                }
+                let tail = self.flattenings(resolved, slots, si + 1, wi + 1, depth + 1);
+                push(&mut out, vec![Slot::req(slot.word_type.clone())], tail);
             }
             if slot.optional {
-                for e in self.reach_ends(resolved, slots, si + 1, wi, depth + 1) {
-                    if !ends.contains(&e) {
-                        ends.push(e);
-                    }
-                }
+                let tail = self.flattenings(resolved, slots, si + 1, wi, depth + 1);
+                push(&mut out, Vec::new(), tail);
             }
         }
-        ends
+        out
     }
 
     /// Match ANY pattern that matches (for debugging and general matching)
