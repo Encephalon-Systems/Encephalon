@@ -47,9 +47,12 @@ serde.workspace = true
 workspace = true
 optional = true
 
+# NOT optional, and not an ML dependency: postcard is a small serde format,
+# and what has to stay out of a default `lexi` build is BURN. Memories are
+# save files now (see memory/store.rs), so the format has to be there whenever
+# Lexi runs. `cargo tree -p lexi` must still show zero Burn.
 [dependencies.postcard]
 workspace = true
-optional = true
 
 [features]
 # ON by default: `:read` is a shipped REPL command, and before the split
@@ -59,7 +62,7 @@ optional = true
 # REPL lose a feature.
 default = ["markdown"]
 markdown = ["lexicon_grammaticae/markdown"]
-ml = ["dep:burn", "dep:postcard"]
+ml = ["dep:burn"]
 ml-vulkan = ["ml", "burn/vulkan"]
 
 [[example]]

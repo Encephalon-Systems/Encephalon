@@ -18,11 +18,18 @@
 //! remembered, reasoned and showed its working was an example. The shell is now
 //! `lg`, in the engine crate where an engine front-end belongs.
 //!
-//! The store path is the first CLI argument, defaulting to `lexi_memory.md` in
-//! the working directory — gitignored, being runtime state rather than source.
+//! MEMORIES ARE SAVE FILES. The store is Postcard, and lives under
+//! `crates/lexi/memories/` — runtime state, gitignored, one file per memory, so
+//! several can be kept side by side and switched between by passing a path.
+//! The path is the first CLI argument.
+//!
+//! An older `lexi_memory.md` still loads: `store::load` sniffs the file and
+//! falls back to the Markdown table, then the next exit writes it as a save
+//! file. `store::save_markdown` remains as an EXPORT, so a memory can still be
+//! dumped, hand-edited and loaded straight back.
 //!
 //!   make chat                       # or: cargo run --release -p lexi
-//!   cargo run --release -p lexi -- /tmp/my_memory.md
+//!   cargo run --release -p lexi -- crates/lexi/memories/other.postcard
 //!   cargo run --release -p lexi --features ml
 //!   printf 'remember that a gizmo is a dog\n:quit\n' | cargo run --release -p lexi
 
@@ -49,7 +56,11 @@ use lexicon_grammaticae::Lexicon;
 #[path = "convo/mod.rs"]
 mod convo;
 
-const DEFAULT_STORE: &str = "lexi_memory.md";
+/// Where a memory lives when no path is given.
+///
+/// Under `memories/` rather than the working directory so several saves can sit
+/// together, and named for the format so it is obvious what the file is.
+const DEFAULT_STORE: &str = "crates/lexi/memories/lexi_memory.postcard";
 
 fn main() {
     let store = std::env::args().nth(1).unwrap_or_else(|| DEFAULT_STORE.to_string());
@@ -437,10 +448,27 @@ fn report_sense(validator: &Validator, sentence: &str) {
 
 fn report_save(mind: &Mind, store: &str) {
     match mind.save(store) {
-        Ok(()) => println!(
-            "{}",
-            format!("(saved {} fact(s) to {store})", mind.memory().len()).dimmed()
-        ),
+        Ok(r) => {
+            println!(
+                "{}",
+                format!("(saved {} fact(s) to {store})", r.written).dimmed()
+            );
+            // Eviction is never silent. A memory that quietly shrank would look
+            // like Lexi forgetting at random, which is the one thing a
+            // persistent memory must not do without saying so.
+            if r.dropped > 0 {
+                println!(
+                    "{}",
+                    format!(
+                        "(memory reached the {} MiB cap — dropped {} least-certain \
+                         fact(s) to fit)",
+                        lexi::memory::MAX_SAVE_BYTES / (1024 * 1024),
+                        r.dropped
+                    )
+                    .yellow()
+                );
+            }
+        }
         Err(e) => println!("{}", format!("(couldn't save to {store}: {e})").yellow()),
     }
 }

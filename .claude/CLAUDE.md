@@ -592,6 +592,45 @@ disagreeing:
   modifier rather than a count, and reading "the 1935 revision" as 1935
   revisions would just trade one false reject for another.
 
+## Lexi's memories are SAVE FILES (crates/lexi/src/memory/store.rs)
+
+Postcard, written to `crates/lexi/memories/` — gitignored runtime state, one
+file per memory, so several can sit side by side and be switched between by
+passing a path. Postcard is what the rest of the tree already persists with, so
+this added no format to read, debug or version. It is NOT an ML dependency:
+what has to stay out of a default `lexi` build is BURN, and `cargo tree -p lexi`
+still shows zero.
+
+The store used to be a Markdown table, chosen so a memory could be read, diffed
+and hand-corrected. Three things kept that from being a loss:
+
+- **The table WRITER survives as `save_markdown`** — an export, not the save
+  path — and `load` still READS it. So a memory can be dumped, hand-edited and
+  loaded straight back, and an existing `lexi_memory.md` keeps working and is
+  rewritten as a save file on the next exit. Same migration discipline the v1
+  tab-separated format already got.
+- **The sniff is the MAGIC string, not the extension.** A file's name is not
+  evidence about its contents; a memory copied to another path must still load.
+- **Row-level damage tolerance is replaced by ATOMICITY.** The table could skip
+  a malformed row; a binary file has no rows to skip, so the guarantee comes
+  from `write_atomic` — serialize fully, write a temp file, rename over the
+  target. A reader only ever sees a complete save or the previous one.
+
+**Capped at 20 MiB (`MAX_SAVE_BYTES`), bounded on WRITE.** The file is read in
+full at start-up, so its size is start-up latency directly. Over the cap, facts
+are EVICTED rather than the save refused — refusing loses the whole session,
+which is a far worse answer to "your memory got large" than forgetting the least
+useful part. Eviction order is confidence ascending then `learned_at` ascending,
+so a directly asserted recent fact outlives an old inference, and the largest
+surviving suffix is found by BINARY SEARCH (log2(n) encodes, not one per dropped
+fact). `save` returns a `SaveReport`; the REPL prints the drop count, because a
+memory that quietly shrank would look like Lexi forgetting at random.
+
+Gotcha, paid for: `tests/memory.rs::scratch` derives its path from the test
+NAME and the tests run in parallel, so two tests sharing a key race on one file.
+That is what made `a_legacy_possessive_name_fact_is_migrated_on_load` fail only
+in the workspace run.
+
 ## The tokenizer (crates/lexi/src/tokenizer)
 
 A HuggingFace tokenizer's DATA in RON, so the agent tokenizes without the

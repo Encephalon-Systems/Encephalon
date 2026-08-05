@@ -1,43 +1,67 @@
-// src/memory/store.rs - Reading and writing the long-term memory file.
+// src/memory/store.rs - Reading and writing Lexi's long-term memory.
 //
-// A Markdown TABLE, one fact per row:
+// A memory is a SAVE FILE: Postcard, written to `memories/`, one file per
+// store. Postcard is what the rest of the project already persists with — the
+// engine's model recorders, lexi_bert's runs and its conversation memory — so
+// this adds no format to read, debug or version.
 //
-//     # Lexi — long-term memory
+// WHAT CHANGED, AND WHAT WAS KEPT. The store used to be a Markdown table,
+// chosen so a memory could be read, diffed and hand-corrected. That property
+// was worth keeping even after the save format became binary, so the table
+// WRITER survives as `save_markdown` (an export, not the save path) and the
+// table READER survives in `load`, which sniffs the file and falls back to it.
+// An existing `lexi_memory.md` therefore keeps working and is rewritten as a
+// save file the next time Lexi exits — the same migration discipline the v1
+// tab-separated format already got.
 //
-//     <!-- lexi-memory v2 -->
+// ROBUSTNESS. The Markdown format could skip a malformed ROW and keep the rest;
+// a binary format cannot, so the guarantee has to come from somewhere else. It
+// comes from the write being ATOMIC — serialize fully, write to a temporary
+// file, rename over the target — so a reader only ever sees a complete save or
+// the previous one. A crashed or truncated write cannot leave a half-file
+// where the memory used to be. Both writers go through `write_atomic`, so the
+// export path gets the same protection.
 //
-//     | Subject | Relation | Object | Confidence | Learned |
-//     | --- | --- | --- | --- | --- |
-//     | gizmo | is_a | dog | 1.000 | 1785262603 |
-//
-// WHY A TABLE AND NOT PROSE. Markdown was chosen so a memory can be read,
-// diffed and hand-corrected — it renders anywhere, and it matches the corpus
-// format the rest of the project already reads. But the format stays strictly
-// LINE-ORIENTED, because that is what makes the robustness rule below possible:
-// free-form prose would need a real parser, and a single malformed sentence
-// could take the whole file with it.
-//
-// Hand-rolled rather than serde: the crate carries no serde dependency (the
-// only serialization in the tree is the postcard recorders quarantined behind
-// the `ml` feature), and five scalar fields do not justify adding one.
-//
-// ROBUSTNESS. A memory file is written by one process and read by the next, so
-// it must tolerate damage without losing everything: a malformed row is
-// SKIPPED, not fatal. Losing one fact to a truncated write beats refusing to
-// start. This is also what lets the header and separator rows be ignored for
-// free — neither has a parseable confidence — so no line-counting is needed. A
-// missing file is simply an empty memory, so first run needs no setup.
-//
-// LEGACY. Stores written by v1 were tab-separated. Those rows are still read,
-// so an existing memory survives the format change and is rewritten as
-// Markdown on the next save.
+// A missing file is an EMPTY memory rather than an error, so a first run needs
+// no setup step.
 
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use super::{Fact, LongTermMemory, Relation};
+
+/// The save file's envelope.
+///
+/// A magic string and a version number, so a file written by a future format
+/// is REFUSED with a clear error instead of being deserialized into something
+/// plausible-looking. Postcard is not self-describing — without this, a
+/// changed field order would decode silently and wrongly.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct SaveFile {
+    magic: String,
+    version: u32,
+    facts: Vec<Fact>,
+}
+
+const MAGIC: &str = "lexi-memory";
+const SAVE_VERSION: u32 = 1;
+
+/// The most a single save file may occupy.
+///
+/// A memory is read in full at start-up and held in RAM for the session, so its
+/// size is start-up latency and footprint directly. Twenty megabytes is roughly
+/// a quarter of a million facts — far past anything a conversation produces —
+/// and keeps a load imperceptible.
+///
+/// BOUNDED ON WRITE, not on read, following `lexi_bert::store::Conversation`.
+/// A file that grew past the cap and was then truncated at load time would make
+/// the forgetting look like a corruption; deciding at save time makes it a
+/// storage decision, reported to the user, at the moment it happens.
+pub const MAX_SAVE_BYTES: usize = 20 * 1024 * 1024;
 
 const TITLE: &str = "# Lexi — long-term memory";
 const VERSION: &str = "<!-- lexi-memory v2 -->";
@@ -47,15 +71,29 @@ const SEPARATOR: &str = "| --- | --- | --- | --- | --- |";
 const PIPE_ESCAPE: &str = "\\|";
 const NEWLINE_ESCAPE: &str = "\\n";
 
+/// What a save actually did.
+///
+/// `dropped` is non-zero only when the memory did not fit [`MAX_SAVE_BYTES`].
+/// Returned rather than logged so the caller decides how to say so — a library
+/// that prints is a library you cannot embed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SaveReport {
+    pub written: usize,
+    pub dropped: usize,
+}
+
 #[derive(Debug)]
 pub enum StoreError {
     Io(io::Error),
+    /// The file is a save file, but not one this build can read.
+    Format(String),
 }
 
 impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             StoreError::Io(e) => write!(f, "memory store i/o error: {e}"),
+            StoreError::Format(m) => write!(f, "memory store format error: {m}"),
         }
     }
 }
@@ -152,12 +190,7 @@ fn fact_from_fields(parts: &[String]) -> Option<Fact> {
 
 /// Read a memory file. A missing file yields an EMPTY memory rather than an
 /// error, so a first run needs no setup step.
-pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
-    let path = path.as_ref();
-    if !path.exists() {
-        return Ok(LongTermMemory::new());
-    }
-    let text = fs::read_to_string(path)?;
+fn load_markdown(text: &str) -> LongTermMemory {
     let mut facts = Vec::new();
     for line in text.lines() {
         let line = line.trim();
@@ -177,7 +210,7 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
             facts.push(f);
         }
     }
-    Ok(LongTermMemory::from_facts(facts.into_iter().map(migrate).collect()))
+    LongTermMemory::from_facts(facts.into_iter().map(migrate).collect())
 }
 
 /// Upgrade a fact written by an older parse.
@@ -208,11 +241,122 @@ fn migrate(f: Fact) -> Fact {
     Fact { subject: possessor.to_string(), relation: Relation::HasName, ..f }
 }
 
-/// Write the store, creating parent directories as needed.
+/// Serialize, write to a temporary file, rename over the target.
 ///
-/// Writes to a temporary file and renames, so an interrupted save cannot leave
-/// a half-written memory in place of a good one.
-pub fn save(memory: &LongTermMemory, path: impl AsRef<Path>) -> Result<(), StoreError> {
+/// The rename is what makes a save atomic on every platform this runs on: a
+/// reader sees either the complete new file or the complete old one, never a
+/// partial write. That guarantee replaces the Markdown format's ability to skip
+/// a damaged row — a binary file has no rows to skip, so the protection has to
+/// be that a damaged file never reaches the target path in the first place.
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    if let Some(dir) = path.parent() {
+        if !dir.as_os_str().is_empty() {
+            fs::create_dir_all(dir)?;
+        }
+    }
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// Encode `facts` as a save file.
+fn encode(facts: &[Fact]) -> Result<Vec<u8>, StoreError> {
+    let save = SaveFile {
+        magic: MAGIC.to_string(),
+        version: SAVE_VERSION,
+        facts: facts.to_vec(),
+    };
+    postcard::to_allocvec(&save).map_err(|e| StoreError::Format(format!("could not encode: {e}")))
+}
+
+/// Write the memory as a Postcard save file, within [`MAX_SAVE_BYTES`].
+///
+/// When the memory does not fit, facts are EVICTED rather than the save being
+/// refused: refusing would lose the whole session, which is a far worse answer
+/// to "your memory got large" than forgetting the least useful part of it.
+///
+/// What goes first is the least trustworthy and then the oldest — sort by
+/// confidence ascending, `learned_at` ascending — so a directly asserted recent
+/// fact outlives an old inference. The largest prefix that fits is found by
+/// BINARY SEARCH over the sorted list, which costs log2(n) encodes rather than
+/// re-encoding once per dropped fact.
+pub fn save(memory: &LongTermMemory, path: impl AsRef<Path>) -> Result<SaveReport, StoreError> {
+    let path = path.as_ref();
+    let all = memory.facts();
+
+    let bytes = encode(all)?;
+    if bytes.len() <= MAX_SAVE_BYTES {
+        write_atomic(path, &bytes)?;
+        return Ok(SaveReport { written: all.len(), dropped: 0 });
+    }
+
+    // Most valuable last, so a prefix of `keep` is what we drop from the front.
+    let mut keep: Vec<Fact> = all.to_vec();
+    keep.sort_by(|a, b| {
+        a.confidence
+            .partial_cmp(&b.confidence)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.learned_at.cmp(&b.learned_at))
+    });
+
+    // Largest suffix (the most valuable n facts) that still fits.
+    let (mut lo, mut hi) = (0usize, keep.len());
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let candidate = &keep[keep.len() - mid..];
+        if encode(candidate)?.len() <= MAX_SAVE_BYTES {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    let kept = &keep[keep.len() - lo..];
+    write_atomic(path, &encode(kept)?)?;
+    Ok(SaveReport { written: kept.len(), dropped: all.len() - kept.len() })
+}
+
+/// Read a memory file, whatever format it is in.
+///
+/// Tries the save file first and falls back to the Markdown/TSV table, so an
+/// existing `lexi_memory.md` keeps working and is rewritten as a save file on
+/// the next exit. The sniff is the MAGIC string rather than the extension,
+/// because a file's name is not evidence about its contents — a memory copied
+/// to a new path must still load.
+pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
+    let path = path.as_ref();
+    if !path.exists() {
+        return Ok(LongTermMemory::new());
+    }
+    let bytes = fs::read(path)?;
+
+    if let Ok(save) = postcard::from_bytes::<SaveFile>(&bytes) {
+        if save.magic == MAGIC {
+            if save.version > SAVE_VERSION {
+                return Err(StoreError::Format(format!(
+                    "save file is version {} but this build reads {SAVE_VERSION}",
+                    save.version
+                )));
+            }
+            return Ok(LongTermMemory::from_facts(
+                save.facts.into_iter().map(migrate).collect(),
+            ));
+        }
+    }
+
+    // Not a save file: the legacy Markdown table (or the v1 TSV before it).
+    // Lossy UTF-8 rather than a hard error, so one bad byte cannot cost the
+    // whole memory — the row-level robustness note still applies on this path.
+    Ok(load_markdown(&String::from_utf8_lossy(&bytes)))
+}
+
+/// Write the memory as the human-readable Markdown table.
+///
+/// An EXPORT, not the save path. The table was the original format and was
+/// chosen so a memory could be read, diffed and hand-corrected; that is still
+/// worth having, and `load` still reads it, so a memory can be dumped, edited
+/// by hand and loaded straight back.
+pub fn save_markdown(memory: &LongTermMemory, path: impl AsRef<Path>) -> Result<(), StoreError> {
     let path = path.as_ref();
     if let Some(dir) = path.parent() {
         if !dir.as_os_str().is_empty() {
@@ -240,8 +384,6 @@ pub fn save(memory: &LongTermMemory, path: impl AsRef<Path>) -> Result<(), Store
         ));
     }
 
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, path)?;
+    write_atomic(path, text.as_bytes())?;
     Ok(())
 }

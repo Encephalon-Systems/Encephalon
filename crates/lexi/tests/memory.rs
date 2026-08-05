@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use lexi::memory::{load, save, Fact, Learned, LongTermMemory, Relation};
+use lexi::memory::{load, save, save_markdown, Fact, Learned, LongTermMemory, Relation};
 
 /// A unique scratch path per test, so tests can run in parallel.
 fn scratch(name: &str) -> PathBuf {
@@ -113,13 +113,17 @@ fn recall_and_forget_work_by_subject() {
     assert_eq!(m.recall("tea").len(), 1, "forgetting is scoped to its subject");
 }
 
+/// Row-level damage tolerance belongs to the TABLE format, which is now the
+/// export rather than the save path. It still has to hold, because `load`
+/// still reads that format and a hand-edited export is exactly where a
+/// malformed row comes from.
 #[test]
 fn a_damaged_line_is_skipped_rather_than_losing_the_file() {
     let path = scratch("damaged");
     let mut m = LongTermMemory::new();
     m.remember(Fact::new("dog", Relation::IsA, "animal"));
     m.remember(Fact::new("cat", Relation::IsA, "animal"));
-    save(&m, &path).expect("save");
+    save_markdown(&m, &path).expect("save");
 
     // Simulate a truncated write: append a half-line and corrupt a field.
     let mut text = fs::read_to_string(&path).unwrap();
@@ -168,22 +172,26 @@ fn a_legacy_tab_separated_store_is_still_read_and_upgraded() {
     assert_eq!(m.len(), 2, "v1 rows must survive the format change");
     assert_eq!(m.recall_one("gizmo", &Relation::IsA).unwrap().object, "dog");
 
-    // Saving rewrites it as Markdown, and it round-trips from there.
+    // Saving rewrites it as a SAVE FILE, and it round-trips from there. This is
+    // the migration path that lets an existing memory survive the change.
     save(&m, &path).expect("save");
-    let text = fs::read_to_string(&path).unwrap();
-    assert!(text.contains("| gizmo | is_a | dog |"), "should be a table now:\n{text}");
+    let bytes = fs::read(&path).unwrap();
+    assert!(
+        bytes.windows(11).any(|w| w == b"lexi-memory"),
+        "should be a save file now, not a table"
+    );
     assert_eq!(load(&path).unwrap().len(), 2);
     let _ = fs::remove_file(&path);
 }
 
-/// The saved file must be valid, readable Markdown — that is the whole reason
-/// for the format — not merely parseable by us.
+/// The EXPORT must be valid, readable Markdown — that is the whole reason the
+/// format survived the move to save files — not merely parseable by us.
 #[test]
-fn the_store_is_a_renderable_markdown_table() {
+fn the_export_is_a_renderable_markdown_table() {
     let path = scratch("markdown");
     let mut m = LongTermMemory::new();
     m.remember(Fact::new("gizmo", Relation::IsA, "dog"));
-    save(&m, &path).expect("save");
+    save_markdown(&m, &path).expect("save");
 
     let text = fs::read_to_string(&path).unwrap();
     assert!(text.starts_with("# "), "needs a heading:\n{text}");
@@ -323,5 +331,182 @@ fn a_legacy_possessive_name_fact_is_migrated_on_load() {
     assert!(m.recall("my mother's name").is_empty(), "the phrase-subject is gone");
     // An ordinary property fact is left alone.
     assert_eq!(m.recall_one("coffee", &Relation::HasProperty).unwrap().object, "bitter");
+    let _ = fs::remove_file(&path);
+}
+
+// ---- save files ---------------------------------------------------------
+//
+// A memory is a Postcard SAVE FILE. These pin the three things that makes
+// true: it round-trips, it does not depend on the file's NAME, and an existing
+// memory in the old format is migrated rather than lost.
+
+#[test]
+fn a_memory_round_trips_through_a_save_file() {
+    let path = scratch("savefile.postcard");
+    let mut m = LongTermMemory::new();
+    m.remember(Fact::new("gizmo", Relation::IsA, "dog"));
+    m.remember(Fact::new("coffee", Relation::HasProperty, "bitter"));
+    save(&m, &path).expect("save");
+
+    // Postcard, not text: the magic string is there and the table header is not.
+    let bytes = fs::read(&path).unwrap();
+    assert!(bytes.windows(11).any(|w| w == b"lexi-memory"), "no envelope magic");
+    assert!(
+        !String::from_utf8_lossy(&bytes).contains("| Subject |"),
+        "a save file is not a table"
+    );
+
+    let reloaded = load(&path).expect("load");
+    assert_eq!(reloaded.len(), 2);
+    assert_eq!(reloaded.recall_one("gizmo", &Relation::IsA).unwrap().object, "dog");
+    assert!(!reloaded.is_dirty(), "a freshly loaded save is not dirty");
+    let _ = fs::remove_file(&path);
+}
+
+/// The format is decided by the CONTENTS, not the extension. A memory copied to
+/// another name must still load — a file's name is not evidence about it.
+#[test]
+fn a_save_file_loads_whatever_it_is_called() {
+    let path = scratch("oddly_named.md");
+    let mut m = LongTermMemory::new();
+    m.remember(Fact::new("dog", Relation::IsA, "animal"));
+    save(&m, &path).expect("save");
+    assert_eq!(load(&path).expect("load").len(), 1);
+    let _ = fs::remove_file(&path);
+}
+
+/// Confidence and timestamps must survive the binary round trip too — they are
+/// what let a later reasoner weigh a fact, and losing them silently would be
+/// worse than losing the fact.
+#[test]
+fn a_save_file_preserves_every_field() {
+    let path = scratch("fields.postcard");
+    let mut m = LongTermMemory::new();
+    let mut f = Fact::new("sky", Relation::HasProperty, "blue");
+    f.confidence = 0.625;
+    f.learned_at = 1_785_262_603;
+    m.remember(f);
+    save(&m, &path).expect("save");
+
+    let got = load(&path).expect("load");
+    let f = got.recall_one("sky", &Relation::HasProperty).expect("fact");
+    assert_eq!(f.object, "blue");
+    assert_eq!(f.confidence, 0.625);
+    assert_eq!(f.learned_at, 1_785_262_603);
+    let _ = fs::remove_file(&path);
+}
+
+/// An existing Markdown memory is read and then written back as a save file,
+/// so upgrading costs nothing and loses nothing.
+#[test]
+fn a_markdown_memory_is_migrated_to_a_save_file() {
+    // A scratch key unique to this test: `scratch` derives the path from the
+    // name, and the tests run in parallel, so a shared key is a race.
+    let path = scratch("migrate_to_savefile");
+    let mut m = LongTermMemory::new();
+    m.remember(Fact::new("gizmo", Relation::IsA, "dog"));
+    save_markdown(&m, &path).expect("write the old format");
+    assert!(fs::read_to_string(&path).unwrap().contains("| gizmo |"));
+
+    let loaded = load(&path).expect("the old format still loads");
+    assert_eq!(loaded.len(), 1);
+    save(&loaded, &path).expect("save");
+    assert!(
+        fs::read(&path).unwrap().windows(11).any(|w| w == b"lexi-memory"),
+        "the next save writes a save file"
+    );
+    assert_eq!(load(&path).expect("reload").len(), 1);
+    let _ = fs::remove_file(&path);
+}
+
+/// A save must be ATOMIC. That is what replaces the table format's ability to
+/// skip a damaged row: a binary file has no rows to skip, so the guarantee has
+/// to be that a half-written file never reaches the target path. Checked by
+/// confirming no stray temporary is left behind and the target is complete.
+#[test]
+fn a_save_leaves_no_partial_file() {
+    let path = scratch("atomic.postcard");
+    let mut m = LongTermMemory::new();
+    for i in 0..50 {
+        m.remember(Fact::new(&format!("thing{i}"), Relation::IsA, "widget"));
+    }
+    save(&m, &path).expect("save");
+    assert!(!path.with_extension("tmp").exists(), "temporary file left behind");
+    assert_eq!(load(&path).expect("load").len(), 50);
+    let _ = fs::remove_file(&path);
+}
+
+/// A save file must not exceed the cap, and going over must EVICT rather than
+/// fail — refusing would lose the whole session, which is a far worse answer to
+/// "your memory got large" than forgetting the least useful part of it.
+///
+/// Driven with a deliberately oversized memory rather than trusting the
+/// arithmetic: the only way to know the bound holds is to cross it.
+#[test]
+fn a_save_file_stays_within_the_cap() {
+    use lexi::memory::MAX_SAVE_BYTES;
+
+    let path = scratch("capped.postcard");
+    let mut m = LongTermMemory::new();
+    // Each fact carries a long object so the cap is reached in a countable
+    // number of them rather than a quarter of a million.
+    let filler = "x".repeat(4096);
+    for i in 0..8000 {
+        let mut f = Fact::new(&format!("subject{i}"), Relation::IsA, &filler);
+        // Oldest and least certain first, so eviction order is observable.
+        f.confidence = if i < 4000 { 0.10 } else { 1.0 };
+        f.learned_at = i as i64;
+        m.remember(f);
+    }
+    assert!(m.len() > 0);
+
+    let report = save(&m, &path).expect("an oversized memory must still save");
+    let size = fs::metadata(&path).unwrap().len() as usize;
+    assert!(
+        size <= MAX_SAVE_BYTES,
+        "save file is {size} bytes, over the {MAX_SAVE_BYTES} cap"
+    );
+    assert!(report.dropped > 0, "the cap should have evicted something");
+    assert_eq!(report.written + report.dropped, m.len());
+
+    // The ORDER of eviction is the claim worth testing, not that everything
+    // uncertain went: the cap lands mid-way through the low-confidence group,
+    // so some of those survive. What must hold is that none of the CERTAIN
+    // facts were dropped while an uncertain one was kept.
+    let reloaded = load(&path).expect("load");
+    assert_eq!(reloaded.len(), report.written);
+    let certain = reloaded.facts().iter().filter(|f| f.confidence == 1.0).count();
+    assert_eq!(
+        certain, 4000,
+        "every certain fact must outlive every uncertain one; kept {certain} of 4000"
+    );
+    // And among the uncertain survivors, the newest were preferred.
+    let oldest_kept = reloaded
+        .facts()
+        .iter()
+        .filter(|f| f.confidence < 1.0)
+        .map(|f| f.learned_at)
+        .min()
+        .unwrap_or(i64::MAX);
+    assert!(
+        oldest_kept > 0,
+        "the very oldest uncertain fact should have gone first, kept one at {oldest_kept}"
+    );
+    let _ = fs::remove_file(&path);
+}
+
+/// The common case must not pay for the cap: a memory that fits is written
+/// whole, with nothing dropped and no reordering forced on it.
+#[test]
+fn an_ordinary_memory_is_never_evicted() {
+    let path = scratch("uncapped.postcard");
+    let mut m = LongTermMemory::new();
+    for i in 0..500 {
+        m.remember(Fact::new(&format!("thing{i}"), Relation::IsA, "widget"));
+    }
+    let report = save(&m, &path).expect("save");
+    assert_eq!(report.dropped, 0);
+    assert_eq!(report.written, 500);
+    assert_eq!(load(&path).expect("load").len(), 500);
     let _ = fs::remove_file(&path);
 }

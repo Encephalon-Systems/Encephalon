@@ -70,3 +70,7 @@ Desktop.ini
 *.memory
 lexi_memory.md
 lexi_memory.tsv
+# Memories are SAVE FILES: runtime state, not source. The folder is kept (see
+# .gitkeep) so a fresh clone has somewhere to write without creating it first.
+crates/lexi/memories/*
+!crates/lexi/memories/.gitkeep

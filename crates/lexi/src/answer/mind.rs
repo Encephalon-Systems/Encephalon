@@ -45,7 +45,7 @@ impl Mind {
         Ok(Self { memory, graph })
     }
 
-    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), StoreError> {
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<memory::SaveReport, StoreError> {
         memory::save(&self.memory, path)
     }
 

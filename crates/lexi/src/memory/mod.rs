@@ -32,7 +32,7 @@
 
 mod store;
 
-pub use store::{load, save, StoreError};
+pub use store::{load, save, save_markdown, SaveReport, StoreError, MAX_SAVE_BYTES};
 
 use std::collections::HashMap;
 
@@ -40,7 +40,7 @@ use std::collections::HashMap;
 ///
 /// Deliberately small and closed apart from `Other`, so recall and conflict
 /// detection can reason about relations rather than matching strings.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Relation {
     /// "a dog is an animal", "Joey is a programmer"
     IsA,
@@ -110,7 +110,7 @@ impl Relation {
 }
 
 /// One remembered fact.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Fact {
     pub subject: String,
     pub relation: Relation,
