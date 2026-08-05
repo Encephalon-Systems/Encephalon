@@ -1072,4 +1072,24 @@ fn august_log_resolution_fixes() {
     assert_eq!(tags[0], WordType::Conjunction, "leading 'if' joined a name run");
     assert_eq!(tags[1], WordType::PronounSubj, "'I' joined a name run");
     assert_eq!(tag_of("The Great Depression began.", "the"), WordType::Determiner);
+
+    // A name run must not swallow the clause's PARTICIPLE. In title case every
+    // word is capitalised, so the signal the name-run rules read is absent, and
+    // the run ate whatever ended the heading: "When and Where Was David Walker
+    // Born?" tagged `born` ProperNoun and rejected while its sentence-case twin
+    // validated. Same words, opposite verdict, decided by a capital that means
+    // nothing there. 17 rows of one August log, 16 of the other.
+    for s in [
+        "When and Where Was David Walker Born?",
+        "When Was David Walker Born?",
+        "When and Where Was Henry Box Brown Born?",
+    ] {
+        assert_eq!(tag_of(s, "born"), WordType::VerbPast, "{s:?}");
+    }
+    // The guard is gated on a preceding copula/auxiliary, so ordinary name runs
+    // are untouched — including one whose surname IS an adverb.
+    assert_eq!(tag_of("Emmett Till was murdered in Mississippi.", "till"), WordType::ProperNoun);
+    assert_eq!(tag_of("Who Was William Still?", "still"), WordType::ProperNoun);
+    assert_eq!(tag_of("Bull Connor ordered the attack.", "connor"), WordType::ProperNoun);
+    assert_eq!(tag_of("The house that Jack built collapsed.", "jack"), WordType::ProperNoun);
 }

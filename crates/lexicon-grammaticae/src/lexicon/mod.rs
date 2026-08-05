@@ -757,8 +757,36 @@ impl Lexicon {
                     tags[i] = WordType::ProperNoun;
                 }
             }
+            // A name run must not swallow the clause's PARTICIPLE.
+            //
+            // In TITLE CASE every word carries a capital, so the signal these
+            // rules read is simply absent — and the run then eats whatever ends
+            // the heading. "When and Where Was David Walker Born?" tagged
+            // `born` ProperNoun and rejected, while its sentence-case twin
+            // validated: same words, opposite verdict, decided by a capital
+            // that means nothing here. It is the commonest rejected shape in
+            // both August logs (17 rows and 16).
+            //
+            // The guard is tight rather than a title-case detector: a word
+            // keeps its participle reading when a copula or auxiliary appears
+            // EARLIER in the clause, because that is a passive or perfect
+            // waiting for exactly this word. A name is not a possible filler
+            // there — "Was David Walker Born?" cannot be asking whether some
+            // person is named Born. Nothing without a VerbBe/Auxiliary before
+            // it is affected, so ordinary runs ("Emmett Till", "Bull Connor")
+            // are untouched.
+            let needs_participle = |i: usize, tags: &[WordType]| {
+                matches!(tags[i], WordType::VerbPast | WordType::VerbIng)
+                    && tags[..i]
+                        .iter()
+                        .any(|t| matches!(t, WordType::VerbBe | WordType::Auxiliary))
+            };
             for i in 1..words.len() {
-                if caps[i] >= 1 && tags[i - 1] == WordType::ProperNoun && name_content(i, &tags) {
+                if caps[i] >= 1
+                    && tags[i - 1] == WordType::ProperNoun
+                    && name_content(i, &tags)
+                    && !needs_participle(i, &tags)
+                {
                     tags[i] = WordType::ProperNoun;
                 }
             }
@@ -829,6 +857,7 @@ impl Lexicon {
                     tags[i] = WordType::ProperNoun;
                 }
             }
+
         });
 
         // Pin lexically-plural irregular nouns to NounPl. Morphology has no "-s"
@@ -1264,11 +1293,31 @@ impl Lexicon {
         //    "King spoke", "White testified"). Gated to a clearly finite verb
         //    (past / be / auxiliary / 3sg) so an imperative or a genuine
         //    adjective+noun opening ("Free men fought") is untouched.
+        //    AGREEMENT is what arbitrates this, and it is the one piece of
+        //    context a capital letter can never supply. A proper noun is
+        //    third-person SINGULAR, so it cannot be the subject of a plural
+        //    verb: "Parks are open on Sunday." is about parks, and reading the
+        //    name there would both lose the sentence and manufacture an
+        //    agreement error for the validator to reject. So a word that ALSO
+        //    has a plural-noun reading keeps it in front of a plural verb.
+        //    "Parks refused to move." is untouched — VerbPast is number-neutral
+        //    and carries no evidence either way, which is exactly when the
+        //    name reading should win.
+        let plural_verb_follows = words.len() >= 2
+            && (tags[1] == WordType::VerbPl
+                || (tags[1] == WordType::VerbBe
+                    && matches!(words[1].as_str(), "are" | "were")));
+        let has_plural_noun_reading = !words.is_empty()
+            && self
+                .words
+                .get(&words[0])
+                .is_some_and(|ts| ts.iter().any(|t| *t == WordType::NounPl));
         if words.len() >= 2
             && matches!(tags[0], WordType::Adjective | WordType::NounSg | WordType::NounPl)
             && self.has_type(&words[0], &WordType::ProperNoun)
             && matches!(tags[1], WordType::VerbPast | WordType::VerbBe
                 | WordType::Auxiliary | WordType::VerbSg)
+            && !(plural_verb_follows && has_plural_noun_reading)
         {
             tags[0] = WordType::ProperNoun;
         }

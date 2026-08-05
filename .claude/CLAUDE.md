@@ -437,6 +437,48 @@ Note that `lg` (the grammar shell) has split multi-sentence input all along —
 `validator_cli::validate_input` calls `split_sentences` and prints a per-sentence
 verdict. lexi_bert was the odd one out.
 
+## Names vs words: what the capital cannot decide
+
+**93 of the 814 registered names (11%) are also ordinary English words** —
+`born`, `still`, `little`, `brown`, `parks`, `box`, `bill`, `rose`, `chase`.
+Deciding between the two readings is done by a cascade of seven rules in
+`resolve_sentence`, all keyed on ONE BIT per token: is it capitalised.
+`examples/probe_name_context.rs` measures what that bit can buy (currently
+8/10) and, more usefully, WHERE IT IS SILENT:
+
+- **Position 0.** Every sentence capitalises its first word, so the bit says
+  nothing there. Rule 0-pn exists for exactly this and reads the following verb.
+- **Title case.** Every word carries a capital, so the signal is uniform and
+  carries nothing at all. This is where the biggest single family of log
+  rejects lived.
+
+Both fixes below replace a capitalisation reading with a SYNTACTIC one, which
+is the direction to keep taking:
+
+- **A name run must not swallow the clause's participle.** "When and Where Was
+  David Walker Born?" tagged `born` ProperNoun and rejected, while its
+  sentence-case twin validated — same words, opposite verdict, decided by a
+  capital that means nothing in a heading. 17 rows of `2026-04-08_August.md`
+  and 16 of the previous log. The guard is not a title-case detector: a word
+  keeps its participle reading when a copula or auxiliary appears EARLIER in
+  the clause, because that is a passive or perfect waiting for this word, and a
+  name cannot fill that slot. Ordinary runs ("Emmett Till", "Bull Connor",
+  "Who Was William **Still**?") are untouched.
+- **Agreement arbitrates name vs plural noun.** `parks` carries three readings
+  (VerbSg, NounPl, ProperNoun) and "Parks are open on Sunday." picked the name.
+  A proper noun is third-person SINGULAR, so it cannot be the subject of a
+  plural verb — reading the name there loses the sentence AND manufactures an
+  agreement error for the validator to reject. Rule 0-pn now declines when the
+  next word is a plural verb and the token has a plural-noun reading.
+  "Parks refused to move." is untouched: VerbPast is number-neutral and carries
+  no evidence, which is exactly when the name should win.
+
+The residual in the probe is the same shape from the other side: `Rose petals
+covered the path.` tags `rose` VerbPast, because nothing asks whether the
+clause already has a predicate (`covered`) and therefore needs `rose` to be a
+modifier. That is the next one, and it is again a FRAME question, not a
+capitalisation one.
+
 ### Found by talking to it (open)
 
 Real lexi_bert sessions surface engine false rejects that no synthetic battery
@@ -730,7 +772,10 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3244/3994 sentences all-known (81%); of those 2491 valid, 753 rejected.
+Current: 3244/3994 sentences all-known (81%); of those 2508 valid, 736 rejected.
+(Was 2491/753, **+17** from the two NAME-CONTEXT fixes — the title-case
+participle guard and agreement arbitrating name-vs-plural-noun. Both replace a
+capitalisation reading with a syntactic one; see "Names vs words" above.)
 (Was 3245/3995 and 2492. The candidate count is computed BEFORE any matching,
 so a change there can only be segmentation: the merged abbreviation list joined
 two sentences into one that still validates. Rejects flat at 753 — pattern
