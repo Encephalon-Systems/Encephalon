@@ -1092,4 +1092,14 @@ fn august_log_resolution_fixes() {
     assert_eq!(tag_of("Who Was William Still?", "still"), WordType::ProperNoun);
     assert_eq!(tag_of("Bull Connor ordered the attack.", "connor"), WordType::ProperNoun);
     assert_eq!(tag_of("The house that Jack built collapsed.", "jack"), WordType::ProperNoun);
+
+    // After infinitival "to" the next word is a bare verb, which is why the
+    // noun-phrase demotion skips that position. The exception has its own
+    // exception, and it is exact: an infinitive is the BASE form, never the -s
+    // form. So "gave rise to rumors" — where `rumors` took the verb reading of
+    // "rumor" and left the prepositional phrase with no object — is safe, while
+    // every real infinitive is untouched.
+    assert_eq!(tag_of("His sudden death gave rise to rumors.", "rumors"), WordType::NounPl);
+    assert!(is_base_verb(&tag_of("He learned how to drive a car.", "drive")));
+    assert!(is_base_verb(&tag_of("She left early so as to catch the train.", "catch")));
 }

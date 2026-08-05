@@ -2057,7 +2057,19 @@ impl Lexicon {
                 // EXCEPT after infinitival "to", where the next word is a bare
                 // verb. Without that exclusion "how to drive a car" and "so as
                 // to catch the train" both lost their infinitive.
-                WordType::Preposition if words[i - 1] != "to" => true,
+                //
+                // The exception has its own exception, and it is exact: an
+                // infinitive is the BASE form, never the -s form. So a word
+                // tagged VerbSg after "to" cannot be an infinitive, and "gave
+                // rise to rumors" — where `rumors` took the verb reading of
+                // "rumor" and left the PP without an object — is safe to
+                // demote. `drive`, `catch` and every real infinitive tag
+                // VerbPl/VerbBase and are untouched.
+                WordType::Preposition
+                    if words[i - 1] != "to" || tags[i] == WordType::VerbSg =>
+                {
+                    true
+                }
                 // "BEHIND bars". The two errors block each other: `behind` is
                 // adverb-primary and the rule that would make it a preposition
                 // needs a noun phrase after it, while `bars` is verb-primary and

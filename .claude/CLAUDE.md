@@ -437,6 +437,34 @@ Note that `lg` (the grammar shell) has split multi-sentence input all along —
 `validator_cli::validate_input` calls `split_sentences` and prints a per-sentence
 verdict. lexi_bert was the odd one out.
 
+## Segmentation is NOT why the corpus rejects
+
+Asked directly — would a better sentence tokenizer reduce rejects? —
+`examples/probe_reject_segmentation.rs` answers it by applying transformations
+that change ONLY boundaries and counting the verdicts that flip. On 1,200
+all-known sentences with 167 rejects:
+
+    SPLITS      0  (0.0%)   several sentences judged as one
+    HEADING     4  (2.4%)   a heading glued to the prose after it
+    TRIM       11  (6.6%)   a fragment hanging off one end
+    GRAMMAR   152  (91.0%)  boundaries are fine
+
+**SPLITS is zero.** `split_sentences` finds no reject that is really several
+valid sentences — the reader never under-segments. That is the answer: a better
+tokenizer would not move this number.
+
+And the other two buckets are mostly the PROBE's heuristics, not real faults.
+Read the examples before believing them: "States' Rights and the Defense of the
+Slave Power" is "repaired" by dropping `States'`, and "In April 1864,
+Confederate forces…" by dropping `In` — neither is a segmentation fault, and
+the first is a heading that SHOULD reject. The TRIM cases are semicolon
+compounds truncated to one clause, and semicolon coordination already works
+("The dog barked; the cat slept." validates), so those rejects are about clause
+complexity rather than the boundary.
+
+The one genuine gap found: an EM-DASH compound rejects where its semicolon twin
+passes ("The man left — the woman stayed."). Small, and a pattern job.
+
 ## Names vs words: what the capital cannot decide
 
 **93 of the 814 registered names (11%) are also ordinary English words** —
