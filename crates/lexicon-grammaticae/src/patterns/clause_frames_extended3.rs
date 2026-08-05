@@ -29,107 +29,93 @@
 // sentence built from each shape passes the validator once the pattern is
 // loaded) across singular, plural and pronoun subjects.
 
-use crate::lexicon::{Lexicon, WordType, PatternPurpose, Slot};
+use crate::lexicon::{Category, Lexicon, WordType, PatternPurpose, Slot};
 use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     use WordType::*;
 
     // ---- singular subject noun phrases (head is singular) ----
-    let subj_sg: Vec<Vec<Slot>> = vec![
-        vec![r(Determiner), r(NounSg)],                                   // the boy
-        vec![r(Determiner), r(Adjective), r(NounSg)],                     // the big boy
-        vec![r(Determiner), r(Adjective), r(Adjective), r(NounSg)],       // the big red boy
-        vec![r(Determiner), r(Ordinal), r(NounSg)],                       // the third boy
-        vec![r(Adjective), r(NounSg)],                                    // (a) big boy -- bare, rare but well-formed
-        vec![r(Determiner), r(NounSg), r(Preposition), r(Determiner), r(NounSg)], // the boy in the house
-    ];
+    // ---- the subject: ONE composed slot ----------------------------------
+    //
+    // Two hand-split tables — singular shapes and plural shapes — used to be
+    // crossed against every predicate, the split existing only so each subject
+    // met the verb form it licenses. The matcher's agreement walk now reaches
+    // inside a composed noun phrase (`Lexicon::flattenings`), so that is its
+    // job, and the shapes live once in `patterns/noun_phrase.rs`.
+    let np = || Slot::sub(Category::NounPhrase);
 
-    // ---- plural / pronoun subject noun phrases ----
-    let subj_pl: Vec<Vec<Slot>> = vec![
-        vec![r(PronounSubj)],                                             // they / we
-        vec![r(Determiner), r(NounPl)],                                   // the men
-        vec![r(Determiner), r(Adjective), r(NounPl)],                     // the big men
-        vec![r(Determiner), r(Adjective), r(Adjective), r(NounPl)],       // the big red men
-        vec![r(Number), r(NounPl)],                                       // three men
-        vec![r(Determiner), r(Number), r(NounPl)],                        // the three men
-        vec![r(Adjective), r(NounPl)],                                    // big men
-        vec![r(Determiner), r(NounPl), r(Preposition), r(Determiner), r(NounSg)], // the men in the house
-    ];
-
-    let subj_all: Vec<Vec<Slot>> =
-        subj_sg.iter().chain(subj_pl.iter()).cloned().collect();
 
     // Modifier-bearing / plural prepositional phrases -- the post-verbal shapes
     // the earlier waves never produced.
-    let pp_adj: Vec<Slot> = vec![r(Preposition), r(Determiner), r(Adjective), r(NounSg)]; // in the big house
-    let pp_pl: Vec<Slot>  = vec![r(Preposition), r(Determiner), r(NounPl)];               // among the houses
+    let pp_adj: Vec<Slot> = vec![r(Preposition), np()]; // in the big house
+    let pp_pl: Vec<Slot>  = vec![r(Preposition), np()];               // among the houses
 
     // ---- number-independent predicates (pair with any subject) ----
     // Past-tense finite verb shapes, all with NEW post-verbal material.
     let mut pred_ni: Vec<Vec<Slot>> = vec![
         // adverb after a full object
-        vec![r(VerbPast), r(Determiner), r(NounSg), r(Adverb)],                  // ate the apple quickly
-        vec![r(VerbPast), r(Determiner), r(NounSg), r(Adverb), r(Adverb)],       // ate the apple very quickly
-        vec![r(VerbPast), r(NounPl), r(Adverb)],                                 // ate apples quickly
-        vec![r(VerbPast), r(Determiner), r(Adjective), r(NounSg), r(Adverb)],    // ate a red apple quickly
+        vec![r(VerbPast), np(), r(Adverb)],                  // ate the apple quickly
+        vec![r(VerbPast), np(), r(Adverb), r(Adverb)],       // ate the apple very quickly
+        vec![r(VerbPast), np(), r(Adverb)],                                 // ate apples quickly
+        vec![r(VerbPast), np(), r(Adverb)],    // ate a red apple quickly
         vec![r(VerbPast), r(PronounObj), r(Adverb)],                            // saw him quickly
         // numeral / determiner+numeral / numeral+adjective objects
-        vec![r(VerbPast), r(Number), r(NounPl)],                                // ate three apples
-        vec![r(VerbPast), r(Number), r(Adjective), r(NounPl)],                  // ate three big apples
-        vec![r(VerbPast), r(Determiner), r(Number), r(NounPl)],                 // ate the three apples
+        vec![r(VerbPast), np()],                                // ate three apples
+        vec![r(VerbPast), r(Number), np()],                  // ate three big apples
+        vec![r(VerbPast), np()],                 // ate the three apples
         // object + modifier-bearing PP
-        vec![r(VerbPast), r(Determiner), r(NounSg), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // ate an apple in the big kitchen
-        vec![r(VerbPast), r(Determiner), r(Adjective), r(NounSg), r(Preposition), r(Determiner), r(NounSg)], // ate a red apple in the kitchen
+        vec![r(VerbPast), np(), r(Preposition), np()], // ate an apple in the big kitchen
+        vec![r(VerbPast), np(), r(Preposition), np()], // ate a red apple in the kitchen
         // PP whose noun carries a modifier / is plural (no object)
-        vec![r(VerbPast), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // walked in the big house
-        vec![r(VerbPast), r(Preposition), r(Determiner), r(NounPl)],            // walked among the houses
-        vec![r(VerbPast), r(Adverb), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // walked quickly to the big park
+        vec![r(VerbPast), r(Preposition), np()], // walked in the big house
+        vec![r(VerbPast), r(Preposition), np()],            // walked among the houses
+        vec![r(VerbPast), r(Adverb), r(Preposition), np()], // walked quickly to the big park
         // ditransitive with modifier-bearing second object
-        vec![r(VerbPast), r(PronounObj), r(Determiner), r(Adjective), r(NounSg)], // gave him a red book
-        vec![r(VerbPast), r(PronounObj), r(Number), r(NounPl)],                // gave him three books
+        vec![r(VerbPast), r(PronounObj), np()], // gave him a red book
+        vec![r(VerbPast), r(PronounObj), np()],                // gave him three books
     ];
 
     // Copular / progressive BE shapes with new post-verbal material.
     pred_ni.extend(vec![
-        vec![r(VerbBe), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // is in the big house
-        vec![r(VerbBe), r(Preposition), r(Determiner), r(NounPl)],              // is among friends/houses
+        vec![r(VerbBe), r(Preposition), np()], // is in the big house
+        vec![r(VerbBe), r(Preposition), np()],              // is among friends/houses
         vec![r(VerbBe), r(Adverb), r(Adjective)],                              // is very happy
-        vec![r(VerbBe), r(Adjective), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // is happy in the big house
-        vec![r(VerbBe), r(VerbIng), r(Determiner), r(Adjective), r(NounSg)],    // is reading a big book
-        vec![r(VerbBe), r(VerbIng), r(Number), r(NounPl)],                     // is reading three books
-        vec![r(VerbBe), r(VerbIng), r(Preposition), r(Determiner), r(NounSg)],  // is working in the house
-        vec![r(VerbBe), r(VerbIng), r(Determiner), r(NounSg), r(Adverb)],       // is reading a book quietly
-        vec![r(VerbBe), r(Determiner), r(NounSg), r(Preposition), r(Determiner), r(NounSg)], // is a man in the house
+        vec![r(VerbBe), r(Adjective), r(Preposition), np()], // is happy in the big house
+        vec![r(VerbBe), r(VerbIng), np()],    // is reading a big book
+        vec![r(VerbBe), r(VerbIng), np()],                     // is reading three books
+        vec![r(VerbBe), r(VerbIng), r(Preposition), np()],  // is working in the house
+        vec![r(VerbBe), r(VerbIng), np(), r(Adverb)],       // is reading a book quietly
+        vec![r(VerbBe), np(), r(Preposition), np()], // is a man in the house
     ]);
 
     // Modal (Auxiliary + base / be) shapes with new post-verbal material.
     pred_ni.extend(vec![
-        vec![r(Auxiliary), r(VerbPl), r(Determiner), r(NounSg), r(Adverb)],     // can eat the apple quickly
-        vec![r(Auxiliary), r(VerbPl), r(Number), r(Adjective), r(NounPl)],      // can eat three big apples
-        vec![r(Auxiliary), r(VerbPl), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // can walk in the big house
-        vec![r(Auxiliary), r(VerbPl), r(Preposition), r(Determiner), r(NounPl)], // can walk among the houses
-        vec![r(Auxiliary), r(VerbBe), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // can be in the big house
-        vec![r(Auxiliary), r(VerbBe), r(VerbIng), r(Determiner), r(Adjective), r(NounSg)], // can be reading a big book
-        vec![r(Auxiliary), r(VerbPl), r(PronounObj), r(Determiner), r(Adjective), r(NounSg)], // can give him a red book
+        vec![r(Auxiliary), r(VerbPl), np(), r(Adverb)],     // can eat the apple quickly
+        vec![r(Auxiliary), r(VerbPl), r(Number), np()],      // can eat three big apples
+        vec![r(Auxiliary), r(VerbPl), r(Preposition), np()], // can walk in the big house
+        vec![r(Auxiliary), r(VerbPl), r(Preposition), np()], // can walk among the houses
+        vec![r(Auxiliary), r(VerbBe), r(Preposition), np()], // can be in the big house
+        vec![r(Auxiliary), r(VerbBe), r(VerbIng), np()], // can be reading a big book
+        vec![r(Auxiliary), r(VerbPl), r(PronounObj), np()], // can give him a red book
     ]);
 
     // ---- present finite predicates, parameterised by verb form ----
     // The same NEW post-verbal shapes as the past-tense set above.
     let pred_present = |v: WordType| -> Vec<Vec<Slot>> {
         vec![
-            vec![r(v.clone()), r(Determiner), r(NounSg), r(Adverb)],                  // eats the apple quickly
-            vec![r(v.clone()), r(Determiner), r(NounSg), r(Adverb), r(Adverb)],       // eats the apple very quickly
-            vec![r(v.clone()), r(NounPl), r(Adverb)],                                 // eats apples quickly
-            vec![r(v.clone()), r(Determiner), r(Adjective), r(NounSg), r(Adverb)],    // eats a red apple quickly
+            vec![r(v.clone()), np(), r(Adverb)],                  // eats the apple quickly
+            vec![r(v.clone()), np(), r(Adverb), r(Adverb)],       // eats the apple very quickly
+            vec![r(v.clone()), np(), r(Adverb)],                                 // eats apples quickly
+            vec![r(v.clone()), np(), r(Adverb)],    // eats a red apple quickly
             vec![r(v.clone()), r(PronounObj), r(Adverb)],                            // sees him quickly
-            vec![r(v.clone()), r(Number), r(NounPl)],                                // eats three apples
-            vec![r(v.clone()), r(Number), r(Adjective), r(NounPl)],                  // eats three big apples
-            vec![r(v.clone()), r(Determiner), r(Number), r(NounPl)],                 // eats the three apples
-            vec![r(v.clone()), r(Determiner), r(NounSg), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // eats an apple in the big kitchen
-            vec![r(v.clone()), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // walks in the big house
-            vec![r(v.clone()), r(Preposition), r(Determiner), r(NounPl)],            // walks among the houses
-            vec![r(v.clone()), r(PronounObj), r(Determiner), r(Adjective), r(NounSg)], // gives him a red book
+            vec![r(v.clone()), np()],                                // eats three apples
+            vec![r(v.clone()), r(Number), np()],                  // eats three big apples
+            vec![r(v.clone()), np()],                 // eats the three apples
+            vec![r(v.clone()), np(), r(Preposition), np()], // eats an apple in the big kitchen
+            vec![r(v.clone()), r(Preposition), np()], // walks in the big house
+            vec![r(v.clone()), r(Preposition), np()],            // walks among the houses
+            vec![r(v.clone()), r(PronounObj), np()], // gives him a red book
         ]
     };
 
@@ -145,9 +131,9 @@ pub fn load(lexicon: &mut Lexicon) {
         }
     };
 
-    push_cross(&mut base, &subj_all, &pred_ni);
-    push_cross(&mut base, &subj_sg, &pred_present(VerbSg));
-    push_cross(&mut base, &subj_pl, &pred_present(VerbPl));
+    push_cross(&mut base, &[vec![np()]], &pred_ni);
+    push_cross(&mut base, &[vec![np()]], &pred_present(VerbSg));
+    push_cross(&mut base, &[vec![np()]], &pred_present(VerbPl));
 
     // Expand each base clause along two adjunct dimensions:
     //   - an optional fronted adverb ("quickly the boy ate the apple"),
@@ -156,7 +142,7 @@ pub fn load(lexicon: &mut Lexicon) {
     //     stacked PPs -- all sentence-final adjuncts, valid after any clause).
     let mut two_adj: Vec<Slot> = pp_adj.clone();
     two_adj.extend(pp_pl.iter().cloned());                    // in the big house among the houses
-    let pp_bare: Vec<Slot> = vec![r(Preposition), r(Determiner), r(NounSg)]; // in the house
+    let pp_bare: Vec<Slot> = vec![r(Preposition), np()]; // in the house
     let trailing_suffixes: Vec<Vec<Slot>> = vec![
         vec![],                 // no trailing PP
         pp_bare,                // + in the house

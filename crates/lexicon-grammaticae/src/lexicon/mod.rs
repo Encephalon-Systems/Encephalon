@@ -363,6 +363,15 @@ struct PatternIndex {
     built_for_len: usize,
     by_purpose: HashMap<PatternPurpose, Vec<usize>>,
     by_category: HashMap<Category, Vec<usize>>,
+    /// Word-span bounds for COMPOSED patterns, by pattern index.
+    ///
+    /// A flat pattern gets a length pre-filter for free — its slot count IS its
+    /// span — and that filter is what makes scanning 104k patterns per sentence
+    /// affordable. A composed pattern has no such count, so the first cut of
+    /// composition skipped the filter and ran the recursive matcher on every
+    /// pattern for every sentence: 135 composed patterns alone cost 16% of
+    /// total matching time. Bounds computed once here restore the pre-filter.
+    span: HashMap<usize, (usize, usize)>,
 }
 
 impl Default for PatternIndex {
@@ -371,11 +380,25 @@ impl Default for PatternIndex {
         // even for an empty lexicon (len 0).
         PatternIndex {
             built_for_len: usize::MAX,
+            span: HashMap::new(),
             by_purpose: HashMap::new(),
             by_category: HashMap::new(),
         }
     }
 }
+
+/// Sub-parses of one category starting at one word position, for one sentence.
+///
+/// The CHART. Every composed frame in a wave begins with a noun phrase, so
+/// without this the same noun phrase at the same position is re-analysed once
+/// per frame — a hundred times over for a hundred frames. Memoizing the
+/// sub-parse is what separates a parser from a matcher that happens to recurse,
+/// and it is the difference between composition costing 40x a flat pattern and
+/// costing about the same.
+///
+/// Keyed on (category, start). Lives for ONE sentence: the parses depend on the
+/// resolved tags, so it must not outlive them.
+type SubParseMemo = HashMap<(Category, usize), Vec<(usize, Vec<Slot>)>>;
 
 /// How many distinct parses of one composed pattern to consider.
 ///
@@ -3210,6 +3233,7 @@ impl Lexicon {
         }
         idx.by_purpose.clear();
         idx.by_category.clear();
+        idx.span.clear();
         for (i, p) in self.patterns.iter().enumerate() {
             // Composition sub-patterns are reachable only via `Slot::sub`; keep
             // them out of the purpose buckets so they never match standalone.
@@ -3217,6 +3241,47 @@ impl Lexicon {
                 Some(cat) => idx.by_category.entry(cat.clone()).or_default().push(i),
                 None => idx.by_purpose.entry(p.purpose.clone()).or_default().push(i),
             }
+        }
+        // Composed spans need the category buckets, so they are computed in a
+        // second pass. Per category: the shortest and longest sub-pattern.
+        let mut cat_span: HashMap<Category, (usize, usize)> = HashMap::new();
+        for (cat, members) in &idx.by_category {
+            let mut lo = usize::MAX;
+            let mut hi = 0usize;
+            for &pi in members {
+                let p = &self.patterns[pi];
+                let req = p.slots.iter().filter(|s| !s.optional).count();
+                lo = lo.min(req);
+                hi = hi.max(p.slots.len());
+            }
+            if lo != usize::MAX {
+                cat_span.insert(cat.clone(), (lo, hi));
+            }
+        }
+        for (i, p) in self.patterns.iter().enumerate() {
+            if !p.has_sub_slots() {
+                continue;
+            }
+            let mut lo = 0usize;
+            let mut hi = 0usize;
+            for slot in &p.slots {
+                match &slot.sub {
+                    None => {
+                        if !slot.optional {
+                            lo += 1;
+                        }
+                        hi += 1;
+                    }
+                    Some(cat) => {
+                        let (clo, chi) = cat_span.get(cat).copied().unwrap_or((0, 0));
+                        if !slot.optional {
+                            lo += clo;
+                        }
+                        hi += chi;
+                    }
+                }
+            }
+            idx.span.insert(i, (lo, hi));
         }
         idx.built_for_len = self.patterns.len();
     }
@@ -3236,6 +3301,9 @@ impl Lexicon {
     ) -> Vec<(String, u8)> {
         let wl = words.len();
         let mut out = Vec::new();
+        // One chart per sentence, shared by every composed pattern tried
+        // against it. See `SubParseMemo`.
+        let mut memo: SubParseMemo = HashMap::new();
         for i in candidates {
             let p = &self.patterns[i];
             // Sub-patterns are matched only as spans inside composition slots.
@@ -3243,6 +3311,14 @@ impl Lexicon {
                 continue;
             }
             if p.has_sub_slots() {
+                // The same cheap length cut a flat pattern gets, from the
+                // precomputed span bounds — without it the recursive matcher
+                // runs for every sentence on every composed pattern.
+                if let Some((lo, hi)) = self.index.borrow().span.get(&i).copied() {
+                    if wl < lo || wl > hi {
+                        continue;
+                    }
+                }
                 // Composition (Lever C): a span slot can consume many words, so
                 // the flat length filter doesn't apply — the recursive matcher
                 // decides. Each candidate parse is then FLATTENED and run
@@ -3250,7 +3326,7 @@ impl Lexicon {
                 // so a subject inside a composed noun phrase is checked against
                 // its verb. Without that, "The dog see the man." validated.
                 let licensed = self
-                    .flattenings(resolved, &p.slots, 0, 0, 0)
+                    .flattenings(resolved, &p.slots, 0, 0, 0, &mut memo)
                     .into_iter()
                     .any(|(end, flat)| {
                         end == wl && self.match_slots_resolved(words, resolved, &flat)
@@ -3300,6 +3376,135 @@ impl Lexicon {
         matches.into_iter().map(|(name, _)| name).collect()
     }
 
+    /// Concrete flat slot sequences for a pattern, sub slots replaced by
+    /// registered sub-patterns of their category — one per combination, capped.
+    ///
+    /// Generation runs the opposite way from matching: there are no words yet,
+    /// so `flattenings` — which chooses an analysis by what the words allow —
+    /// has nothing to go on. A generator instead needs a realization that the
+    /// rest of the frame will accept, and it cannot know in advance which: the
+    /// FIRST noun-phrase shape is singular, so pairing it with a frame's
+    /// `VerbPl` produces an agreement error and the pattern looks unsatisfiable
+    /// when it is merely mis-realized. So this offers every combination and the
+    /// caller tries them until one validates — the generation-side mirror of
+    /// the matcher trying flattenings until one is licensed.
+    ///
+    /// Exists because the generated-corpus ratchet instantiates every pattern.
+    /// Without it a composed pattern presents a slot whose `word_type` is the
+    /// placeholder `Unknown` and the ratchet fails on the tooling, not the
+    /// grammar.
+    pub fn expansions_for_generation(&self, slots: &[Slot]) -> Vec<Vec<Slot>> {
+        /// Enough to reach a realization of every number/shape combination a
+        /// frame can demand, without enumerating an exponential cross product.
+        const MAX_GEN_EXPANSIONS: usize = 24;
+
+        self.ensure_index();
+        let mut out: Vec<Vec<Slot>> = vec![Vec::new()];
+        for slot in slots {
+            match &slot.sub {
+                None => {
+                    for e in out.iter_mut() {
+                        e.push(slot.clone());
+                    }
+                }
+                Some(cat) => {
+                    let members: Vec<usize> = self
+                        .index
+                        .borrow()
+                        .by_category
+                        .get(cat)
+                        .cloned()
+                        .unwrap_or_default();
+                    if members.is_empty() {
+                        return Vec::new();
+                    }
+                    let mut next: Vec<Vec<Slot>> = Vec::new();
+                    for pi in members {
+                        let inner = self.patterns[pi].slots.clone();
+                        // A sub-pattern may itself compose.
+                        for realized in self.expansions_for_generation(&inner) {
+                            for prefix in &out {
+                                if next.len() >= MAX_GEN_EXPANSIONS {
+                                    break;
+                                }
+                                let mut e = prefix.clone();
+                                e.extend(realized.iter().cloned());
+                                next.push(e);
+                            }
+                        }
+                    }
+                    if next.is_empty() {
+                        return Vec::new();
+                    }
+                    out = next;
+                }
+            }
+        }
+        out
+    }
+
+    /// Every way any sub-pattern of `cat` can consume words starting at `wi`,
+    /// paired with the flat slots it used — memoized for the sentence.
+    ///
+    /// This is the reusable half of composed matching: the analysis of a noun
+    /// phrase at a position does not depend on which frame asked for it, so it
+    /// is computed once and shared. Without the memo, a wave of a hundred
+    /// frames that all begin with a noun phrase re-parses the same phrase a
+    /// hundred times per sentence.
+    fn sub_parses(
+        &self,
+        resolved: &[WordType],
+        cat: &Category,
+        wi: usize,
+        depth: usize,
+        memo: &mut SubParseMemo,
+    ) -> Vec<(usize, Vec<Slot>)> {
+        if let Some(hit) = memo.get(&(cat.clone(), wi)) {
+            return hit.clone();
+        }
+        self.ensure_index();
+        let bucket: Vec<usize> = self
+            .index
+            .borrow()
+            .by_category
+            .get(cat)
+            .cloned()
+            .unwrap_or_default();
+        let mut heads: Vec<(usize, Vec<Slot>)> = Vec::new();
+        for pi in bucket {
+            // Cheap rejection before recursing: a sub-pattern whose first
+            // required slot cannot accept the word at `wi` can never match
+            // here. With eighteen noun-phrase shapes registered, this is the
+            // difference between trying all of them at every position and
+            // trying the two or three that could possibly start.
+            if let Some(first) = self.patterns[pi].slots.iter().find(|s| !s.optional) {
+                if first.sub.is_none()
+                    && (wi >= resolved.len()
+                        || !Self::slot_accepts(&resolved[wi], &first.word_type))
+                {
+                    continue;
+                }
+            }
+            let sub_slots = self.patterns[pi].slots.clone();
+            // Dedup on the END position and slot TYPES: two sub-patterns that
+            // consume the same words with the same shape are the same analysis
+            // as far as the agreement walk is concerned. `Slot` is not `Eq`, so
+            // compare the parts that matter.
+            for parse in self.flattenings(resolved, &sub_slots, 0, wi, depth + 1, memo) {
+                let key: Vec<&WordType> = parse.1.iter().map(|s| &s.word_type).collect();
+                let seen = heads
+                    .iter()
+                    .any(|(e, f)| *e == parse.0
+                        && f.iter().map(|s| &s.word_type).collect::<Vec<_>>() == key);
+                if !seen {
+                    heads.push(parse);
+                }
+            }
+        }
+        memo.insert((cat.clone(), wi), heads.clone());
+        heads
+    }
+
     /// Every way `slots` can consume `words[wi..]`, paired with the FLAT slot
     /// sequence that analysis used — composition slots replaced by the concrete
     /// sub-pattern slots chosen for them.
@@ -3328,6 +3533,7 @@ impl Lexicon {
         si: usize,
         wi: usize,
         depth: usize,
+        memo: &mut SubParseMemo,
     ) -> Vec<(usize, Vec<Slot>)> {
         const MAX_COMPOSE_DEPTH: usize = 256;
         if depth > MAX_COMPOSE_DEPTH {
@@ -3351,37 +3557,27 @@ impl Lexicon {
         };
 
         if let Some(cat) = &slot.sub {
-            self.ensure_index();
-            let bucket: Vec<usize> = self
-                .index
-                .borrow()
-                .by_category
-                .get(cat)
-                .cloned()
-                .unwrap_or_default();
-            for pi in bucket {
+            // Every way this category can start at `wi`, computed once per
+            // sentence and reused by every frame that asks — the chart.
+            let heads = self.sub_parses(resolved, cat, wi, depth, memo);
+            for (mid, sub_flat) in heads {
                 if out.len() >= MAX_FLATTENINGS {
                     break;
                 }
-                let sub_slots = self.patterns[pi].slots.clone();
-                // Each way the sub-pattern can consume words[wi..mid] gives a
-                // head; each continuation from mid gives a tail.
-                for (mid, sub_flat) in self.flattenings(resolved, &sub_slots, 0, wi, depth + 1) {
-                    let tail = self.flattenings(resolved, slots, si + 1, mid, depth + 1);
-                    push(&mut out, sub_flat, tail);
-                }
+                let tail = self.flattenings(resolved, slots, si + 1, mid, depth + 1, memo);
+                push(&mut out, sub_flat, tail);
             }
             if slot.optional {
-                let tail = self.flattenings(resolved, slots, si + 1, wi, depth + 1);
+                let tail = self.flattenings(resolved, slots, si + 1, wi, depth + 1, memo);
                 push(&mut out, Vec::new(), tail);
             }
         } else {
             if wi < resolved.len() && Self::slot_accepts(&resolved[wi], &slot.word_type) {
-                let tail = self.flattenings(resolved, slots, si + 1, wi + 1, depth + 1);
+                let tail = self.flattenings(resolved, slots, si + 1, wi + 1, depth + 1, memo);
                 push(&mut out, vec![Slot::req(slot.word_type.clone())], tail);
             }
             if slot.optional {
-                let tail = self.flattenings(resolved, slots, si + 1, wi, depth + 1);
+                let tail = self.flattenings(resolved, slots, si + 1, wi, depth + 1, memo);
                 push(&mut out, Vec::new(), tail);
             }
         }

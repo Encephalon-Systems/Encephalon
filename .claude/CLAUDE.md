@@ -811,7 +811,548 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3244/3994 sentences all-known (81%); of those 2508 valid, 736 rejected.
+Current: 3244/3994 sentences all-known (81%); of those 2557 valid, 687 rejected.
+(Was 2508/736, **+49** from the NP FACTORING migration — and coverage rising is
+the expected result, not a surprise: a composed frame generalises to noun-phrase
+realizations the enumeration never got round to writing out.)
+(Was 2491/753, **+17** from the two NAME-CONTEXT fixes — the title-case
+participle guard and agreement arbitrating name-vs-plural-noun. Both replace a
+capitalisation reading with a syntactic one; see "Names vs words" above.)
+(Was 3245/3995 and 2492. The candidate count is computed BEFORE any matching,
+so a change there can only be segmentation: the merged abbreviation list joined
+two sentences into one that still validates. Rejects flat at 753 — pattern
+DEDUPLICATION, which removed 19% of the set, changed no verdict at all, which
+is what "provably unreachable" should look like from the outside.)
+(Was 2454/791, **+38** from the August RESOLUTION pass — the largest move in the
+project's history, larger than the original +30 tagger wave. +31 of it landed
+before a single new pattern was written. Fifteen mis-tagged words, listed under
+"The August log wave" below; the remaining +7 came from the shapes those fixes
+UNCOVERED, which could not be authored while the tags were wrong.)
+(Was 2447/798, +7 from the August log wave. Almost none of that is the 391 new
+patterns: the movers are the two AGREEMENT fixes shipped beside them — an
+unreadable numeral is no longer reported as a disagreement, and bare quantifier
+subjects are no longer all third-singular. Both were silent hard rejects with
+no issue attached, which is why no amount of pattern authoring had found them.
+The rule holds: when the corpus number is the goal, fix resolution.)
+(Was 2446/799, +1 from the embedded-wh wave — 144 patterns for one corpus
+sentence, which is the expected ratio: the wave was aimed at questions a chat
+produces, and this corpus is proper-noun-heavy narrative prose. Judge a wave by
+the probe it was written against, not by this number.)
+(Was 2444/801, +2 from fronted subordination — see the comma note below.)
+(Was 2442/803, +2 from the age-noun verb promotion above.)
+NB `gaps` prints its reject list as a SAMPLE, so diffing two runs' printed lines
+reports sentences that did not actually change verdict. Attribute a suspected
+regression by stashing the change and re-validating the sentence directly.
+(Was 2440/805, +2 from closing the reject log — see probe_logs.rs.)
+(Was 2438/807, +2 from the leading-vocative work — see the comma_mask note below.)
+(Was 2436/809, moved +2 by the property-probe bug hunt: the token-based
+`is_negative` (which also gave the negative route the declarative fallback tiers
+it was dead-ending past), `unwrap_wrapped` for quoted dialogue, and resolver rule
+2c for declarative do-support. See examples/probe_invariance.rs and
+examples/probe_do_support_homograph.rs.)
+(Was 2435/810. `check_article_errors` was the ONLY reject check reading the raw
+sentence — `sentence.split_whitespace()` — instead of the tokenized words, so
+punctuation stayed glued to the token: `an "hour"` tested `"hour"`, whose leading
+quote is not a vowel, and rejected it. Same tags as `an hour`, opposite verdict.
+Now takes `&[String]`. Found by examples/probe_bughunt.rs, a PROPERTY probe:
+perturb a sentence with punctuation split_words strips, and any verdict change is
+a bug by construction. Worth reusing — it took 19 mismatches to 1.)
+(Was 2433/812. The a/an fix moved it +2: the three copies of
+`starts_with_vowel_sound` each kept their u-/eu-/one- exception lists BELOW an
+early return on the vowel LETTER, so the lists never ran and the engine demanded
+"an university". `check_article_errors` feeds grammar_issues, which forces a
+reject, so every "a unit"/"a Union"/"a unified"/"a one-day" in the corpus was a
+false reject. Consolidated into one `utils::starts_with_vowel_sound`; see
+examples/probe_vowel_sound.rs. Nothing went the other way — the corpus's only
+"an" + u-word is "an unidentified", which is un-+i- and still validates.)
+(Was 2430/815, moved by the knowledge-base session — no tagger, pattern or
+lexicon code was touched. The likely mechanism, NOT isolated to the three
+sentences: `wn_is_a("man", "animal")` is now true where it was false, so the
+selectional checks can resolve animacy for man/woman/child from the taxonomy
+instead of drawing no opinion. Worth confirming before relying on it.)
+Pattern COUNT does not move this: the 16th wave added 20,411 patterns
+(31,119 -> 51,530) and the corpus figures did not change by a single sentence.
+Systematic waves cover synthetic clause shapes; the residual corpus rejects are
+long, messy, proper-noun-heavy prose. Treat a rising pattern count as coverage
+of grammar SPACE, not of this corpus.
+
+## Pattern deduplication
+
+`Lexicon::dedup_patterns`, run once at the end of `init_patterns`, drops every
+pattern whose (slots, purpose, category) another already has. **It removed
+24,388 — 19% of the set** (128,553 -> 104,165), changed no verdict anywhere,
+and made matching **27% faster** (282.5 -> 206.5 us/sentence in
+`examples/bench_match.rs`). Matching takes the FIRST pattern whose slots fit, so
+a same-shaped second one is unreachable by construction; all it ever did was
+cost a scan slot on every sentence that does NOT match.
+
+Three things to know:
+
+- **A sweep, not a door check.** A `HashSet` kept on the Lexicon would outlive
+  the load and cost more than it saved — one heap-allocated shape per SURVIVING
+  pattern against one `Pattern` per dropped one. Measured: peak RSS is flat
+  either way (peak happens mid-load), and the sweep costs ~40ms.
+- **Insertion-time checking would have missed ten of them.**
+  `complex::fix_conditional_patterns` rewrites `purpose` IN PLACE after
+  everything is loaded, so two patterns distinct when inserted became identical
+  afterwards. Anything that edits `patterns` after the sweep must call
+  `dedup_patterns` again; `invalidate_pattern_index` exists for the same reason,
+  since `ensure_index` keys on LENGTH and cannot see an in-place edit.
+- `tests/new_patterns.rs::no_two_patterns_share_a_shape` holds the line, and
+  names the offending pair when it fires.
+
+### Deleting the "unused" waves was MEASURED, and rejected
+
+`examples/probe_pattern_earning.rs` attributes every corpus match to its
+authoring module and reports what each SOLELY covers. On 1,500 sentences of real
+prose the systematic waves look worthless: `cf7` is 59,337 patterns and matched
+8 (3 solely), while `cf6`/`cf3`/`cf4`/`cf5`/`cfx`/`clx`/`ecf` — 38,737 patterns
+— matched NOTHING. Deleting those seven was tried and measured:
+
+    patterns   104,165 -> 78,211   (-25%)
+    matching     206.5 -> 166.0 us/sentence
+    generated_corpus runtime  378s -> 146s   (still GREEN)
+    negative_corpus  1 MUST_ACCEPT broke   ("The boy will be very big.")
+    new_patterns     1 coverage case broke ("It cost me ten dollars.")
+    CORPUS           2491 -> 2484 valid, 753 -> 760 rejected
+
+So it is **not** free: seven corpus sentences and two pinned tests. Each broken
+test turned out to hang on a SINGLE pattern inside an otherwise-dead wave
+(`cfx_00030`, `cf3_00200`), which is the shape of the whole problem — the waves
+are 99.99% redundant and 0.01% load-bearing, and nothing marks which is which.
+
+Note also that the generated-corpus ratchet CANNOT catch this: it only
+instantiates patterns that exist, so removing patterns can never fail it. Only
+the corpus and the negative ratchet see the loss.
+
+### The size was ENUMERATION, not grammar — and it has been factored
+
+`examples/probe_np_compression.rs` replaced every maximal noun-phrase run in a
+pattern with one constituent and counted what was left: 104,165 patterns were
+14,812 distinct constructions. The engine was never describing 104k things. It
+described ~15k things, once per realization of the noun phrases in them.
+
+**That is now how it is written.** `patterns/noun_phrase.rs` states the
+eighteen noun-phrase shapes ONCE, and the six systematic waves compose them with
+`Slot::sub(Category::NounPhrase)`:
+
+    patterns   104,165 -> 16,940      (-84%)
+    matching     206.5 -> 135.0 us/sentence   (-35%, FASTER)
+    corpus        2508 -> 2557 valid, 736 -> 687 rejected
+    all four ratchets green
+
+Coverage RISING is the expected result, not a surprise: a composed frame
+generalises to realizations the enumeration never got round to writing out.
+
+Four pieces made it work, and three of them are not pattern changes:
+
+- **`Lexicon::flattenings`** hands the agreement walk the flattened analysis of
+  a composed match, so a subject inside a sub-span is visible to it. Without
+  this the waves HAD to hand-split their subject tables by number — which is
+  precisely the cross product that made them enormous. The split is the walk's
+  job now.
+- **The chart (`SubParseMemo`).** Every frame in a wave begins with a noun
+  phrase, so without memoizing the sub-parse the same phrase at the same
+  position is re-analysed once per frame. This is what separates a parser from
+  a matcher that happens to recurse. Measured: one migrated module cost +4.5%;
+  the second cost NOTHING (215.8 -> 207.1 us), because it reused sub-parses
+  already in the chart. Composition amortises — the early extrapolation that
+  said full migration would be 6x slower assumed no memo and was wrong.
+- **A span pre-filter for composed patterns.** A flat pattern's slot count IS
+  its length filter, and that filter is what makes scanning affordable. The
+  first cut of composition had none and ran the recursive matcher on every
+  pattern for every sentence.
+- **`Lexicon::expansions_for_generation`.** The zero ratchet instantiates every
+  pattern, and generation has no words to choose an analysis from, so it needs
+  realizations offered to it. Several, not one: the FIRST noun-phrase shape is
+  singular, so pairing it with a frame's VerbPl is an agreement error and the
+  pattern looks unsatisfiable when it is only mis-realized. The generator tries
+  realizations until one validates — the generation-side mirror of the matcher
+  trying flattenings until one is licensed.
+
+**What is NOT factored, on purpose:** predicate shapes that are not noun
+phrases — adverb stacking, copular complements, modal chains. Those are the
+constructions themselves, and collapsing them would lose grammar rather than
+enumeration.
+
+## Names vs words: what the capital cannot decide
+
+**93 of the 814 registered names (11%) are also ordinary English words** —
+`born`, `still`, `little`, `brown`, `parks`, `box`, `bill`, `rose`, `chase`.
+Deciding between the two readings is done by a cascade of seven rules in
+`resolve_sentence`, all keyed on ONE BIT per token: is it capitalised.
+`examples/probe_name_context.rs` measures what that bit can buy (currently
+8/10) and, more usefully, WHERE IT IS SILENT:
+
+- **Position 0.** Every sentence capitalises its first word, so the bit says
+  nothing there. Rule 0-pn exists for exactly this and reads the following verb.
+- **Title case.** Every word carries a capital, so the signal is uniform and
+  carries nothing at all. This is where the biggest single family of log
+  rejects lived.
+
+Both fixes below replace a capitalisation reading with a SYNTACTIC one, which
+is the direction to keep taking:
+
+- **A name run must not swallow the clause's participle.** "When and Where Was
+  David Walker Born?" tagged `born` ProperNoun and rejected, while its
+  sentence-case twin validated — same words, opposite verdict, decided by a
+  capital that means nothing in a heading. 17 rows of `2026-04-08_August.md`
+  and 16 of the previous log. The guard is not a title-case detector: a word
+  keeps its participle reading when a copula or auxiliary appears EARLIER in
+  the clause, because that is a passive or perfect waiting for this word, and a
+  name cannot fill that slot. Ordinary runs ("Emmett Till", "Bull Connor",
+  "Who Was William **Still**?") are untouched.
+- **Agreement arbitrates name vs plural noun.** `parks` carries three readings
+  (VerbSg, NounPl, ProperNoun) and "Parks are open on Sunday." picked the name.
+  A proper noun is third-person SINGULAR, so it cannot be the subject of a
+  plural verb — reading the name there loses the sentence AND manufactures an
+  agreement error for the validator to reject. Rule 0-pn now declines when the
+  next word is a plural verb and the token has a plural-noun reading.
+  "Parks refused to move." is untouched: VerbPast is number-neutral and carries
+  no evidence, which is exactly when the name should win.
+
+The residual in the probe is the same shape from the other side: `Rose petals
+covered the path.` tags `rose` VerbPast, because nothing asks whether the
+clause already has a predicate (`covered`) and therefore needs `rose` to be a
+modifier. That is the next one, and it is again a FRAME question, not a
+capitalisation one.
+
+### Found by talking to it (open)
+
+Real lexi_bert sessions surface engine false rejects that no synthetic battery
+produced. Both of the shapes recorded here are now FIXED: multi-sentence input
+by the turn splitter above, and `Do you know what my name is?` by the
+embedded-wh wave below. Add the next one here when a session finds it — this
+list has been the most productive source of real bugs in the project.
+
+## The embedded-wh wave (patterns/embedded_wh_crossed.rs)
+
++144 patterns, and the wave that closed the lexi_bert reject above. Four things
+worth keeping:
+
+- **The bug was the DIAGONAL of a product.** `embedded_questions.rs` and
+  `embedded_wh_expanded.rs` vary the matrix and embedded verb forms TOGETHER —
+  vpl with vpl, vsg with vsg. The two clauses have separate subjects, so their
+  forms are independent. The new module crosses matrix subject × matrix verb ×
+  embedded clause, adds the subject-GAP case ("Nobody knows what happened",
+  which neither older module had at all), and adds the interrogative matrix
+  ("Do you know …", Question purpose).
+- **Identical tags, opposite verdicts — so the tags cannot be the explanation.**
+  `I know what he wants.` and `I know where he lives.` resolve the same and used
+  to disagree. `examples/probe_embedded_wh.rs` prints `matched_patterns` for the
+  PASSES, not just tags for the failures, and that is what showed the first was
+  riding `trailing_adjunct`, a fallback, rather than an analysis. When two
+  sentences share tags, print what MATCHED.
+- **Do not cross what cannot agree.** The subject table pairs each subject shape
+  with the verb forms it licenses, so a det+noun subject never gets VerbPl. A
+  full cross product would have authored "The man know what he wants."
+- **A wave needs its own negative probe, run TWICE.**
+  `examples/probe_embwh_neg.rs` is minimal pairs; running it with the wave
+  stubbed out is the only way to tell a new leak from an old one. It found one:
+  `Do you know what my name are?`, because agreement checks are gated behind
+  `!is_question` and a slot pattern cannot say "these two must agree". Closed by
+  `Validator::check_embedded_copula_agreement` — the trigger is ORDER, wh-word
+  then subject then copula, which happens in an embedded clause and never in an
+  inverted matrix one. Three OTHER leaks predate the wave and remain open (they
+  ride `trailing_adjunct`).
+
+The zero ratchet then failed with 6 `embwhq` instances, and the fault was the
+GENERATOR, not the patterns: `clause_numbers` keeps the matrix subject's number
+across the embedded clause, so it filled "do they eat what he **are**". The
+pronoun filler was already right (it agrees with its own next finite verb);
+`embedded_wh_subject_plural` now mirrors the validator check — same trigger,
+same span — so the generator cannot emit a sentence that check must reject.
+
+Residual, deliberately NOT patched with patterns: `Nobody knows what happens.`
+still rejects while `Nobody knows what happened.` passes, because `what` retags
+to PronounSubj before a present-tense embedded verb and stays QuestionWord
+before a past one. Same construction, different tag by tense — that is a
+RESOLUTION bug, and per the note under prose_scan, authoring patterns for both
+tags would paper over it. The pairing is printed at the end of
+`probe_embedded_wh.rs`.
+
+## The August log wave (patterns/log_august.rs)
+
+902 rejected rows from `logs/2026-03-08_August.md`. The lesson of this one is
+the TRIAGE, not the patterns.
+
+**Triage before authoring.** `examples/probe_log_triage.rs` sorts a log's
+INVALID rows by what would have to change — UNKNOWN (vocabulary), ISSUE (a
+reject check fired and named a reason), FRAGMENT (a heading, which SHOULD
+reject), NOMATCH (all words known, no check objected, nothing matched) — then
+groups NOMATCH by TAG SEQUENCE so a shape occurring twenty times reads as one
+job. For this log: **0 UNKNOWN**, 153 FRAGMENT, 15 ISSUE, 412 NOMATCH.
+Vocabulary was not the blocker at all. Cap the sentence length: validating
+60-word narrative prose 900 times dominates the runtime and answers a different
+question.
+
+**A recurring tag sequence is NOT a diagnosis.** It is equally consistent with a
+missing pattern and with a mis-read word, and `probe_log_august.rs` separates
+them by pairing every case with a control differing in ONE slot:
+
+    "He has many connections."      ok  |  "He has numerous connections."    no
+    "When did he die?"              ok  |  "When did Martin Luther King die?" no
+    "He won some of the cases."     ok  |  "He won 14 of the 19 cases."       no
+    "They were young."              ok  |  "Both were young."                 no
+
+Its `Case` tuple carries a fourth field naming the word a sentence MIS-TAGS, so
+the probe reports "N pattern gaps · N tagging bugs" rather than one undivided
+failure count. Final state: **0 pattern gaps, 0 leaks, 21 tagging bugs** — the
+residual from this log is entirely RESOLUTION, listed at the end of the probe
+(`Still`→Adverb, `poor`→NounSg, `kind`→Adjective, `Louise`→VerbBase,
+`behind bars`→Adverb+VerbSg, title-case `Born`→ProperNoun, …). Do not author
+patterns over those; a later tagger fix would break them.
+
++391 patterns for the families whose tags were RIGHT: do-support questions with
+any subject and complement (the engine had only the wh + do + PRONOUN case, so
+"Did he go to the store?" and "When did Martin Luther King die?" both failed),
+adjective-modified bare plural objects, let-us hortatives with a complement,
+proper-noun-subject passives with stacked adverbs, and partitive numerals.
+
+Two of the log's rejects were not patterns at all, and both were the same shape
+as the embedded-wh finding — two pieces of the engine written apart and
+disagreeing:
+
+- **Bare quantifier subjects.** Resolver rule 0-e retags `both`/`many`/`most`/…
+  to PronounSubj before a finite verb, but the agreement table only knew
+  `we`/`they`/`you`, so all of them were judged third-singular and
+  "Both were young." rejected with tags identical to "They were young.".
+  `both`/`many`/`several`/`few` are now plural — which also buys precision, as
+  "Both was young." now rejects where neither direction was judged before.
+  `all`/`most`/`some`/`none`/`any`/`more` are left **unjudged** (`None`), because
+  "All is well" and "All were freed" are both English and guessing either way
+  manufactures a false reject.
+- **`check_number_agreement` reported "cannot read" as "disagrees".**
+  `parse_number_value` knows only spelled-out cardinals, so every DIGIT and
+  Roman numeral before a noun hard-rejected its sentence with no issue reported.
+  An unreadable numeral is now unjudged. Digits are deliberately NOT taught to
+  the parser instead: a four-digit numeral before a noun is usually a YEAR, a
+  modifier rather than a count, and reading "the 1935 revision" as 1935
+  revisions would just trade one false reject for another.
+
+## Lexi's memories are SAVE FILES (crates/lexi/src/memory/store.rs)
+
+Postcard, written to `crates/lexi/memories/` — gitignored runtime state, one
+file per memory, so several can sit side by side and be switched between by
+passing a path. Postcard is what the rest of the tree already persists with, so
+this added no format to read, debug or version. It is NOT an ML dependency:
+what has to stay out of a default `lexi` build is BURN, and `cargo tree -p lexi`
+still shows zero.
+
+The store used to be a Markdown table, chosen so a memory could be read, diffed
+and hand-corrected. Three things kept that from being a loss:
+
+- **The table WRITER survives as `save_markdown`** — an export, not the save
+  path — and `load` still READS it. So a memory can be dumped, hand-edited and
+  loaded straight back, and an existing `lexi_memory.md` keeps working and is
+  rewritten as a save file on the next exit. Same migration discipline the v1
+  tab-separated format already got.
+- **The sniff is the MAGIC string, not the extension.** A file's name is not
+  evidence about its contents; a memory copied to another path must still load.
+- **Row-level damage tolerance is replaced by ATOMICITY.** The table could skip
+  a malformed row; a binary file has no rows to skip, so the guarantee comes
+  from `write_atomic` — serialize fully, write a temp file, rename over the
+  target. A reader only ever sees a complete save or the previous one.
+
+**Capped at 20 MiB (`MAX_SAVE_BYTES`), bounded on WRITE.** The file is read in
+full at start-up, so its size is start-up latency directly. Over the cap, facts
+are EVICTED rather than the save refused — refusing loses the whole session,
+which is a far worse answer to "your memory got large" than forgetting the least
+useful part. Eviction order is confidence ascending then `learned_at` ascending,
+so a directly asserted recent fact outlives an old inference, and the largest
+surviving suffix is found by BINARY SEARCH (log2(n) encodes, not one per dropped
+fact). `save` returns a `SaveReport`; the REPL prints the drop count, because a
+memory that quietly shrank would look like Lexi forgetting at random.
+
+Gotcha, paid for: `tests/memory.rs::scratch` derives its path from the test
+NAME and the tests run in parallel, so two tests sharing a key race on one file.
+That is what made `a_legacy_possessive_name_fact_is_migrated_on_load` fail only
+in the workspace run.
+
+## The tokenizer (crates/lexi/src/tokenizer)
+
+A HuggingFace tokenizer's DATA in RON, so the agent tokenizes without the
+`tokenizers` crate — `cargo tree -p lexi` must keep showing ZERO ML deps.
+`lexi_bert` converts (`--example to_ron`), lexi reads.
+
+`distill::distill` cuts a general tokenizer to English and expands it back.
+Measured against TinyLlama's 32k over the corpus + the 123k-form lexicon:
+
+    dropped 52.9%   + 3,006 whole words   20,000 final   -9.0% tokens/sentence
+
+Four things are load-bearing:
+
+- **Evidence, not codepoint ranges.** A token survives by FIRING, and by firing
+  `min_occurrences` times — presence-only is filtering, not distilling, and it
+  starves the expansion of budget (1,476 words -> 3,006 when the threshold went
+  from 1 to 3).
+- **The floor guarantees encodability.** Every single character survives, and
+  under the `▁` convention the MARKED form is synthesized too even when the
+  source lacked it. Without that a dropped word cannot be spelled out and
+  becomes UNK. `anything_can_still_be_spelled_out_after_an_aggressive_cut`
+  pins it at `min_occurrences: 999`.
+- **`Encoding` makes `is_exact()` honest.** A borrowed vocabulary
+  APPROXIMATES its source model's BPE; a distilled one IS greedy longest-match
+  by definition. Same method, different truthful answer.
+- **Renumbering is dense and deterministic** (sorted, specials first). Only
+  safe because the output is for a model trained AGAINST it, never for the
+  source model.
+
+**The bug that made expansion look useless:** `encode` applied the `▁`
+word-start marker to every word EXCEPT the first, so a leading word could never
+match a `▁`-prefixed entry — "nations" fell back to `nat`+`ions` with `▁nations`
+sitting in the vocabulary. Fixing it took `enslaved` from 3 tokens to 1.
+
+## The query language
+
+`src/query/` — one syntax over the engine's three surfaces, exposed as
+`lexicon_grammaticae::query()` and the `lg` shell's `:query`:
+
+```text
+words     where kind_of mammal and property warm-blooded
+words     where similar_to dog > 0.7 limit 10
+patterns  where purpose Question and slot VerbBe and len < 5
+sentences where valid and contains because
+```
+
+Three things are load-bearing:
+
+- **The DOMAIN is named first** because the three surfaces have different
+  domains — a word, a pattern and a sentence are not the same kind of thing.
+  A predicate from the wrong domain is REFUSED, not silently matched against
+  nothing: an empty result the caller cannot distinguish from a typo is the
+  worst failure mode a query language has. `tests/query.rs` pins that.
+- **`sentences` is evaluated over a caller-supplied slice.** The engine gains
+  no I/O. In the `lg` shell that slice is whatever `:read` last loaded, so the
+  workflow is `:read <path>` then `:query sentences where not valid` — which
+  turns the shell into a corpus-triage tool. `:read` REPLACES the store rather
+  than appending, so a query can never answer about a mixture of corpora; with
+  nothing loaded the shell says so instead of returning empty.
+- **Narrow before filtering.** `kind_of mammal` walks the taxonomy's hyponyms
+  and `tag NounSg` uses the lexicon's by-type index; with neither, the
+  candidate set is the taxonomy's concepts, not all 160k lexicon words.
+
+It queries what the ENGINE owns. Lexi's learned facts are deliberately absent —
+reaching them would reverse the crate dependency.
+
+## Lexicon gotchas
+
+- **Age nouns used to eat the verb (FIXED).** `The child hit the ball.` was
+  REJECTED: `child`/`infant`/`baby`/`toddler`/`teen`/`adult` are registered as
+  ADJECTIVES in `lexicon/adjectives/age.rs` (for attributive *child care*), so
+  `Det + [adj-capable] + [noun∩verb homograph]` resolved Adjective + Noun and
+  the clause had no predicate. Rule 0-np already fixed the HEAD and its comment
+  promised "Rule 1 restores it once the head is fixed" — nothing did. It now
+  promotes the FOLLOWER as well.
+  Two guards, both bought with a corpus regression:
+  the clause must have no finite verb, and an OBJECT must follow the promoted
+  verb (Determiner/Noun/Pronoun/Adjective/Number). "Something follows" was not
+  enough — it turned the title "A Free Man in New York" into a clause, because a
+  PP follows `man`; and with no follower at all it turned the NP "the safe
+  place" into one. `examples/probe_past_homograph.rs` is the battery: 28
+  candidates, 1 residual (`spoke`, whose frame "spoke the ball" is correctly
+  rejected as an intransitive with an object — a bad probe frame, not a bug).
+- **The resolver can see COMMAS now, via `comma_mask`.** `split_words` strips
+  them, so "Girl, you are my angel." reached the resolver as
+  [girl, you, are, my, angel] — indistinguishable from an imperative, and
+  `girl` (which sits in verbs/sublexicon.rs) tagged VerbBase, which then forced
+  `you` into object case. `comma_mask` carries the boundary through exactly as
+  `caps_mask` carries capitalization, installed by the SAME guard
+  (`CapsHintGuard::install_for(sentence)`) so a caller cannot take one hint and
+  forget the other — the drift that made the diagnostic examples lie. The VOC
+  rule runs LAST in the cascade: placed early it fired for `girl` but not
+  `doctor`, because the rules that settle a leading word on its verb reading had
+  not run yet. Two guards keep imperatives safe — the tail must contain a
+  subject AND a finite verb, so "Stop, thief!" and "Look, a bird!" are untouched.
+  On the validator side a leading vocative is STRIPPED and the remainder judged;
+  that path had to force a reject as well as accept, because the pre-existing
+  trailing-adjunct fallback was waving "Girl, you is my angel." through once
+  `girl` became a noun. The forced reject is gated to one comma + a <=2-word
+  address + a tail opening on a subject pronoun, so apposition-heavy corpus
+  prose ("Emmett Till, a boy from Chicago, was murdered.") cannot trip it.
+  A TRAILING vocative is handled too: `check_intransitive_object` read the
+  address as a direct object of "wait"/"listen", because the stripped comma made
+  "Wait, my friend!" and "Wait my friend!" the same token run. The second SHOULD
+  reject and still does — `lexicon::comma_after` is the only thing separating
+  them. The exemption is tight: the run must start immediately after the comma
+  and reach the end of the sentence, so "He ate, quickly, the bread." does not
+  qualify.
+- **Agreement checks are gated behind `!is_question`**, so a wh-fronted COPULAR
+  question escaped them entirely: `What are I?`, `Who are I?`, `What is I?` all
+  validated. The pattern that matched them (`q_what_am_i`) is a bare
+  `[QuestionWord, VerbBe, PronounSubj]` slot sequence, and slot patterns cannot
+  express "these two must agree". `check_wh_copula_agreement` covers just that
+  shape and DOES run on questions; the old gate is untouched, since in ordinary
+  inversion the subject follows the verb and the backwards scan would misfire.
+- **A do-operator's subject can sit on EITHER side of the negator.**
+  `check_do_support_main_verb` skipped it only before ("Did he not eat?"), so
+  the commoner contracted form — "Don't you want to see?", which expands to
+  [do, not, you, want] — was reported as an operator with no main verb, naming
+  the SUBJECT as the culprit ("'you' is not one"). That message is the tell.
+- **`does` is also a plural noun (the deer, *doe*).** Two rules took that
+  reading and broke some of the commonest questions in English: rule 0-pre
+  nominalized a sentence-initial VerbSg with a plural-noun reading
+  (`Does it take long?`), and the wh-fronted case fell over whenever the MAIN
+  verb did not itself tag as a finite verb — which is exactly why
+  `Where does it work?` (work -> VerbPl) resolved while `What does it take?`
+  (take -> VerbBase) did not. Rule 2a-do now states it positively: nothing can
+  follow do/does/did and be its subject unless the do-word is the operator.
+  Found in a real reject log; `examples/probe_logs.rs` keeps that log as a
+  battery, with the sentences that SHOULD reject (gerund fragments) listed so a
+  future fix cannot quietly start waving them through.
+- **Invented past tenses (`runned`, `goed`, `hitted`) used to validate.** The
+  dynamic `-ed` detector manufactures a past for any base it can find, and
+  nothing said which bases do not take one — the exact mirror of
+  `nouns::is_invalid_s_plural`, which had guarded the noun side for ages.
+  `verbs::is_invalid_ed_past` now does. It fires ONLY when the stem is in the
+  irregular table AND the table's own past forms exclude this word AND the stem
+  is not in `DUAL_PAST`, because the same detector produces every REGULAR past
+  in the language and a false reject there is far more expensive than a missed
+  non-word. Two traps, both paid for:
+  the table records one past per verb, so `dream -> dreamt` alone would reject
+  the perfectly good "dreamed"/"learned"/"burned"; and HOMOGRAPH verbs have two
+  senses with two pasts — `lie` is *lay* when you recline and *lied* when you
+  deceive, `wind` is *wound*/*winded*, `ring` is *rang*/*ringed*. Missing `lie`
+  rejected "The fact that he lied matters.", caught by `tests/new_patterns.rs`,
+  which is precisely why CLAUDE.md says to re-check that report after a tagging
+  change. Found by crates/lexi_bert chasing a model/engine disagreement.
+- **The thesaurus is hard-enforced.** Every lexicon noun/adjective/adverb needs a
+  thesaurus entry or the engine's `tests/thesaurus_coverage.rs` fails. The scanner reads
+  quoted tokens **naively, including inside comments** — a word in quotes in a
+  comment is read as a lexicon entry. Keep example words unquoted in comments.
+- **A duplicate key does NOT shadow** — `THESAURUS` maps word → `Vec<WordSense>`
+  and pushes, so a word defined twice gets two near-identical senses and
+  `lookup` reports both. `no_duplicate_thesaurus_keys` now guards this; when it
+  fires, the copy to KEEP is not always the richer one. Some files are
+  load-bearing for classification (`animals::entries()` is what makes a word an
+  Animal via `living_things::categorized_nouns()`), so check
+  `categorized_nouns()` before deleting a copy.
+- **Verb-list pollution**: `verbs/sublexicon.rs` holds non-verbs that tag
+  V.base. Nouns auto-register from thesaurus headwords; **adjectives do not** —
+  a scrubbed adjective with no lexicon home goes Unknown. Scrubbing a pure noun
+  can orphan derived forms (removing `skill` left `skilled` Unknown).
+- **Candidate word lists over-flag ~2×.** English noun↔verb conversion is
+  everywhere. Check each word IN ITS CORPUS SENTENCE before scrubbing — `paste`
+  looks like pollution until you see "Paste an authoritative transcript below".
+- Verbs load before nouns, so a noun∩verb homograph gets a VERB primary.
+- The engine's `src/lexicon/types.rs` enum is a dead stub; the real `WordType` is in
+  `src/lexicon/mod.rs`.
+
+## prose_scan
+
+`-- <path> [mode] [maxval]` — **maxval is the THIRD arg**; passing it second
+silently sets `mode` and leaves maxval at 400. Modes: `gaps` (default),
+`nouncheck` / `adjcheck` (standing lexicon-drift detectors — run these first in
+any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
+
+`gaps` validates the FIRST `maxval` all-known sentences, so vocabulary work
+changes *which* sentences are sampled — pass a maxval above the corpus size when
+comparing before/after, and prefer reject counts to percentages.
+
+Current: 3244/3994 sentences all-known (81%); of those 2557 valid, 687 rejected.
+(Was 2508/736, **+49** from the NP FACTORING migration — and coverage rising is
+the expected result, not a surprise: a composed frame generalises to noun-phrase
+realizations the enumeration never got round to writing out.)
 (Was 2491/753, **+17** from the two NAME-CONTEXT fixes — the title-case
 participle guard and agreement arbitrating name-vs-plural-noun. Both replace a
 capitalisation reading with a syntactic one; see "Names vs words" above.)

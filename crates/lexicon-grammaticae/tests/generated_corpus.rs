@@ -679,12 +679,33 @@ fn every_pattern_has_a_validating_instance() {
     for p in lexicon.patterns.iter() {
         if p.category.is_some() { continue; } // composition sub-pattern, not standalone
         if is_negative_detector(&p.name, &p.purpose) { continue; }
-        let types = req_types(&p.slots);
+        // A composed pattern presents sub slots whose `word_type` is a
+        // placeholder, so expand them to concrete realizations first —
+        // generation has no words to choose an analysis from, unlike matching.
+        // SEVERAL realizations are offered and tried in turn, because the frame
+        // constrains which will do: a singular noun phrase under a VerbPl frame
+        // is an agreement error, and the pattern would look unsatisfiable when
+        // it is only mis-realized.
+        let realizations = if p.has_sub_slots() {
+            let r = lexicon.expansions_for_generation(&p.slots);
+            assert!(!r.is_empty(), "{}: composes a category with no sub-patterns", p.name);
+            r
+        } else {
+            vec![p.slots.clone()]
+        };
+        let types = req_types(&realizations[0]);
         if types.is_empty() { continue; }
         total += 1;
 
         let key = format!("{:?}", p.purpose);
-        match satisfy(&v, &types, &p.purpose) {
+        let mut outcome: Result<String, String> = Err(String::new());
+        for slots in &realizations {
+            let types = req_types(slots);
+            if types.is_empty() { continue; }
+            outcome = satisfy(&v, &types, &p.purpose);
+            if outcome.is_ok() { break; }
+        }
+        match outcome {
             Ok(_) => *pass.entry(key).or_insert(0) += 1,
             Err(sentence) => {
                 *fail.entry(key).or_insert(0) += 1;

@@ -237,6 +237,7 @@ mod intensified_adjective;
 mod object_modifiers;
 mod np_modifier_extras;
 
+mod noun_phrase;
 mod clause_coordination;
 mod clause_expansion;
 mod extended_clause_frames;
@@ -274,6 +275,8 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     lexicon.patterns.clear();
     
     // Load all pattern modules
+    // The noun-phrase inventory, registered before anything composes it.
+    noun_phrase::load(lexicon);
     fragments::load(lexicon);
     copular::load(lexicon);
     proper_noun::load(lexicon);

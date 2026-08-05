@@ -42,77 +42,59 @@
 // trailing adjunct "because Jovetta left" turned out NOT to validate after a
 // plural main clause, and was dropped rather than shipped dead.
 
-use crate::lexicon::{Lexicon, PatternPurpose, Slot, WordType};
+use crate::lexicon::{Category, Lexicon, PatternPurpose, Slot, WordType};
 use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
     use WordType::*;
 
     // ---- subject NPs, singular -------------------------------------------
-    let subj_sg: Vec<Vec<Slot>> = vec![
-        vec![r(Determiner), r(Determiner), r(NounSg)],                  // my mother's dog
-        vec![r(Determiner), r(Determiner), r(Adjective), r(NounSg)],    // the boy's old dog
-        vec![r(ProperNoun)],                                            // Jovetta
-        vec![r(Determiner), r(NounSg), r(ProperNoun)],                  // my mother Jovetta
-        vec![r(Determiner), r(Preposition), r(Determiner), r(NounPl)],  // one of my mothers
-        vec![r(Determiner), r(NounSg)],                                 // the boy
-        vec![r(Determiner), r(Adjective), r(NounSg)],                   // the old boy
-        vec![r(Adjective), r(NounSg)],                                  // old boy
-        vec![r(Determiner), r(Ordinal), r(NounSg)],                     // the first boy
-        vec![r(Determiner), r(NounSg), r(Preposition), r(Determiner), r(NounSg)], // the boy in the house
-    ];
+    // ---- the subject: ONE composed slot ----------------------------------
+    //
+    // Two hand-split tables — singular shapes and plural shapes — used to be
+    // crossed against every predicate, the split existing only so each subject
+    // met the verb form it licenses. The matcher's agreement walk now reaches
+    // inside a composed noun phrase (`Lexicon::flattenings`), so that is its
+    // job, and the shapes live once in `patterns/noun_phrase.rs`.
+    let np = || Slot::sub(Category::NounPhrase);
 
-    // ---- subject NPs, plural ---------------------------------------------
-    let subj_pl: Vec<Vec<Slot>> = vec![
-        vec![r(Determiner), r(Determiner), r(NounPl)],                  // my mother's dogs
-        vec![r(ProperNoun), r(Conjunction), r(ProperNoun)],             // Jovetta and Brenda
-        vec![r(Determiner), r(Preposition), r(Determiner), r(NounPl)],  // some of the boys
-        vec![r(PronounSubj)],                                           // they
-        vec![r(Determiner), r(NounPl)],                                 // the boys / my mothers
-        vec![r(Determiner), r(Adjective), r(NounPl)],                   // the old boys
-        vec![r(Number), r(NounPl)],                                     // three boys
-        vec![r(Adjective), r(NounPl)],                                  // old boys
-        vec![r(Determiner), r(NounPl), r(Preposition), r(Determiner), r(NounSg)], // the boys in the house
-        vec![r(Determiner), r(NounSg), r(Conjunction), r(Determiner), r(NounSg)], // the boy and the girl
-    ];
-    let subj_all: Vec<Vec<Slot>> = subj_sg.iter().chain(subj_pl.iter()).cloned().collect();
 
     // ---- number-INDEPENDENT predicates ------------------------------------
     let pred_ni: Vec<Vec<Slot>> = vec![
         // Passive as a MAIN predicate — the dimension waves 11-16 never had.
         vec![r(VerbBe), r(VerbPast)],                                            // was seen
         vec![r(VerbBe), r(VerbPast), r(ProperNoun)],                             // was named Jovetta
-        vec![r(VerbBe), r(VerbPast), r(Determiner), r(NounSg)],                  // was given the apple
-        vec![r(VerbBe), r(VerbPast), r(Preposition), r(Determiner), r(NounSg)],  // was seen in the house
-        vec![r(VerbBe), r(VerbPast), r(Preposition), r(Determiner), r(Adjective), r(NounSg)], // was seen in the big house
+        vec![r(VerbBe), r(VerbPast), np()],                  // was given the apple
+        vec![r(VerbBe), r(VerbPast), r(Preposition), np()],  // was seen in the house
+        vec![r(VerbBe), r(VerbPast), r(Preposition), np()], // was seen in the big house
         // Proper-noun predicates and objects.
         vec![r(VerbBe), r(ProperNoun)],                                          // is Jovetta
         vec![r(VerbPast), r(ProperNoun)],                                        // saw Jovetta
         vec![r(VerbBe), r(VerbIng), r(ProperNoun)],                              // is seeing Jovetta
         vec![r(Auxiliary), r(VerbBase), r(ProperNoun)],                          // can see Jovetta
         // Possessive objects.
-        vec![r(VerbPast), r(Determiner), r(Determiner), r(NounSg)],              // ate my mother's apple
-        vec![r(VerbPast), r(Determiner), r(Determiner), r(Adjective), r(NounSg)],// saw the boy's old dog
-        vec![r(VerbBe), r(Determiner), r(Determiner), r(NounSg)],                // is my mother's dog
-        vec![r(Auxiliary), r(VerbBase), r(Determiner), r(Determiner), r(NounSg)],// can eat my mother's apple
-        vec![r(VerbBe), r(VerbIng), r(Determiner), r(Determiner), r(NounSg)],    // is eating my mother's apple
+        vec![r(VerbPast), r(Determiner), np()],              // ate my mother's apple
+        vec![r(VerbPast), r(Determiner), np()],// saw the boy's old dog
+        vec![r(VerbBe), r(Determiner), np()],                // is my mother's dog
+        vec![r(Auxiliary), r(VerbBase), r(Determiner), np()],// can eat my mother's apple
+        vec![r(VerbBe), r(VerbIng), r(Determiner), np()],    // is eating my mother's apple
         // Carried over from wave 16 so the new SUBJECTS get the full predicate
         // range rather than only the new predicates.
         vec![r(VerbPast)],                                                       // left
-        vec![r(VerbPast), r(Determiner), r(NounSg)],                             // ate the apple
-        vec![r(VerbPast), r(Determiner), r(Adjective), r(NounSg)],               // ate the red apple
-        vec![r(VerbPast), r(NounPl)],                                            // ate apples
+        vec![r(VerbPast), np()],                             // ate the apple
+        vec![r(VerbPast), np()],               // ate the red apple
+        vec![r(VerbPast), np()],                                            // ate apples
         vec![r(VerbPast), r(PronounObj)],                                        // saw him
-        vec![r(VerbPast), r(Preposition), r(Determiner), r(NounSg)],             // walked in the house
-        vec![r(VerbPast), r(Determiner), r(NounSg), r(Determiner), r(NounSg)],   // gave the man the apple
+        vec![r(VerbPast), r(Preposition), np()],             // walked in the house
+        vec![r(VerbPast), np(), np()],   // gave the man the apple
         vec![r(VerbBe), r(VerbIng)],                                             // is eating
-        vec![r(VerbBe), r(VerbIng), r(Determiner), r(NounSg)],                   // is eating the apple
+        vec![r(VerbBe), r(VerbIng), np()],                   // is eating the apple
         vec![r(VerbBe), r(Adjective)],                                           // is old
-        vec![r(VerbBe), r(Determiner), r(NounSg)],                               // is a man
-        vec![r(VerbBe), r(Determiner), r(Adjective), r(NounSg)],                 // is the old boy
-        vec![r(VerbBe), r(Preposition), r(Determiner), r(NounSg)],               // is in the house
+        vec![r(VerbBe), np()],                               // is a man
+        vec![r(VerbBe), np()],                 // is the old boy
+        vec![r(VerbBe), r(Preposition), np()],               // is in the house
         vec![r(Auxiliary), r(VerbBase)],                                         // can leave
-        vec![r(Auxiliary), r(VerbBase), r(Determiner), r(NounSg)],               // can eat the apple
+        vec![r(Auxiliary), r(VerbBase), np()],               // can eat the apple
     ];
 
     // ---- number-DEPENDENT predicates --------------------------------------
@@ -120,13 +102,13 @@ pub fn load(lexicon: &mut Lexicon) {
         vec![
             vec![r(v.clone())],                                                  // eats
             vec![r(v.clone()), r(ProperNoun)],                                   // sees Jovetta
-            vec![r(v.clone()), r(Determiner), r(Determiner), r(NounSg)],         // eats my mother's apple
-            vec![r(v.clone()), r(Determiner), r(NounSg)],                        // eats the apple
-            vec![r(v.clone()), r(Determiner), r(Adjective), r(NounSg)],          // eats the red apple
+            vec![r(v.clone()), r(Determiner), np()],         // eats my mother's apple
+            vec![r(v.clone()), np()],                        // eats the apple
+            vec![r(v.clone()), np()],          // eats the red apple
             vec![r(v.clone()), r(PronounObj)],                                   // sees him
-            vec![r(v.clone()), r(NounPl)],                                       // eats apples
-            vec![r(v.clone()), r(Preposition), r(Determiner), r(NounSg)],        // walks in the house
-            vec![r(v.clone()), r(Determiner), r(NounSg), r(Preposition), r(Determiner), r(NounSg)], // eats the apple in the house
+            vec![r(v.clone()), np()],                                       // eats apples
+            vec![r(v.clone()), r(Preposition), np()],        // walks in the house
+            vec![r(v.clone()), np(), r(Preposition), np()], // eats the apple in the house
         ]
     };
 
@@ -140,28 +122,28 @@ pub fn load(lexicon: &mut Lexicon) {
             }
         }
     };
-    push_cross(&mut base, &subj_all, &pred_ni);
-    push_cross(&mut base, &subj_sg, &pred_present(VerbSg));
-    push_cross(&mut base, &subj_pl, &pred_present(VerbPl));
+    push_cross(&mut base, &[vec![np()]], &pred_ni);
+    push_cross(&mut base, &[vec![np()]], &pred_present(VerbSg));
+    push_cross(&mut base, &[vec![np()]], &pred_present(VerbPl));
 
     // ---- adjuncts ----------------------------------------------------------
-    let pp: Vec<Slot> = vec![r(Preposition), r(Determiner), r(NounSg)];
-    let pp_adj: Vec<Slot> = vec![r(Preposition), r(Determiner), r(Adjective), r(NounSg)];
-    let pp_pl: Vec<Slot> = vec![r(Preposition), r(Determiner), r(NounPl)];
-    let pp_bare: Vec<Slot> = vec![r(Preposition), r(NounPl)];                               // in houses
-    let pp_adj_pl: Vec<Slot> = vec![r(Preposition), r(Determiner), r(Adjective), r(NounPl)];// among the big houses
-    let pp_poss: Vec<Slot> = vec![r(Preposition), r(Determiner), r(Determiner), r(NounSg)]; // in my mother's house
+    let pp: Vec<Slot> = vec![r(Preposition), np()];
+    let pp_adj: Vec<Slot> = vec![r(Preposition), np()];
+    let pp_pl: Vec<Slot> = vec![r(Preposition), np()];
+    let pp_bare: Vec<Slot> = vec![r(Preposition), np()];                               // in houses
+    let pp_adj_pl: Vec<Slot> = vec![r(Preposition), np()];// among the big houses
+    let pp_poss: Vec<Slot> = vec![r(Preposition), r(Determiner), np()]; // in my mother's house
     let pp_propn: Vec<Slot> = vec![r(Preposition), r(ProperNoun)];                          // with Jovetta
-    let sub_sg: Vec<Slot> = vec![r(Conjunction), r(Determiner), r(NounSg), r(VerbPast)];
-    let sub_pl: Vec<Slot> = vec![r(Conjunction), r(Determiner), r(NounPl), r(VerbPast)];
+    let sub_sg: Vec<Slot> = vec![r(Conjunction), np(), r(VerbPast)];
+    let sub_pl: Vec<Slot> = vec![r(Conjunction), np(), r(VerbPast)];
     let sub_pron: Vec<Slot> = vec![r(Conjunction), r(PronounSubj), r(VerbPast)];
     let sub_obj: Vec<Slot> =
-        vec![r(Conjunction), r(Determiner), r(NounSg), r(VerbPast), r(Determiner), r(NounSg)];
+        vec![r(Conjunction), np(), r(VerbPast), np()];
     let sub_pron_obj: Vec<Slot> =
-        vec![r(Conjunction), r(PronounSubj), r(VerbPast), r(Determiner), r(NounSg)];
+        vec![r(Conjunction), r(PronounSubj), r(VerbPast), np()];
     let sub_cop: Vec<Slot> = vec![r(Conjunction), r(PronounSubj), r(VerbBe), r(Adjective)];
     let sub_psv: Vec<Slot> =
-        vec![r(Conjunction), r(Determiner), r(NounSg), r(VerbBe), r(VerbPast)];
+        vec![r(Conjunction), np(), r(VerbBe), r(VerbPast)];
 
     let cat = |a: &[Slot], b: &[Slot]| -> Vec<Slot> {
         let mut v = a.to_vec();
