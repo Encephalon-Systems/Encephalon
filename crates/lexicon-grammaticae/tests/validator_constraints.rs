@@ -1102,4 +1102,31 @@ fn august_log_resolution_fixes() {
     assert_eq!(tag_of("His sudden death gave rise to rumors.", "rumors"), WordType::NounPl);
     assert!(is_base_verb(&tag_of("He learned how to drive a car.", "drive")));
     assert!(is_base_verb(&tag_of("She left early so as to catch the train.", "catch")));
+
+    // 0-modfr. A clause-initial modifier is not the clause's predicate. A
+    // past-tagged word sitting directly on a noun, where a finite verb follows
+    // further along, is attributive — the clause already has its verb. This is
+    // a FRAME decision, not a capitalisation one, which is why it reaches the
+    // words the capital cannot help with at position 0.
+    for (s, w) in [
+        ("Rose petals covered the path.", "rose"),
+        ("Freed slaves built the church.", "freed"),
+        ("Enslaved people worked the fields.", "enslaved"),
+        ("Covered wagons crossed the plains.", "covered"),
+        ("Left hands moved quickly.", "left"),
+    ] {
+        assert_eq!(tag_of(s, w), WordType::Adjective, "{s:?}");
+    }
+    // Two sentences differing only by an article must not disagree: the
+    // determiner twin is what settles ADJECTIVE as the target reading.
+    assert_eq!(tag_of("The freed slaves built the church.", "freed"), WordType::Adjective);
+
+    // The guards. The next token must be a bare NOUN, so a name before its own
+    // predicate keeps the name reading, quotative inversion (a determiner
+    // follows) and a fronted participle before a copula (a verb follows) are
+    // both untouched.
+    assert_eq!(tag_of("Rose bloomed early.", "rose"), WordType::ProperNoun);
+    assert_eq!(tag_of("Rose planted flowers.", "rose"), WordType::ProperNoun);
+    assert_eq!(tag_of("Said the man who arrived.", "said"), WordType::VerbPast);
+    assert_eq!(tag_of("Gone are the days of slavery.", "gone"), WordType::VerbPast);
 }

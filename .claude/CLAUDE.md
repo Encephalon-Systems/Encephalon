@@ -524,11 +524,50 @@ is the direction to keep taking:
   "Parks refused to move." is untouched: VerbPast is number-neutral and carries
   no evidence, which is exactly when the name should win.
 
-The residual in the probe is the same shape from the other side: `Rose petals
-covered the path.` tags `rose` VerbPast, because nothing asks whether the
-clause already has a predicate (`covered`) and therefore needs `rose` to be a
-modifier. That is the next one, and it is again a FRAME question, not a
-capitalisation one.
+### FIXED: a clause-initial modifier read as the predicate (rule 0-modfr)
+
+The residual above was the same shape from the other side: `Rose petals covered
+the path.` tagged `rose` VerbPast, because nothing asked whether the clause
+already has a predicate (`covered`) and therefore needs `rose` to be a modifier.
+It was a FRAME question, not a capitalisation one, and that is how it was fixed.
+
+**The probe is what showed it was not about names at all.** `Freed slaves built
+the church.` and `Enslaved people worked the fields.` are the same shape — and
+that is the core vocabulary of these corpora, not a curiosity about flowers.
+Rule 0-modfr: a clause-initial VerbPast directly on a noun, with a finite verb
+later in the clause, is attributive. Battery: `examples/probe_modifier_frame.rs`
+(5 cases, 7 controls, 12/12; it was 5-wrong before the rule).
+
+Three things worth keeping:
+
+- **The determiner twin settles the target tag.** `The freed slaves built the
+  church.` has ALWAYS tagged `freed` Adjective — the per-word pass prefers
+  Adjective before an NP continuation once a determiner opens the phrase. All
+  the rule does is supply that evidence syntactically when no determiner is
+  there to carry it, and two sentences differing only by an article must not
+  disagree. This is also why the target is Adjective and not NounSg, which is
+  what `probe_name_context.rs` used to ask for.
+- **Retag UNCONDITIONALLY, not to "whatever other reading the lexicon lists."**
+  `freed`, `covered` and `enslaved` have no adjective entry, so a rule gated on
+  `has_type(Adjective)` left exactly the commonest words untouched. Routing them
+  to their NOUN reading instead is worse than doing nothing: `enslaved` has one
+  ("the enslaved"), and taking it turns the modifier into a second head.
+- **The corpus moved -2, and the -2 is a PRECISION GAIN.**
+  `examples/probe_modfr_impact.rs` attributes it, and the trick is worth reusing:
+  select candidates by a test that does NOT depend on the rule being active (the
+  opener merely HAVING a past-verb reading), so before/after runs are comparable
+  — 195 sentences instead of 3,567, seconds instead of minutes. Three verdicts
+  flipped. The two lost are subjectless bullet fragments ("Delivered secret
+  speech on homosexuality to SS generals (February 18, 1937)") that were
+  validating THROUGH the wrong verb reading and are not sentences. The one
+  gained is a false accept: "Legitimized Terror Gave judicial cover to Nazi
+  crimes…", a heading glued to the prose under it. Nothing local separates that
+  from "Freed slaves built the church", so the rule was NOT contorted around it
+  — per the segmentation triage, that splice is the reader's doing.
+
+Do not read the corpus valid count as the quality signal here. It fell while
+precision rose; the reject checks and the negative ratchet are what speak to
+over-acceptance.
 
 ### Found by talking to it (open)
 
@@ -862,7 +901,14 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3567/3984 sentences all-known (**90%**); of those 2769 valid, 798 rejected.
+Current: 3567/3984 sentences all-known (**90%**); of those 2767 valid, 800 rejected.
+(Was 2769/798, **-2** from resolver rule 0-modfr — and the -2 is a PRECISION
+GAIN, not a regression. Attributed sentence-by-sentence with
+`examples/probe_modfr_impact.rs`: the two lost are subjectless bullet fragments
+that had been validating through a wrong verb reading, and one heading splice
+was gained. See "FIXED: a clause-initial modifier read as the predicate" above.
+This is the case the NB below exists for — a falling valid count is not
+automatically a loss.)
 (Was 3244/3994 all-known and 2557/687. The jump is the DASH fix: `split_words`
 stripped `;` but left `—`/`–`/`-` as their own Unknown token, so every sentence
 containing a dash was excluded from the all-known pool entirely. That is 323
@@ -1067,11 +1113,50 @@ is the direction to keep taking:
   "Parks refused to move." is untouched: VerbPast is number-neutral and carries
   no evidence, which is exactly when the name should win.
 
-The residual in the probe is the same shape from the other side: `Rose petals
-covered the path.` tags `rose` VerbPast, because nothing asks whether the
-clause already has a predicate (`covered`) and therefore needs `rose` to be a
-modifier. That is the next one, and it is again a FRAME question, not a
-capitalisation one.
+### FIXED: a clause-initial modifier read as the predicate (rule 0-modfr)
+
+The residual above was the same shape from the other side: `Rose petals covered
+the path.` tagged `rose` VerbPast, because nothing asked whether the clause
+already has a predicate (`covered`) and therefore needs `rose` to be a modifier.
+It was a FRAME question, not a capitalisation one, and that is how it was fixed.
+
+**The probe is what showed it was not about names at all.** `Freed slaves built
+the church.` and `Enslaved people worked the fields.` are the same shape — and
+that is the core vocabulary of these corpora, not a curiosity about flowers.
+Rule 0-modfr: a clause-initial VerbPast directly on a noun, with a finite verb
+later in the clause, is attributive. Battery: `examples/probe_modifier_frame.rs`
+(5 cases, 7 controls, 12/12; it was 5-wrong before the rule).
+
+Three things worth keeping:
+
+- **The determiner twin settles the target tag.** `The freed slaves built the
+  church.` has ALWAYS tagged `freed` Adjective — the per-word pass prefers
+  Adjective before an NP continuation once a determiner opens the phrase. All
+  the rule does is supply that evidence syntactically when no determiner is
+  there to carry it, and two sentences differing only by an article must not
+  disagree. This is also why the target is Adjective and not NounSg, which is
+  what `probe_name_context.rs` used to ask for.
+- **Retag UNCONDITIONALLY, not to "whatever other reading the lexicon lists."**
+  `freed`, `covered` and `enslaved` have no adjective entry, so a rule gated on
+  `has_type(Adjective)` left exactly the commonest words untouched. Routing them
+  to their NOUN reading instead is worse than doing nothing: `enslaved` has one
+  ("the enslaved"), and taking it turns the modifier into a second head.
+- **The corpus moved -2, and the -2 is a PRECISION GAIN.**
+  `examples/probe_modfr_impact.rs` attributes it, and the trick is worth reusing:
+  select candidates by a test that does NOT depend on the rule being active (the
+  opener merely HAVING a past-verb reading), so before/after runs are comparable
+  — 195 sentences instead of 3,567, seconds instead of minutes. Three verdicts
+  flipped. The two lost are subjectless bullet fragments ("Delivered secret
+  speech on homosexuality to SS generals (February 18, 1937)") that were
+  validating THROUGH the wrong verb reading and are not sentences. The one
+  gained is a false accept: "Legitimized Terror Gave judicial cover to Nazi
+  crimes…", a heading glued to the prose under it. Nothing local separates that
+  from "Freed slaves built the church", so the rule was NOT contorted around it
+  — per the segmentation triage, that splice is the reader's doing.
+
+Do not read the corpus valid count as the quality signal here. It fell while
+precision rose; the reject checks and the negative ratchet are what speak to
+over-acceptance.
 
 ### Found by talking to it (open)
 

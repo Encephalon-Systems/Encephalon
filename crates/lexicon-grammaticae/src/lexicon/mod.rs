@@ -1352,6 +1352,49 @@ impl Lexicon {
             tags[0] = WordType::ProperNoun;
         }
 
+        // 0-modfr. Clause-initial MODIFIER read as the predicate. A sentence
+        //    opening with a past-tagged word directly on a noun, in a clause
+        //    that ALREADY has a finite verb further along, cannot be using that
+        //    word as its predicate — a clause has one. It is a participial or
+        //    attributive modifier of the noun beside it: "Freed slaves built
+        //    the church", "Enslaved people worked the fields", "Covered wagons
+        //    crossed the plains", "Rose petals covered the path".
+        //
+        //    This is a FRAME rule, not a capitalisation one, which is the whole
+        //    point. `probe_name_context.rs` ends on this residual precisely
+        //    because position 0 capitalises every word and the bit says
+        //    nothing there. The determiner twin ("The rose petals covered the
+        //    path") has ALWAYS tagged right — the per-word pass prefers
+        //    Adjective before an NP continuation once a determiner opens the
+        //    phrase. All this rule does is supply the same evidence
+        //    syntactically when no determiner is present to carry it.
+        //
+        //    Three guards, each pinned by a control in
+        //    `examples/probe_modifier_frame.rs`:
+        //      - the NEXT token must be a bare noun, so "Rose bloomed early"
+        //        and "Said the man who arrived" (a determiner follows) and
+        //        "Gone are the days" (a verb follows) never qualify;
+        //      - the later finite verb is searched from index 2, since tags[0]
+        //        is itself finite and would otherwise satisfy the test;
+        //    The target is ADJECTIVE unconditionally, NOT "whatever other
+        //    reading the lexicon happens to list". A past participle sitting
+        //    prenominally IS attributive, whether or not anyone wrote an
+        //    adjective entry for it — and `freed`, `covered` and `enslaved`
+        //    have none, so a rule gated on `has_type(Adjective)` left exactly
+        //    the corpus's commonest words untouched. Routing them to their NOUN
+        //    reading instead is worse than doing nothing: `enslaved` has one
+        //    ("the enslaved"), and taking it here turns the modifier into a
+        //    second head. The determiner twins settle the question — "The freed
+        //    slaves built the church" has always tagged `freed` Adjective, and
+        //    two sentences differing only by an article must not disagree.
+        if words.len() >= 3
+            && tags[0] == WordType::VerbPast
+            && matches!(tags[1], WordType::NounSg | WordType::NounPl)
+            && tags[2..].iter().any(is_finite)
+        {
+            tags[0] = WordType::Adjective;
+        }
+
         // 0-pn2. Verb-homograph after an article. An article ("the"/"a"/"an") is
         //    never directly followed by a finite or base verb, so a token in that
         //    slot that only resolved to a verb is really the noun phrase's head or

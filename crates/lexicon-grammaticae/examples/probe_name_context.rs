@@ -78,7 +78,11 @@ fn main() {
         ("Parks are open on Sunday.", "parks", WordType::NounPl),
         ("Marshall argued the case.", "marshall", WordType::ProperNoun),
         ("Rose bloomed early.", "rose", WordType::ProperNoun),
-        ("Rose petals covered the path.", "rose", WordType::NounSg),
+        // Adjective, not NounSg: the determiner twin ("The rose petals covered
+        // the path.") has always tagged it Adjective, and two sentences
+        // differing only by an article must not disagree. Fixed by resolver
+        // rule 0-modfr — see examples/probe_modifier_frame.rs.
+        ("Rose petals covered the path.", "rose", WordType::Adjective),
     ];
     let mut right = 0;
     for (s, w, want) in cases {
