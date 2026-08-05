@@ -190,16 +190,77 @@ fn strip_markdown(body: &str) -> String {
             strip_list_marker(trimmed)
         };
 
-        let cleaned = inline(content);
-        let cleaned = cleaned.trim();
+        // A bold LABEL lead-in is a definition-list term and its definition —
+        // two texts, not one sentence:
+        //
+        //     - **Born:** October 7, 1900, Munich, Kingdom of Bavaria
+        //     - **Legitimized Terror:** Gave judicial cover to Nazi crimes, ...
+        //
+        // Glued together these read as a noun phrase followed by a predicate,
+        // which is a grammatical clause, so the validator ACCEPTED them —
+        // "Born October 7, 1900, Munich" scored as a sentence. 997 of them in
+        // this corpus, 543 of those accepted. It is also what made resolver
+        // rules 0-modfr and 0-premod look like they were inventing false
+        // accepts; they were not, the reader was handing them a subject and a
+        // predicate. Emit the label as its own block, exactly as a `#` heading
+        // is emitted as its own block, and let the definition stand alone.
+        let blocks = match split_label_leadin(content) {
+            Some((label, rest)) => vec![label, rest],
+            None => vec![content],
+        };
+        for block in blocks {
+            let cleaned = inline(block);
+            let cleaned = cleaned.trim();
 
-        // Keep only blocks that contain real words (drops "::", "---", leftovers).
-        if has_alpha(cleaned) {
-            out.push(cleaned.to_string());
+            // Keep only blocks that contain real words (drops "::", "---", leftovers).
+            if has_alpha(cleaned) {
+                out.push(cleaned.to_string());
+            }
         }
     }
 
     out.join("\n")
+}
+
+/// Split a leading bold LABEL off a definition-list line, returning
+/// `(label, definition)` with the bold markers and the colon removed.
+///
+/// Both placements of the colon occur in the corpus and both are handled:
+/// `**Born:**` (1,050 lines) and `**Born**:` (2 lines).
+///
+/// Returns None unless there is a definition AFTER the label — a line that is
+/// only a label is already a single block and must stay one, and a bold span
+/// with no colon is ordinary emphasis ("**Important** work followed") which
+/// must never be split.
+fn split_label_leadin(content: &str) -> Option<(&str, &str)> {
+    let rest = content.strip_prefix("**")?;
+    let end = rest.find("**")?;
+    let inner = &rest[..end];
+    let after = &rest[end + 2..];
+
+    // The colon marks it as a definition term. Inside the bold, or just after.
+    let label = match inner.trim_end().strip_suffix(':') {
+        Some(l) => {
+            // "**Born:**" — the definition is everything after the markers.
+            if l.trim().is_empty() {
+                return None;
+            }
+            l.trim()
+        }
+        None => {
+            // "**Born**:" — the colon has to be the next thing on the line.
+            let a = after.trim_start();
+            if !a.starts_with(':') || inner.trim().is_empty() {
+                return None;
+            }
+            inner.trim()
+        }
+    };
+    let definition = after.trim_start().trim_start_matches(':').trim_start();
+    if definition.is_empty() {
+        return None;
+    }
+    Some((label, definition))
 }
 
 /// Remove a leading unordered/ordered list marker from a line.
@@ -476,6 +537,40 @@ mod tests {
         split_sentences_into("His son, Edward G. Robinson, was famous. He acted.", &mut out);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0], "His son, Edward G. Robinson, was famous.");
+    }
+
+    #[test]
+    fn a_bold_label_lead_in_is_split_from_its_definition() {
+        // A definition-list term and its definition are two texts. Glued, they
+        // read as a noun phrase plus a predicate — a grammatical clause — so
+        // the validator ACCEPTED them: 997 of these in the corpus, 543 scored
+        // valid. "Born October 7, 1900, Munich" is not a sentence.
+        let text = strip_markdown("- **Born:** October 7, 1900, Munich");
+        assert_eq!(text, "Born\nOctober 7, 1900, Munich");
+
+        // The colon outside the bold occurs too, and means the same thing.
+        let text = strip_markdown("- **Born**: October 7, 1900");
+        assert_eq!(text, "Born\nOctober 7, 1900");
+
+        // Nested list markers are stripped before the label is looked for.
+        let text = strip_markdown("  * **Mass Murderer:** In Warsaw, he became a killer.");
+        assert_eq!(text, "Mass Murderer\nIn Warsaw, he became a killer.");
+    }
+
+    #[test]
+    fn ordinary_emphasis_is_never_split() {
+        // The COLON is what marks a definition term. Without it a bold span is
+        // ordinary emphasis and splitting there would shred running prose.
+        let text = strip_markdown("- **Important** work followed the war.");
+        assert_eq!(text, "Important work followed the war.");
+
+        // A label with no definition after it is already one block.
+        let text = strip_markdown("- **Just a label:**");
+        assert_eq!(text, "Just a label");
+
+        // Emphasis mid-sentence is not a lead-in at all.
+        let text = strip_markdown("Prose that mentions **bold** words stays whole.");
+        assert_eq!(text, "Prose that mentions bold words stays whole.");
     }
 
     #[test]

@@ -437,6 +437,54 @@ Note that `lg` (the grammar shell) has split multi-sentence input all along —
 `validator_cli::validate_input` calls `split_sentences` and prints a per-sentence
 verdict. lexi_bert was the odd one out.
 
+## A bold LABEL lead-in is two texts (markdown/mod.rs)
+
+The corpus is full of definition lists and infoboxes:
+
+    - **Born:** October 7, 1900, Munich, Kingdom of Bavaria
+    - **Legitimized Terror:** Gave judicial cover to Nazi crimes, ...
+      * **Mass Murderer:** In Warsaw, he became a direct killer.
+
+The label is a TERM and the prose is its DEFINITION. The reader glued them, so
+"Born October 7, 1900, Munich" reached the validator as one sentence — a noun
+phrase followed by a predicate, which is a grammatical clause, so it was
+ACCEPTED. **997 of them, 543 accepted.** `split_label_leadin` now emits the
+label as its own block, exactly as a `#` heading already is.
+
+- **The colon was destroyed before anything could see it.** `inline()` ends with
+  `.map(|w| w.trim_matches(':'))`, written to drop the stray colons wrapping a
+  `:![image](p):` media embed, and it strips the colon off EVERY word in the
+  corpus as a side effect. The label boundary was gone by the time the sentence
+  splitter ran, which is why no amount of work on `split_sentences` would have
+  found this. Both colon placements occur and both are handled: `**Born:**`
+  (1,050 lines) and `**Born**:` (2).
+- **The COLON is the whole signal, and the guard.** Without it a bold span is
+  ordinary emphasis — "**Important** work followed the war." must stay one
+  sentence — and a label with no definition after it is already one block.
+  `ordinary_emphasis_is_never_split` pins both.
+- **This is what the resolver was being blamed for.** Rules 0-modfr and 0-premod
+  were not inventing false accepts; they correctly analyse a noun phrase
+  followed by a predicate, and the reader was handing them exactly that. Two
+  resolver rules whose only corpus effect is one shape of false accept is
+  evidence about the INPUT, not the rules. Worth remembering as a diagnostic:
+  when a correct-looking rule keeps producing one wrong shape, suspect the data
+  path feeding it.
+
+Measured, and the two figures have to be read together:
+
+    reader sentences   5116 -> 6113   (+997, exactly the glued lines)
+    prose_scan pool    3984 -> 4016   (+32 only — it filters short fragments,
+                                       so the ~925 new bare labels never enter)
+    all-known          3567 -> 3625
+    valid              2769 -> 2902   (+133)
+    rejected            798 ->  723   (-75)
+
+The valid count rising is NOT the point and should not be quoted as the win.
+What happened is that the DEFINITION half now parses on its own where the glued
+version could not. The 543 accepted label+value pairs are gone as such; whether
+each surviving half is judged correctly is a SEPARATE question, and
+"October 7, 1900, Munich, Kingdom of Bavaria" validating is its own matter.
+
 ## Segmentation is NOT why the corpus rejects
 
 Asked directly — would a better sentence tokenizer reduce rejects? —
@@ -592,19 +640,12 @@ same way; battery `examples/probe_bare_premod.rs`.
   fixing the opener alone fixed `fight` too. Choose a frame that cannot confound
   the thing being measured — the same discipline as pairing with a control.
 
-**Watch the heading splices.** Both these rules earn their keep on the PROBE and
-neither has a clean corpus instance: 0-modfr's only corpus gain was
-"Legitimized Terror Gave judicial cover…", and 0-premod's only two are "Double
-Joining On April 20, 1932…" and "Mass Murderer In Warsaw, he became…". All
-three are a markdown heading glued to the prose under it, and all three now
-parse because the heading becomes a noun-phrase subject — which is precisely
-what these rules teach the engine to see. That is two rules in a row whose
-entire measurable corpus effect is false accepts of the same shape. It is a
-reason to fix the READER (the segmentation triage put HEADING at 4 cases, 2.4%),
-NOT a reason to contort the resolver: nothing local separates "Mass Murderer In
-Warsaw" from "Freed slaves built the church", and a resolver guard that tried
-would have to be a title-case detector, which the name-run work already
-established is the wrong instrument.
+**The "heading splices" were a READER bug, and it is now FIXED.** Both rules
+earned their keep on their PROBES while their only corpus effect was false
+accepts of one shape: 0-modfr gained "Legitimized Terror Gave judicial cover…",
+0-premod gained "Double Joining On April 20, 1932…" and "Mass Murderer In
+Warsaw, he became…". Two rules in a row with that signature is not a coincidence
+about the resolver — it is evidence about the input. See the next section.
 
 ### Found by talking to it (open)
 
@@ -938,7 +979,11 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3567/3984 sentences all-known (**90%**); of those 2769 valid, 798 rejected.
+Current: 3625/4016 sentences all-known (**90%**); of those 2902 valid, 723 rejected.
+(Was 2769/798 out of 3567/3984, from the READER fix for bold label lead-ins —
+997 glued label+definition pairs split, of which 543 had been ACCEPTED as
+clauses. Do not quote the +133 as the win; see "A bold LABEL lead-in is two
+texts" above for why the valid count rose and what it does and does not mean.)
 (Was 2767/800, **+2** from resolver rule 0-premod — and unlike most entries in
 this list the +2 is NOT a win: both sentences are heading splices that now parse
 as noun-phrase subjects. The rule earns its keep on its probe, 14 real tagging
@@ -1223,19 +1268,12 @@ same way; battery `examples/probe_bare_premod.rs`.
   fixing the opener alone fixed `fight` too. Choose a frame that cannot confound
   the thing being measured — the same discipline as pairing with a control.
 
-**Watch the heading splices.** Both these rules earn their keep on the PROBE and
-neither has a clean corpus instance: 0-modfr's only corpus gain was
-"Legitimized Terror Gave judicial cover…", and 0-premod's only two are "Double
-Joining On April 20, 1932…" and "Mass Murderer In Warsaw, he became…". All
-three are a markdown heading glued to the prose under it, and all three now
-parse because the heading becomes a noun-phrase subject — which is precisely
-what these rules teach the engine to see. That is two rules in a row whose
-entire measurable corpus effect is false accepts of the same shape. It is a
-reason to fix the READER (the segmentation triage put HEADING at 4 cases, 2.4%),
-NOT a reason to contort the resolver: nothing local separates "Mass Murderer In
-Warsaw" from "Freed slaves built the church", and a resolver guard that tried
-would have to be a title-case detector, which the name-run work already
-established is the wrong instrument.
+**The "heading splices" were a READER bug, and it is now FIXED.** Both rules
+earned their keep on their PROBES while their only corpus effect was false
+accepts of one shape: 0-modfr gained "Legitimized Terror Gave judicial cover…",
+0-premod gained "Double Joining On April 20, 1932…" and "Mass Murderer In
+Warsaw, he became…". Two rules in a row with that signature is not a coincidence
+about the resolver — it is evidence about the input. See the next section.
 
 ### Found by talking to it (open)
 
