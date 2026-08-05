@@ -22,7 +22,6 @@
 // unstated. Food nouns that happen to be animate-adjacent are unaffected.
 
 use lexicon_grammaticae::lexicon::animacy::{self, Animacy};
-use lexicon_grammaticae::lexicon::semantics::{get_semantic_field, SemanticField};
 use lexicon_grammaticae::lexicon::WordType;
 
 use super::{Concern, Finding, Severity};
@@ -45,13 +44,10 @@ pub const CONSUMPTION_VERBS: &[&str] = &[
     "taste", "tastes", "tasted", "tasting",
 ];
 
-fn is_person(word: &str) -> bool {
-    // A field of Human is decisive: it makes "boy" a person and keeps "lion"
-    // from becoming one merely by being animate. Animacy alone cannot tell a
-    // person from an animal, which is why it is not consulted here — only by
-    // the predation check, which needs to know the EATER is some animal.
-    get_semantic_field(&word.to_lowercase()) == SemanticField::Human
-}
+// Personhood lives once, in the parent module, so the two checkers cannot
+// disagree about who counts — and so the plural handling fixed there benefits
+// both.
+use super::is_person;
 
 fn is_animate(word: &str) -> bool {
     matches!(animacy::lookup(&word.to_lowercase()), Some(Animacy::Animate))

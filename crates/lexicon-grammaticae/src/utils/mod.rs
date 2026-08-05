@@ -6,20 +6,60 @@ use std::io::Write;
 mod log;
 pub use log::ValidationLogger;
 
-/// Split a sentence into words (handles punctuation)
+/// A dash used as PUNCTUATION rather than as part of a word.
+///
+/// English writes a parenthetical or an abrupt join with a dash — em, en, or a
+/// spaced hyphen — and that dash is no more a word than the semicolon it stands
+/// in for. Left in, it tokenizes as its own Unknown token and takes the whole
+/// sentence with it: "The man left — the woman stayed." rejected while its
+/// semicolon twin validated, because `;` was stripped and `—` was not.
+///
+/// A dash INSIDE a word is a different thing entirely and must survive:
+/// "free-born", "self-sufficient", "nineteenth-century" are single tokens, and
+/// the resolver reads a hyphenated compound as an attributive adjective. So the
+/// test is whether anything alphanumeric is attached, not whether a dash is
+/// present.
+const DASHES: [char; 4] = ['—', '–', '-', '‒'];
+
+fn is_bare_dash(word: &str) -> bool {
+    !word.is_empty() && word.chars().all(|c| DASHES.contains(&c))
+}
+
+/// Split a sentence into words (handles punctuation).
+///
+/// A GLUED dash splits the token it joins: prose writes "the U.S. Army—the
+/// first Black man" with no spaces, and treating that as one word leaves two
+/// perfectly ordinary words unrecognisable.
 pub fn split_words(sentence: &str) -> Vec<String> {
     sentence
         .split_whitespace()
+        // A dash between two characters joins two tokens that were never one
+        // word. Split there first, then punctuation-strip the pieces.
+        .flat_map(|word| {
+            if is_bare_dash(word) || !word.chars().any(|c| DASHES.contains(&c)) {
+                return vec![word.to_string()];
+            }
+            // Only EM/EN dashes split a glued token. A plain hyphen inside a
+            // word is a compound ("free-born") and must stay whole.
+            if word.contains('—') || word.contains('–') || word.contains('‒') {
+                word.split(['—', '–', '‒'])
+                    .filter(|p| !p.is_empty())
+                    .map(|p| p.to_string())
+                    .collect()
+            } else {
+                vec![word.to_string()]
+            }
+        })
         .map(|word| {
             // Keep the possessive clitic "'s" as an intact token; for everything
             // else strip surrounding punctuation (including stray apostrophes).
             if word == "'s" {
-                return word.to_string();
+                return word;
             }
             word.trim_matches(&[',', '.', '!', '?', ';', ':', '"', '\'', '(', ')'][..])
                 .to_string()
         })
-        .filter(|w| !w.is_empty())
+        .filter(|w| !w.is_empty() && !is_bare_dash(w))
         .collect()
 }
 
@@ -502,6 +542,41 @@ mod sentence_split_tests {
             split_sentences("I am interested. Where does my name originate?"),
             vec!["I am interested.", "Where does my name originate?"]
         );
+    }
+
+    /// A dash is PUNCTUATION, not a word — and a dash inside a word is not
+    /// punctuation. Both directions matter: leaving a bare dash in tokenizes it
+    /// as its own Unknown token and takes the whole sentence down, while
+    /// stripping a hyphen out of "free-born" destroys a compound the resolver
+    /// reads as an adjective.
+    #[test]
+    fn dashes_are_punctuation_but_hyphens_inside_words_are_not() {
+        use super::split_words;
+        // Bare dashes vanish, whatever their flavour, so a dash-joined compound
+        // reads exactly like its semicolon twin.
+        for joined in [
+            "The man left — the woman stayed.",
+            "The man left – the woman stayed.",
+            "The man left - the woman stayed.",
+        ] {
+            assert_eq!(
+                split_words(joined),
+                vec!["The", "man", "left", "the", "woman", "stayed"],
+                "{joined:?}"
+            );
+        }
+
+        // A hyphen INSIDE a word is part of it.
+        assert_eq!(split_words("a free-born man"), vec!["a", "free-born", "man"]);
+        assert_eq!(
+            split_words("the nineteenth-century writer"),
+            vec!["the", "nineteenth-century", "writer"]
+        );
+
+        // A GLUED em-dash joins two tokens that were never one word. Real prose
+        // from the corpus: "the U.S. Army—the first Black man".
+        assert_eq!(split_words("Army—the first"), vec!["Army", "the", "first"]);
+        assert_eq!(split_words("terror–a warning"), vec!["terror", "a", "warning"]);
     }
 
     #[test]

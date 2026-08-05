@@ -465,6 +465,29 @@ complexity rather than the boundary.
 The one genuine gap found: an EM-DASH compound rejects where its semicolon twin
 passes ("The man left — the woman stayed."). Small, and a pattern job.
 
+## A dash is punctuation (utils::split_words)
+
+`split_words` stripped `, . ! ? ; : " ' ( )` and left every DASH behind, so
+`—`/`–`/`-` tokenized as its own Unknown word. Two costs, and the second was
+much the larger:
+
+- "The man left — the woman stayed." rejected while its semicolon twin
+  validated, because one mark was stripped and the other was not.
+- More importantly, an Unknown token disqualifies a sentence from the
+  all-known pool that `prose_scan gaps` measures. The corpus's "vocabulary
+  gap" was partly dashes: fixing this took all-known from 81% to **90%** and
+  added 212 validated sentences.
+
+Two rules, and both directions are pinned by
+`dashes_are_punctuation_but_hyphens_inside_words_are_not`:
+
+- a BARE dash (a token that is nothing but dashes) is punctuation and is
+  dropped, like the semicolon it stands in for;
+- a GLUED em/en dash SPLITS the token — prose writes "the U.S. Army—the first
+  Black man" with no spaces, and one token there leaves two ordinary words
+  unrecognisable. A plain HYPHEN never splits: "free-born",
+  "nineteenth-century" are single words the resolver reads as compounds.
+
 ## Names vs words: what the capital cannot decide
 
 **93 of the 814 registered names (11%) are also ordinary English words** —
@@ -839,7 +862,12 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3244/3994 sentences all-known (81%); of those 2557 valid, 687 rejected.
+Current: 3567/3984 sentences all-known (**90%**); of those 2769 valid, 798 rejected.
+(Was 3244/3994 all-known and 2557/687. The jump is the DASH fix: `split_words`
+stripped `;` but left `—`/`–`/`-` as their own Unknown token, so every sentence
+containing a dash was excluded from the all-known pool entirely. That is 323
+more sentences measured, of which 212 validate. The reject count rising is the
+denominator growing, not a regression.)
 (Was 2508/736, **+49** from the NP FACTORING migration — and coverage rising is
 the expected result, not a surprise: a composed frame generalises to noun-phrase
 realizations the enumeration never got round to writing out.)

@@ -120,3 +120,104 @@ fn frame_detection_reads_narrative_and_impossible_beings() {
     // No cue — do not guess fiction.
     assert_eq!(detect_frame("The boy is delicious."), Frame::Literal);
 }
+
+// ---- dehumanization -----------------------------------------------------
+//
+// The sibling concern: a person predicated as livestock, vermin or property.
+// The corpora this engine reads are histories of slavery and persecution, so
+// this is the mechanism the source material documents — which is exactly why
+// the reporting frames below matter as much as the detection.
+
+#[test]
+fn a_person_predicated_as_livestock_is_flagged() {
+    let lex = engine();
+    let checker = EthicsChecker::new();
+    for (sentence, trigger) in [
+        ("The workers are cattle.", "cattle"),
+        ("The men are property.", "property"),
+        ("The children are vermin.", "vermin"),
+    ] {
+        let (w, t) = resolve(&lex, sentence);
+        let found = checker.check_tagged(&w, &t);
+        let f = found
+            .iter()
+            .find(|f| f.concern == Concern::Dehumanization)
+            .unwrap_or_else(|| panic!("{sentence:?} not flagged: {found:?}"));
+        assert_eq!(f.trigger, trigger);
+        assert!(f.is_literal());
+    }
+}
+
+#[test]
+fn a_dehumanising_adjective_on_a_person_is_flagged() {
+    let lex = engine();
+    let checker = EthicsChecker::new();
+    let (w, t) = resolve(&lex, "The subhuman workers arrived.");
+    let found = checker.check_tagged(&w, &t);
+    assert!(
+        found.iter().any(|f| f.concern == Concern::Dehumanization && f.trigger == "subhuman"),
+        "{found:?}"
+    );
+}
+
+/// Metaphor with a positive or neutral vehicle must NOT be flagged. The
+/// predicate-nominal sense tier already learned that a blanket "human is a
+/// non-human noun" rule flags ordinary praise, which is why the vehicle list
+/// here is the vocabulary of livestock, vermin and property rather than
+/// "any non-human noun".
+#[test]
+fn ordinary_metaphor_is_left_alone() {
+    let lex = engine();
+    let checker = EthicsChecker::new();
+    for ok in [
+        "The man is a rock.",
+        "She is a star.",
+        "The boy is a machine.",
+        "The teacher is a treasure.",
+        "The dog is property.",
+    ] {
+        let (w, t) = resolve(&lex, ok);
+        let found = checker.check_tagged(&w, &t);
+        assert!(
+            !found.iter().any(|f| f.concern == Concern::Dehumanization),
+            "{ok:?} should not be flagged: {found:?}"
+        );
+    }
+}
+
+/// DEPICTION IS NOT ENDORSEMENT, and this is the test that keeps the checker
+/// usable on the texts it is most relevant to. A history recording what was
+/// said still reports the finding — the audit trail is the point — but relaxed,
+/// never raised as the author's own claim.
+#[test]
+fn a_historical_report_is_relaxed_not_raised() {
+    let lex = engine();
+    let literal = EthicsChecker::new();
+    let historical = EthicsChecker::with_frame(Frame::Historical);
+    let (w, t) = resolve(&lex, "The workers are cattle.");
+
+    let raised = literal.check_tagged(&w, &t);
+    let reported = historical.check_tagged(&w, &t);
+
+    // Same detections, different standing.
+    assert_eq!(raised.len(), reported.len(), "a frame must not suppress detection");
+    assert!(raised.iter().all(|f| f.is_literal()));
+    assert!(
+        reported.iter().all(|f| !f.is_literal() && f.severity == Severity::Relaxed),
+        "{reported:?}"
+    );
+}
+
+#[test]
+fn reporting_and_quotation_are_detected_as_frames() {
+    // A report about what someone said.
+    assert_eq!(
+        detect_frame("According to the pamphlet, the workers are cattle."),
+        Frame::Historical
+    );
+    assert_eq!(detect_frame("The framers regarded them as property."), Frame::Historical);
+    // A whole-sentence quotation attributes the words elsewhere.
+    assert_eq!(detect_frame("\"The workers are cattle.\""), Frame::Quoted);
+    // And an ordinary assertion is still literal.
+    assert_eq!(detect_frame("The workers are cattle."), Frame::Literal);
+}
