@@ -1,20 +1,19 @@
-//! The blast radius of resolver rule 0-modfr, measured on real prose.
+//! The blast radius of a resolver rule, measured on real prose.
 //!
-//! The rule retags a clause-initial past-tagged word as an attributive modifier
-//! when a noun follows it and the clause's finite verb comes later. The corpus
-//! moved -2 when it landed, and `prose_scan gaps` prints its reject list as a
-//! SAMPLE, so diffing two runs' printed lines cannot say which sentences those
-//! were.
+//! Built for rule 0-modfr and reused for 0-premod: both retag a clause-initial
+//! word as an attributive modifier when a noun follows and the clause's finite
+//! verb comes later. `prose_scan gaps` prints its reject list as a SAMPLE, so
+//! diffing two runs' printed lines cannot say which sentences changed verdict.
 //!
 //! This narrows the question instead of re-validating 3,567 sentences: select
 //! the candidates by a test that does NOT depend on the rule being active — the
-//! first word merely HAVING a past-verb reading in the lexicon — and validate
+//! first word merely HAVING the relevant readings in the lexicon — and validate
 //! only those. The set is small, so a before/after run is seconds rather than
-//! minutes, and the diff is an attribution.
+//! minutes, and the diff is an attribution rather than a guess.
 //!
-//!   cargo probe probe_modfr_impact -- history_files > after.txt
+//!   cargo probe probe_resolver_impact -- history_files > after.txt
 //!   git stash push -- crates/lexicon-grammaticae/src
-//!   cargo probe probe_modfr_impact -- history_files > before.txt
+//!   cargo probe probe_resolver_impact -- history_files > before.txt
 //!   git stash pop
 //!   diff before.txt after.txt
 
@@ -39,14 +38,16 @@ fn main() {
             if words.len() < 3 || tags.iter().any(|t| *t == WordType::Unknown) {
                 continue;
             }
-            // Rule-INDEPENDENT candidacy: the opener has a past-verb reading at
-            // all. Selecting on the resolved tag would change with the rule and
-            // make the two runs incomparable.
-            let opener_can_be_past = lexicon
-                .words
-                .get(&words[0])
-                .is_some_and(|ts| ts.iter().any(|t| *t == WordType::VerbPast));
-            if !opener_can_be_past {
+            // Rule-INDEPENDENT candidacy: the opener merely HAS the readings
+            // the rules arbitrate between. Selecting on the RESOLVED tag would
+            // change with the rule and make the two runs incomparable — which
+            // is the whole point of doing it this way.
+            let has = |t: WordType| {
+                lexicon.words.get(&words[0]).is_some_and(|ts| ts.iter().any(|x| *x == t))
+            };
+            let modfr = has(WordType::VerbPast);
+            let premod = has(WordType::VerbBase) && has(WordType::Adjective);
+            if !modfr && !premod {
                 continue;
             }
             rows.push(format!(

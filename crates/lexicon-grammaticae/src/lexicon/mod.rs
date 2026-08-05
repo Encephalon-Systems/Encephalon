@@ -1395,6 +1395,40 @@ impl Lexicon {
             tags[0] = WordType::Adjective;
         }
 
+        // 0-premod. Determiner-less premodified subject. The sibling of 0-modfr
+        //    one tense over: a sentence-initial word that is VERB-primary but
+        //    also has an ADJECTIVE reading, sitting on a noun, in a clause whose
+        //    finite verb comes later. "Brave men arrived." read as an imperative
+        //    with object `men`, stranding the real predicate.
+        //
+        //    The determiner twin is again the control and again already works —
+        //    "The brave men arrived." is fine, because an article triggers the
+        //    per-word preference for Adjective before an NP continuation. This
+        //    rule supplies that evidence when no article is there to carry it,
+        //    which is exactly the gap rule 0-np leaves: 0-np repairs this shape
+        //    but is gated on a Determiner.
+        //
+        //    NOT a narrow fix. `examples/probe_bare_premod.rs` measures the
+        //    family at 14 of 34 tested adjective/verb homographs — brave,
+        //    secure, humble, idle, level, round, sound, stable, tame, blunt,
+        //    dull, clear, firm, quiet — every one of them breaking ONLY without
+        //    the determiner.
+        //
+        //    The guard is the finite verb LATER in the clause, and it is what
+        //    separates this from a genuine imperative. "Free the slaves." has a
+        //    determiner next, not a noun; "Free men" has no following predicate
+        //    at all; both are untouched. The residual risk is an imperative with
+        //    a bare-noun object AND a relative clause ("Free men who suffered."),
+        //    which is rarer than the shape being fixed.
+        if words.len() >= 3
+            && tags[0] == WordType::VerbBase
+            && matches!(tags[1], WordType::NounSg | WordType::NounPl)
+            && self.has_type(&words[0], &WordType::Adjective)
+            && tags[2..].iter().any(is_finite)
+        {
+            tags[0] = WordType::Adjective;
+        }
+
         // 0-pn2. Verb-homograph after an article. An article ("the"/"a"/"an") is
         //    never directly followed by a finite or base verb, so a token in that
         //    slot that only resolved to a verb is really the noun phrase's head or

@@ -569,6 +569,43 @@ Do not read the corpus valid count as the quality signal here. It fell while
 precision rose; the reject checks and the negative ratchet are what speak to
 over-acceptance.
 
+### The sibling one tense over (rule 0-premod)
+
+Same frame, VerbBase instead of VerbPast: a sentence-initial word that is
+VERB-primary but also has an ADJECTIVE reading, sitting on a noun, with the
+clause's finite verb later. `Brave men arrived.` read as an imperative with
+object `men` and stranded the real predicate. Fixed the same way and gated the
+same way; battery `examples/probe_bare_premod.rs`.
+
+- **It is not a narrow fix: 14 of 34** tested adjective/verb homographs did this
+  — brave, secure, humble, idle, level, round, sound, stable, tame, blunt, dull,
+  clear, firm, quiet — and every one ONLY without a determiner. `The brave men
+  arrived.` has always worked, which is the same determiner-twin control 0-modfr
+  turned on, and the same gap: rule **0-np repairs this shape but is gated on a
+  Determiner**, so the bare case had no equivalent.
+- **The probe's first frame CONFOUNDED the measurement, and the write-up said so
+  wrongly for an hour.** `Brave men fight.` shows `fight` nominalized too, which
+  reads exactly like the two-errors-blocking-each-other shape this file warns to
+  expect — so it was recorded as one. It is not. `fight` is itself a homograph,
+  so the frame MANUFACTURED the second error; `Brave men arrived.` rejects with
+  the follower tagged correctly, which proves the opener is the whole fault, and
+  fixing the opener alone fixed `fight` too. Choose a frame that cannot confound
+  the thing being measured — the same discipline as pairing with a control.
+
+**Watch the heading splices.** Both these rules earn their keep on the PROBE and
+neither has a clean corpus instance: 0-modfr's only corpus gain was
+"Legitimized Terror Gave judicial cover…", and 0-premod's only two are "Double
+Joining On April 20, 1932…" and "Mass Murderer In Warsaw, he became…". All
+three are a markdown heading glued to the prose under it, and all three now
+parse because the heading becomes a noun-phrase subject — which is precisely
+what these rules teach the engine to see. That is two rules in a row whose
+entire measurable corpus effect is false accepts of the same shape. It is a
+reason to fix the READER (the segmentation triage put HEADING at 4 cases, 2.4%),
+NOT a reason to contort the resolver: nothing local separates "Mass Murderer In
+Warsaw" from "Freed slaves built the church", and a resolver guard that tried
+would have to be a title-case detector, which the name-run work already
+established is the wrong instrument.
+
 ### Found by talking to it (open)
 
 Real lexi_bert sessions surface engine false rejects that no synthetic battery
@@ -901,7 +938,12 @@ any vocabulary session), `audit`, `metric`, `mfail`, `buckets`.
 changes *which* sentences are sampled — pass a maxval above the corpus size when
 comparing before/after, and prefer reject counts to percentages.
 
-Current: 3567/3984 sentences all-known (**90%**); of those 2767 valid, 800 rejected.
+Current: 3567/3984 sentences all-known (**90%**); of those 2769 valid, 798 rejected.
+(Was 2767/800, **+2** from resolver rule 0-premod — and unlike most entries in
+this list the +2 is NOT a win: both sentences are heading splices that now parse
+as noun-phrase subjects. The rule earns its keep on its probe, 14 real tagging
+bugs; this corpus contains no clean instance of the shape. See "Watch the
+heading splices" above.)
 (Was 2769/798, **-2** from resolver rule 0-modfr — and the -2 is a PRECISION
 GAIN, not a regression. Attributed sentence-by-sentence with
 `examples/probe_modfr_impact.rs`: the two lost are subjectless bullet fragments
@@ -1157,6 +1199,43 @@ Three things worth keeping:
 Do not read the corpus valid count as the quality signal here. It fell while
 precision rose; the reject checks and the negative ratchet are what speak to
 over-acceptance.
+
+### The sibling one tense over (rule 0-premod)
+
+Same frame, VerbBase instead of VerbPast: a sentence-initial word that is
+VERB-primary but also has an ADJECTIVE reading, sitting on a noun, with the
+clause's finite verb later. `Brave men arrived.` read as an imperative with
+object `men` and stranded the real predicate. Fixed the same way and gated the
+same way; battery `examples/probe_bare_premod.rs`.
+
+- **It is not a narrow fix: 14 of 34** tested adjective/verb homographs did this
+  — brave, secure, humble, idle, level, round, sound, stable, tame, blunt, dull,
+  clear, firm, quiet — and every one ONLY without a determiner. `The brave men
+  arrived.` has always worked, which is the same determiner-twin control 0-modfr
+  turned on, and the same gap: rule **0-np repairs this shape but is gated on a
+  Determiner**, so the bare case had no equivalent.
+- **The probe's first frame CONFOUNDED the measurement, and the write-up said so
+  wrongly for an hour.** `Brave men fight.` shows `fight` nominalized too, which
+  reads exactly like the two-errors-blocking-each-other shape this file warns to
+  expect — so it was recorded as one. It is not. `fight` is itself a homograph,
+  so the frame MANUFACTURED the second error; `Brave men arrived.` rejects with
+  the follower tagged correctly, which proves the opener is the whole fault, and
+  fixing the opener alone fixed `fight` too. Choose a frame that cannot confound
+  the thing being measured — the same discipline as pairing with a control.
+
+**Watch the heading splices.** Both these rules earn their keep on the PROBE and
+neither has a clean corpus instance: 0-modfr's only corpus gain was
+"Legitimized Terror Gave judicial cover…", and 0-premod's only two are "Double
+Joining On April 20, 1932…" and "Mass Murderer In Warsaw, he became…". All
+three are a markdown heading glued to the prose under it, and all three now
+parse because the heading becomes a noun-phrase subject — which is precisely
+what these rules teach the engine to see. That is two rules in a row whose
+entire measurable corpus effect is false accepts of the same shape. It is a
+reason to fix the READER (the segmentation triage put HEADING at 4 cases, 2.4%),
+NOT a reason to contort the resolver: nothing local separates "Mass Murderer In
+Warsaw" from "Freed slaves built the church", and a resolver guard that tried
+would have to be a title-case detector, which the name-run work already
+established is the wrong instrument.
 
 ### Found by talking to it (open)
 

@@ -1129,4 +1129,25 @@ fn august_log_resolution_fixes() {
     assert_eq!(tag_of("Rose planted flowers.", "rose"), WordType::ProperNoun);
     assert_eq!(tag_of("Said the man who arrived.", "said"), WordType::VerbPast);
     assert_eq!(tag_of("Gone are the days of slavery.", "gone"), WordType::VerbPast);
+
+    // 0-premod. The same frame one tense over: a VERB-primary opener that also
+    // has an adjective reading, on a noun, with the finite verb later. "Brave
+    // men arrived." read as an imperative with object `men` and stranded the
+    // real predicate. 14 of 34 tested adjective/verb homographs did this, and
+    // every one of them ONLY without a determiner —
+    // examples/probe_bare_premod.rs.
+    for w in ["brave", "secure", "humble", "idle", "level", "sound", "clear", "quiet"] {
+        let s = format!("{w} men arrived.");
+        let (ws, tags) = resolve_like_validator(&lexicon, &s);
+        let i = ws.iter().position(|x| x == w).expect("opener present");
+        assert_eq!(tags[i], WordType::Adjective, "{s:?}");
+    }
+    // The guard is the finite verb LATER in the clause, which is what separates
+    // this from a genuine imperative. A determiner object, and a bare noun
+    // phrase with no predicate after it, are both untouched.
+    assert_eq!(tag_of("Free the slaves.", "free"), WordType::VerbBase);
+    assert_eq!(tag_of("Clean the room.", "clean"), WordType::VerbBase);
+    assert_eq!(tag_of("Empty the box.", "empty"), WordType::VerbBase);
+    let (_, np) = resolve_like_validator(&lexicon, "Free men");
+    assert_eq!(np[0], WordType::Adjective, "a bare NP keeps its modifier reading");
 }
