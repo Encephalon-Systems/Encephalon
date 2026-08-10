@@ -21,7 +21,8 @@ use colored::*;
 use lexi_bert::{
     agreement::Agreement, generator::Generator, judge, model, store, store::Conversation,
     gguf::GgufModel, grounding, model::LanguageModel as _, models, recall,
-    safetensors::SafetensorsModel, split_turn, tools, Run,
+    safetensors::SafetensorsModel, onnx::OnnxModel,
+    split_turn, tools, Run,
 };
 use lexicon_grammaticae::{Validator, WordNet};
 use rand::SeedableRng;
@@ -426,6 +427,7 @@ fn report(tally: &Agreement) {
 enum Speaker {
     Gguf(GgufModel),
     Safetensors(SafetensorsModel),
+    Onnx(OnnxModel),
     /// llama.cpp on the GPU. Measured 7.5x over CPU on an RX 7600 XT.
     #[cfg(feature = "vulkan")]
     Vulkan(lexi_bert::vulkan::VulkanModel),
@@ -434,6 +436,8 @@ enum Speaker {
 impl Speaker {
     fn load(d: &models::Discovered) -> Result<Self, String> {
         match d.format {
+            // ONNX is now its own variant
+            models::Format::Onnx => OnnxModel::load(&d.dir).map(Speaker::Onnx),
             // Prefer the GPU for GGUF when it was compiled in, but fall BACK to
             // candle rather than failing: a machine with the feature enabled and
             // no working Vulkan runtime should still get a working chatbot.
@@ -457,6 +461,7 @@ impl Speaker {
         match self {
             Speaker::Gguf(m) => m.name(),
             Speaker::Safetensors(m) => m.name(),
+            Speaker::Onnx(m) => m.name(),
             #[cfg(feature = "vulkan")]
             Speaker::Vulkan(m) => m.name(),
         }
@@ -472,6 +477,7 @@ impl Speaker {
         match self {
             Speaker::Gguf(m) => m.reply_with_facts(history, user, facts, seed),
             Speaker::Safetensors(m) => m.reply_with_facts(history, user, facts, seed),
+            Speaker::Onnx(m) => m.reply_with_facts(history, user, facts, seed),
             #[cfg(feature = "vulkan")]
             Speaker::Vulkan(m) => m.reply_with_facts(history, user, facts, seed),
         }
@@ -481,6 +487,7 @@ impl Speaker {
         match self {
             Speaker::Gguf(m) => m.score_sentence(s),
             Speaker::Safetensors(m) => m.score_sentence(s),
+            Speaker::Onnx(m) => m.score_sentence(s),
             #[cfg(feature = "vulkan")]
             Speaker::Vulkan(m) => m.score_sentence(s),
         }
@@ -490,6 +497,7 @@ impl Speaker {
         match self {
             Speaker::Gguf(m) => m.accepts(s),
             Speaker::Safetensors(m) => m.accepts(s),
+            Speaker::Onnx(m) => m.accepts(s),
             #[cfg(feature = "vulkan")]
             Speaker::Vulkan(m) => m.accepts(s),
         }

@@ -18,6 +18,10 @@ pub enum Format {
     /// Needs a `config.json` beside the weights — safetensors carry tensors but
     /// not the architecture. CPU only: candle has no Vulkan backend.
     Safetensors,
+    /// ONNX format. Requires onnxruntime (ort crate). Can use CPU, CUDA,
+    /// DirectML, TensorRT, or OpenVINO backends.
+    /// Needs a `tokenizer.json` and optionally `config.json` beside the weights.
+    Onnx,
 }
 
 impl Format {
@@ -25,6 +29,7 @@ impl Format {
         match self {
             Format::Gguf => "GGUF",
             Format::Safetensors => "safetensors",
+            Format::Onnx => "ONNX",
         }
     }
 }
@@ -99,9 +104,11 @@ pub fn discover(weights_dir: &Path) -> Vec<Discovered> {
                     tokenizer = Some(p.clone());
                 } else if fname.ends_with(".gguf") {
                     weights = Some((p, Format::Gguf));
-                } else if fname.ends_with(".safetensors") && weights.is_none() {
+                } else if fname.ends_with(".onnx") && weights.is_none() {
                     // GGUF wins if both are present: it is the format this
-                    // crate can actually run.
+                    // crate can actually run fastest.
+                    weights = Some((p, Format::Onnx));
+                } else if fname.ends_with(".safetensors") && weights.is_none() {
                     weights = Some((p, Format::Safetensors));
                 }
             }
@@ -116,6 +123,10 @@ pub fn discover(weights_dir: &Path) -> Vec<Discovered> {
             // Weights alone are not a model: safetensors store tensors, not the
             // architecture that arranges them.
             Some("safetensors without config.json — fetch the model's config".to_string())
+        } else if format == Format::Onnx && !dir.join("config.json").exists() {
+            // ONNX models can sometimes work without config, but we warn the user
+            // that architecture details might be missing.
+            Some("ONNX without config.json — may lack architecture metadata".to_string())
         } else if is_probably_incomplete(&dir, &weights) {
             Some("download looks unfinished (a .part file is still present)".to_string())
         } else {
@@ -175,9 +186,18 @@ mod tests {
     }
 
     #[test]
+    fn a_complete_onnx_model_is_usable() {
+        let root = scratch("onnx_ok");
+        model(&root, "my_model", &[("model.onnx", "x"), ("tokenizer.json", "{}")]);
+        let found = discover(&root);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].usable(), "{:?}", found[0].blocker);
+        assert_eq!(found[0].format, Format::Onnx);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn safetensors_needs_a_config_and_says_so() {
-        // "my download is not in the menu" is worse than a stated reason —
-        // and weights alone are not a model.
         let root = scratch("st");
         model(&root, "deepseek", &[("model.safetensors", "x"), ("tokenizer.json", "{}")]);
         let found = discover(&root);
@@ -198,6 +218,31 @@ mod tests {
         let found = discover(&root);
         assert!(found[0].usable(), "{:?}", found[0].blocker);
         assert_eq!(found[0].format, Format::Safetensors);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn onnx_without_config_is_usable_with_a_warning() {
+        let root = scratch("onnx_noconfig");
+        model(&root, "model_no_config", &[("model.onnx", "x"), ("tokenizer.json", "{}")]);
+        let found = discover(&root);
+        assert!(found[0].usable(), "ONNX should still be usable");
+        assert!(found[0].blocker.as_ref().unwrap().contains("without config.json"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn onnx_with_config_is_fully_usable() {
+        let root = scratch("onnx_with_config");
+        model(
+            &root,
+            "model_with_config",
+            &[("model.onnx", "x"), ("tokenizer.json", "{}"), ("config.json", "{}")],
+        );
+        let found = discover(&root);
+        assert!(found[0].usable());
+        assert_eq!(found[0].format, Format::Onnx);
+        assert!(found[0].blocker.is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -241,6 +286,49 @@ mod tests {
         assert!(discover(Path::new("/nonexistent/lexi_bert/weights")).is_empty());
         let root = scratch("empty");
         assert!(discover(&root).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn format_priority_gguf_over_onnx_over_safetensors() {
+        let root = scratch("priority");
+        model(
+            &root,
+            "multi",
+            &[
+                ("model.gguf", "x"),
+                ("model.onnx", "x"),
+                ("model.safetensors", "x"),
+                ("tokenizer.json", "{}"),
+            ],
+        );
+        let found = discover(&root);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].format, Format::Gguf, "GGUF should be preferred");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn onnx_preferred_over_safetensors_when_no_gguf() {
+        let root = scratch("onnx_preferred");
+        model(
+            &root,
+            "multi",
+            &[("model.onnx", "x"), ("model.safetensors", "x"), ("tokenizer.json", "{}")],
+        );
+        let found = discover(&root);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].format, Format::Onnx, "ONNX should be preferred over safetensors");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn human_readable_size_formatting() {
+        let root = scratch("size");
+        model(&root, "size_test", &[("model.gguf", "x"), ("tokenizer.json", "{}")]);
+        let mut found = discover(&root);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].size(), "1 B");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

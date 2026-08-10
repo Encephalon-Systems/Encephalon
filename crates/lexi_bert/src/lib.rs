@@ -44,6 +44,7 @@ pub mod grounding;
 pub mod grammar_net;
 pub mod masked;
 pub mod model;
+pub mod onnx;
 pub mod recall;
 pub mod safetensors;
 pub mod models;
@@ -59,6 +60,7 @@ pub use agreement::{Agreement, Disagreement};
 pub use masked::{FillerVerdict, MaskedTrial};
 pub use model::{LanguageModel, StubModel};
 pub use store::Run;
+pub use onnx::OnnxModel;
 
 use lexicon_grammaticae::{init_patterns, Lexicon, Validator};
 

@@ -1,11 +1,4 @@
 # lexi_bert — the language-model experiment harness.
-#
-# Burn is a PLAIN dependency here, not an optional one. That is the point of
-# the crate: the ML quarantine exists to keep Burn out of the engine and the
-# agent, and the way to satisfy it while experimenting with a real model is
-# isolation, not feature flags. Only this crate knows Burn exists, and the
-# dependency edge runs lexi_bert -> {engine, lexi} and never back — which
-# `tests/isolation.rs` enforces.
 [package]
 name = "lexi_bert"
 description = "Experiment harness: a language model against the Lexicon Grammaticae engine, and vice versa."
@@ -23,17 +16,8 @@ path = "src/lib.rs"
 lexicon_grammaticae.workspace = true
 lexi.workspace = true
 colored.workspace = true
-# The engine's ml/ module is pulled in via #[path] and brings its own needs.
 rand.workspace = true
 
-# The model stack. Unconditional — see the note above.
-#
-# Burn backs the engine's own small nets (the classifier and the skeleton
-# generator, whose weights are checked in). Candle backs TinyLlama, because
-# candle-transformers ships quantized Llama and reads GGUF directly —
-# hand-writing a transformer in Burn to reach the same place would be work
-# without a payoff. Two ML stacks in one experiment crate is a real cost,
-# accepted here because each is doing a job the other cannot.
 burn.workspace = true
 candle-core = "0.11"
 candle-nn = "0.11"
@@ -41,9 +25,9 @@ candle-transformers = "0.11"
 tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
 serde_json = "1"
 
-# Persistence is Postcard, matching the quarantined model recorders in the
-# engine (`ml/`, `textgen/`) rather than inventing a second format for the same
-# job. serde's derive is what postcard needs to see the record types.
+# ONNX Runtime - using 2.0.0-rc.13
+ort = { version = "2.0.0-rc.13" }
+
 postcard.workspace = true
 serde = { version = "1", features = ["derive"] }
 
@@ -51,27 +35,26 @@ serde = { version = "1", features = ["derive"] }
 name = "lexi_bert"
 path = "src/main.rs"
 
-# GPU inference through llama.cpp's Vulkan backend. OPTIONAL because building
-# it compiles llama.cpp from source and needs Vulkan headers, a loader and
-# SPIRV-Headers present — none of which a CI container has, and the workspace
-# gates on `cargo build --all-targets`.
 [dependencies.llama-cpp-2]
 version = "0.1.153"
 features = ["vulkan"]
 optional = true
 
-# token_to_piece decodes incrementally so a multi-byte character spanning two
-# tokens does not become replacement characters.
 [dependencies.encoding_rs]
 version = "0.8"
 optional = true
 
 [features]
-# Measured 7.5x over CPU on an RX 7600 XT; see src/vulkan.rs.
+default = []
+
+# ONNX Runtime execution providers
+onnx-cuda = ["ort/cuda"]
+onnx-directml = ["ort/directml"]
+onnx-tensorrt = ["ort/tensorrt"]
+onnx-openvino = ["ort/openvino"]
+onnx-acl = ["ort/acl"]
+
 vulkan = ["dep:llama-cpp-2", "dep:encoding_rs"]
-# Declared so the ml module's `#[cfg(feature = "ml-vulkan")]` is a KNOWN cfg
-# rather than an unexpected one. The GPU backend is the engine's business;
-# here it only needs to be nameable.
 ml-vulkan = ["burn/vulkan"]
 
 [[example]]
@@ -86,3 +69,11 @@ required-features = ["vulkan"]
 [[example]]
 name = "probe_tools"
 path = "examples/probe_tools.rs"
+
+[[example]]
+name = "probe_onnx"
+path = "examples/probe_onnx.rs"
+
+[[example]]
+name = "onnx_benchmark"
+path = "examples/onnx_benchmark.rs"
