@@ -312,7 +312,7 @@ friendly_to_humans(african_elephant, false).
 
 speed_kmh(african_elephant, 40).
 
-swim_ability(african_elephant, true).
+swim_ability(african_elephant).
 swim_distance_km(african_elephant, 50).
 
 % --- Communication ---
@@ -533,7 +533,7 @@ friendly_to_humans(asian_elephant, false).
 
 speed_kmh(asian_elephant, 35).
 
-swim_ability(asian_elephant, true).
+swim_ability(asian_elephant).
 swim_distance_km(asian_elephant, 30).
 
 % --- Communication ---

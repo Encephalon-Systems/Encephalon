@@ -85,7 +85,7 @@
 :- multifile(dive_duration_min/2).
 :- multifile(dive_duration_max_min/2).
 :- multifile(breath_hold_min/2).
-:- multifile(migratory/2).
+:- multifile(migratory/1).
 :- multifile(migration_distance_km/2).
 :- multifile(territorial/1).
 :- multifile(home_range_sqkm/2).
@@ -276,7 +276,7 @@ social_structure(blue_whale, small_groups).
 
 typical_group_size_range(blue_whale, 1, 5).
 
-migratory(blue_whale, true).
+migratory(blue_whale).
 migration_distance_km(blue_whale, 10000).
 
 activity_pattern(blue_whale, diurnal_nocturnal).
@@ -474,8 +474,8 @@ dive_duration_max_min(bottlenose_dolphin, 15).
 
 breath_hold_min(bottlenose_dolphin, 15).
 
-migratory(bottlenose_dolphin, false).
-territorial(bottlenose_dolphin, true).
+migratory(bottlenose_dolphin).
+territorial(bottlenose_dolphin).
 home_range_sqkm(bottlenose_dolphin, 100).
 
 % --- Communication ---
@@ -489,7 +489,7 @@ communication_function(bottlenose_dolphin, signature_whistle, individual_identif
 communication_function(bottlenose_dolphin, click, echolocation).
 communication_function(bottlenose_dolphin, burst_pulse, emotional_state).
 
-echolocation(bottlenose_dolphin, true).
+echolocation(bottlenose_dolphin).
 echolocation_frequency_khz(bottlenose_dolphin, 120).
 
 % --- Conservation ---
@@ -622,7 +622,7 @@ diet_item(orca, porpoise).
 diet_item(orca, squid).
 diet_item(orca, seabird).
 
-diet_ecotype_variation(orca, true).
+diet_ecotype_variation(orca).
 
 daily_food_kg(orca, 50).
 daily_food_percent_body_weight(orca, 4).
@@ -680,7 +680,7 @@ activity_pattern(orca, diurnal_nocturnal).
 dive_duration_min(orca, 10).
 dive_duration_max_min(orca, 30).
 
-migratory(orca, true).
+migratory(orca).
 migration_distance_km(orca, 5000).
 
 % --- Communication ---
@@ -694,7 +694,7 @@ communication_function(orca, vocalization, social_communication).
 communication_function(orca, click, echolocation).
 communication_function(orca, whistle, contact_call).
 
-ecotype_dialects(orca, true).
+ecotype_dialects(orca).
 
 % --- Conservation ---
 

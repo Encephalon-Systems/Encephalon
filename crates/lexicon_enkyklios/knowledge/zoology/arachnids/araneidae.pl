@@ -63,7 +63,7 @@
 :- multifile(senses/2).
 :- multifile(eye_count/2).
 :- multifile(vibration_sensitivity/1).
-:- multifile(venomous/2).
+:- multifile(venomous/1).
 :- multifile(venom_risk_to_humans/2).
 :- multifile(venom_neurotoxic/1).
 :- multifile(urticating_hairs/1).
@@ -210,7 +210,7 @@ sexual_maturity_months(garden_spider, 6).
 
 social_structure(garden_spider, solitary).
 
-territorial(garden_spider, true).
+territorial(garden_spider).
 territorial_behavior(garden_spider, web_defense).
 
 activity_pattern(garden_spider, diurnal_crepuscular).
@@ -245,7 +245,7 @@ friendly_to_humans(garden_spider, false).
 
 speed_kmh(garden_spider, 0.5).
 can_fly(garden_spider, false).
-ballooning(garden_spider, true).  % Spiderlings disperse via silk threads
+ballooning(garden_spider).  % Spiderlings disperse via silk threads
 
 % --- Web ---
 
@@ -266,11 +266,11 @@ senses(garden_spider, touch).
 
 eye_count(garden_spider, 8).
 
-vibration_sensitivity(garden_spider, true).
+vibration_sensitivity(garden_spider).
 
 % --- Venom ---
 
-venomous(garden_spider, true).
+venomous(garden_spider).
 venom_risk_to_humans(garden_spider, low).
 
 % --- Color variation ---
@@ -408,9 +408,9 @@ web_type(black_widow, cobweb).
 
 % --- Venom ---
 
-venomous(black_widow, true).
+venomous(black_widow).
 venom_risk_to_humans(black_widow, high).
-venom_neurotoxic(black_widow, true).
+venom_neurotoxic(black_widow).
 
 % --- Color variation ---
 
@@ -512,7 +512,7 @@ social_structure(goliath_birdeater, solitary).
 
 activity_pattern(goliath_birdeater, nocturnal).
 
-burrowing(goliath_birdeater, true).
+burrowing(goliath_birdeater).
 
 % --- Conservation ---
 
@@ -524,3 +524,144 @@ threats(goliath_birdeater, habitat_loss).
 % --- Behavior toward humans ---
 
 wild(goliath_birdeater).
+domesticated(goliath_birdeater, true).
+domestication_status(goliath_birdeater, exotic_pet).
+
+normally_avoids_humans(goliath_birdeater, true).
+dangerous_to_humans(goliath_birdeater, true).
+dangerous_when_threatened(goliath_birdeater, true).
+
+human_interaction_risk(goliath_birdeater, moderate).
+
+friendly_to_humans(goliath_birdeater, false).
+
+% Goliath birdeaters have venomous bites and can flick urticating
+% hairs as a defense mechanism.
+
+% --- Venom ---
+
+venomous(goliath_birdeater).
+venom_risk_to_humans(goliath_birdeater, moderate).
+
+urticating_hairs(goliath_birdeater).
+
+% --- Color variation ---
+
+color_variation(goliath_birdeater, dark_brown).
+color_variation(goliath_birdeater, reddish_brown).
+
+% --- Unique traits ---
+
+unique_trait(
+    goliath_birdeater,
+    'Largest spider species by body length and leg span.'
+).
+
+unique_trait(
+    goliath_birdeater,
+    'Can weigh up to 170 grams.'
+).
+
+unique_trait(
+    goliath_birdeater,
+    'Flicks urticating hairs as a defense mechanism.'
+).
+
+unique_trait(
+    goliath_birdeater,
+    'Despite the name, rarely eats birds.'
+).
+
+% ============================================================
+% CROSS-SPECIES RELATIONSHIPS
+% ============================================================
+
+same_order(garden_spider, black_widow).
+same_order(garden_spider, goliath_birdeater).
+same_order(black_widow, goliath_birdeater).
+
+closely_related(garden_spider, black_widow).
+
+not_same_family(garden_spider, black_widow).
+not_same_family(garden_spider, goliath_birdeater).
+not_same_family(black_widow, goliath_birdeater).
+
+% ============================================================
+% GENERAL TAXONOMIC RULES
+% ============================================================
+
+same_taxon_rank(X, Y, Rank) :-
+    taxon(X, TaxonX),
+    taxon(Y, TaxonY),
+    TaxonX = TaxonY,
+    taxon_rank(TaxonX, Rank).
+
+same_family(X, Y) :-
+    taxon(X, Family),
+    taxon(Y, Family),
+    taxon_rank(Family, family).
+
+same_genus(X, Y) :-
+    taxon(X, Genus),
+    taxon(Y, Genus),
+    taxon_rank(Genus, genus).
+
+same_order(X, Y) :-
+    taxon(X, Order),
+    taxon(Y, Order),
+    taxon_rank(Order, order).
+
+species_of(X, Species) :-
+    taxon(X, Species),
+    taxon_rank(Species, species).
+
+family_of(X, Family) :-
+    taxon(X, Family),
+    taxon_rank(Family, family).
+
+genus_of(X, Genus) :-
+    taxon(X, Genus),
+    taxon_rank(Genus, genus).
+
+order_of(X, Order) :-
+    taxon(X, Order),
+    taxon_rank(Order, order).
+
+% ============================================================
+% FACTUAL VALIDATION HELPERS
+% ============================================================
+
+is_family(X) :-
+    taxon_rank(X, family).
+
+is_genus(X) :-
+    taxon_rank(X, genus).
+
+is_species(X) :-
+    taxon_rank(X, species).
+
+is_order(X) :-
+    taxon_rank(X, order).
+
+% ============================================================
+% HUMAN-SAFETY INTERPRETATION HELPERS
+% ============================================================
+
+wild_animal(X) :-
+    wild(X).
+
+not_domesticated(X) :-
+    domesticated(X, false).
+
+potentially_dangerous_to_humans(black_widow).
+potentially_dangerous_to_humans(goliath_birdeater).
+
+requires_medical_attention_for_bite(black_widow).
+requires_caution_around_arachnid(black_widow).
+requires_caution_around_arachnid(goliath_birdeater).
+
+% Garden spiders are not considered dangerous to humans.
+
+% ============================================================
+% END OF FILE
+% ============================================================

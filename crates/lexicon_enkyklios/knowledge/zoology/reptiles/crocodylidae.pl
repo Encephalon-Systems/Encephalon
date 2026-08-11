@@ -224,7 +224,7 @@ incubation_days_range(nile_crocodile, 75, 95).
 sexual_maturity_years_female(nile_crocodile, 10).
 sexual_maturity_years_male(nile_crocodile, 12).
 
-temperature_dependent_sex_determination(nile_crocodile, true).
+temperature_dependent_sex_determination(nile_crocodile).
 
 % --- Social behavior ---
 
@@ -233,7 +233,7 @@ social_group_description(nile_crocodile, 'Sometimes forms groups basking on rive
 
 activity_pattern(nile_crocodile, nocturnal).
 
-maternal_care(nile_crocodile, true).
+maternal_care(nile_crocodile).
 maternal_care_description(nile_crocodile, 'Mothers carry hatchlings in mouth to water').
 
 % --- Conservation ---
@@ -405,14 +405,14 @@ incubation_days(saltwater_crocodile, 85).
 sexual_maturity_years_female(saltwater_crocodile, 12).
 sexual_maturity_years_male(saltwater_crocodile, 16).
 
-temperature_dependent_sex_determination(saltwater_crocodile, true).
+temperature_dependent_sex_determination(saltwater_crocodile).
 
 % --- Social behavior ---
 
 social_structure(saltwater_crocodile, solitary).
 activity_pattern(saltwater_crocodile, nocturnal).
 
-maternal_care(saltwater_crocodile, true).
+maternal_care(saltwater_crocodile).
 
 % --- Conservation ---
 

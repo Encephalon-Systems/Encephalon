@@ -58,7 +58,7 @@
 :- multifile(sexual_maturity_years_female/2).
 :- multifile(social_structure/2).
 :- multifile(activity_pattern/2).
-:- multifile(migratory/2).
+:- multifile(migratory/1).
 :- multifile(migration_distance_km/2).
 :- multifile(conservation_status/2).
 :- multifile(conservation_authority/2).
@@ -227,7 +227,7 @@ social_structure(great_white_shark, solitary).
 
 activity_pattern(great_white_shark, diurnal_nocturnal).
 
-migratory(great_white_shark, true).
+migratory(great_white_shark).
 migration_distance_km(great_white_shark, 10000).
 
 % --- Conservation ---
@@ -276,7 +276,7 @@ senses(great_white_shark, electroreception).
 
 smell_range_km(great_white_shark, 5).
 
-ampullae_of_lorenzini(great_white_shark, true).
+ampullae_of_lorenzini(great_white_shark).
 
 % --- Color variation ---
 
@@ -401,7 +401,7 @@ sexual_maturity_years_female(mako_shark, 10).
 
 social_structure(mako_shark, solitary).
 
-migratory(mako_shark, true).
+migratory(mako_shark).
 migration_distance_km(mako_shark, 5000).
 
 % --- Conservation ---
@@ -433,7 +433,7 @@ friendly_to_humans(mako_shark, false).
 speed_kmh_max(mako_shark, 74).  % Fastest shark species
 speed_kmh_cruise(mako_shark, 35).
 
-jump_ability(mako_shark, true).
+jump_ability(mako_shark).
 jump_height_m(mako_shark, 6).
 
 depth_max_m(mako_shark, 1000).
@@ -444,7 +444,7 @@ senses(mako_shark, smell).
 senses(mako_shark, vision).
 senses(mako_shark, electroreception).
 
-ampullae_of_lorenzini(mako_shark, true).
+ampullae_of_lorenzini(mako_shark).
 
 % --- Color variation ---
 

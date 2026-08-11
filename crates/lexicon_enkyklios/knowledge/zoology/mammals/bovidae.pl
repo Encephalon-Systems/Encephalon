@@ -14,12 +14,7 @@
 % ============================================================
 % MULTIFILE DECLARATIONS
 % ============================================================
-%
-% Every predicate defined in this file that may also be defined
-% in other species files must be declared multifile here so
-% Scryer accumulates clauses instead of overwriting them.
 
-% Taxonomy / identity:
 :- multifile(taxon_rank/2).
 :- multifile(taxon_parent/2).
 :- multifile(common_name/2).
@@ -31,22 +26,14 @@
 :- multifile(species_name/2).
 :- multifile(class_name/2).
 :- multifile(order_name/2).
-
-% Distribution:
 :- multifile(continent/2).
 :- multifile(country/2).
-
-% Habitat:
 :- multifile(habitat_type/2).
-
-% Diet:
 :- multifile(diet_type/2).
 :- multifile(diet_item/2).
 :- multifile(diet_description/2).
 :- multifile(daily_food_kg/2).
 :- multifile(daily_water_liters/2).
-
-% Physical characteristics:
 :- multifile(weight_kg/2).
 :- multifile(weight_range_kg/3).
 :- multifile(weight_kg_male/2).
@@ -57,8 +44,6 @@
 :- multifile(length_range_m/3).
 :- multifile(horn_length_m/2).
 :- multifile(horn_length_range_m/3).
-
-% Life history:
 :- multifile(lifespan_years/2).
 :- multifile(lifespan_years_max/2).
 :- multifile(gestation_days/2).
@@ -69,8 +54,6 @@
 :- multifile(weaning_age_months/2).
 :- multifile(sexual_maturity_years_female/2).
 :- multifile(sexual_maturity_years_male/2).
-
-% Social behavior:
 :- multifile(social_structure/2).
 :- multifile(typical_herd_size_range/3).
 :- multifile(territory_size_sqkm/2).
@@ -78,16 +61,12 @@
 :- multifile(activity_pattern/2).
 :- multifile(sleep_hours/2).
 :- multifile(communication/2).
-
-% Conservation:
 :- multifile(conservation_status/2).
 :- multifile(conservation_authority/2).
 :- multifile(population_size/2).
 :- multifile(population_trend/2).
 :- multifile(threats/2).
 :- multifile(conservation_status_applicable/1).
-
-% Behavior toward humans:
 :- multifile(wild/1).
 :- multifile(domesticated/2).
 :- multifile(domestication_status/2).
@@ -97,19 +76,11 @@
 :- multifile(dangerous_when_wounded/2).
 :- multifile(human_interaction_risk/2).
 :- multifile(friendly_to_humans/2).
-
-% Locomotion:
 :- multifile(speed_kmh/2).
-
-% Appearance:
 :- multifile(color_variation/2).
 :- multifile(distinctive_marking/2).
 :- multifile(unique_trait/2).
-
-% Class membership:
 :- multifile(mammal/1).
-
-% Taxonomy relationships:
 :- multifile(same_family/2).
 :- multifile(same_subfamily/2).
 :- multifile(same_genus/2).
@@ -123,8 +94,6 @@
 :- multifile(is_subfamily/1).
 :- multifile(is_genus/1).
 :- multifile(is_species/1).
-
-% Human-safety helpers:
 :- multifile(wild_animal/1).
 :- multifile(not_domesticated/1).
 :- multifile(potentially_dangerous_to_humans/1).
@@ -569,7 +538,7 @@ daily_water_liters(domestic_cattle, 30).
 
 % Breed variation makes a single average misleading.
 weight_range_kg(domestic_cattle, 400, 1200).
-weight_is_highly_breed_dependent(domestic_cattle, true).
+weight_is_highly_breed_dependent(domestic_cattle).
 
 weight_kg(domestic_cattle, 700).
 height_m(domestic_cattle, 1.3).
@@ -594,7 +563,7 @@ typical_herd_size_range(domestic_cattle, 10, 100).
 
 % Domestic cattle are not assigned an IUCN wild-species conservation
 % category in the same manner as wild species.
-conservation_status_applicable(domestic_cattle, false).
+conservation_status_applicable(domestic_cattle).
 
 % --- Human relationship ---
 
@@ -603,7 +572,7 @@ domestication_status(domestic_cattle, domesticated_ungulate).
 
 relationship_to_humans(domestic_cattle, domesticated_livestock).
 
-human_bond(domestic_cattle, false).
+human_bond(domestic_cattle).
 
 % --- Unique traits ---
 

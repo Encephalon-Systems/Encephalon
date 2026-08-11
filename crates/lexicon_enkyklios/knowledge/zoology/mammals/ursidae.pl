@@ -244,7 +244,7 @@ territory_size_range_sqkm(brown_bear, 50, 500).
 
 activity_pattern(brown_bear, diurnal_crepuscular).
 
-hibernation(brown_bear, true).
+hibernation(brown_bear).
 hibernation_months(brown_bear, 6).
 hibernation_month_range(brown_bear, 5, 7).
 
@@ -282,7 +282,7 @@ friendly_to_humans(brown_bear, false).
 
 speed_kmh(brown_bear, 56).
 
-swim_ability(brown_bear, true).
+swim_ability(brown_bear).
 climb_ability_cubs(brown_bear, true).
 
 % --- Communication ---
@@ -450,7 +450,7 @@ friendly_to_humans(polar_bear, false).
 
 speed_kmh(polar_bear, 40).
 
-swim_ability(polar_bear, true).
+swim_ability(polar_bear).
 swim_speed_kmh(polar_bear, 10).
 swim_distance_km(polar_bear, 100).
 breath_hold_min(polar_bear, 2).

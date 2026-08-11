@@ -19,10 +19,6 @@
 % ============================================================
 % MULTIFILE DECLARATIONS
 % ============================================================
-%
-% Every predicate defined in this file that may also be defined
-% in other species files must be declared multifile here so
-% Scryer accumulates clauses instead of overwriting them.
 
 :- multifile(taxon_rank/2).
 :- multifile(taxon_parent/2).
@@ -385,7 +381,7 @@ weaning_age_months(red_fox, 1.5).
 
 social_structure(red_fox, solitary_or_family_group).
 
-territorial(red_fox, true).
+territorial(red_fox).
 
 territory_size_sqkm_range(red_fox, 2, 8).
 
@@ -492,7 +488,7 @@ diet_description(
 % Breed variation makes a single average misleading.
 weight_range_kg(domestic_dog, 1, 90).
 
-weight_is_highly_breed_dependent(domestic_dog, true).
+weight_is_highly_breed_dependent(domestic_dog).
 
 % --- Life history ---
 
@@ -511,13 +507,13 @@ social_structure(domestic_dog, human_social_group).
 
 relationship_to_humans(domestic_dog, domesticated_companion).
 
-human_bond(domestic_dog, true).
+human_bond(domestic_dog).
 
 % --- Conservation ---
 
 % Domestic dogs are not assigned an IUCN wild-species conservation
 % category in the same manner as wild species.
-conservation_status_applicable(domestic_dog, false).
+conservation_status_applicable(domestic_dog).
 
 % --- Notable facts ---
 
@@ -581,13 +577,6 @@ genus_of(X, Genus) :-
 % FACTUAL VALIDATION HELPERS
 % ============================================================
 
-% These rules allow the engine to distinguish statements such as:
-%
-%   "Canidae is a family."        -> true
-%   "Canidae is a species."       -> false
-%
-% This is important for validating LM-generated responses.
-
 is_family(X) :-
     taxon_rank(X, family).
 
@@ -603,9 +592,6 @@ is_subspecies(X) :-
 % ============================================================
 % HUMAN-SAFETY INTERPRETATION HELPERS
 % ============================================================
-
-% These predicates deliberately avoid equating "normally avoids humans"
-% with "safe" or "friendly."
 
 wild_animal(X) :-
     wild(X).

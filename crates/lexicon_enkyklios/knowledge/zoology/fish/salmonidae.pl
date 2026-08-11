@@ -51,7 +51,7 @@
 :- multifile(sexual_maturity_years_male/2).
 :- multifile(sexual_maturity_years_female/2).
 :- multifile(social_structure/2).
-:- multifile(migratory/2).
+:- multifile(migratory/1).
 :- multifile(migration_type/2).
 :- multifile(migration_distance_km/2).
 :- multifile(migration_distance_max_km/2).
@@ -208,12 +208,12 @@ sexual_maturity_years_female(atlantic_salmon, 4).
 
 social_structure(atlantic_salmon, schools).
 
-migratory(atlantic_salmon, true).
+migratory(atlantic_salmon).
 migration_type(atlantic_salmon, anadromous).
 migration_distance_km(atlantic_salmon, 3000).
 migration_distance_max_km(atlantic_salmon, 6000).
 
-homing_behavior(atlantic_salmon, true).
+homing_behavior(atlantic_salmon).
 homing_description(
     atlantic_salmon,
     'Returns to birthplace to spawn with remarkable precision.'
@@ -364,11 +364,11 @@ sexual_maturity_years_female(chinook_salmon, 4).
 
 % --- Social behavior ---
 
-migratory(chinook_salmon, true).
+migratory(chinook_salmon).
 migration_type(chinook_salmon, anadromous).
 migration_distance_km(chinook_salmon, 3000).
 
-homing_behavior(chinook_salmon, true).
+homing_behavior(chinook_salmon).
 
 % --- Conservation ---
 

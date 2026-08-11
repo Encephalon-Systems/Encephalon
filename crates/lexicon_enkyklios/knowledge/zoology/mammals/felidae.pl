@@ -475,7 +475,7 @@ friendly_to_humans(tiger, false).
 speed_kmh(tiger, 60).
 jump_distance_m(tiger, 10).
 
-swim_ability(tiger, true).
+swim_ability(tiger).
 swim_distance_km(tiger, 10).
 
 % --- Communication ---
@@ -735,7 +735,7 @@ daily_food_kg(domestic_cat, 0.1).
 
 % Breed variation makes a single average misleading.
 weight_range_kg(domestic_cat, 2, 10).
-weight_is_highly_breed_dependent(domestic_cat, true).
+weight_is_highly_breed_dependent(domestic_cat).
 
 weight_kg(domestic_cat, 4.5).
 length_m(domestic_cat, 0.5).
@@ -765,7 +765,7 @@ sleep_hours(domestic_cat, 16).
 
 % Domestic cats are not assigned an IUCN wild-species conservation
 % category in the same manner as wild species.
-conservation_status_applicable(domestic_cat, false).
+conservation_status_applicable(domestic_cat).
 
 % --- Human relationship ---
 
@@ -774,7 +774,7 @@ domestication_status(domestic_cat, domesticated_companion).
 
 relationship_to_humans(domestic_cat, domesticated_companion).
 
-human_bond(domestic_cat, true).
+human_bond(domestic_cat).
 
 % --- Locomotion ---
 

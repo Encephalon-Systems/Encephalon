@@ -207,8 +207,8 @@ sleep_hours(kangaroo, 6).
 
 % --- Reproduction ---
 
-marsupial(kangaroo, true).
-embryonic_diapause(kangaroo, true).
+marsupial(kangaroo).
+embryonic_diapause(kangaroo).
 
 % --- Conservation ---
 
@@ -371,7 +371,7 @@ sleep_hours(koala, 20).
 
 % --- Reproduction ---
 
-marsupial(koala, true).
+marsupial(koala).
 pouch_orientation(koala, backwards_facing).
 
 % --- Conservation ---
@@ -401,7 +401,7 @@ friendly_to_humans(koala, false).
 % --- Locomotion ---
 
 speed_kmh(koala, 0.1).
-climb_ability(koala, true).
+climb_ability(koala).
 
 % --- Communication ---
 

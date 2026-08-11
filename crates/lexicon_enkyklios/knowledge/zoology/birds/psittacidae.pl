@@ -47,7 +47,7 @@
 :- multifile(social_structure/2).
 :- multifile(typical_flock_size_range/3).
 :- multifile(activity_pattern/2).
-:- multifile(migratory/2).
+:- multifile(migratory/1).
 :- multifile(migration_description/2).
 :- multifile(conservation_status/2).
 :- multifile(conservation_authority/2).
@@ -196,7 +196,7 @@ typical_flock_size_range(african_grey_parrot, 10, 100).
 
 activity_pattern(african_grey_parrot, diurnal).
 
-migratory(african_grey_parrot, true).
+migratory(african_grey_parrot).
 migration_description(
     african_grey_parrot,
     'Locally nomadic in response to food availability.'
@@ -226,7 +226,7 @@ friendly_to_humans(african_grey_parrot, true).
 
 relationship_to_humans(african_grey_parrot, pet_and_companion).
 
-human_bond(african_grey_parrot, true).
+human_bond(african_grey_parrot).
 
 % --- Locomotion ---
 
@@ -240,7 +240,7 @@ communication(african_grey_parrot, vocalization).
 communication(african_grey_parrot, mimicry).
 communication(african_grey_parrot, body_language).
 
-mimicry_ability(african_grey_parrot, true).
+mimicry_ability(african_grey_parrot).
 
 % --- Plumage ---
 

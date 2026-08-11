@@ -219,7 +219,7 @@ sexual_maturity_years_male(bullfrog, 2).
 % --- Social behavior ---
 
 social_structure(bullfrog, solitary).
-territorial_male(bullfrog, true).
+territorial_male(bullfrog).
 activity_pattern(bullfrog, nocturnal).
 
 breeding_season(bullfrog, summer).
@@ -233,7 +233,7 @@ vocalization_description(bullfrog, 'Deep "jug-o-rum" call').
 call_range_m(bullfrog, 100).
 call_range_km(bullfrog, 0.1).
 
-breeding_call(bullfrog, true).
+breeding_call(bullfrog).
 
 % --- Conservation ---
 
@@ -246,7 +246,7 @@ threats(bullfrog, habitat_loss).
 threats(bullfrog, pollution).
 threats(bullfrog, disease).
 
-invasive_species(bullfrog, true).
+invasive_species(bullfrog).
 invasive_range(bullfrog, 'Introduced to Europe, Asia, and South America').
 
 % --- Behavior toward humans ---
@@ -273,7 +273,7 @@ jump_distance_m(bullfrog, 3).
 oxygen_absorption_skin_percent(bullfrog, 40).
 oxygen_absorption_lungs_percent(bullfrog, 60).
 
-cutaneous_respiration(bullfrog, true).
+cutaneous_respiration(bullfrog).
 
 % --- Color variation ---
 

@@ -241,7 +241,7 @@ friendly_to_humans(reticulated_python, false).
 
 speed_kmh(reticulated_python, 2).
 
-swim_ability(reticulated_python, true).
+swim_ability(reticulated_python).
 swim_ability_description(reticulated_python, 'Excellent swimmer').
 
 venomous(reticulated_python, false).

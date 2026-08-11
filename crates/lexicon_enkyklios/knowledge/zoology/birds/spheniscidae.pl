@@ -66,7 +66,7 @@
 :- multifile(speed_kmh_swim/2).
 :- multifile(speed_kmh_walk/2).
 :- multifile(can_fly/2).
-:- multifile(flightless/2).
+:- multifile(flightless/1).
 :- multifile(dive_depth_max_m/2).
 :- multifile(breath_hold_max_min/2).
 :- multifile(communication/2).
@@ -200,7 +200,7 @@ colony_size_max(emperor_penguin, 20000).
 
 activity_pattern(emperor_penguin, diurnal).
 
-huddling_behavior(emperor_penguin, true).
+huddling_behavior(emperor_penguin).
 
 % --- Conservation ---
 
@@ -232,7 +232,7 @@ speed_kmh_swim(emperor_penguin, 36).
 speed_kmh_walk(emperor_penguin, 2).
 
 can_fly(emperor_penguin, false).
-flightless(emperor_penguin, true).
+flightless(emperor_penguin).
 
 dive_depth_max_m(emperor_penguin, 500).
 breath_hold_max_min(emperor_penguin, 20).
@@ -381,7 +381,7 @@ human_interaction_risk(king_penguin, low).
 % --- Locomotion ---
 
 can_fly(king_penguin, false).
-flightless(king_penguin, true).
+flightless(king_penguin).
 
 dive_depth_max_m(king_penguin, 300).
 breath_hold_max_min(king_penguin, 15).
