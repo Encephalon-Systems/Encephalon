@@ -17,7 +17,7 @@
 # grammar library, and `cargo test -p lexicon_grammaticae` proves it still is.
 [workspace]
 resolver = "3"
-members = ["crates/lexicon-grammaticae", "crates/lexi", "crates/lexi_bert"]
+members = ["crates/lexicon-grammaticae", "crates/lexi", "crates/lexi_bert", "crates/lexicon_enkyklios"]
 
 [workspace.package]
 version = "0.3.0"
@@ -46,6 +46,11 @@ burn = { version = "0.21", default-features = false, features = [
     "autodiff",
 ] }
 postcard = { version = "1", default-features = false, features = ["use-std"] }
+
+scryer-prolog = "0.10.0"
+thiserror = "2.0.20"
+tempfile = "3.27.0"
+which = "7.0"
 
 # The engine loads a 100k-word lexicon and its suite instantiates every one of
 # ~127k patterns, so an unoptimised build is unusable — hence the standing rule

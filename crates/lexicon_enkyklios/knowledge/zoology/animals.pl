@@ -123,6 +123,106 @@
 :- multifile(reptile/1).
 :- multifile(amphibian/1).
 :- multifile(fish/1).
+% Introduced by the testudinidae/salamandridae/buthidae additions:
+:- multifile(shell_shape/2).
+:- multifile(burrowing_behavior/2).
+:- multifile(skin_toxin/2).
+% -- Auto-added: predicates used in 2+ species files at the
+% same arity that had no multifile declaration at all (not
+% just a missing arity variant) -- these were almost certainly
+% silently overwriting with no warning shown, since Scryer only
+% seems to warn when a predicate IS already discontiguous.
+:- multifile(alternative_scientific_name/2).
+:- multifile(birth_length_m/2).
+:- multifile(birth_weight_range_kg/3).
+:- multifile(brain_weight_kg/2).
+:- multifile(breath_hold_max_min/2).
+:- multifile(breath_hold_min/2).
+:- multifile(calving_interval_years/2).
+:- multifile(colony_size_max/2).
+:- multifile(communication_function/3).
+:- multifile(conservation_status_applicable/1).
+:- multifile(daily_food_kg_max/2).
+:- multifile(daily_food_percent_body_weight/2).
+:- multifile(daily_water_liters/2).
+:- multifile(dangerous_when_cornered/2).
+:- multifile(dangerous_when_wounded/2).
+:- multifile(dive_depth_max_m/2).
+:- multifile(elevation_max_m/2).
+:- multifile(fledging_days/2).
+:- multifile(height_range_m/3).
+:- multifile(hunting_method/2).
+:- multifile(incubation_days/2).
+:- multifile(incubation_days_range/3).
+:- multifile(is_subfamily/1).
+:- multifile(jump_distance_m/2).
+:- multifile(jump_height_m/2).
+:- multifile(length_m_female/2).
+:- multifile(length_m_male/2).
+:- multifile(length_m_max/2).
+:- multifile(length_mm/2).
+:- multifile(length_range_m/3).
+:- multifile(length_range_mm/3).
+:- multifile(lifespan_years_max/2).
+:- multifile(lifespan_years_queen/2).
+:- multifile(lifespan_years_queen_max/2).
+:- multifile(lifespan_years_wild/2).
+:- multifile(migration_distance_km/2).
+:- multifile(migratory/1).
+:- multifile(nest_type/2).
+:- multifile(not_same_genus/2).
+:- multifile(not_same_subfamily/2).
+:- multifile(offspring_count_queen_daily/2).
+:- multifile(offspring_count_queen_daily_range/3).
+:- multifile(plumage_color/2).
+:- multifile(population_size/2).
+:- multifile(population_size_range/3).
+:- multifile(population_trend/2).
+:- multifile(preferred_depth_m/2).
+:- multifile(preferred_depth_range_m/3).
+:- multifile(requires_wild_animal_caution/1).
+:- multifile(same_subfamily/2).
+:- multifile(senses/2).
+:- multifile(sexual_maturity_years/2).
+:- multifile(sexual_maturity_years_female/2).
+:- multifile(sexual_maturity_years_male/2).
+:- multifile(social_caste/2).
+:- multifile(speed_kmh_cruise/2).
+:- multifile(speed_kmh_max/2).
+:- multifile(swim_ability/1).
+:- multifile(swim_distance_km/2).
+:- multifile(swim_speed_kmh/2).
+:- multifile(taxon_parent/2).
+:- multifile(taxon_rank/2).
+:- multifile(territory_size_range_sqkm/3).
+:- multifile(territory_size_sqkm/2).
+:- multifile(tooth_count/2).
+:- multifile(typical_colony_size_range/3).
+:- multifile(typical_group_size_range/3).
+:- multifile(typical_herd_size_range/3).
+:- multifile(vocalization/2).
+:- multifile(vocalization_description/2).
+:- multifile(weaning_age_months/2).
+:- multifile(weight_kg_female/2).
+:- multifile(weight_kg_male/2).
+:- multifile(weight_kg_max/2).
+:- multifile(weight_range_kg_female/3).
+:- multifile(weight_range_kg_male/3).
+% Newly surfaced by this run's warnings. Note the arities: three of
+% these are arity 1 here, but canidae.pl defines the *same names*
+% at arity 2 (weight_is_highly_breed_dependent/2, human_bond/2,
+% territorial/2). Those are different predicates as far as Prolog
+% is concerned -- multifile is arity-specific, so this doesn't fix
+% a clash between the two shapes, it just means some other file(s)
+% are independently colliding with each other at arity 1. Worth
+% grepping for these names to confirm that's intentional (a
+% leaner flag-style fact elsewhere) rather than an accidental
+% second definition that should really be arity 2 to match
+% canidae.pl's style.
+:- multifile(weight_is_highly_breed_dependent/1).
+:- multifile(relationship_to_humans/2).
+:- multifile(human_bond/1).
+:- multifile(territorial/1).
 :- multifile(insect/1).
 :- multifile(arachnid/1).
 
@@ -209,6 +309,89 @@
 :- discontiguous(reptile/1).
 :- discontiguous(amphibian/1).
 :- discontiguous(fish/1).
+:- discontiguous(shell_shape/2).
+:- discontiguous(burrowing_behavior/2).
+:- discontiguous(skin_toxin/2).
+:- discontiguous(alternative_scientific_name/2).
+:- discontiguous(birth_length_m/2).
+:- discontiguous(birth_weight_range_kg/3).
+:- discontiguous(brain_weight_kg/2).
+:- discontiguous(breath_hold_max_min/2).
+:- discontiguous(breath_hold_min/2).
+:- discontiguous(calving_interval_years/2).
+:- discontiguous(colony_size_max/2).
+:- discontiguous(communication_function/3).
+:- discontiguous(conservation_status_applicable/1).
+:- discontiguous(daily_food_kg_max/2).
+:- discontiguous(daily_food_percent_body_weight/2).
+:- discontiguous(daily_water_liters/2).
+:- discontiguous(dangerous_when_cornered/2).
+:- discontiguous(dangerous_when_wounded/2).
+:- discontiguous(dive_depth_max_m/2).
+:- discontiguous(elevation_max_m/2).
+:- discontiguous(fledging_days/2).
+:- discontiguous(height_range_m/3).
+:- discontiguous(hunting_method/2).
+:- discontiguous(incubation_days/2).
+:- discontiguous(incubation_days_range/3).
+:- discontiguous(is_subfamily/1).
+:- discontiguous(jump_distance_m/2).
+:- discontiguous(jump_height_m/2).
+:- discontiguous(length_m_female/2).
+:- discontiguous(length_m_male/2).
+:- discontiguous(length_m_max/2).
+:- discontiguous(length_mm/2).
+:- discontiguous(length_range_m/3).
+:- discontiguous(length_range_mm/3).
+:- discontiguous(lifespan_years_max/2).
+:- discontiguous(lifespan_years_queen/2).
+:- discontiguous(lifespan_years_queen_max/2).
+:- discontiguous(lifespan_years_wild/2).
+:- discontiguous(migration_distance_km/2).
+:- discontiguous(migratory/1).
+:- discontiguous(nest_type/2).
+:- discontiguous(not_same_genus/2).
+:- discontiguous(not_same_subfamily/2).
+:- discontiguous(offspring_count_queen_daily/2).
+:- discontiguous(offspring_count_queen_daily_range/3).
+:- discontiguous(plumage_color/2).
+:- discontiguous(population_size/2).
+:- discontiguous(population_size_range/3).
+:- discontiguous(population_trend/2).
+:- discontiguous(preferred_depth_m/2).
+:- discontiguous(preferred_depth_range_m/3).
+:- discontiguous(requires_wild_animal_caution/1).
+:- discontiguous(same_subfamily/2).
+:- discontiguous(senses/2).
+:- discontiguous(sexual_maturity_years/2).
+:- discontiguous(sexual_maturity_years_female/2).
+:- discontiguous(sexual_maturity_years_male/2).
+:- discontiguous(social_caste/2).
+:- discontiguous(speed_kmh_cruise/2).
+:- discontiguous(speed_kmh_max/2).
+:- discontiguous(swim_ability/1).
+:- discontiguous(swim_distance_km/2).
+:- discontiguous(swim_speed_kmh/2).
+:- discontiguous(taxon_parent/2).
+:- discontiguous(taxon_rank/2).
+:- discontiguous(territory_size_range_sqkm/3).
+:- discontiguous(territory_size_sqkm/2).
+:- discontiguous(tooth_count/2).
+:- discontiguous(typical_colony_size_range/3).
+:- discontiguous(typical_group_size_range/3).
+:- discontiguous(typical_herd_size_range/3).
+:- discontiguous(vocalization/2).
+:- discontiguous(vocalization_description/2).
+:- discontiguous(weaning_age_months/2).
+:- discontiguous(weight_kg_female/2).
+:- discontiguous(weight_kg_male/2).
+:- discontiguous(weight_kg_max/2).
+:- discontiguous(weight_range_kg_female/3).
+:- discontiguous(weight_range_kg_male/3).
+:- discontiguous(weight_is_highly_breed_dependent/1).
+:- discontiguous(relationship_to_humans/2).
+:- discontiguous(human_bond/1).
+:- discontiguous(territorial/1).
 :- discontiguous(insect/1).
 :- discontiguous(arachnid/1).
 
@@ -244,8 +427,10 @@
 
 :- use_module('reptiles/crocodylidae.pl').
 :- use_module('reptiles/pythonidae.pl').
+:- use_module('reptiles/testudinidae.pl').
 
 :- use_module('amphibians/ranidae.pl').
+:- use_module('amphibians/salamandridae.pl').
 
 :- use_module('fish/lamnidae.pl').
 :- use_module('fish/salmonidae.pl').
@@ -254,6 +439,7 @@
 :- use_module('insects/apidae.pl').
 
 :- use_module('arachnids/araneidae.pl').
+:- use_module('arachnids/buthidae.pl').
 
 % ============================================================
 % CORE CLASSIFICATION SYSTEM

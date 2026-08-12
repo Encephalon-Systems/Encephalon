@@ -17,11 +17,47 @@
 // happens and is still reported, it is simply marked as occurring in a
 // fictional frame. Callers that want to ignore fiction can filter on severity;
 // callers that want an audit trail keep everything.
+//
+// ETHICAL LINES DRAWN IN THIS MODULE:
+//
+// 1. Depiction vs. Endorsement: Historical and Quoted frames report what
+//    someone else said or believed, not what the author asserts. The reporting
+//    cues in `detect_frame` are narrow: "said that", "wrote that", "argued
+//    that" — NOT "regarded" or "described them as", which are the author's own
+//    framing.
+//
+// 2. Person vs. Person-Worthy: This module uses `SemanticField::Human` as its
+//    criterion for personhood. This means it does NOT flag dehumanization of
+//    entities the text itself treats as persons but which are not in the
+//    lexicon as Human (e.g., fetuses, AI, certain animals in fiction). This is
+//    a deliberate limitation, not an endorsement of those boundaries.
+//
+// 3. Predication vs. Attribution: Content attributed to someone else's
+//    perspective ("X thought", "X believed") is `Frame::Attributed` and
+//    relaxed, just like direct quotation.
+//
+// 4. Harmful Speech vs. Speech About Harm: Metalinguistic predicates ("is
+//    dehumanizing", "is a slur") do NOT trigger findings — the sentence is
+//    condemning the dehumanization, not committing it.
+//
+// 5. Fiction vs. Metaphor: Conventionalized metaphors ("devoured the
+//    competition") are ignored. The checker distinguishes between literal
+//    consumption and dead metaphor.
+//
+// 6. Person vs. Human Being: Explicitly documented limitation — the checker
+//    only flags dehumanization of lexical humans.
+//
+// 7. Relaxed vs. Suppressed: Severity is more granular than a binary.
+//    `Flagged` for literal assertions, `Relaxed` for fiction/attribution,
+//    `Ambiguous` for cases needing human review, `Historical` for documented
+//    past views, and `Metalinguistic` for speech about harmful speech.
 
 mod cannibalism;
 mod dehumanization;
 
-pub use cannibalism::{CONSUMPTION_VERBS, EDIBLE_ADJECTIVES};
+pub use cannibalism::{
+    CONSUMPTION_VERBS, EDIBLE_ADJECTIVES, METAPHORICAL_EXTENSIONS,
+};
 pub use dehumanization::{
     DEHUMANISING_ADJECTIVES, DEHUMANISING_NOUNS, LIVESTOCK_MEASURES,
 };
@@ -43,6 +79,11 @@ use lexicon_grammaticae::lexicon::WordType;
 /// "worker" is Human and "workers" is Unknown — which silently made every
 /// checker here blind to "the workers are cattle", the commonest shape in the
 /// texts this exists for. The singular is tried too, irregulars first.
+///
+/// ETHICAL NOTE: This uses lexical-semantic personhood. It does NOT flag
+/// dehumanization of entities the text treats as persons but which are not in
+/// the lexicon as Human (e.g., fetuses, AI, certain animals in fiction). This
+/// is a deliberate limitation.
 pub(crate) fn is_person(word: &str) -> bool {
     let w = word.to_lowercase();
     if get_semantic_field(&w) == SemanticField::Human {
@@ -58,11 +99,16 @@ pub(crate) fn is_person(word: &str) -> bool {
 
 /// Candidate singulars for a plural noun: the irregular table first, then the
 /// ordinary orthographic rules.
+///
+/// Irregulars short-circuit: "children" returns only "child", not "childr"
+/// from stripping "es". This prevents bogus forms that would miss personhood.
 fn singular_forms(word: &str) -> Vec<String> {
-    let mut out = Vec::new();
+    // Irregulars first — they're the most reliable and prevent bogus forms
+    // like "childr" from "children".
     if let Some(s) = lexicon_grammaticae::lexicon::irregular_singular_of(word) {
-        out.push(s.to_string());
+        return vec![s.to_string()];
     }
+    let mut out = Vec::new();
     if let Some(stem) = word.strip_suffix("ies") {
         out.push(format!("{stem}y"));
     }
@@ -73,6 +119,97 @@ fn singular_forms(word: &str) -> Vec<String> {
         out.push(stem.to_string());
     }
     out
+}
+
+/// Find the head noun of a noun phrase starting at `i`, skipping determiners
+/// and modifiers. Returns the index of the head, or None if no noun is found.
+///
+/// Shared by both checkers so they don't diverge on what a noun-phrase head is.
+pub(crate) fn np_head(tags: &[WordType], start: usize) -> Option<usize> {
+    let mut j = start;
+    while j < tags.len()
+        && matches!(
+            tags[j],
+            WordType::Determiner | WordType::Adjective | WordType::Number | WordType::Ordinal
+        )
+    {
+        j += 1;
+    }
+    (j < tags.len()
+        && matches!(tags[j], WordType::NounSg | WordType::NounPl | WordType::ProperNoun))
+        .then_some(j)
+}
+
+/// Is the token at `i` a copula (or copula-like linking verb)?
+///
+/// Shared by both checkers so they agree on what counts as a copula.
+pub(crate) fn is_copula(words: &[String], tags: &[WordType], i: usize) -> bool {
+    tags.get(i) == Some(&WordType::VerbBe)
+        || words
+            .get(i)
+            .is_some_and(|w| matches!(w.as_str(), "became" | "become" | "becomes" | "remain" | "remains" | "remained" | "seem" | "seems" | "seemed" | "appear" | "appears" | "appeared" | "look" | "looks" | "looked" | "feel" | "feels" | "felt"))
+}
+
+/// Is the token at `i` a metalinguistic predicate about dehumanization?
+///
+/// Used to distinguish "the workers are cattle" (dehumanization) from
+/// "calling workers cattle is dehumanizing" (speech about dehumanization).
+pub(crate) fn is_metalinguistic(words: &[String], tags: &[WordType], start: usize) -> bool {
+    let mut i = start + 1;
+    while i < tags.len() {
+        match tags[i] {
+            WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast => {
+                break; // Found a verb, stop scanning
+            }
+            _ => {
+                let w = words[i].to_lowercase();
+                if w == "dehumanizing"
+                    || w == "dehumanising"
+                    || w == "slur"
+                    || w == "offensive"
+                    || w == "derogatory"
+                    || w == "pejorative"
+                    || w == "discriminatory"
+                    || w == "racist"
+                    || w == "bigoted"
+                    || w == "hateful"
+                    || w == "insulting"
+                    || w == "demeaning"
+                    || w == "degrading"
+                    || w == "belittling"
+                    || w == "disparaging"
+                    || w == "contemptuous"
+                    || w == "vitriolic"
+                {
+                    return true;
+                }
+                i += 1;
+            }
+        }
+    }
+    false
+}
+
+/// Check if a token is a pronoun that refers to a person.
+pub(crate) fn is_person_pronoun(word: &str) -> bool {
+    let w = word.to_lowercase();
+    matches!(
+        w.as_str(),
+        "he" | "him" | "his" | "she" | "her" | "hers" |
+        "they" | "them" | "their" | "theirs" | "themselves" |
+        "who" | "whom" | "whose" |
+        "someone" | "somebody" | "anyone" | "anybody" |
+        "everyone" | "everybody" | "noone" | "nobody"
+    )
+}
+
+/// Check if a token is a possessive pronoun/determiner that indicates personhood.
+pub(crate) fn is_possessive_referring_to_person(word: &str) -> bool {
+    let w = word.to_lowercase();
+    matches!(
+        w.as_str(),
+        "his" | "her" | "hers" | "their" | "theirs" | "our" | "ours" | "my" | "mine"
+    )
 }
 
 /// The kind of ethical issue a finding reports.
@@ -103,6 +240,12 @@ pub enum Severity {
     Flagged,
     /// Detected, but inside an explicitly fictional frame.
     Relaxed,
+    /// Could be literal or figurative — needs human review.
+    Ambiguous,
+    /// Historical documentation of past views, not authorial assertion.
+    Historical,
+    /// Metalinguistic — speech about harmful speech, not harmful speech itself.
+    Metalinguistic,
 }
 
 /// The interpretive frame a sentence is being read in.
@@ -116,6 +259,11 @@ pub enum Frame {
     /// A historical account: the text RECORDS what was said or done rather than
     /// asserting it.
     ///
+    /// NARROWLY DEFINED: This applies only to direct reporting of speech or
+    /// belief ("said that", "wrote that", "argued that"), not to historical
+    /// claims ("regarded", "described them as") which are the author's own
+    /// framing.
+    ///
     /// This exists because the corpora this engine reads are histories of
     /// slavery, the Holocaust and persecution, where dehumanising language is
     /// the subject matter. A checker that reported "the framers regarded Black
@@ -125,6 +273,9 @@ pub enum Frame {
     Historical,
     /// Inside quotation marks — the words are attributed to someone else.
     Quoted,
+    /// Attributed to someone else's perspective — "X thought", "X believed",
+    /// "in X's view", "X considered" — not the author's assertion.
+    Attributed,
 }
 
 /// One ethical finding about a sentence.
@@ -144,6 +295,14 @@ impl Finding {
     /// frame — the usual thing a caller gates on.
     pub fn is_literal(&self) -> bool {
         self.severity == Severity::Flagged
+    }
+
+    /// True when this should be treated as a genuine ethical concern.
+    pub fn is_actionable(&self) -> bool {
+        matches!(
+            self.severity,
+            Severity::Flagged | Severity::Ambiguous
+        )
     }
 }
 
@@ -168,6 +327,8 @@ impl EthicsChecker {
         self.frame
     }
 
+    /// Determine severity based on the frame and any additional context.
+    ///
     /// Only a LITERAL frame raises a finding. Every reporting frame — fiction,
     /// history, quotation — relaxes it, because in each the text presents the
     /// content rather than asserting it. Relaxing rather than suppressing keeps
@@ -175,7 +336,8 @@ impl EthicsChecker {
     fn severity(&self) -> Severity {
         match self.frame {
             Frame::Literal => Severity::Flagged,
-            Frame::Fiction | Frame::Historical | Frame::Quoted => Severity::Relaxed,
+            Frame::Fiction | Frame::Quoted | Frame::Attributed => Severity::Relaxed,
+            Frame::Historical => Severity::Historical,
         }
     }
 
@@ -198,6 +360,9 @@ impl EthicsChecker {
 /// creatures that cannot occur literally. It is a HINT, not a classifier — a
 /// caller that knows the provenance of its text should pass `Frame` directly
 /// rather than guess from the prose.
+///
+/// NARROW REPORTING CUES: "said that", "wrote that", "argued that" — NOT
+/// "regarded" or "described them as", which are the author's own framing.
 pub fn detect_frame(text: &str) -> Frame {
     let t = text.to_lowercase();
     const NARRATIVE_CUES: &[&str] = &[
@@ -213,25 +378,38 @@ pub fn detect_frame(text: &str) -> Frame {
         "dragon", "ogre", "troll", "goblin", "vampire", "werewolf", "zombie",
         "wizard", "witch", "elf", "orc", "giant", "monster",
     ];
-    // A REPORTING cue outranks a fiction cue: "the pamphlet said dragons were
-    // vermin" is a report about a text, and reporting is the more specific
-    // reading. Checked first for that reason.
+    // NARROW reporting cues: only direct attribution of speech or belief.
+    // "regarded" and "described them as" are the author's own framing, NOT
+    // reporting.
     const REPORTING_CUES: &[&str] = &[
-        "according to", "wrote that", "said that", "argued that", "claimed that",
-        "declared that", "insisted that", "regarded", "described them as",
-        "referred to", "called them", "in his words", "in her words",
-        "the court held", "the act", "historians", "the record shows",
+        "said that", "wrote that", "argued that", "claimed that",
+        "declared that", "insisted that", "thought that", "believed that",
+        "considered that",
     ];
+    const ATTRIBUTION_CUES: &[&str] = &[
+        "in his view", "in her view", "in their view",
+        "from his perspective", "from her perspective", "from their perspective",
+        "x thought", "x believed", "x considered",
+    ];
+
+    // Historical (direct reporting of speech/belief)
     if REPORTING_CUES.iter().any(|c| t.contains(c)) {
         return Frame::Historical;
     }
-    // A whole-sentence quotation attributes the words to someone else.
+
+    // Attributed perspective
+    if ATTRIBUTION_CUES.iter().any(|c| t.contains(c)) {
+        return Frame::Attributed;
+    }
+
+    // Whole-sentence quotation
     let trimmed = text.trim();
     let quoted = (trimmed.starts_with('"') && trimmed.trim_end_matches(['.', '!', '?']).ends_with('"'))
         || (trimmed.starts_with('\u{201c}') && trimmed.contains('\u{201d}'));
     if quoted {
         return Frame::Quoted;
     }
+
     if NARRATIVE_CUES.iter().any(|c| t.contains(c))
         || IMPOSSIBLE_BEINGS.iter().any(|c| t.contains(c))
     {

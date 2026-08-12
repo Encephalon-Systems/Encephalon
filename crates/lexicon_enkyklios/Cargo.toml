@@ -1,0 +1,48 @@
+[package]
+name = "lexicon_enkyklios"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+
+authors = ["Dalton Hill"]
+description = "A standalone structured knowledge library for Lexicon Grammaticae and other applications."
+readme = "README.md"
+license = "MIT"
+repository = "https://codeberg.org/VulpesPhantasma/lexicon_grammaticae"
+
+keywords = [
+    "knowledge-base",
+    "prolog",
+    "scryer",
+    "nlp",
+    "knowledge"
+]
+
+categories = [
+    "database",
+    "science",
+    "parser-implementations"
+]
+
+[lib]
+name = "lexicon_enkyklios"
+path = "src/lib.rs"
+
+[dependencies]
+# Use workspace dependencies
+scryer-prolog = { workspace = true, optional = true }
+thiserror = { workspace = true }
+which = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[features]
+default = ["prolog"]
+prolog = ["dep:scryer-prolog"]
+knowledge-packs = []
+development = []
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
