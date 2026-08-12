@@ -4063,6 +4063,7 @@ dependencies = [
  "colored 2.2.0",
  "encoding_rs",
  "lexi",
+ "lexicon_enkyklios",
  "lexicon_grammaticae",
  "llama-cpp-2",
  "ort",

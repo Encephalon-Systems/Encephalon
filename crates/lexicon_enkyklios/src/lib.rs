@@ -1,36 +1,32 @@
-//! Lexicon Enkyklios - A standalone structured knowledge library
+//! Lexicon Enkyklios - a standalone structured knowledge library.
 //!
-//! This library provides access to a knowledge base of zoological facts
-//! using an embedded Scryer Prolog `Machine` as the inference engine.
+//! Enkyklios owns Prolog discovery and loading. Applications provide a
+//! knowledge directory at runtime; no domain or individual `.pl` file is
+//! compiled into the Rust library.
 
 mod error;
 mod knowledge;
 mod prolog;
 
 pub use error::{Error, Result};
-pub use knowledge::KnowledgeBase;
+pub use knowledge::{KnowledgeBase, PredicateSignature};
 pub use prolog::{term_to_display, PrologEngine};
 pub use scryer_prolog::{LeafAnswer, Term};
 
-/// Initializes the knowledge base with the zoology facts, using the
-/// directory shipped inside this crate.
+/// Initialize a knowledge base from a runtime-selected directory.
+///
+/// The directory must contain either `main.pl` or `load.pl`. The selected
+/// entrypoint is responsible for loading the rest of its knowledge pack.
 ///
 /// # Example
 ///
 /// ```no_run
-/// use lexicon_enkyklios::KnowledgeBase;
+/// use lexicon_enkyklios::init;
 ///
-/// let mut kb = KnowledgeBase::from_directory(
-///     concat!(env!("CARGO_MANIFEST_DIR"), "/knowledge/zoology")
-/// ).expect("failed to load knowledge base");
-///
-/// for bindings in kb.query_all("mammal(X).").expect("query failed") {
-///     println!("{:?}", bindings);
-/// }
+/// let mut kb = init("knowledge").expect("failed to load knowledge");
+/// let animals = kb.query_all("mammal(X).").expect("query failed");
+/// println!("{animals:?}");
 /// ```
-pub fn init() -> Result<KnowledgeBase> {
-    KnowledgeBase::from_directory(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/knowledge/zoology"
-    ))
+pub fn init<P: AsRef<std::path::Path>>(path: P) -> Result<KnowledgeBase> {
+    KnowledgeBase::from_directory(path)
 }

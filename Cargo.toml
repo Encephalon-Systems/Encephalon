@@ -30,6 +30,8 @@ repository = "https://codeberg.org/VulpesPhantasma/lexicon_grammaticae"
 [workspace.dependencies]
 lexicon_grammaticae = { path = "crates/lexicon-grammaticae", version = "0.3.0" }
 lexi = { path = "crates/lexi", version = "0.3.0" }
+lexicon_enkyklios = { path = "crates/lexicon_enkyklios", version = "0.1.0" }
+
 colored = "2.0"
 once_cell = "1.19"
 rand = "0.8"

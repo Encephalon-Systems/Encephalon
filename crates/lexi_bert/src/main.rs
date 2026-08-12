@@ -34,6 +34,24 @@ fn main() {
     println!("{}", "loading the engine…".dimmed());
     let lexicon = lexi_bert::engine();
     let validator = Validator::new(&lexicon);
+    
+    // Enkyklios is a runtime knowledge source. The directory is configurable
+    // and the library discovers its Prolog entrypoint; Lexi Bert does not
+    // name zoology files (or individual .pl files) in Rust.
+    let knowledge_root = lexi_bert::enkyklios::discover_knowledge_dir();
+    let enkyklios = knowledge_root
+        .as_deref()
+        .and_then(lexi_bert::enkyklios::engine);
+    let mut enkyklios_ref = std::cell::RefCell::new(enkyklios);
+    println!(
+        "  Enkyklios:  {}{}",
+        if enkyklios_ref.borrow().is_some() { "available" } else { "unavailable" }.dimmed(),
+        knowledge_root
+            .as_deref()
+            .map(|p| format!(" ({})", p.display()))
+            .unwrap_or_default()
+    );
+    
     // Which model? Weights are a gitignored download, so what this checkout can
     // run is a question about the filesystem. Ask it, then let the user choose.
     let weights_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("weights");
@@ -209,8 +227,14 @@ fn main() {
         // cannot remove a turn from the agreement tally this crate exists to
         // measure. Every sentence is consulted separately, so "I am curious.
         // What is 2 + 2?" gets the arithmetic answered rather than nothing.
-        let consulted: Vec<Option<tools::Consulted>> =
-            sentences.iter().map(|s| tools::consult(&lexicon, s)).collect();
+        //
+        // Now with zoology facts from Enkyklios!
+        let consulted: Vec<Option<tools::Consulted>> = sentences
+            .iter()
+            .map(|s| {
+                tools::consult_with_enkyklios(&lexicon, &mut enkyklios_ref.borrow_mut(), s)
+            })
+            .collect();
 
         // The turn ends here only when EVERY sentence was computed exactly.
         // Mixing a derived answer with a generated one in the same reply would

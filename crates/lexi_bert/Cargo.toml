@@ -2,10 +2,10 @@
 [package]
 name = "lexi_bert"
 description = "Experiment harness: a language model against the Lexicon Grammaticae engine, and vice versa."
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-repository.workspace = true
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.85"
+repository = "https://codeberg.org/VulpesPhantasma/lexicon_grammaticae"
 publish = false
 
 [lib]
@@ -15,6 +15,7 @@ path = "src/lib.rs"
 [dependencies]
 lexicon_grammaticae.workspace = true
 lexi.workspace = true
+lexicon_enkyklios.workspace = true
 colored.workspace = true
 rand.workspace = true
 
@@ -29,7 +30,7 @@ serde_json = "1"
 ort = { version = "2.0.0-rc.13" }
 
 postcard.workspace = true
-serde = { version = "1", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 
 [[bin]]
 name = "lexi_bert"
