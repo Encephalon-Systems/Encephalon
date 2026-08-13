@@ -12,7 +12,7 @@
 % CWD-relative). Run scryer-prolog from the zoology/ directory
 % (the one containing animals.pl and the species folders) -- so
 % animals.pl needs no directory prefix here.
-:- use_module('zoology/animals.pl').
+:- use_module('animals.pl').
 
 % ============================================================
 % COMMAND-LINE INTERFACE
