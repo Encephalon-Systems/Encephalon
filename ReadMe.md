@@ -1,718 +1,1287 @@
 # Lexicon Grammaticae
 
-**A real-time English grammar validation library and interactive shell with dynamic lexicon loading and audio-visual feedback.**
+**A real-time English grammar engine and foundational language layer for Lexi.**
 
-Lexicon Grammaticae is a Rust-based NLP tool that validates English sentences against a comprehensive set of grammatical patterns. It features a dynamic lexicon that detects verb conjugations (`-ing`, `-ed`, `-s`) and noun plurals on the fly, a context-aware word disambiguation engine, a rich pattern-matching system covering 127,000+ grammatical structures, an interactive grammar shell, and a grammar-aware conversational REPL — both with synchronized audio-visual feedback. Three optional, quarantined neural models built on it let Lexi also *judge* grammaticality (a confidence-scoring classifier), *generate* fresh, grammatical sentences, and *understand* a conversation's intent (a dialogue-act classifier). A fourth quarantined, dependency-free module lets it *read* external Markdown corpora — extracting sentences from `.md` files and feeding them to the engine.
+Lexicon Grammaticae is a Rust-based English grammar validation library and interactive shell. It uses a large hand-built grammatical pattern system, a dynamic lexicon, contextual word disambiguation, agreement checking, lexical semantics, and deterministic reasoning to analyze English without requiring a large language model.
 
-<video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexicon_grammaticae_example.mp4" controls width="100%"></video>
+It is designed to be a **language foundation rather than a chatbot**.
 
----
+The conversational system built on top of it is **Lexi**. Lexi adds memory, concepts, reasoning, planning, knowledge retrieval, dialogue handling, and an interchangeable language model layer. Structured external knowledge is provided independently by **Lexicon Enkyklios**, a standalone knowledge library built around Scryer Prolog and dynamically loaded knowledge packs.
 
-## The workspace: two crates, shipped together
+The architecture deliberately separates:
 
-The repository is a Cargo workspace holding two **standalone** crates:
+* **grammar** from conversation,
+* **knowledge** from the agent,
+* **reasoning** from language generation,
+* **memory** from the language model,
+* and **deterministic execution** from neural components.
 
-| Crate | What it is | Depends on |
-| :--- | :--- | :--- |
-| [`crates/lexicon-grammaticae`](crates/lexicon-grammaticae) | The grammar **engine**: hand-built lexicon, ~127k slot patterns, the resolver (POS tagger), the validator, and the WordNet-style taxonomy. Ships the **`lg`** grammar-validation shell. Knows nothing about conversation. | nothing in this repo |
-| [`crates/lexi`](crates/lexi) | The **agent**: memory, the concept graph, reasoning, planning, the science knowledge base and the answer/response layer. Ships the **`lexi`** chatbot. | the engine |
-
-Two binaries, one per crate — each crate ships its own front-end:
-
-| Binary | Crate | What it is |
-| :--- | :--- | :--- |
-| `lg` | engine | The grammar validation shell. Type sentences, get verdicts, tags, diagnostics. |
-| `lexi` | agent | The conversational REPL. Remembers across sessions, reasons, shows its derivations. |
-
-The engine's shell is optional. `default-features = false` gives the grammar
-library alone — no terminal front-end, no audio stack, and in particular no
-ALSA system dependency:
-
-```toml
-lexicon_grammaticae = { version = "0.3", default-features = false }
-```
-
-**The dependency edge runs one way: `lexi → lexicon_grammaticae`, never back.**
-That is what keeps the engine usable as an ordinary grammar library, and CI
-proves it by building the engine entirely on its own.
-
-```bash
-cargo build -p lexicon_grammaticae --lib --no-default-features   # engine alone
-cargo test  -p lexi                  # agent tests only
-cargo t                              # everything
-```
-
-Use the engine from your own project:
-
-```rust
-use lexicon_grammaticae::{init_patterns, Lexicon, Validator};
-
-let mut lexicon = Lexicon::new();
-lexicon.load_all();
-init_patterns(&mut lexicon);
-
-let validator = Validator::new(&lexicon);
-assert!(validator.is_valid("The house that Jack built collapsed."));
-```
-
----
-
-## Features
-
-- **127,000+ Grammar Patterns** covering declarative sentences, questions (WH-, yes/no, tag, echo, negative), negation, passive voice, progressive, perfect tenses, modal complements, infinitive constructions, discourse markers, appended clauses, and more. The catalogue includes hand-authored constructions plus *systematic frame generators* (`extended_clause_frames`, `clause_frames_extended2`) that cross-product subjects, predicates, and adjuncts into thousands of guaranteed-grammatical skeletons.
-- **Dynamic Lexicon**: Automatically detects and tags verb forms (`running`, `walked`, `eats`) and noun plurals (`cats`, `children`) using suffix rules, from ~2,550 base verbs, alongside ~81,000 singular and ~81,000 plural noun forms.
-- **Context-Aware Disambiguation**: Resolves words with multiple parts of speech based on surrounding context. Rules cover Auxiliary preference after subject pronouns, VerbIng/NounSg after VerbBe, pre-nominal Adjective detection, and more than a dozen other context patterns.
-- **Multi-Definition Words**: A dedicated disambiguation engine handles 60+ high-frequency ambiguous words (`run`, `fast`, `good`, `light`, `that`, WH-words, etc.) with context-sensitive rule cascades.
-- **Dictionary + Thesaurus**: The same word list doubles as a lexical resource. `lexicon.thesaurus(word)` (or the `:thesaurus`/`:define`/`:syn`/`:ant` shell commands) returns consolidated definitions, synonyms, antonyms, and semantically-related words — drawing on an authored dataset, the multi-definition sense data, WordNet relations, and semantic-field grouping. The authored dataset alone now holds **15,000+ hand-curated entries** (≈4,700 adjectives, ≈5,200 verbs, ≈3,800 nouns, ≈1,300 adverbs), organized A–Z and by semantic category under `crates/lexicon-grammaticae/src/lexicon/thesaurus/`. When a word has no authored gloss, a fallback definition is synthesized from its structural relations (`a kind of fish`, `a part of a car`) so every word the engine reasons about stays definable.
-- **Subject-Verb Agreement**: Full enforcement for be-verb forms (`am/is/are/was/were`), do-support (`does/do/did`), singular/plural agreement, and base-form selection after auxiliaries and negation.
-- **Live Pattern Count**: The pattern count is read at runtime from the live lexicon — add new patterns and every binary reflects the new total automatically.
-- **Interactive Shell** (`lg`): A user-friendly CLI for testing sentences in real time with color-coded pulse feedback and detailed word-tagging display. Ships with the engine; optional via the `shell` feature.
-- **Grammar-Aware Conversational REPL** (`lexi`): Lexi validates your grammar as you chat, remembers what you tell it *across sessions*, reasons over a concept graph and always shows its derivation. It also browses the science knowledge base (`:element`, `:particle`). Run it with `make lexi`.
-- **Sentence Generator** (`crates/lexicon-grammaticae/examples/generator.rs`): Generates valid random sentences from patterns using curated common-word lists, with two-pass subject detection for correct agreement in inverted constructions.
-- **Audio-Visual Feedback**: Synchronized visual pulses and optional audio beeps — green for valid, yellow for warnings, red for errors.
-- **Optional Learning Models** (`ml` feature): Three quarantined, off-by-default [Burn](https://burn.dev/) neural networks that *learn from* the engine and never modify it — see [Machine Learning](#machine-learning-optional):
-  - a **grammaticality classifier** that learns from the validator's verdicts and scores how confident it is that a sentence is well-formed,
-  - a **sentence generator** that learns the engine's POS-tag skeletons and composes fresh, validator-certified sentences, and
-  - a **conversational-understanding model** that classifies each turn's *dialogue act* (greeting, question, statement, thanks, affirm, negate, …) with a confidence/abstention guard.
-  All three speak up live in the `lexi_chat` REPL. The quarantine itself is enforced by `crates/lexicon-grammaticae/tests/quarantine.rs`, which fails the build if any model leaks into the engine.
-- **Markdown Corpus Reader** (`markdown` feature): A quarantined, **dependency-free** reader that lets the engine ingest external Markdown. It strips front matter, headers, tables, media embeds, links, emphasis, and `[citation:N]` markers down to plain prose, splits it into sentences (with an abbreviation guard so `U.S.`/`Jr.` don't break a sentence), and feeds them to the `Validator` so Lexicon Grammaticae can *read* an arbitrary Markdown file or directory — see [Reading Markdown Corpora](#reading-markdown-corpora-optional).
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- **Rust 1.85+** (edition 2024). Install via [rustup.rs](https://rustup.rs/);
-  `rust-toolchain.toml` puts you on `stable` automatically.
-- **ALSA development headers** — required to *build*, not just to run. Lexi's
-  shell uses `rodio` → `cpal` → `alsa-sys`, and without these the build fails
-  with an `alsa-sys` error that does not mention the missing package:
-  ```bash
-  sudo apt-get install libasound2-dev pkg-config   # Debian/Ubuntu
-  sudo pacman -S alsa-lib pkgconf                  # Arch/Manjaro
-  ```
-- **Voice (chatbot)**: Requires `espeak` for text-to-speech:
-  ```bash
-  sudo apt-get install espeak
-  # Optional — better voice quality:
-  sudo apt-get install espeak-mbrola mbrola-us1
-  ```
-
-### Installation
-
-```bash
-git clone https://codeberg.org/VulpesPhantasma/lexicon_grammaticae.git
-cd lexicon_grammaticae
-
-make lg            # the grammar validation shell
-make lexi          # Lexi, the conversational REPL (persists what it learns)
-make test          # the full suite
-make help          # every target, with notes
-```
-
-Prefer plain cargo? The workspace ships aliases that bake in the rules below:
-
-```bash
-cargo lg           # = run --release -p lexicon_grammaticae --bin lg
-cargo lexi         # = run --release -p lexi --bin lexi
-cargo t            # = test --release --workspace
-cargo probe probe_invariance    # run any diagnostic probe
-```
-
-> **Always build and test with `--release`.** This is not a performance
-> preference. A debug build loads a 100k-word lexicon and instantiates ~127k
-> patterns *per test binary*, which makes `cargo test` unusable rather than
-> merely slow. Every Makefile target and cargo alias already does this.
-
-The first build compiles all dependencies (a few minutes). Subsequent runs are
-instant. For a known-good environment, `make docker` builds an image with the
-system dependencies already in place.
-
----
-
-## Grammar Shell
-
-Run with `cargo run`. The shell loads the lexicon and pattern library, displays a statistics summary, then enters an interactive validation loop.
-
-### Validation
-
-```text
-you > She has already finished the work.
-  ✓ VALID
-     she[Pro.subj]  has[V.sg]  already[Adv]  finished[V.past]  the[Det]  work[N.sg]
-✓ Pattern matched:  perfect_pronoun_verbsg_adv_pastpart_det_noun
-
-you > I am not a good person.
-  ✓ VALID
-     i[Pro.subj]  am[V.be]  not[Adv]  a[Det]  good[Adj]  person[N.sg]
-✓ Pattern matched:  neg_cop_i_am_not_det_adj_noun
-
-you > She is are happy.
-  ✗ ERROR  No pattern match
-     she[Pro.subj]  is[V.be]  are[V.be]  happy[Adj]
-```
-
-### Shell Commands
-
-| Command | Description |
-| :--- | :--- |
-| `:help` | Show the command reference. |
-| `:list` | Display all words in the lexicon. |
-| `:stats` | Show the full lexicon statistics block. |
-| `:patterns` | List all loaded grammatical patterns. |
-| `:audio` | Open the audio settings submenu. |
-| `:speed` | Open the animation speed submenu. |
-| `:suggest <word>` | Get spelling suggestions using Levenshtein distance. |
-| `:thesaurus <word>` | Show definitions, synonyms, antonyms, and related words. |
-| `:define <word>` | Show dictionary definition(s) only. |
-| `:syn <word>` | Show synonyms only. |
-| `:ant <word>` | Show antonyms only. |
-| `:calc <expression>` | Algebraic calculator + calculus engine (see below). |
-| `:clear` | Clear the word-type cache. |
-| `:quit` / `:exit` | Exit the shell. |
-
-### Calculator & Calculus (`:calc`)
-
-A self-contained computer-algebra engine (no external dependencies) that parses,
-simplifies, and evaluates expressions. Type `:calc` with no argument for inline
-help. Constants `pi`, `e`, `tau` and functions `sin cos tan ln log exp sqrt asin
-atan sinh ...` are recognised; implicit multiplication (`2x`, `(x+1)(x-1)`) works.
-
-| Command | Result |
-| :--- | :--- |
-| `:calc 2*(3+4)` | `14` |
-| `:calc x + 2x + 1` | `3*x + 1` |
-| `:calc expand (x+1)^2` | `x^2 + 2*x + 1` |
-| `:calc solve 2x + 3 = 7` | `x = 2` |
-| `:calc solve x^2 - 5x + 6 = 0` | `x = 3,  x = 2` |
-| `:calc d/dx x^2` | `2*x` |
-| `:calc diff x*sin(x)` | `sin(x) + x*cos(x)` |
-| `:calc integrate x^2` | `x^3/3 + C` |
-| `:calc integrate x^2 from 0 to 1` | `0.333333` |
-| `:calc lim x->0 sin(x)/x` | `1` |
-| `:calc taylor exp(x) order 5` | `x^5/120 + x^4/24 + x^3/6 + x^2/2 + x + 1` |
-
-The matching grammar patterns also let the validator accept spoken-math English
-such as *"the derivative of x is y"* or *"what is the derivative of x"*.
-
-The validator additionally recognises **arithmetic statements** written with
-symbols, number words, or any mix — `2 + 2 = 4`, `two plus two equals four`, and
-`2 plus two = four` all validate. (Non-math sentences are never misread as
-arithmetic, since every token must be a number or operator for the rule to fire.)
-
-### Audio Submenu (`:audio`)
-
-| Key | Action |
-| :--- | :--- |
-| `A` | Toggle audio on/off. |
-| `+` / `-` | Increase/decrease volume by 5%. |
-| `S` | Set a custom pulse speed (50–1000 ms). |
-| `T` | Play a test sequence. |
-| `B` | Return to the main shell. |
-
----
-
-## Chatbot
-
-Run with `make lexi` (or `cargo lexi`). **Lexi** is a grammar-aware conversational assistant. It validates your grammar as you chat and reports the live pattern count at startup.
-
-<video src="https://codeberg.org/VulpesPhantasma/lexicon_grammaticae/raw/branch/main/lexi_example.mp4" controls width="100%"></video>
-
-### Chatbot Commands
-
-| Command | Description |
-| :--- | :--- |
-| `:help` | Show detailed help. |
-| `:memory` | Show conversation memory. |
-| `:clear` | Clear conversation history. |
-| `:patterns` | List all grammar patterns. |
-| `:count` | Display the exact number of patterns loaded. |
-| `:grammar` | Toggle inline grammar feedback on/off. |
-| `:voice` | Toggle voice output. |
-| `:rate <0.5–2.0>` | Set speaking speed. |
-| `:pitch <0–99>` | Set voice pitch. |
-| `:quit` / `:exit` | Exit. |
-
----
-
-## Sentence Generator
-
-Run with `cargo run --example generator`. Generates random grammatically valid sentences across all pattern categories using curated common-word lists and two-pass subject detection.
-
-```text
-DECLARATIVE SENTENCES
- 1. She walked to the store.
- 2. The dog is sleeping quietly.
- 3. We have finished the work.
-
-APPENDED CLAUSES (Or am I?, Or so I thought, ...)
- 1. Or am I?
- 2. Or so I thought.
- 3. Not that it matters.
-
-DISCOURSE MARKERS (All things considered, ...)
- 1. All things considered
- 2. Little did I know
- 3. In other words
-```
-
----
-
-## Machine Learning (Optional)
-
-Three **quarantined**, opt-in [Burn](https://burn.dev/) models are built *on top
-of* the grammar engine — one that judges grammaticality, one that generates
-sentences, and one that understands a conversation. All three obey the same
-strict contract:
-
-- **Off by default.** Burn is an optional dependency behind the `ml` Cargo
-  feature. A plain `cargo build` / `cargo test` never compiles any model, so the
-  engine is completely unaffected.
-- **Never modify the engine.** They live in `crates/lexicon-grammaticae/src/ml/`,
-  `crates/lexicon-grammaticae/src/textgen/` and `crates/lexi/src/convo/`, and are
-  pulled into the examples via `#[path]`, so the library and
-  binary are never touched. They only *read* the public engine API (the
-  `Validator`'s verdicts and POS tags, the pattern catalogue, the lexicon); their
-  sole output is their own learned weights under each module's `model/` folder.
-- **CPU only.** Use Burn's `ndarray` backend — no GPU or driver dependencies.
-- **Enforced, not just promised.** `crates/lexicon-grammaticae/tests/quarantine.rs` (a plain `cargo test`,
-  no Burn) fails if any model is declared in `lib.rs`/`main.rs`, links Burn
-  outside the quarantine, takes a mutable borrow of engine state, writes outside
-  its own `model/` folder, or drops its required `ml`-feature gate.
-
-### 1. Grammaticality classifier (`crates/lexicon-grammaticae/src/ml/`)
-
-The trainer synthesizes sentences (template fills, word-order corruptions, random
-bags) with vocabulary drawn live from the lexicon, asks the `Validator` whether
-each is grammatical, encodes each as **order-aware POS features** — unigrams +
-bigrams + length + first/last-tag one-hots + 20 hand-built syntactic scalars
-(subject/verb presence, subject-precedes-verb order, well-formed PP/NP rates,
-dangling boundaries, …) — and trains a 3-layer MLP. It reaches **~94 % validation
-accuracy** and exposes a confidence score (`predict_proba`).
-
-```bash
-cargo run --release --example ml_grammar --features ml
-```
-
-```text
-Training:
-  epoch 20  loss 0.5579  train_acc 0.830  val_acc 0.815
-  epoch 60  loss 0.2313  train_acc 0.924  val_acc 0.924
-  epoch 80  loss 0.1705  train_acc 0.949  val_acc 0.944
-
-Learned judgments:
-  ✓ model: grammatical    (validator: true)   "the dog barked"
-  ✓ model: ungrammatical  (validator: false)  "big is dog the"
-Saved weights to <workspace>/crates/lexicon-grammaticae/src/ml/model/grammar.postcard
-```
-
-### 2. Sentence generator (`crates/lexicon-grammaticae/src/textgen/`)
-
-A *hybrid* generative model. A small Burn MLP — a **neural n-gram over POS tags** —
-learns sentence *skeletons* from the engine's own declarative patterns (10,000+
-distinct). To generate, it samples a skeleton, *realizes* it by filling content
-slots with random lexicon words (function slots chosen number-/context-aware), and
-keeps only candidates the `Validator` certifies grammatical. The result is novel,
-guaranteed-grammatical sentences (semantics are not modeled — the words are random).
-
-```bash
-cargo run --release --example textgen --features ml
-```
-
-```text
-Learned from 10339 distinct sentence skeletons.
-  epoch 200  loss 1.1797  next-tag acc 0.538
-
-Generated sentences (sampled -> realized -> validated):
-  • The fossil crept.
-  • They were blissful.
-  • My blithe identity will circumscribe hamlets by that scan.
-Saved skeleton model to <workspace>/crates/lexicon-grammaticae/src/textgen/model/skeleton.postcard
-```
-
-### 3. Conversational understanding (`crates/lexi/src/convo/`)
-
-A **dialogue-act classifier**: where the other two judge and produce single
-sentences, this one *comprehends* a conversational turn, labelling its
-communicative intent across ten acts — greeting, farewell, thanks, well-being,
-identity, capability, affirm, negate, question, statement (mirroring the
-rule-based moves Lexi already recognises, but learned). The trainer synthesises
-utterances from per-act templates (content words drawn live from the lexicon),
-encodes each as a **hashed lexical bag + first-word hash + coarse POS + cue
-scalars**, and trains a 3-layer MLP to **~98 % validation accuracy**. A guardrail
-layer (`crates/lexi/src/convo/guard.rs`) wraps inference so the model abstains — returning
-`Uncertain`/`Empty` instead of a confident wrong guess — on empty,
-out-of-distribution, or low-confidence/near-tie input.
-
-```bash
-cargo run --release --example convo --features ml
-```
-
-```text
-Understood dialogue acts:
-  greeting     ( 96.3%)  "good evening everyone"
-  question     ( 99.1%)  "what is a mountain"
-  statement    ( 99.8%)  "the small cat slept"
-Saved weights to <workspace>/crates/lexi/src/convo/model/intent.postcard
-```
-
-### Use them in the chat REPL
-
-With `--features ml`, `lexi_chat` loads all three models:
-
-```bash
-cargo run --example lexi_chat --features ml
-```
-
-- The **understanding model** reads each turn's dialogue act (shown as a dim
-  `· understood as …` aside). When the rules don't recognise a turn but it
-  confidently reads a social move, it answers that move — and a confident
-  *negate* overrides the rule backbone (so "no thanks" is declined, not thanked).
-- The **classifier becomes an active voice**: instead of canned grammar feedback,
-  Lexi reacts to how well-formed your sentence is *and how confident it is*, and
-  speaks up when its trained ear disagrees with the rule engine (quoting its
-  confidence). Knowledge answers and small talk pass through untouched.
-- The **generator** is on tap via the `:gen` command — Lexi composes and speaks a
-  fresh, validated sentence.
-
-Without `--features ml`, `lexi_chat` behaves exactly as before — all three models
-are compiled out entirely.
-
----
-
-## Reading Markdown Corpora (Optional)
-
-A fourth **quarantined**, opt-in capability lets the engine *read* external
-Markdown. Like the ML models it is off by default (behind the `markdown` Cargo
-feature) and lives entirely outside the default build — `crates/lexicon-grammaticae/src/markdown/` is pulled into
-`crates/lexicon-grammaticae/examples/markdown.rs` via `#[path]` and is **never** referenced by `lib.rs` or
-the binary — but unlike them it adds **no dependencies at all** (pure `std`). A
-plain `cargo build` / `cargo test` never compiles it.
-
-The reader parses a Markdown file (or every `*.md` under a directory) into plain
-prose: it strips YAML front matter, headers, tables, image/audio embeds, links,
-emphasis, blockquotes, list markers, and `[citation:N]` markers, then splits the
-result into sentences — with an abbreviation/acronym guard so `"U.S. Capitol"`
-and `"Jr."` don't split a sentence. It returns a `Document` exposing the
-front-matter `title`/`tags`, the plain `text`, and the extracted `sentences`. The
-example then hands those sentences to the engine's own `Validator`, so the engine
-can read an arbitrary corpus and judge each sentence — strictly read-only.
-
-```bash
-# one file: detailed view + a sample of engine verdicts
-cargo run --example markdown --features markdown -- path/to/file.md
-
-# a whole directory: recursive corpus statistics
-cargo run --example markdown --features markdown -- path/to/corpus/
-```
-
-```text
-Reading 103 Markdown files under ./corpus:
-
-    56 sentences    1165 words   some/article.md
-    15 sentences     219 words   some/speech.md
-     ...
-Total: 103 files, 2054 sentences, 37475 words read from Markdown.
-```
-
----
-
-## Pattern Coverage
-
-Patterns are organized into modules under `crates/lexicon-grammaticae/src/patterns/`. Each module targets a specific grammatical domain:
-
-| Module | Coverage |
-| :--- | :--- |
-| `copular.rs` | Subject + be + adjective/noun |
-| `transitive.rs` | SVO, ditransitive, prepositional verbs, intransitive+adverb |
-| `negation.rs` | Core negation (not, n't, never) |
-| `negation_extended.rs` | Negated noun predicates, adj+noun, location, perfect, progressive, modal |
-| `progressive.rs` | Be + VerbIng, past progressive, progressive+adverb |
-| `passive.rs` + `passive_expanded.rs` | Be + past participle, with and without agent |
-| `questions/` | WH-, yes/no, tag, echo, alternative, negative, rhetorical |
-| `modal_perfect.rs` | Must/might/should + have + past participle |
-| `conditional.rs` + `conditional_expanded.rs` | If/unless/provided clauses |
-| `relative_clauses.rs` | Who/which/that relative clauses |
-| `appended_clauses.rs` | "Or am I?", "or so I thought", "not that it matters", "then again" |
-| `discourse_markers.rs` | "All things considered", "little did I know", "by and large", locative inversion |
-| `sentence_extensions.rs` | Perfect tenses, modal complements, adverb-initial, prep openers, coordinated VPs, time expressions, passive+agent |
-| `hedging.rs` | Epistemic modals, seem/appear, modal+verb+adv/adj |
-| `emphasis.rs` | IT-clefts, WH-clefts, inversion, do-emphasis |
-| `inversion.rs` | Negative adverbial inversion, locative inversion |
-| `subjunctive.rs` | Were/had conditionals |
-| `idioms.rs` + `fixed_expressions.rs` + `phrasal_verbs.rs` | Idiomatic constructions |
-| `collocations.rs` + `corpus_ngrams.rs` | Common word pairings and n-gram sequences |
-
----
-
-## Examples
-
-**Valid Sentences:**
-
-- `"I am not a doctor."` — negated copular with noun predicate
-- `"She is not a good teacher."` — negated copular with adjective+noun
-- `"They are learning fast."` — progressive with trailing adjective
-- `"Did she call you?"` — past yes/no question with object
-- `"Or am I?"` — rhetorical appended clause
-- `"All things considered"` — participial discourse marker
-- `"Little did I know"` — dramatic fronted inversion
-- `"He must have left early."` — modal perfect
-- `"She has already finished the work."` — perfect with medial adverb
-- `"In the morning she reads the news."` — prepositional-phrase opener
-- `"He wants to learn the truth."` — infinitive complement
-- `"The dog was chased by a cat."` — passive with agent
-
-**Invalid Sentences (correctly rejected):**
-
-- `"She is are happy."` → double be-verb agreement error
-- `"I are tired."` → subject-verb agreement error
-- `"Him walk fast."` → object pronoun in subject position
+This means Lexi does not need to make the language model responsible for everything.
 
 ---
 
 ## Architecture
 
-The workspace root holds the two crates plus the developer environment:
+Lexicon Grammaticae is one layer of a larger system:
+
+```text
+                         ┌──────────────────────┐
+                         │        Lexi          │
+                         │  Conversational      │
+                         │       Agent          │
+                         └──────────┬───────────┘
+                                    │
+             ┌──────────────────────┼──────────────────────┐
+             │                      │                      │
+             ▼                      ▼                      ▼
+      ┌─────────────┐       ┌──────────────┐       ┌──────────────┐
+      │   Memory    │       │   Reasoning  │       │   Planning   │
+      │  Postcard   │       │ deterministic│       │ goals/steps  │
+      └─────────────┘       └──────────────┘       └──────────────┘
+             │                      │                      │
+             └──────────────────────┼──────────────────────┘
+                                    │
+                     ┌──────────────┴──────────────┐
+                     │                             │
+                     ▼                             ▼
+             ┌──────────────┐              ┌───────────────┐
+             │   Enkyklios  │              │  Language     │
+             │  Knowledge   │              │    Model      │
+             │  Library     │              │  replaceable  │
+             └──────┬───────┘              └───────────────┘
+                    │
+                    ▼
+             ┌──────────────┐
+             │ Scryer Prolog│
+             │ facts/rules  │
+             └──────────────┘
+
+                         ▲
+                         │
+                 ┌───────┴────────┐
+                 │ Lexicon        │
+                 │ Grammaticae    │
+                 │                │
+                 │ Grammar engine │
+                 └────────────────┘
+```
+
+The dependency direction is intentional:
+
+```text
+Lexi
+ ├── Lexicon Grammaticae
+ └── Lexicon Enkyklios
+
+Lexicon Grammaticae
+ └── standalone
+
+Lexicon Enkyklios
+ └── standalone
+```
+
+**Lexicon Grammaticae does not depend on Lexi.**
+
+**Lexicon Enkyklios does not depend on Lexi.**
+
+Both can therefore be used independently.
+
+---
+
+## The Three Major Components
+
+### Lexicon Grammaticae
+
+The deterministic language layer.
+
+It provides:
+
+* lexical lookup,
+* part-of-speech classification,
+* contextual disambiguation,
+* morphological detection,
+* subject-verb agreement,
+* grammatical pattern matching,
+* sentence validation,
+* lexical definitions,
+* synonyms and antonyms,
+* semantic relationships,
+* arithmetic and calculus,
+* sentence generation,
+* and diagnostic tooling.
+
+It does not need a neural language model to determine whether a sentence matches its grammatical system.
+
+### Lexicon Enkyklios
+
+The structured knowledge layer.
+
+Enkyklios is a **separate library**, not a subsystem embedded directly into Lexi.
+
+Knowledge can be organized into independently loadable **knowledge packs**:
+
+```text
+knowledge/
+├── zoology/
+│   ├── load.pl
+│   ├── mammals/
+│   │   ├── canidae.pl
+│   │   ├── bovidae.pl
+│   │   └── ...
+│   └── ...
+├── astronomy/
+├── chemistry/
+├── geography/
+└── ...
+```
+
+Enkyklios uses Scryer Prolog to represent structured facts and rules.
+
+Lexi can request a knowledge pack when it needs it rather than loading every available subject into memory at startup.
+
+This makes specialization possible without forcing every Lexi installation to carry the same knowledge base.
+
+For example, one installation could specialize heavily in zoology while another could load chemistry, engineering, or astronomy packs.
+
+The important distinction is:
+
+> **The language model does not have to contain every fact Lexi knows.**
+
+Structured facts can be stored, queried, and reasoned over directly.
+
+### Lexi
+
+Lexi is the agent that combines the components.
+
+It provides:
+
+* conversation,
+* persistent memory,
+* concept relationships,
+* reasoning,
+* planning,
+* knowledge retrieval,
+* dialogue handling,
+* response construction,
+* and optional neural language processing.
+
+The language model is therefore **one component of Lexi**, not the entire architecture.
+
+A model can be replaced without redesigning the grammar engine, memory system, knowledge system, or reasoning system.
+
+---
+
+## Why This Architecture Exists
+
+Traditional language-model systems often place language understanding, factual knowledge, reasoning, memory, and generation inside one learned model.
+
+Lexi takes a different approach.
+
+```text
+                 Traditional approach
+
+       ┌─────────────────────────────┐
+       │          Large LM           │
+       │                             │
+       │ language + facts + memory   │
+       │ reasoning + generation      │
+       └─────────────────────────────┘
+
+
+                 Lexi architecture
+
+       ┌─────────────────────────────┐
+       │             Lexi            │
+       │                             │
+       │  orchestration + reasoning  │
+       └──────────────┬──────────────┘
+                      │
+       ┌──────────────┼───────────────┐
+       ▼              ▼               ▼
+   Grammar        Knowledge         Memory
+   engine         library           store
+       │              │               │
+       ▼              ▼               ▼
+   deterministic    Prolog         Postcard
+                      │
+                      ▼
+                 knowledge packs
+
+                      +
+                 optional LM
+```
+
+The goal is not to eliminate neural language models.
+
+The goal is to **reduce how much the language model must be responsible for**.
+
+A smaller model can therefore participate in a system where deterministic components handle tasks they are better suited to handling.
+
+---
+
+## Workspace
+
+The repository contains the primary Lexi/grammar workspace.
 
 ```text
 .
-├── Cargo.toml              # [workspace] — members, shared dep versions, profiles
-├── Makefile                # every entry point (make help)
-├── Dockerfile              # reproducible build/test image (ALSA preinstalled)
-├── rust-toolchain.toml     # channel + components (stable; MSRV lives in Cargo.toml)
-├── .cargo/config.toml      # aliases that bake in --release
-├── .githooks/pre-commit    # fast gates (make hooks to install)
-├── .forgejo/workflows/     # CI (Codeberg/Forgejo; GitHub-Actions-compatible syntax)
-├── crates/
-│   ├── lexicon-grammaticae/    # the ENGINE  (details below)
-│   └── lexi/                   # the AGENT
-│       ├── src/
-│       │   ├── lib.rs          # agent library entry point
-│       │   ├── main.rs         # the `lexi` chatbot binary (was examples/lexi_chat.rs)
-│       │   ├── memory/         # persistent long-term store (survives restarts)
-│       │   ├── concepts/       # walkable taxonomy + learned facts
-│       │   ├── reasoning/      # three-valued verdicts that carry their derivation
-│       │   ├── planning/       # goal/step structure over the same knowledge
-│       │   ├── science/        # particle ontology + the 118-element periodic table
-│       │   ├── ethics/         # conduct layer
-│       │   ├── answer/         # the conversational AI (reply_with_mind → thinking)
-│       │   └── convo/          # quarantined Burn dialogue-act model (`ml` feature)
-│       ├── examples/           # lexi, lexi_chat, reasoning/dialogue probes
-│       └── tests/              # concepts, reasoning, planning, thinking, memory, …
-└── history_files/          # corpus for prose_scan — a SEPARATE, gitignored repo
+├── Cargo.toml
+├── Makefile
+├── Dockerfile
+├── rust-toolchain.toml
+├── .cargo/
+├── .githooks/
+├── .forgejo/
+│
+└── crates/
+    ├── lexicon-grammaticae/
+    │   └── ...
+    │
+    └── lexi/
+        └── ...
 ```
 
-The engine crate:
+Lexicon Enkyklios is intentionally maintained as a separate library and knowledge ecosystem rather than being absorbed into the Lexi crate.
+
+---
+
+# Lexicon Grammaticae
+
+## Features
+
+### Large grammatical pattern system
+
+Lexicon Grammaticae currently contains **127,000+ grammatical structures**.
+
+Patterns cover areas including:
+
+* declarative sentences,
+* WH-questions,
+* yes/no questions,
+* tag questions,
+* echo questions,
+* alternative questions,
+* negative questions,
+* negation,
+* passive voice,
+* progressive constructions,
+* perfect constructions,
+* modal complements,
+* infinitive constructions,
+* conditional clauses,
+* relative clauses,
+* discourse markers,
+* appended clauses,
+* emphasis,
+* inversion,
+* subjunctive constructions,
+* idioms,
+* fixed expressions,
+* phrasal verbs,
+* collocations,
+* and common n-gram sequences.
+
+The pattern catalogue combines hand-authored constructions with systematic frame generation.
+
+---
+
+## Dynamic Lexicon
+
+The lexicon does not require every inflected form to exist as an independent dictionary entry.
+
+Verb morphology can identify forms such as:
+
+```text
+run
+running
+runs
+walk
+walked
+walking
+eats
+```
+
+Noun morphology similarly handles plural forms such as:
+
+```text
+cat → cats
+dog → dogs
+```
+
+alongside irregular forms such as:
+
+```text
+child → children
+person → people
+```
+
+This allows the lexical system to cover substantially more surface forms than a static list alone.
+
+---
+
+## Context-Aware Disambiguation
+
+English words frequently have multiple grammatical roles.
+
+For example:
+
+```text
+run
+fast
+light
+that
+good
+```
+
+may receive different interpretations depending on their context.
+
+Lexicon Grammaticae therefore does not simply ask:
+
+> "What parts of speech can this word be?"
+
+It also asks:
+
+> "Which interpretation fits the surrounding structure?"
+
+The resolver uses contextual rules involving:
+
+* subject position,
+* auxiliary position,
+* determiners,
+* noun context,
+* prepositions,
+* infinitive `to`,
+* adverbial position,
+* adjective position,
+* and other local grammatical relationships.
+
+---
+
+## Dictionary and Thesaurus
+
+The lexical system also acts as a semantic resource.
+
+The engine provides dictionary-style definitions, synonyms, antonyms, and related terms.
+
+The authored thesaurus contains thousands of curated entries organized by lexical category and semantic domain.
+
+Where an authored definition is unavailable, the system can synthesize a structural description from semantic relationships.
+
+This allows words participating in the engine's reasoning system to remain explainable even when they do not have a manually authored gloss.
+
+---
+
+## Subject-Verb Agreement
+
+Agreement checking is integrated into validation.
+
+Examples include:
+
+```text
+She is happy.        ✓
+They are happy.      ✓
+
+She are happy.       ✗
+They is happy.       ✗
+```
+
+The system also handles auxiliary constructions where the following verb must return to its base form:
+
+```text
+She does work.       ✓
+She does works.      ✗
+```
+
+---
+
+## Grammar Shell
+
+The `lg` binary provides an interactive grammar-validation environment.
+
+```text
+you > She has already finished the work.
+
+  ✓ VALID
+
+  she[Pro.subj]
+  has[V.sg]
+  already[Adv]
+  finished[V.past]
+  the[Det]
+  work[N.sg]
+
+  ✓ Pattern matched:
+    perfect_pronoun_verbsg_adv_pastpart_det_noun
+```
+
+Invalid constructions are reported with their diagnostic information:
+
+```text
+you > She is are happy.
+
+  ✗ ERROR
+    No pattern match
+
+  she[Pro.subj]
+  is[V.be]
+  are[V.be]
+  happy[Adj]
+```
+
+### Shell commands
+
+| Command              | Description                   |
+| :------------------- | :---------------------------- |
+| `:help`              | Show command help.            |
+| `:list`              | Display lexicon entries.      |
+| `:stats`             | Display lexicon statistics.   |
+| `:patterns`          | List loaded grammar patterns. |
+| `:audio`             | Configure audio feedback.     |
+| `:speed`             | Configure animation speed.    |
+| `:suggest <word>`    | Get spelling suggestions.     |
+| `:thesaurus <word>`  | Show lexical relationships.   |
+| `:define <word>`     | Show definitions.             |
+| `:syn <word>`        | Show synonyms.                |
+| `:ant <word>`        | Show antonyms.                |
+| `:calc <expression>` | Use the mathematics engine.   |
+| `:clear`             | Clear the word-type cache.    |
+| `:quit` / `:exit`    | Exit.                         |
+
+---
+
+# Mathematics
+
+Lexicon Grammaticae also contains a self-contained mathematical expression engine.
+
+It can parse, simplify, solve, differentiate, integrate, and evaluate mathematical expressions.
+
+Examples:
+
+```text
+:calc 2*(3+4)
+14
+
+:calc x + 2x + 1
+3*x + 1
+
+:calc expand (x+1)^2
+x^2 + 2*x + 1
+
+:calc solve 2x + 3 = 7
+x = 2
+
+:calc d/dx x^2
+2*x
+
+:calc integrate x^2
+x^3/3 + C
+
+:calc lim x->0 sin(x)/x
+1
+```
+
+The grammar system also recognizes mathematical statements expressed in natural language.
+
+For example:
+
+```text
+two plus two equals four
+```
+
+and:
+
+```text
+2 + 2 = 4
+```
+
+can both be interpreted as arithmetic statements.
+
+---
+
+# Sentence Generation
+
+Lexicon Grammaticae can generate sentences directly from its grammatical pattern system.
+
+The rule-based generator:
+
+1. selects a grammatical structure,
+2. identifies its lexical slots,
+3. selects compatible words,
+4. applies agreement-aware decisions,
+5. validates the resulting sentence.
+
+This is fundamentally different from unconstrained text generation.
+
+The generator can produce novel sentences while using the grammar engine itself as the authority for grammatical validity.
+
+Example:
+
+```text
+The dog is sleeping quietly.
+
+They were happy.
+
+She walked to the store.
+
+He wants to learn the truth.
+```
+
+The generated sentences are grammatical according to the engine's own rule system.
+
+Semantic quality is a separate problem.
+
+---
+
+# Audio and Visual Feedback
+
+The interactive tools can provide synchronized visual and audio feedback.
+
+The general feedback states are:
+
+```text
+green   → valid
+yellow  → warning
+red     → error
+```
+
+Audio playback is optional.
+
+The engine itself remains usable without the audio stack when built without the shell/front-end features.
+
+---
+
+# Lexi
+
+Lexi is the conversational agent built on top of Lexicon Grammaticae.
+
+The important architectural distinction is that Lexi is **not simply a language model wrapped in a terminal**.
+
+Its components can include:
+
+```text
+User input
+    │
+    ▼
+Lexicon Grammaticae
+    │
+    ├── lexical analysis
+    ├── grammatical validation
+    ├── POS resolution
+    └── structural interpretation
+    │
+    ▼
+Lexi
+    │
+    ├── conversation
+    ├── memory
+    ├── concepts
+    ├── reasoning
+    ├── planning
+    ├── knowledge retrieval
+    └── response construction
+          │
+          ├── deterministic response
+          └── optional language model
+```
+
+This allows Lexi to answer some questions without invoking a neural model at all.
+
+---
+
+## Memory
+
+Lexi maintains persistent memory separately from its language model.
+
+Memory is intended to survive restarts and is represented independently from generated text.
+
+The model therefore does not need to be retrained simply because Lexi learned something during a conversation.
+
+---
+
+## Concepts
+
+Lexi maintains a concept-oriented representation of information.
+
+Concepts allow the agent to relate entities and ideas rather than treating every interaction as an isolated text-generation problem.
+
+This provides a foundation for:
+
+* relationships,
+* classifications,
+* learned facts,
+* navigation,
+* and reasoning.
+
+---
+
+## Reasoning
+
+Lexi's reasoning layer produces explicit derivations rather than treating every conclusion as unexplained model output.
+
+A reasoning result can therefore carry:
+
+```text
+question
+    ↓
+facts
+    ↓
+rules
+    ↓
+intermediate conclusions
+    ↓
+final conclusion
+```
+
+The purpose is to make the agent's reasoning inspectable.
+
+---
+
+## Planning
+
+Planning uses structured goals and steps rather than requiring a language model to implicitly remember an entire plan.
+
+This allows Lexi to represent:
+
+```text
+Goal
+ ├── Step 1
+ ├── Step 2
+ ├── Step 3
+ └── Completion
+```
+
+Planning and reasoning can therefore operate independently of language generation.
+
+---
+
+# Lexicon Enkyklios
+
+Lexicon Enkyklios is the structured knowledge system used by Lexi.
+
+It is deliberately **standalone**.
+
+```text
+Lexicon Enkyklios
+        │
+        ├── knowledge packs
+        │
+        ├── Markdown documentation
+        │
+        └── Scryer Prolog
+               │
+               ├── facts
+               └── rules
+```
+
+A knowledge pack can represent a specialized domain.
+
+For example:
+
+```text
+zoology/
+astronomy/
+chemistry/
+biology/
+geography/
+```
+
+The system can discover and load Prolog knowledge dynamically.
+
+Lexi can request the relevant knowledge instead of loading every domain at startup.
+
+### Why knowledge packs?
+
+A general-purpose installation does not necessarily need the same knowledge as a specialized installation.
+
+A user interested primarily in zoology could load:
+
+```text
+zoology
+```
+
+while another installation could load:
+
+```text
+chemistry
+astronomy
+physics
+```
+
+without requiring the entire knowledge ecosystem to become part of the core executable.
+
+### Prolog
+
+Scryer Prolog provides the formal representation for structured knowledge.
+
+This gives Enkyklios a natural way to express relationships such as:
+
+```prolog
+mammal(gray_wolf).
+family(gray_wolf, canidae).
+diet(gray_wolf, carnivore).
+```
+
+The knowledge system can then query relationships directly rather than asking a language model to reconstruct them from learned statistical associations.
+
+---
+
+# Markdown and MDEB
+
+Markdown is used throughout the broader Lexi ecosystem as a human-readable knowledge and documentation format.
+
+Lexi's document-oriented ecosystem is designed around the idea that knowledge should remain:
+
+* readable,
+* editable,
+* version-controllable,
+* inspectable,
+* and usable without a proprietary database format.
+
+Markdown can provide explanations and human-facing documentation while Prolog provides structured facts and rules.
+
+This separation allows the same knowledge to have both:
+
+```text
+human-readable explanation
++
+machine-readable structure
+```
+
+---
+
+# Language Models
+
+Lexi is designed to work with language models without making a particular model the foundation of the entire system.
+
+The language model is responsible primarily for language-oriented tasks such as:
+
+* conversational generation,
+* linguistic interpretation,
+* paraphrasing,
+* and other tasks where neural language modeling is useful.
+
+The surrounding Rust architecture remains responsible for deterministic operations.
+
+This makes the model layer replaceable.
+
+A smaller model can therefore be used without requiring the entire architecture to be redesigned.
+
+The project is currently exploring compact models suitable for local and edge deployment, including models in the Pythia and TinyLlama class, while retaining the longer-term goal of an original Lexi language model.
+
+The architecture is intentionally compatible with that progression:
+
+```text
+small external LM
+       ↓
+Lexi architecture
+       ↓
+experimental Lexi model
+       ↓
+original Lexi language model
+```
+
+The rest of the system does not need to become dependent on the model's internal implementation.
+
+---
+
+# Optional Neural Components
+
+Lexicon Grammaticae has experimented with small neural components that learn from the deterministic engine.
+
+These experiments follow an important architectural rule:
+
+> **Neural components observe and learn from the deterministic system; they do not replace or silently modify it.**
+
+The purpose of these experiments is to determine where neural methods are useful while preserving the deterministic engine as an independent foundation.
+
+Any neural component should remain:
+
+* optional,
+* replaceable,
+* isolated,
+* and incapable of silently changing the grammar engine's rules.
+
+---
+
+# Pattern Coverage
+
+Patterns are organized into modules under:
+
+```text
+crates/lexicon-grammaticae/src/patterns/
+```
+
+Major areas include:
+
+| Module                 | Coverage                                                  |
+| :--------------------- | :-------------------------------------------------------- |
+| `copular.rs`           | Subject + be + adjective/noun                             |
+| `transitive.rs`        | SVO, ditransitive, prepositional verbs                    |
+| `negation.rs`          | Core negation                                             |
+| `progressive.rs`       | Progressive constructions                                 |
+| `passive.rs`           | Passive constructions                                     |
+| `questions/`           | WH-, yes/no, tag, echo, alternative and related questions |
+| `conditional.rs`       | Conditional constructions                                 |
+| `relative_clauses.rs`  | Relative clauses                                          |
+| `appended_clauses.rs`  | Appended and rhetorical clauses                           |
+| `discourse_markers.rs` | Discourse markers and inversion                           |
+| `hedging.rs`           | Epistemic and evidential constructions                    |
+| `emphasis.rs`          | Clefts, inversion and emphasis                            |
+| `subjunctive.rs`       | Subjunctive constructions                                 |
+| `idioms.rs`            | Idiomatic constructions                                   |
+| `fixed_expressions.rs` | Fixed expressions                                         |
+| `phrasal_verbs.rs`     | Phrasal verbs                                             |
+| `collocations.rs`      | Common lexical combinations                               |
+| `corpus_ngrams.rs`     | N-gram sequences                                          |
+
+The catalogue is intentionally extensible.
+
+Adding a grammatical construction should not require changing the architecture of Lexi itself.
+
+---
+
+# Engine Architecture
 
 ```text
 crates/lexicon-grammaticae/
 ├── src/
-├── lib.rs                  # Library entry point
-├── main.rs                 # the `lg` shell: UI and audio-visual logic (feature "shell")
-├── validator_cli.rs        # terminal front-end for validation output (feature "shell")
-├── validator.rs            # Core validation logic with agreement checking
-├── lexicon/
-│   ├── mod.rs              # Lexicon struct, WordType enum, disambiguation, caching
-│   ├── common.rs           # Core words (pronouns, be-verbs, auxiliaries, determiners)
-│   ├── multi_def_speech.rs # 60+ ambiguous words with context-sensitive disambiguation
-│   ├── verbs/              # Verb subsystem (dynamic detection from ~2,550 bases)
-│   │   ├── irregular.rs    # Irregular verb paradigms
-│   │   ├── rules.rs        # Suffix-rule engine (ing/s/ed generation)
-│   │   └── sublexicon.rs   # ~1,000 base verbs (A–Z)
-│   ├── nouns/              # Noun subsystem (plurals, ~81,000 forms)
-│   │   ├── rules.rs        # Plural detection heuristics
-│   │   └── sublexicon/     # Abstract, animals, body, food, health, nature, objects,
-│   │                       # people, places, transport
-│   ├── adjectives/         # 22,800+ adjectives (age, color, emotion, quality, etc.)
-│   ├── adverbs/            # 2,150+ adverbs (manner, time, place, degree, frequency, etc.)
-│   ├── prepositions/       # 776 prepositions (simple, compound, spatial, temporal, etc.)
-│   ├── numbers/            # Cardinal, ordinal, fractional number forms
-│   ├── thesaurus/          # Authored dictionary/thesaurus dataset (15,000+ entries)
-│   │   ├── mod.rs          # Lookup, sense merging, synthesized-gloss fallback
-│   │   ├── adjectives/     # ≈4,700 adjective entries, split a.rs–z.rs
-│   │   ├── verbs/          # ≈5,200 verb entries, split a.rs–z.rs
-│   │   ├── nouns/          # ≈3,800 noun entries by category (animals, body, food,
-│   │   │                   # nature, places, occupations, technology, …)
-│   │   ├── adverbs/        # ≈1,300 adverb entries, split a.rs–z.rs
-│   │   └── concrete.rs     # Everyday-noun definitions that beat the field fallback
-│   └── semantics/          # Semantic analysis, coherence scoring, sentiment
-├── ml/                     # Quarantined Burn classifier (off by default; `ml` feature)
-│   ├── mod.rs              # Quarantine contract + module wiring
-│   ├── features.rs         # POS encoding: unigrams/bigrams + boundary + syntactic scalars
-│   ├── data.rs             # Labeled dataset from Validator verdicts (lexicon-drawn vocab)
-│   ├── model.rs            # Burn MLP definition
-│   ├── train.rs            # Training loop, save/load, predict + predict_proba
-│   └── model/grammar.postcard   # Trained weights (the module's only output)
-├── textgen/                # Quarantined Burn sentence generator (off by default; `ml`)
-│   ├── mod.rs              # Quarantine contract + POS-tag token vocabulary
-│   ├── corpus.rs           # POS-tag skeletons read from the pattern catalogue
-│   ├── model.rs            # Burn MLP (neural n-gram over POS tags)
-│   ├── train.rs            # Training loop, save/load, temperature sampling
-│   ├── realize.rs          # Fill a skeleton with lexicon words (agreement-aware)
-│   └── model/skeleton.postcard  # Trained weights (the module's only output)
-├── markdown/                # Quarantined Markdown reader (off by default; `markdown` feature)
-│   └── mod.rs              # Dependency-free .md → front matter + plain text + sentences
-├── patterns/
-│   ├── mod.rs              # Pattern coordinator (loads all modules, prints count)
-│   ├── [160+ pattern modules — see Pattern Coverage table above]
-│   └── errors/             # Error-detection patterns (agreement, article, perfect tense)
-├── decisions/              # Word selection logic for the generator
-│   ├── verb_selector.rs    # Agreement-aware verb selection
-│   ├── subject_selector.rs # Subject word selection
-│   └── determiner_selector.rs # Article selection (a/an/the)
-└── examples/
-    ├── generator.rs        # Random valid sentence generator (rule-based)
-    ├── prose_scan.rs       # Corpus diagnostic (`--features markdown`) — see `make corpus`
-    ├── ml_grammar.rs       # Trainer for the grammaticality classifier (`--features ml`)
-    ├── textgen.rs          # Trainer for the neural sentence generator (`--features ml`)
-    ├── markdown.rs         # Reads a Markdown file/corpus into the engine (`--features markdown`)
-    ├── diagnose_patterns.rs
-    └── probe_*.rs          # ~45 diagnostic probes — `make probes` lists them
-
-crates/lexicon-grammaticae/tests/quarantine.rs
-    Executable guardrails enforcing the ML quarantine ACROSS the workspace: the
-    engine owns `ml/` and `textgen/`, Lexi owns `convo/`, and the promise that
-    Burn never reaches a default build has to hold for both.
+│   ├── lib.rs
+│   ├── main.rs
+│   ├── validator.rs
+│   ├── validator_cli.rs
+│   │
+│   ├── lexicon/
+│   │   ├── mod.rs
+│   │   ├── common.rs
+│   │   ├── multi_def_speech.rs
+│   │   ├── verbs/
+│   │   ├── nouns/
+│   │   ├── adjectives/
+│   │   ├── adverbs/
+│   │   ├── prepositions/
+│   │   ├── numbers/
+│   │   ├── thesaurus/
+│   │   └── semantics/
+│   │
+│   ├── patterns/
+│   │   └── ...
+│   │
+│   ├── decisions/
+│   │   ├── verb_selector.rs
+│   │   ├── subject_selector.rs
+│   │   └── determiner_selector.rs
+│   │
+│   ├── ml/
+│   │   └── ...
+│   │
+│   └── markdown/
+│       └── ...
+│
+├── examples/
+│   ├── generator.rs
+│   ├── prose_scan.rs
+│   ├── markdown.rs
+│   ├── ml_grammar.rs
+│   ├── textgen.rs
+│   └── probe_*.rs
+│
+└── tests/
+    └── quarantine.rs
 ```
 
-The Lexi crate's trainer for the dialogue-act classifier lives at
-`crates/lexi/examples/convo.rs` (`--features ml`); its model code is
-`crates/lexi/src/convo/`.
+---
 
-### Key Components
+# Lexi Architecture
 
-- **`Lexicon`**: A `HashMap<String, Vec<WordType>>` mapping words to their possible parts of speech. Includes context-aware type resolution, a static word-type cache, and agreement checking via `match_slots`.
-- **`WordType`**: An enum of all grammatical categories (`NounSg`, `VerbPl`, `Auxiliary`, `Determiner`, `VerbBe`, `VerbBase`, etc.).
-- **`Pattern`**: A named sequence of required/optional `Slot`s with priority and purpose (`Sentence`, `Question`, `Negative`, `Fragment`, `ValidFragment`, `EchoQuestion`).
-- **`PatternPurpose`**: Guides which pattern pool the validator searches first, enabling the validator to distinguish questions from declarations from fragments without re-matching everything.
-- **Dynamic Detection**: `verbs/rules.rs` and `nouns/rules.rs` use suffix stripping and rule-based heuristics to identify derived forms without explicit dictionary entries.
-- **Disambiguation**: `multi_def_speech.rs` provides context-sensitive type selection for ambiguous words, with eight cascading rules (auxiliary preference, determiner-noun, pre-nominal adjective, before-noun detection, after-preposition, after-"to" infinitive, adverb guard, default).
+```text
+crates/lexi/
+├── src/
+│   ├── lib.rs
+│   ├── main.rs
+│   │
+│   ├── memory/
+│   │   └── persistent memory
+│   │
+│   ├── concepts/
+│   │   └── concept graph
+│   │
+│   ├── reasoning/
+│   │   └── derivation-aware reasoning
+│   │
+│   ├── planning/
+│   │   └── goal and step structures
+│   │
+│   ├── science/
+│   │   └── scientific knowledge
+│   │
+│   ├── ethics/
+│   │   └── conduct layer
+│   │
+│   ├── answer/
+│   │   └── response and conversational logic
+│   │
+│   └── convo/
+│       └── optional neural dialogue components
+│
+├── examples/
+└── tests/
+```
+
+The exact internal layout may evolve, but the architectural boundary remains:
+
+**Lexi is the agent. Lexicon Grammaticae is the language foundation. Enkyklios is the knowledge library.**
 
 ---
 
-## Dependencies
+# Dependencies
 
-Versions are declared once, in the workspace root's `[workspace.dependencies]`,
-so the two crates cannot drift apart.
+The project intentionally keeps the deterministic engine substantially lighter than the complete agent.
 
-**Engine** (`lexicon_grammaticae`) — deliberately light. No audio, no terminal
-line-editing, nothing conversational:
+Typical engine responsibilities include:
 
-| Crate | Purpose |
-| :--- | :--- |
-| [`colored`](https://crates.io/crates/colored) | Terminal text coloring for syntax highlighting and status indicators. |
-| [`once_cell`](https://crates.io/crates/once_cell) | Lazy static initialization for caches and constant data. |
-| [`rand`](https://crates.io/crates/rand) | Random number generation for the sentence generator. |
-| [`chrono`](https://crates.io/crates/chrono) | Timestamps for validation logging. |
-| `cfg-if` | Conditional compilation macros for cross-platform compatibility. |
-| [`burn`](https://crates.io/crates/burn) *(optional, `ml`)* | Deep-learning framework for the quarantined grammaticality and sentence-generation models. Never compiled unless `--features ml` is passed. |
-| [`postcard`](https://crates.io/crates/postcard) *(optional, `ml`)* | Weight serialization for those models. |
+| Dependency  | Purpose                                 |
+| :---------- | :-------------------------------------- |
+| `once_cell` | Lazy/static data                        |
+| `rand`      | Random generation                       |
+| `chrono`    | Timestamps                              |
+| `colored`   | Terminal presentation                   |
+| `cfg-if`    | Conditional compilation                 |
+| `burn`      | Optional experimental neural components |
+| `postcard`  | Optional model serialization            |
 
-**Agent** (`lexi`) — everything above, via the engine, plus:
+Lexi adds dependencies for capabilities such as:
 
-| Crate | Purpose |
-| :--- | :--- |
-| [`rodio`](https://crates.io/crates/rodio) | Audio playback for beep sounds on validation results. **Needs ALSA headers at build time** — see Prerequisites. |
-| [`rustyline`](https://crates.io/crates/rustyline) | Line editing and history in the REPL. |
-| [`messagio`](https://codeberg.org/VulpesPhantasma/messagio) | Enhanced messaging and audio-visual effects (pulsing, spinners, sound). |
-| [`burn`](https://crates.io/crates/burn) *(optional, `ml`)* | The quarantined dialogue-act model. |
+* terminal interaction,
+* audio,
+* persistent state,
+* messaging,
+* and optional neural inference.
 
----
-
-## Development
-
-`make help` lists everything. The targets worth knowing:
-
-| Command | What it does |
-| :--- | :--- |
-| `make test` | The gate: full suite, both crates, release. |
-| `make test-fast` | Everything *except* the ~6-minute pattern ratchet — the inner loop. |
-| `make ratchet` | Just the invariants (see below). |
-| `make corpus` | Corpus reject measurement over `history_files/`. |
-| `make corpus-drift` | Standing lexicon↔thesaurus POS-drift detectors. Run first in any vocabulary session. |
-| `make probes` | Lists the ~50 diagnostic probes in both crates. |
-| `make engine-only` | Builds the engine as a pure library — proves it needs no front-end. |
-| `make hooks` | Installs the pre-commit hook (fast gates only). |
-| `make docker` / `make docker-test` | Build and test in a known-good image. |
-| `make lint` / `make fmt-check` | Advisory reports — deliberately **not** gates. |
-
-### The invariants
-
-Three tests carry this project's real guarantees, and they are worth
-understanding before changing engine behaviour:
-
-- **`generated_corpus::every_pattern_has_a_validating_instance`** — a *ratchet at
-  zero*. It instantiates every one of the ~127k patterns and validates it; any
-  failure is a regression. It catches false **rejects** only.
-- **`negative_corpus`** — the other side. `MUST_REJECT` is a precision ratchet at
-  zero, `MUST_ACCEPT` is its recall counterweight, and `KNOWN_OVER_ACCEPTED` is a
-  quarantine of open precision bugs that can only ever *shrink*: fix one and the
-  test fails until you promote it.
-- **`quarantine`** — enforces the ML contract across the workspace. The
-  quarantined Burn models are sealed, read-only observers that may never link
-  into a default build.
-
-### House style
-
-**Probe first.** Write a throwaway `probe_*.rs`, measure the real failure, then
-fix — guessing at causes costs more than the probe does. Pair every probe case
-with a control that isolates the one variable you are testing; several "obvious"
-bugs here have turned out to be a different bug wearing a hat.
-
-Better still, write a **property** probe: apply a transformation that provably
-cannot change the tags (wrapping a word in quotes the tokenizer strips, say),
-and report any pair whose tags agree but whose verdict does not. Every such
-report is a bug by construction, with the control built into the pairing.
-`crates/lexicon-grammaticae/examples/probe_invariance.rs` is the worked example.
-
-Lint and formatting are advisory on purpose: ~61 build warnings predate the
-tooling (mostly dead code and unused imports) and the tree sits ~6k hunks from
-default rustfmt style. Gating on either *today* would paint CI red for reasons
-unrelated to the change under review, which teaches people to ignore it. The
-warning gate is worth switching on once those 61 are cleared.
+Lexicon Enkyklios remains an independent library with its own dependency boundary.
 
 ---
 
-## Contributing
+# Building
 
-Contributions are welcome. Areas for improvement:
+## Prerequisites
 
-- **New Patterns**: Register new patterns in `init_patterns()` and they are picked up automatically by the shell, the chat REPL, and the generator.
-- **Disambiguation Rules**: Extend `lexicon/multi_def_speech.rs` or `resolve_with_context` in `lexicon/mod.rs` for finer-grained context handling.
-- **Performance**: Swap the `HashMap` for `ahash` or `fxhash` for faster word lookups.
-- **Serialization**: Add `serde` support to serialize the compiled lexicon and reduce startup time.
-- **Test Coverage**: Add unit tests for edge cases in verb/noun suffix detection, pattern matching, and agreement checking.
+* Rust 1.85 or newer
+* Edition 2024
+* ALSA development headers when building the audio-enabled front ends on Linux
+* `espeak` for voice output when using the voice functionality
 
-Before you start: `make hooks` installs the pre-commit gate, and `make help`
-lists every entry point. Before you push: `make test`.
+On Debian/Ubuntu:
 
-Two rules that are easy to get wrong and expensive to debug:
+```bash
+sudo apt-get install libasound2-dev pkg-config
+sudo apt-get install espeak
+```
 
-- **Always `--release`.** A debug build loads a 100k-word lexicon and
-  instantiates ~127k patterns per test binary. Every Makefile target and cargo
-  alias already handles this.
-- **Test tagger changes by asserting TAGS, not `is_valid`.** Most sentences
-  validate under either tagging, so an `is_valid`-only test passes with your
-  change stubbed out and tests nothing. Verify a new test *fails* when you stash
-  the fix.
-
-Please open an issue or submit a pull request on Codeberg.
+Optional higher-quality voice packages can be installed separately.
 
 ---
 
-## License
+## Installation
 
-This project is licensed under the **GNU General Public License v3.0** — see [gnu_license.md](gnu_license.md) for details.
+Clone the repository and enter the workspace:
 
-You are free to use, modify, and distribute this software commercially, provided that derivative works are also licensed under GPLv3 and all source changes are disclosed.
+```bash
+git clone <repository>
+cd lexicon_grammaticae
+```
+
+Build the grammar engine:
+
+```bash
+make lg
+```
+
+Run Lexi:
+
+```bash
+make lexi
+```
+
+Run the test suite:
+
+```bash
+make test
+```
+
+Display available Make targets:
+
+```bash
+make help
+```
+
+Cargo aliases are also available where configured:
+
+```bash
+cargo lg
+cargo lexi
+cargo t
+```
 
 ---
 
-## Acknowledgements
+# Development
 
-- Built with Rust and its amazing ecosystem.
-- Inspired by traditional grammar checkers (e.g., LanguageTool) and modern NLP techniques.
-- Audio effects powered by the `rodio` crate.
-- Terminal effects powered by the `colored` and `messagio` crates.
-- Voice output powered by `espeak`.
+The project uses release builds for normal testing because the grammar engine loads a large lexicon and a very large pattern catalogue.
+
+```bash
+make test
+```
+
+is therefore preferred over an unqualified debug test run.
+
+Useful targets include:
+
+| Command            | Purpose                        |
+| :----------------- | :----------------------------- |
+| `make test`        | Full release test suite        |
+| `make test-fast`   | Faster development test suite  |
+| `make ratchet`     | Grammar invariants             |
+| `make corpus`      | Corpus diagnostics             |
+| `make probes`      | Diagnostic probes              |
+| `make engine-only` | Build the engine independently |
+| `make hooks`       | Install pre-commit gates       |
+| `make docker`      | Build reproducible environment |
+| `make docker-test` | Test in the container          |
+| `make lint`        | Advisory linting               |
+| `make fmt-check`   | Advisory formatting check      |
+
+---
+
+# Testing Philosophy
+
+Lexicon Grammaticae treats grammar correctness as an engineering problem.
+
+The project uses several kinds of tests.
+
+### Generated-pattern invariant
+
+Every registered grammatical pattern should have at least one validating instance.
+
+This acts as a regression ratchet against false rejects.
+
+### Negative corpus
+
+Known-invalid sentences are used to detect false accepts.
+
+The project distinguishes between:
+
+```text
+must reject
+must accept
+known over-accept
+```
+
+so known precision problems cannot silently become permanent behavior.
+
+### Tagger tests
+
+Changes to contextual word disambiguation should test the actual tags produced by the resolver.
+
+A sentence can remain valid under two different interpretations, meaning that testing only:
+
+```rust
+assert!(validator.is_valid(sentence));
+```
+
+may fail to detect a broken tagger.
+
+Tests should therefore verify the intermediate representation when the purpose of the test is tagging.
+
+### Probe-driven development
+
+When investigating a grammar problem, create a small diagnostic probe first.
+
+A good probe isolates one variable and compares it against a control case.
+
+Property-style probes are particularly useful for finding invariance violations.
+
+---
+
+# Design Principles
+
+The project follows several principles.
+
+## 1. Deterministic systems should remain deterministic
+
+If a task can be handled reliably by a grammar rule, parser, calculator, lookup, or formal knowledge query, it should not require probabilistic generation.
+
+## 2. Neural components should be replaceable
+
+Lexi should not depend on the internal architecture of a particular language model.
+
+A model can be changed without replacing the grammar engine, memory system, or knowledge system.
+
+## 3. Knowledge should be inspectable
+
+Facts should not have to exist only as latent neural weights.
+
+Enkyklios provides explicit, human-editable structured knowledge.
+
+## 4. Knowledge should be modular
+
+A user should not have to load every subject into every installation.
+
+Knowledge packs can be loaded on demand.
+
+## 5. Memory should be independent of the model
+
+Conversation history and learned information should not disappear merely because the language model changes.
+
+## 6. Explainability matters
+
+Whenever practical, Lexi should be able to show how it reached a conclusion.
+
+## 7. The smallest adequate component should do the job
+
+A deterministic lookup should not become an LM inference.
+
+A Prolog query should not become a generated answer.
+
+A grammar validation should not become a probability score.
+
+A neural model should be used where neural modeling actually provides value.
+
+---
+
+# Current Scope
+
+Lexicon Grammaticae is currently strongest as a **structured English grammar and lexical system**.
+
+It is not intended to claim perfect coverage of English.
+
+English contains enormous numbers of:
+
+* idiomatic expressions,
+* dialectal constructions,
+* specialized terminology,
+* discourse phenomena,
+* semantic ambiguities,
+* pragmatic interpretations,
+* and unusual grammatical edge cases.
+
+The pattern catalogue is therefore expected to grow.
+
+The important property is that new behavior can be added without replacing the underlying architecture.
+
+---
+
+# Roadmap
+
+The broader Lexi architecture is moving toward a layered local AI system:
+
+```text
+                    Lexi
+                     │
+        ┌────────────┼────────────┐
+        │            │            │
+     Grammar      Knowledge     Memory
+        │            │            │
+        ▼            ▼            ▼
+   Lexicon       Enkyklios     Postcard
+ Grammaticae        │
+                    ▼
+                 Prolog
+        │
+        └──────────────┐
+                       ▼
+                 Reasoning
+                       │
+                       ▼
+                  Planning
+                       │
+                       ▼
+                Response layer
+                       │
+                       ▼
+                Optional LM
+```
+
+Future work includes:
+
+* continued grammar coverage,
+* expanded lexical semantics,
+* additional Enkyklios knowledge packs,
+* improved knowledge-pack discovery and loading,
+* stronger reasoning and planning,
+* improved memory,
+* compact language-model integration,
+* an original Lexi language model,
+* ONNX-based inference,
+* and efficient local/edge deployment.
+
+The long-term goal is not simply to make a larger chatbot.
+
+It is to build a **modular language-and-reasoning system in which a relatively small neural model is surrounded by deterministic software that gives it capabilities it would otherwise have to learn internally**.
+
+---
+
+# Contributing
+
+Contributions are welcome.
+
+Useful areas include:
+
+* new grammatical patterns,
+* better contextual disambiguation,
+* lexical expansion,
+* semantic relationships,
+* grammar tests,
+* generator improvements,
+* performance improvements,
+* reasoning components,
+* Enkyklios knowledge packs,
+* documentation,
+* and platform support.
+
+Before making a grammar change:
+
+```bash
+make hooks
+```
+
+Before pushing:
+
+```bash
+make test
+```
+
+When investigating a grammar failure, prefer a diagnostic probe over guessing.
+
+---
+
+# License
+
+Lexicon Grammaticae is licensed under the **GNU General Public License v3.0**.
+
+See `gnu_license.md` for the complete license text.
+
+Derivative works must comply with the terms of GPLv3.
+
+---
+
+# Acknowledgements
+
+Lexicon Grammaticae is built with Rust and the broader Rust ecosystem.
+
+The project draws inspiration from traditional grammar checkers, computational linguistics, formal language systems, symbolic reasoning, and modern neural language modeling.
+
+The architecture intentionally combines these approaches rather than treating them as mutually exclusive:
+
+```text
+symbolic language processing
+          +
+formal knowledge
+          +
+deterministic reasoning
+          +
+persistent memory
+          +
+neural language modeling
+```
+
+The result is intended to be a language system where each component has a defined responsibility and where no single component has to pretend to be the entire intelligence.

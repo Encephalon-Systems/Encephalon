@@ -1,6 +1,6 @@
 # lexi_bert — the language-model experiment harness.
 [package]
-name = "lexi_bert"
+name = "lexi_llm"
 description = "Experiment harness: a language model against the Lexicon Grammaticae engine, and vice versa."
 version = "0.3.0"
 edition = "2024"
@@ -9,7 +9,7 @@ repository = "https://codeberg.org/VulpesPhantasma/lexicon_grammaticae"
 publish = false
 
 [lib]
-name = "lexi_bert"
+name = "lexi_llm"
 path = "src/lib.rs"
 
 [dependencies]
@@ -33,7 +33,7 @@ postcard.workspace = true
 serde = { workspace = true, features = ["derive"] }
 
 [[bin]]
-name = "lexi_bert"
+name = "lexi_llm"
 path = "src/main.rs"
 
 [dependencies.llama-cpp-2]
