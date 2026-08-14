@@ -9,7 +9,7 @@ mod knowledge;
 mod prolog;
 
 pub use error::{Error, Result};
-pub use knowledge::{KnowledgeBase, PredicateSignature};
+pub use knowledge::{holds_knowledge_pack, KnowledgeBase, PredicateSignature};
 pub use prolog::{term_to_display, PrologEngine};
 pub use scryer_prolog::{LeafAnswer, Term};
 

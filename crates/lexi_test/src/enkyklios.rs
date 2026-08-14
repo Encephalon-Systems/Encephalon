@@ -2,7 +2,7 @@
 //!
 //! This module deliberately knows nothing about zoology, chemistry, history,
 //! or any other knowledge pack. Enkyklios owns discovery and Prolog loading;
-//! Lexi Bert only asks the resulting knowledge base questions.
+//! Lexi Test only asks the resulting knowledge base questions.
 
 pub use lexicon_enkyklios::{KnowledgeBase, PredicateSignature};
 use lexicon_enkyklios::term_to_display;
@@ -49,18 +49,46 @@ pub fn discover_knowledge_dir() -> Option<std::path::PathBuf> {
     }
 
     for base in bases {
-        for candidate in [base.join("knowledge"), base.join("crates").join("knowledge")] {
-            if candidate.is_dir() && has_entrypoint(&candidate) {
-                return Some(candidate);
-            }
+        if let Some(found) = knowledge_dir_under(&base) {
+            return Some(found);
         }
     }
 
     None
 }
 
+/// Look for a knowledge root at `base`, then inside any workspace member.
+///
+/// The sibling-crate sweep is what makes an unaided run work: the pack ships
+/// inside the `lexicon_enkyklios` crate, so `<repo>/knowledge` — the only place
+/// the old code looked — does not and never did exist. The sweep is a glob over
+/// `crates/*/knowledge` rather than a hard-coded crate name, so moving the pack
+/// to another member needs no change here.
+fn knowledge_dir_under(base: &std::path::Path) -> Option<std::path::PathBuf> {
+    let direct = base.join("knowledge");
+    if has_entrypoint(&direct) {
+        return Some(direct);
+    }
+
+    let members = base.join("crates");
+    let mut found: Vec<std::path::PathBuf> = std::fs::read_dir(&members)
+        .ok()?
+        .filter_map(|entry| {
+            let candidate = entry.ok()?.path().join("knowledge");
+            has_entrypoint(&candidate).then_some(candidate)
+        })
+        .collect();
+    // read_dir order is not defined; a discovery that varies run to run would
+    // make "which pack answered" unreproducible.
+    found.sort();
+    found.into_iter().next()
+}
+
+/// Delegated to Enkyklios so the definition of "an entrypoint" lives in one
+/// place. Testing for `main.pl` here separately is what broke discovery when
+/// the pack gained a `zoology/` subdirectory.
 fn has_entrypoint(dir: &std::path::Path) -> bool {
-    dir.join("main.pl").is_file() || dir.join("load.pl").is_file()
+    lexicon_enkyklios::holds_knowledge_pack(dir)
 }
 
 /// Query Enkyklios using a raw Prolog query.
@@ -90,6 +118,7 @@ pub fn query(kb: &mut KnowledgeBase, prolog: &str) -> Option<String> {
 pub fn consult_query(kb: &mut KnowledgeBase, prolog: &str) -> Option<Consulted> {
     query(kb, prolog).map(|answer| Consulted {
         kind: Kind::LookedUp,
+        source: crate::tools::Source::Knowledge,
         answer: format!("Enkyklios: {answer}"),
     })
 }
@@ -105,5 +134,36 @@ mod tests {
             let kb = engine(&root).expect("knowledge directory should load");
             assert!(!kb.predicates().is_empty());
         }
+    }
+
+    /// Loading is not extracting. This asks for a FACT and checks the value,
+    /// because a knowledge base that loads 399 predicates and answers nothing
+    /// passes every test above while being useless.
+    #[test]
+    fn a_fact_can_actually_be_pulled_out() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../lexicon_enkyklios/knowledge");
+        if !root.is_dir() {
+            return;
+        }
+        let mut kb = engine(&root).expect("knowledge directory should load");
+        let answer = query(&mut kb, "weight_kg(lion, W).").expect("lion should have a weight");
+        assert_eq!(answer, "W=190");
+    }
+
+    /// Discovery must work with nothing configured — an unaided `lexi_test`
+    /// run printed "Enkyklios: unavailable" because the only paths searched
+    /// were `<base>/knowledge`, and the pack ships inside a sibling crate.
+    #[test]
+    fn the_knowledge_pack_is_found_without_being_told_where_it_is() {
+        if std::env::var_os("LEXI_ENKYKLIOS").is_some() {
+            return; // the override is authoritative; it is not what this tests
+        }
+        let found = discover_knowledge_dir();
+        assert!(
+            found.is_some(),
+            "the pack ships in-tree, so an unaided run must find it"
+        );
+        assert!(lexicon_enkyklios::holds_knowledge_pack(&found.unwrap()));
     }
 }

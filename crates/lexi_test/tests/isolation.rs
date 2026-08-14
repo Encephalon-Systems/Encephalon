@@ -1,8 +1,8 @@
 // The crate boundary that makes this experiment legitimate.
 //
-// The engine's ML quarantine keeps Burn out of every default build. lexi_bert
+// The engine's ML quarantine keeps Burn out of every default build. lexi_test
 // depends on Burn unconditionally, which is only safe because NOTHING depends
-// on lexi_bert: the edge runs lexi_bert -> {engine, lexi} and never back. If
+// on lexi_test: the edge runs lexi_test -> {engine, lexi} and never back. If
 // that reverses, Burn re-enters the engine's build through the side door and
 // the quarantine is over.
 //
@@ -25,12 +25,12 @@ fn manifest(krate: &str) -> String {
 }
 
 #[test]
-fn nothing_depends_on_lexi_bert() {
+fn nothing_depends_on_lexi_test() {
     for krate in ["lexicon-grammaticae", "lexi"] {
         let toml = manifest(krate);
         assert!(
-            !toml.contains("lexi_bert"),
-            "{krate} names lexi_bert — the dependency edge must run lexi_bert -> {{engine, lexi}}, \
+            !toml.contains("lexi_test"),
+            "{krate} names lexi_test — the dependency edge must run lexi_test -> {{engine, lexi}}, \
              never back, or Burn re-enters a default build"
         );
     }
@@ -38,7 +38,7 @@ fn nothing_depends_on_lexi_bert() {
 
 #[test]
 fn the_engine_still_keeps_burn_optional() {
-    // lexi_bert taking Burn unconditionally must not have tempted anyone into
+    // lexi_test taking Burn unconditionally must not have tempted anyone into
     // relaxing it where it matters.
     let toml = manifest("lexicon-grammaticae");
     let burn = toml
@@ -52,11 +52,11 @@ fn the_engine_still_keeps_burn_optional() {
 }
 
 #[test]
-fn lexi_bert_persists_in_postcard() {
+fn lexi_test_persists_in_postcard() {
     // The format is a deliberate choice, matching the engine's model recorders
     // rather than introducing a second serialization for the same job.
-    let toml = manifest("lexi_bert");
-    assert!(toml.contains("postcard"), "lexi_bert stores its runs as Postcard");
+    let toml = manifest("lexi_test");
+    assert!(toml.contains("postcard"), "lexi_test stores its runs as Postcard");
 }
 
 /// The GPU backend is a heavier quarantine than Burn's.
@@ -67,7 +67,7 @@ fn lexi_bert_persists_in_postcard() {
 /// that, and the two library crates must never require it at all. Same shape
 /// as the Burn rule above, enforced the same way: read the manifests.
 #[test]
-fn the_gpu_backend_is_optional_and_confined_to_lexi_bert() {
+fn the_gpu_backend_is_optional_and_confined_to_lexi_test() {
     for krate in ["lexicon-grammaticae", "lexi"] {
         assert!(
             !manifest(krate).contains("llama-cpp-2"),
@@ -76,17 +76,17 @@ fn the_gpu_backend_is_optional_and_confined_to_lexi_bert() {
         );
     }
 
-    let toml = manifest("lexi_bert");
+    let toml = manifest("lexi_test");
     let section = toml
         .split("[dependencies.llama-cpp-2]")
         .nth(1)
-        .expect("lexi_bert should declare llama-cpp-2 as its GPU backend");
+        .expect("lexi_test should declare llama-cpp-2 as its GPU backend");
     // Stop at the next section header, so `optional` cannot be borrowed from
     // a later dependency's block.
     let block = section.split("\n[").next().unwrap_or_default();
     assert!(
         block.contains("optional = true"),
-        "llama-cpp-2 must be optional — a plain `cargo build -p lexi_bert` has \
+        "llama-cpp-2 must be optional — a plain `cargo build -p lexi_test` has \
          to work on a machine with no Vulkan SDK"
     );
 

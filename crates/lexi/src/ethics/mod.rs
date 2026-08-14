@@ -203,15 +203,6 @@ pub(crate) fn is_person_pronoun(word: &str) -> bool {
     )
 }
 
-/// Check if a token is a possessive pronoun/determiner that indicates personhood.
-pub(crate) fn is_possessive_referring_to_person(word: &str) -> bool {
-    let w = word.to_lowercase();
-    matches!(
-        w.as_str(),
-        "his" | "her" | "hers" | "their" | "theirs" | "our" | "ours" | "my" | "mine"
-    )
-}
-
 /// The kind of ethical issue a finding reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Concern {

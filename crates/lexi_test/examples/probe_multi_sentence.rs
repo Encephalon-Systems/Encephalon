@@ -1,7 +1,7 @@
 //! Can a turn be split into sentences before the engine judges it?
 //!
 //! CLAUDE.md records the reject that motivates this: typing
-//! "I am interested. Where does my name originate?" at lexi_bert validates the
+//! "I am interested. Where does my name originate?" at lexi_test validates the
 //! WHOLE string as one sentence and rejects it. Arguably correct — it is not
 //! one sentence — but it makes the REPL punish ordinary typing, and it poisons
 //! the agreement tally, because a turn the engine must always reject is a data
@@ -19,12 +19,12 @@
 //! where a full stop is not a terminator. Each is paired with a control that
 //! differs only in the abbreviation.
 //!
-//! `cargo run --release -p lexi_bert --example probe_multi_sentence`
+//! `cargo run --release -p lexi_test --example probe_multi_sentence`
 
 use lexicon_grammaticae::{utils::split_sentences, Validator};
 
 fn main() {
-    let lexicon = lexi_bert::engine();
+    let lexicon = lexi_test::engine();
     let validator = Validator::new(&lexicon);
 
     // (input, how many sentences it really contains)

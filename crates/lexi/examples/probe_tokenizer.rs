@@ -11,7 +11,7 @@ fn main() {
         Ok(t) => t,
         Err(e) => {
             eprintln!("no tokenizer at {path}: {e}");
-            eprintln!("generate one: cargo run -p lexi_bert --example to_ron -- <tokenizer.json> <out.ron>");
+            eprintln!("generate one: cargo run -p lexi_test --example to_ron -- <tokenizer.json> <out.ron>");
             return;
         }
     };

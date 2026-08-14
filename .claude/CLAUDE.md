@@ -13,6 +13,15 @@ Layout (Cargo workspace, split 2026-07-31):
     crates/lexi/                  AGENT. memory, concepts, reasoning, planning,
                                   science, ethics, answer, convo/ + the `lexi`
                                   chatbot binary.
+    crates/lexi_test/             HARNESS. A language model measured against the
+                                  engine and vice versa, the engine as a TOOL,
+                                  and the Enkyklios bridge. Burn lives here as a
+                                  PLAIN dependency; nothing depends on this
+                                  crate, which is what keeps that safe.
+                                  (Renamed from lexi_bert 2026-08-14.)
+    crates/lexicon_enkyklios/     KNOWLEDGE. Scryer Prolog embedded in-process
+                                  plus the `.pl` packs under knowledge/. Depends
+                                  on nothing in-repo; lexi_test consumes it.
 
 ONE BINARY PER CRATE, each its own crate's front-end: `lg` is the grammar shell,
 `lexi` is the chatbot (promoted from examples/lexi_chat.rs — the shipped binary
@@ -241,13 +250,13 @@ Probes: `examples/probe_reason.rs` (verdict battery),
 `examples/probe_pred_nominal.rs` (sense tier + its controls),
 `examples/probe_pred_nominal_corpus.rs` (precision sweep over real prose).
 
-## crates/lexi_bert — the model experiment
+## crates/lexi_test — the model experiment
 
 A THIRD crate, measuring a language model against the engine and vice versa.
 Burn is a PLAIN dependency there, not an optional one, and that is safe for
-exactly one reason: **nothing depends on lexi_bert**. The edge runs
-`lexi_bert -> {engine, lexi}` and never back, so Burn cannot re-enter a default
-build through the side door. `crates/lexi_bert/tests/isolation.rs` enforces it
+exactly one reason: **nothing depends on lexi_test**. The edge runs
+`lexi_test -> {engine, lexi}` and never back, so Burn cannot re-enter a default
+build through the side door. `crates/lexi_test/tests/isolation.rs` enforces it
 by reading the manifests, and `cargo tree -p lexicon_grammaticae
 --no-default-features` still shows zero Burn.
 
@@ -269,7 +278,7 @@ model recorders rather than adding a second format.
 **Gotcha that cost a debugging round:** `ml::MODEL_PATH` is anchored to
 `CARGO_MANIFEST_DIR`, which under a `#[path]` include expands to the CONSUMING
 crate. Correct for the engine's own trainers, wrong for a foreign consumer —
-lexi_bert must build the path to the engine crate itself, or it silently finds
+lexi_test must build the path to the engine crate itself, or it silently finds
 no weights and falls back to the stub.
 
 ### The engine as a TOOL (src/tools.rs)
@@ -390,7 +399,7 @@ Raising the ratchet's budget for either would have been the wrong trade.
 
 ### A TURN is not a SENTENCE
 
-The REPL now splits every turn with `lexi_bert::split_turn` before the engine
+The REPL now splits every turn with `lexi_test::split_turn` before the engine
 sees it, so "I am interested. Where does my name originate?" is two verdicts
 rather than one guaranteed reject. Four things about it:
 
@@ -431,11 +440,93 @@ module is never compiled for a `#[path]` include, which is what lets it reach
 `crate::utils` at all. Add an abbreviation to one list and that test names the
 other. This is also why the corpus figures did NOT move: prose_scan reads
 through the markdown path, which already handled abbreviations, so the fix
-landed on the shell's and lexi_bert's segmentation, not the corpus's.
+landed on the shell's and lexi_test's segmentation, not the corpus's.
 
 Note that `lg` (the grammar shell) has split multi-sentence input all along —
 `validator_cli::validate_input` calls `split_sentences` and prints a per-sentence
-verdict. lexi_bert was the odd one out.
+verdict. lexi_test was the odd one out.
+
+## crates/lexicon_enkyklios — Prolog knowledge, PULLED not injected
+
+A FOURTH crate: Scryer Prolog embedded in-process (`Machine`, not a subprocess,
+not stdout scraping), holding a zoology pack of ~399 predicates under
+`knowledge/zoology/`. `crates/lexi_test/src/enkyklios.rs` is the bridge and
+`tools::consult_dynamic_kb` compiles a question into a query.
+
+**The architecture is PULL, and it must stay that way.** The knowledge base is
+never dumped into the prompt. A turn asks one narrow question and only the
+matched fact reaches the model — one line, capped at 240 chars, via
+`Consulted::as_prompt_block`. The 399 predicate signatures stay in-process. This
+is the same `LookedUp` grounding path as the dictionary, not a routing decision.
+
+**No domain word is compiled into Rust.** Enkyklios discovers the pack's
+entrypoint; the bridge matches question words against the predicate names the
+pack REPORTS. Adding a chemistry pack beside zoology needs no Rust change. Keep
+it that way — a hard-coded predicate table is the thing this design exists to
+avoid.
+
+Four defects sat between "wired" and "answers a question", and the shape is
+worth remembering: **the plumbing was fine and had never been asked for a
+fact.** `examples/probe_enkyklios.rs` is the battery — discovery, then nine
+question/answer rows.
+
+- **`CwdGuard` moved the process before paths were resolved.** Scryer's
+  `use_module/1` is CWD-relative, so loading chdirs into the pack — but
+  `find_entrypoint` then ran with a RELATIVE dir that now resolved against the
+  pack. Same directory: absolute loaded 399 predicates, relative reported "no
+  entrypoint". `from_directory` canonicalizes first.
+- **The pack root stopped loading when entrypoints moved into `zoology/`.**
+  Nothing followed the restructure, and `lexi_test`'s own test went red on main.
+  `find_packs` now treats a root holding no entrypoint as a CONTAINER and looks
+  one level down — deliberately one, since descending arbitrarily would start
+  executing unrelated Prolog that merely sits under the root.
+- **Discovery only searched `<base>/knowledge`,** but the pack ships inside a
+  sibling crate, so an unaided run always printed "Enkyklios: unavailable". It
+  now sweeps `crates/*/knowledge` (a glob, not a crate name) and tests each with
+  `lexicon_enkyklios::holds_knowledge_pack`, so "what is an entrypoint" is
+  defined ONCE. Keeping a private copy of that rule is what let discovery drift
+  out of sync with the pack in the first place.
+- **Predicate choice took the first ALPHABETICAL match.** "How much does a lion
+  weigh" answered `birth_weight_kg = 1.5` instead of `weight_kg = 190`, and
+  conservation status returned the AUTHORITY (IUCN) rather than the status (EN).
+  `relation_score` ranks instead, preferring the unqualified predicate.
+
+**A wrong fact is worse than no fact here, and the reason is structural:** a
+`LookedUp` answer is presented to the model as true, so it displaces doubt
+rather than inviting it. Two bugs of exactly that shape were found and both are
+pinned:
+
+- **Never match a relation on a bare SUBSTRING.** A `contains` band answered
+  "what does a lion eat" with `threats = habitat_loss` — because "thr-EAT-s"
+  contains "eat". The band is gone; silence is the correct answer there.
+- **Subject matching is part-wise for the same reason,** or `lion` pulls facts
+  about `dandelion` (`names_the_same_thing`).
+
+**The pack keys facts on species; questions name genera.** `elephant` and
+`python` are not atoms — `african_elephant` and `ball_python` are.
+`resolve_subject` handles this with a SECOND pull (ask Prolog which subjects the
+predicate holds of) rather than a Rust synonym table needing an edit per
+species. The answer names the RESOLVED subject ("african elephant:
+lifespan_years = 70"), because a fact whose subject was silently swapped is one
+the reader cannot check.
+
+**The engine's own thesaurus rephrases a relation, but only as a FALLBACK.**
+"How fast is a cheetah" has to reach `speed_kmh`, and `fast` is a synonym of
+`speedy`. Tried second, never first: a synonym is weaker evidence than the word
+actually asked, and `lookup` merges senses, so "fast" also drags in the fasting
+verb. Capped at `MAX_SYNONYMS`.
+
+Battery currently 8/9. The miss is "what does a lion eat": the thesaurus has no
+edge from `eat` to `diet`, so `diet_type`/`diet_item` are unreachable. That is a
+KNOWLEDGE-GRAPH gap, not a bridge bug — and matching on the definition text
+("the food and drink habitually consumed") was rejected as the fix, because a
+definition-text matcher fires on common words and buys back exactly the wrong
+facts the substring band was removed for.
+
+Gotcha: `KnowledgeBase` is `!Send`/`!Sync` (Scryer's `Machine` holds thread-
+unsafe state) — one owning thread or a channel, never `Arc<Mutex<_>>`. And
+`from_directory` moves the PROCESS working directory, so no other thread may do
+relative-path I/O while it loads.
 
 ## A bold LABEL lead-in is two texts (markdown/mod.rs)
 
@@ -649,7 +740,7 @@ about the resolver — it is evidence about the input. See the next section.
 
 ### Found by talking to it (open)
 
-Real lexi_bert sessions surface engine false rejects that no synthetic battery
+Real lexi_test sessions surface engine false rejects that no synthetic battery
 produced. Both of the shapes recorded here are now FIXED: multi-sentence input
 by the turn splitter above, and `Do you know what my name is?` by the
 embedded-wh wave below. Add the next one here when a session finds it — this
@@ -657,7 +748,7 @@ list has been the most productive source of real bugs in the project.
 
 ## The embedded-wh wave (patterns/embedded_wh_crossed.rs)
 
-+144 patterns, and the wave that closed the lexi_bert reject above. Four things
++144 patterns, and the wave that closed the lexi_test reject above. Four things
 worth keeping:
 
 - **The bug was the DIAGONAL of a product.** `embedded_questions.rs` and
@@ -803,7 +894,7 @@ in the workspace run.
 
 A HuggingFace tokenizer's DATA in RON, so the agent tokenizes without the
 `tokenizers` crate — `cargo tree -p lexi` must keep showing ZERO ML deps.
-`lexi_bert` converts (`--example to_ron`), lexi reads.
+`lexi_test` converts (`--example to_ron`), lexi reads.
 
 `distill::distill` cuts a general tokenizer to English and expands it back.
 Measured against TinyLlama's 32k over the corpus + the 123k-form lexicon:
@@ -945,7 +1036,7 @@ reaching them would reverse the crate dependency.
   deceive, `wind` is *wound*/*winded*, `ring` is *rang*/*ringed*. Missing `lie`
   rejected "The fact that he lied matters.", caught by `tests/new_patterns.rs`,
   which is precisely why CLAUDE.md says to re-check that report after a tagging
-  change. Found by crates/lexi_bert chasing a model/engine disagreement.
+  change. Found by crates/lexi_test chasing a model/engine disagreement.
 - **The thesaurus is hard-enforced.** Every lexicon noun/adjective/adverb needs a
   thesaurus entry or the engine's `tests/thesaurus_coverage.rs` fails. The scanner reads
   quoted tokens **naively, including inside comments** — a word in quotes in a
@@ -1277,7 +1368,7 @@ about the resolver — it is evidence about the input. See the next section.
 
 ### Found by talking to it (open)
 
-Real lexi_bert sessions surface engine false rejects that no synthetic battery
+Real lexi_test sessions surface engine false rejects that no synthetic battery
 produced. Both of the shapes recorded here are now FIXED: multi-sentence input
 by the turn splitter above, and `Do you know what my name is?` by the
 embedded-wh wave below. Add the next one here when a session finds it — this
@@ -1285,7 +1376,7 @@ list has been the most productive source of real bugs in the project.
 
 ## The embedded-wh wave (patterns/embedded_wh_crossed.rs)
 
-+144 patterns, and the wave that closed the lexi_bert reject above. Four things
++144 patterns, and the wave that closed the lexi_test reject above. Four things
 worth keeping:
 
 - **The bug was the DIAGONAL of a product.** `embedded_questions.rs` and
@@ -1431,7 +1522,7 @@ in the workspace run.
 
 A HuggingFace tokenizer's DATA in RON, so the agent tokenizes without the
 `tokenizers` crate — `cargo tree -p lexi` must keep showing ZERO ML deps.
-`lexi_bert` converts (`--example to_ron`), lexi reads.
+`lexi_test` converts (`--example to_ron`), lexi reads.
 
 `distill::distill` cuts a general tokenizer to English and expands it back.
 Measured against TinyLlama's 32k over the corpus + the 123k-form lexicon:
@@ -1573,7 +1664,7 @@ reaching them would reverse the crate dependency.
   deceive, `wind` is *wound*/*winded*, `ring` is *rang*/*ringed*. Missing `lie`
   rejected "The fact that he lied matters.", caught by `tests/new_patterns.rs`,
   which is precisely why CLAUDE.md says to re-check that report after a tagging
-  change. Found by crates/lexi_bert chasing a model/engine disagreement.
+  change. Found by crates/lexi_test chasing a model/engine disagreement.
 - **The thesaurus is hard-enforced.** Every lexicon noun/adjective/adverb needs a
   thesaurus entry or the engine's `tests/thesaurus_coverage.rs` fails. The scanner reads
   quoted tokens **naively, including inside comments** — a word in quotes in a

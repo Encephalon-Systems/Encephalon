@@ -2,7 +2,7 @@
 //
 // A memory is a SAVE FILE: Postcard, written to `memories/`, one file per
 // store. Postcard is what the rest of the project already persists with — the
-// engine's model recorders, lexi_bert's runs and its conversation memory — so
+// engine's model recorders, lexi_test's runs and its conversation memory — so
 // this adds no format to read, debug or version.
 //
 // WHAT CHANGED, AND WHAT WAS KEPT. The store used to be a Markdown table,
@@ -57,7 +57,7 @@ const SAVE_VERSION: u32 = 1;
 /// a quarter of a million facts — far past anything a conversation produces —
 /// and keeps a load imperceptible.
 ///
-/// BOUNDED ON WRITE, not on read, following `lexi_bert::store::Conversation`.
+/// BOUNDED ON WRITE, not on read, following `lexi_test::store::Conversation`.
 /// A file that grew past the cap and was then truncated at load time would make
 /// the forgetting look like a corruption; deciding at save time makes it a
 /// storage decision, reported to the user, at the moment it happens.

@@ -2,7 +2,7 @@
 //!
 //! A clone of a HuggingFace tokenizer's DATA, in Rusty Object Notation, so
 //! Lexi can tokenize without the `tokenizers` crate — which pulls in an ML
-//! toolchain that has no business in the agent. `lexi_bert` owns that
+//! toolchain that has no business in the agent. `lexi_test` owns that
 //! dependency and converts; this side only ever reads.
 //!
 //! Why RON rather than reusing tokenizer.json: the format is the point. RON is

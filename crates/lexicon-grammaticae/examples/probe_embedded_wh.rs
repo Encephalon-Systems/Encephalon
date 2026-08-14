@@ -1,6 +1,6 @@
 //! Embedded wh-clauses: `know` + `what ... is`.
 //!
-//! `Do you know what my name is?` is the false reject a real lexi_bert session
+//! `Do you know what my name is?` is the false reject a real lexi_test session
 //! produced, recorded in CLAUDE.md and never chased. It is an ordinary shape —
 //! a wh-clause as the OBJECT of a verb — so before authoring anything, measure
 //! WHICH of its variants reject and which already validate. A pattern wave

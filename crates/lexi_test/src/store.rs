@@ -172,7 +172,7 @@ mod tests {
             }),
             masked: vec![],
         };
-        let dir = std::env::temp_dir().join("lexi_bert_store_test");
+        let dir = std::env::temp_dir().join("lexi_test_store_test");
         let path = dir.join("run.postcard");
         save(&run, &path).expect("save");
         let back = load(&path).expect("load");
@@ -189,7 +189,7 @@ mod tests {
         assert_eq!(c.len(), MEMORY_LIMIT, "old turns must fall off the front");
         assert_eq!(c.turns[0].user, "q5", "the OLDEST turns are the ones dropped");
 
-        let dir = std::env::temp_dir().join("lexi_bert_convo_test");
+        let dir = std::env::temp_dir().join("lexi_test_convo_test");
         let path = dir.join("memory.postcard");
         save_conversation(&c, &path).expect("save");
         assert_eq!(load_conversation(&path).expect("load"), c);
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn a_first_run_has_an_empty_memory_not_an_error() {
-        let missing = std::path::Path::new("/nonexistent/lexi_bert/memory.postcard");
+        let missing = std::path::Path::new("/nonexistent/lexi_test/memory.postcard");
         assert_eq!(
             load_conversation(missing).expect("a missing memory is empty, not a failure"),
             Conversation::default()
@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_an_error_not_a_default() {
-        let missing = std::path::Path::new("/nonexistent/lexi_bert/run.postcard");
+        let missing = std::path::Path::new("/nonexistent/lexi_test/run.postcard");
         assert!(load(missing).is_err(), "a missing run must not read as an empty one");
     }
 }

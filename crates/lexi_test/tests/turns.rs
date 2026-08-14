@@ -1,10 +1,10 @@
 //! A turn is what the user typed; a SENTENCE is what the engine judges.
 //!
-//! `lexi_bert::split_turn` is the seam between them, and it runs on every turn
+//! `lexi_test::split_turn` is the seam between them, and it runs on every turn
 //! the REPL sees — so the test that matters most is not "does it split", it is
 //! "does it leave ordinary input completely alone".
 
-use lexi_bert::split_turn;
+use lexi_test::split_turn;
 
 #[test]
 fn a_multi_sentence_turn_becomes_several_sentences() {
@@ -69,7 +69,7 @@ fn the_result_is_always_usable() {
 /// becomes several honest verdicts.
 #[test]
 fn each_sentence_is_judged_separately() {
-    let lexicon = lexi_bert::engine();
+    let lexicon = lexi_test::engine();
     let validator = lexicon_grammaticae::Validator::new(&lexicon);
 
     let input = "I am interested. Where does my name originate?";

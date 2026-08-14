@@ -5,12 +5,12 @@
 // words are what make a reply about the thing you said. Only the deterministic
 // part is asserted here; the sampling itself is random by design.
 
-use lexi_bert::generator::Generator;
+use lexi_test::generator::Generator;
 use lexicon_grammaticae::WordType;
 
 #[test]
 fn topic_words_take_content_and_leave_function_words() {
-    let lexicon = lexi_bert::engine();
+    let lexicon = lexi_test::engine();
     let Ok(g) = Generator::load(&lexicon) else {
         // The weights are checked in, but a tree mid-retrain should skip
         // rather than fail — this test is about conditioning, not weights.
@@ -47,7 +47,7 @@ fn topic_words_take_content_and_leave_function_words() {
 
 #[test]
 fn an_input_with_no_content_words_yields_no_topic() {
-    let lexicon = lexi_bert::engine();
+    let lexicon = lexi_test::engine();
     let Ok(g) = Generator::load(&lexicon) else { return };
     // A bare greeting has nothing to be about, and the generator must fall
     // back rather than substitute nonsense.

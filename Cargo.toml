@@ -17,7 +17,7 @@
 # grammar library, and `cargo test -p lexicon_grammaticae` proves it still is.
 [workspace]
 resolver = "3"
-members = ["crates/lexicon-grammaticae", "crates/lexi", "crates/lexi_bert", "crates/lexicon_enkyklios"]
+members = ["crates/lexicon-grammaticae", "crates/lexi", "crates/lexi_test", "crates/lexicon_enkyklios"]
 
 [workspace.package]
 version = "0.3.0"

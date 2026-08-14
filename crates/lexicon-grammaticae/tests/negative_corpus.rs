@@ -64,7 +64,7 @@ const MUST_REJECT: &[(&str, &str)] = &[
     // non-word, exactly as the regular -s plural of a suppletive noun is.
     // The noun side was already guarded (is_invalid_s_plural); the verb side
     // was not, so the dynamic -ed detector manufactured a past for any base.
-    // Found by crates/lexi_bert chasing a model/engine disagreement, fixed by
+    // Found by crates/lexi_test chasing a model/engine disagreement, fixed by
     // verbs::is_invalid_ed_past, promoted here from KNOWN_OVER_ACCEPTED.
     ("He runned home.", "invented-past-tense"),
     ("She goed home.", "invented-past-tense"),
@@ -321,7 +321,7 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     // Embedded wh-clauses, crossed. The matrix and embedded clauses have
     // separate subjects, so their verb forms are independent — the older
     // families varied them together and only ever authored the diagonal. Each
-    // of these is a real reject a lexi_bert session or probe_embedded_wh.rs
+    // of these is a real reject a lexi_test session or probe_embedded_wh.rs
     // produced; see patterns/embedded_wh_crossed.rs.
     ("Do you know what my name is?", "embedded-wh-interrogative-matrix"),
     ("Do you remember where we met?", "embedded-wh-interrogative-matrix"),

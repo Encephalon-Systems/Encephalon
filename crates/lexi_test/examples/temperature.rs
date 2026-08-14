@@ -1,6 +1,6 @@
 // Does temperature change how much TinyLlama makes up?
 //
-//   cargo run --release -p lexi_bert --example temperature
+//   cargo run --release -p lexi_test --example temperature
 //
 // Two measures, neither needing a human to grade answers:
 //
@@ -18,7 +18,7 @@
 
 use std::collections::HashSet;
 
-use lexi_bert::gguf::GgufModel;
+use lexi_test::gguf::GgufModel;
 use lexicon_grammaticae::WordNet;
 
 /// (question, the category it is about) — the category is what lets the

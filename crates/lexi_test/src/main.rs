@@ -1,7 +1,7 @@
-//! `lexi_bert` — an interactive chat where a language model and a grammar
+//! `lexi_test` — an interactive chat where a language model and a grammar
 //! engine work on each other in the open.
 //!
-//!   cargo run --release -p lexi_bert
+//!   cargo run --release -p lexi_test
 //!
 //! Every turn shows both halves of the experiment rather than hiding them
 //! behind a reply:
@@ -18,7 +18,7 @@
 //! this a chatbot demo rather than an experiment.
 
 use colored::*;
-use lexi_bert::{
+use lexi_test::{
     agreement::Agreement, generator::Generator, judge, model, store, store::Conversation,
     gguf::GgufModel, grounding, model::LanguageModel as _, models, recall,
     safetensors::SafetensorsModel, onnx::OnnxModel,
@@ -32,17 +32,17 @@ const MAX_PROPOSALS: usize = 40;
 
 fn main() {
     println!("{}", "loading the engine…".dimmed());
-    let lexicon = lexi_bert::engine();
+    let lexicon = lexi_test::engine();
     let validator = Validator::new(&lexicon);
     
     // Enkyklios is a runtime knowledge source. The directory is configurable
-    // and the library discovers its Prolog entrypoint; Lexi Bert does not
+    // and the library discovers its Prolog entrypoint; Lexi Test does not
     // name zoology files (or individual .pl files) in Rust.
-    let knowledge_root = lexi_bert::enkyklios::discover_knowledge_dir();
+    let knowledge_root = lexi_test::enkyklios::discover_knowledge_dir();
     let enkyklios = knowledge_root
         .as_deref()
-        .and_then(lexi_bert::enkyklios::engine);
-    let mut enkyklios_ref = std::cell::RefCell::new(enkyklios);
+        .and_then(lexi_test::enkyklios::engine);
+    let enkyklios_ref = std::cell::RefCell::new(enkyklios);
     println!(
         "  Enkyklios:  {}{}",
         if enkyklios_ref.borrow().is_some() { "available" } else { "unavailable" }.dimmed(),
@@ -70,7 +70,7 @@ fn main() {
 
     println!();
     println!("┌──────────────────────────────────────────────────────────┐");
-    println!("│  lexi_bert — a model and a grammar engine, out loud      │");
+    println!("│  lexi_test — a model and a grammar engine, out loud      │");
     println!("│  every turn: engine verdict · model verdict · a reply    │");
     println!("│  :stats · :save · :forget · quit                         │");
     println!("└──────────────────────────────────────────────────────────┘");
@@ -246,7 +246,7 @@ fn main() {
             .collect();
         if computed.len() == sentences.len() && !computed.is_empty() {
             let answer = computed.join(" ");
-            println!("  {} {}", "lexi_bert >".cyan().bold(), answer);
+            println!("  {} {}", "lexi_test >".cyan().bold(), answer);
             println!(
                 "      {}",
                 "the engine computed this exactly — no model was asked".dimmed()
@@ -295,7 +295,20 @@ fn main() {
                 })
                 .collect();
             if !reference.is_empty() {
-                println!("      {}", "the engine supplied facts to answer from".dimmed());
+                // NAME the sources. "the engine supplied facts" is true of the
+                // CAS, the dictionary and the Prolog pack alike, so it left the
+                // one question a reader actually has — where did that come
+                // from? — unanswered, on the only line that could answer it.
+                let mut sources: Vec<&str> = consulted
+                    .iter()
+                    .flatten()
+                    .map(|c| c.source.screen_label())
+                    .collect();
+                sources.dedup();
+                println!(
+                    "      {}",
+                    format!("facts to answer from: {}", sources.join(", ")).dimmed()
+                );
             }
 
             let mut said: Option<(String, bool, Vec<grounding::Contradiction>, usize)> = None;
@@ -332,7 +345,7 @@ fn main() {
             }
             match said {
                 Some((reply, grammatical, wrong, attempts)) => {
-                    println!("  {} {}", "lexi_bert >".cyan().bold(), reply);
+                    println!("  {} {}", "lexi_test >".cyan().bold(), reply);
                     let verdict = if grammatical {
                         "the engine accepts this reply".green()
                     } else {
@@ -347,14 +360,14 @@ fn main() {
                     }
                     memory.remember(input, &reply);
                 }
-                None => println!("  {} {}", "lexi_bert >".cyan().bold(), "(nothing generated)".yellow()),
+                None => println!("  {} {}", "lexi_test >".cyan().bold(), "(nothing generated)".yellow()),
             }
             println!();
         } else if let Ok(g) = &generator {
             let p = g.reply_about(&validator, &mut rng, input, MAX_PROPOSALS);
             match &p.sentence {
                 Some(s) => {
-                    println!("  {} {}", "lexi_bert >".cyan().bold(), s);
+                    println!("  {} {}", "lexi_test >".cyan().bold(), s);
                     println!(
                         "      {}",
                         format!(
@@ -367,7 +380,7 @@ fn main() {
                 }
                 None => println!(
                     "  {} {}",
-                    "lexi_bert >".cyan().bold(),
+                    "lexi_test >".cyan().bold(),
                     format!("(nothing survived {} proposals)", p.attempts).yellow()
                 ),
             }
@@ -410,7 +423,7 @@ fn record(
         (true, false) => tally.model_over_rejects += 1,
     }
     if engine_valid != model_valid {
-        tally.disagreements.push(lexi_bert::Disagreement {
+        tally.disagreements.push(lexi_test::Disagreement {
             sentence: sentence.to_string(),
             engine_valid,
             model_valid,
@@ -454,7 +467,7 @@ enum Speaker {
     Onnx(OnnxModel),
     /// llama.cpp on the GPU. Measured 7.5x over CPU on an RX 7600 XT.
     #[cfg(feature = "vulkan")]
-    Vulkan(lexi_bert::vulkan::VulkanModel),
+    Vulkan(lexi_test::vulkan::VulkanModel),
 }
 
 impl Speaker {
@@ -466,7 +479,7 @@ impl Speaker {
             // candle rather than failing: a machine with the feature enabled and
             // no working Vulkan runtime should still get a working chatbot.
             #[cfg(feature = "vulkan")]
-            models::Format::Gguf => match lexi_bert::vulkan::VulkanModel::load(&d.dir) {
+            models::Format::Gguf => match lexi_test::vulkan::VulkanModel::load(&d.dir) {
                 Ok(m) => Ok(Speaker::Vulkan(m)),
                 Err(e) => {
                     println!("  {}", format!("Vulkan unavailable ({e}) — using the CPU").yellow());
@@ -569,12 +582,18 @@ fn choose_model(available: &[models::Discovered]) -> Option<models::Discovered> 
     println!("{}", "  models found in weights/:".bold());
     for (i, d) in available.iter().enumerate() {
         match &d.blocker {
+            // A usable model is numbered and selectable; a caveat rides along
+            // as a note rather than removing it from the menu.
             None => println!(
-                "    {}) {:<12} {:>8}  {}",
+                "    {}) {:<12} {:>8}  {}{}",
                 i + 1,
                 d.name,
                 d.size(),
-                d.format.label().dimmed()
+                d.format.label().dimmed(),
+                d.warning
+                    .as_ref()
+                    .map(|w| format!("  {}", w.yellow()))
+                    .unwrap_or_default()
             ),
             Some(why) => println!(
                 "    {}  {:<12} {:>8}  {}",

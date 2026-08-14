@@ -443,7 +443,7 @@ fn singular_candidates(word: &str) -> Vec<String> {
 /// caller that also has a language model. A computed answer is EXACT — the CAS
 /// derived it — so it is the answer, and asking a model to paraphrase it can
 /// only make it worse. A looked-up answer is prose, and a model phrasing it is
-/// an improvement. See `lexi_bert::tools`.
+/// an improvement. See `lexi_test::tools`.
 ///
 /// Deliberately takes no `Lexicon`: nothing on this path consults one, and
 /// requiring it would suggest the result depends on the vocabulary loaded.

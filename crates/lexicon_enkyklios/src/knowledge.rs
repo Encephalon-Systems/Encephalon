@@ -46,28 +46,48 @@ impl KnowledgeBase {
             )));
         }
 
-        let mut engine = PrologEngine::new();
-        let _cwd_guard = CwdGuard::change_to(dir)?;
+        // Resolve to an absolute path BEFORE anything installs a `CwdGuard`.
+        // The guard moves the whole process, so a relative `dir` would from
+        // then on resolve against the pack directory rather than the caller's
+        // — which silently turned `from_directory("crates/.../zoology")` into
+        // "no entrypoint found" while the absolute twin loaded 399 predicates.
+        let dir = std::fs::canonicalize(dir).map_err(|e| Error::PrologLoad {
+            path: dir.to_path_buf(),
+            source: Box::new(e),
+        })?;
 
         // A knowledge pack owns its loader. Rust only discovers the loader's
         // conventional filename; it never names a domain file such as
         // zoology/animals.pl. This lets a pack rearrange its internal files
         // without requiring a Lexi rebuild.
-        let entrypoint = find_entrypoint(dir)?;
-        let source = std::fs::read_to_string(&entrypoint).map_err(|e| Error::PrologLoad {
-            path: entrypoint.clone(),
-            source: Box::new(e),
-        })?;
+        let packs = find_packs(&dir)?;
 
-        let mut predicates = scan_predicates(&source);
-        engine.consult_module_str("enkyklios", source);
+        let mut engine = PrologEngine::new();
+        let mut predicates = Vec::new();
+        for pack in &packs {
+            let source =
+                std::fs::read_to_string(&pack.entrypoint).map_err(|e| Error::PrologLoad {
+                    path: pack.entrypoint.clone(),
+                    source: Box::new(e),
+                })?;
+            predicates.extend(scan_predicates(&source));
+
+            // Scryer resolves `use_module/1` against the process CWD, not
+            // against the loading file, so each pack is consulted from inside
+            // its own directory. Scoped so the guard is dropped — and the CWD
+            // restored — before the next pack moves it again.
+            {
+                let _cwd_guard = CwdGuard::change_to(&pack.dir)?;
+                engine.consult_module_str(&pack.module, source);
+            }
+        }
 
         // The entrypoint normally imports the rest of the pack. Predicate
         // discovery therefore also scans every Prolog source in the pack so
         // callers can introspect what is available even when an imported file
         // is not mentioned directly in the entrypoint source.
-        for path in discover_prolog_files(dir)? {
-            if path == entrypoint {
+        for path in discover_prolog_files(&dir)? {
+            if packs.iter().any(|p| p.entrypoint == path) {
                 continue;
             }
             let source = std::fs::read_to_string(&path).map_err(|e| Error::PrologLoad {
@@ -115,7 +135,7 @@ impl KnowledgeBase {
 
     /// The predicates this knowledge base knows about, discovered from the
     /// loaded source rather than hand-maintained. A caller building
-    /// question-answering on top of this (like `lexi_bert`'s consult
+    /// question-answering on top of this (like `lexi_test`'s consult
     /// bridge) can use this to figure out what SHAPES of question the
     /// knowledge base can answer, without needing a Rust-side list of
     /// predicate names that has to be kept in sync with the `.pl` files by
@@ -129,22 +149,105 @@ impl KnowledgeBase {
     }
 }
 
+/// Would `from_directory` find something to load here?
+///
+/// Exported so a caller searching the filesystem for a knowledge root (such as
+/// `lexi_test`'s discovery) tests the SAME rule this module loads by, rather
+/// than keeping its own copy of "an entrypoint is main.pl or load.pl" that
+/// drifts the next time the packs are rearranged. That drift is exactly what
+/// left discovery looking for a top-level `main.pl` after one moved into a
+/// `zoology/` subdirectory.
+pub fn holds_knowledge_pack(dir: &Path) -> bool {
+    dir.is_dir() && find_packs(dir).is_ok_and(|packs| !packs.is_empty())
+}
+
+/// One loadable knowledge pack: a directory owning a Prolog entrypoint.
+struct Pack {
+    /// Module name to consult under. Derived from the directory, so two packs
+    /// in one root cannot collide.
+    module: String,
+    /// The pack's own directory — the CWD its `use_module/1` paths need.
+    dir: PathBuf,
+    entrypoint: PathBuf,
+}
+
 /// Find the pack's conventional entrypoint without knowing its domain.
 /// `main.pl` is preferred because `load.pl` may contain CLI initialization;
 /// `load.pl` remains a valid fallback for packs that use it as their only
 /// entrypoint.
-fn find_entrypoint(dir: &Path) -> Result<PathBuf> {
-    for name in ["main.pl", "load.pl"] {
-        let candidate = dir.join(name);
-        if candidate.is_file() {
-            return Ok(candidate);
-        }
+fn find_entrypoint(dir: &Path) -> Option<PathBuf> {
+    ["main.pl", "load.pl"]
+        .into_iter()
+        .map(|name| dir.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Resolve a knowledge root to the packs it holds.
+///
+/// A directory owning an entrypoint IS a pack. Otherwise the root is treated
+/// as a container and its immediate subdirectories are checked — which is what
+/// lets `knowledge/` work once its contents moved into `knowledge/zoology/`,
+/// and what lets a second domain be dropped in beside zoology without a Rust
+/// change. Deliberately ONE level deep: descending arbitrarily would start
+/// executing unrelated Prolog trees that merely happen to sit under the root.
+fn find_packs(dir: &Path) -> Result<Vec<Pack>> {
+    if let Some(entrypoint) = find_entrypoint(dir) {
+        return Ok(vec![Pack {
+            module: module_name(dir),
+            dir: dir.to_path_buf(),
+            entrypoint,
+        }]);
     }
 
-    Err(Error::KnowledgeDirNotFound(format!(
-        "no main.pl or load.pl entrypoint found in {}",
-        dir.display()
-    )))
+    let mut packs = Vec::new();
+    let entries = std::fs::read_dir(dir).map_err(|e| Error::PrologLoad {
+        path: dir.to_path_buf(),
+        source: Box::new(e),
+    })?;
+    for entry in entries {
+        let path = entry
+            .map_err(|e| Error::PrologLoad {
+                path: dir.to_path_buf(),
+                source: Box::new(e),
+            })?
+            .path();
+        if path.is_dir() {
+            if let Some(entrypoint) = find_entrypoint(&path) {
+                packs.push(Pack {
+                    module: module_name(&path),
+                    dir: path,
+                    entrypoint,
+                });
+            }
+        }
+    }
+    // Deterministic load order: a pack's facts must not depend on read_dir.
+    packs.sort_by(|a, b| a.entrypoint.cmp(&b.entrypoint));
+
+    if packs.is_empty() {
+        return Err(Error::KnowledgeDirNotFound(format!(
+            "no main.pl or load.pl entrypoint found in {} or its subdirectories",
+            dir.display()
+        )));
+    }
+    Ok(packs)
+}
+
+/// A Prolog-atom-safe module name derived from the pack directory.
+fn module_name(dir: &Path) -> String {
+    let raw = dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("enkyklios");
+    let cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .collect();
+    if cleaned.starts_with(|c: char| c.is_ascii_lowercase()) {
+        cleaned
+    } else {
+        format!("pack_{cleaned}")
+    }
 }
 
 /// Recursively discover Prolog source files for introspection. Loading remains
@@ -347,6 +450,104 @@ fn parse_head(head: &str) -> Option<PredicateSignature> {
         }
     }
     Some(PredicateSignature { name, arity })
+}
+
+#[cfg(test)]
+mod loading_tests {
+    use super::*;
+
+    fn knowledge_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("knowledge")
+    }
+
+    /// `from_directory` moves the PROCESS working directory, and Rust runs
+    /// tests in parallel, so two loads racing produce a failure that has
+    /// nothing to do with what either test asserts. Observed as exactly that:
+    /// a run where one of these failed and the next passed unchanged.
+    /// Poisoning is ignored — a panic in one test must not cascade.
+    static LOADING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn serialized() -> std::sync::MutexGuard<'static, ()> {
+        LOADING.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Every way of naming the same pack must load the same pack.
+    ///
+    /// Deliberately ONE test rather than four: `from_directory` moves the
+    /// process CWD, and Rust runs tests in parallel, so four of these could
+    /// race on the working directory and fail for a reason that has nothing to
+    /// do with what they assert.
+    #[test]
+    fn a_pack_loads_by_any_name_it_can_be_given() {
+        let _serial = serialized();
+        let root = knowledge_root();
+        if !root.is_dir() {
+            return; // the pack is optional; nothing to assert
+        }
+        let relative = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .file_name()
+            .map(|crate_dir| Path::new("..").join(crate_dir).join("knowledge"))
+            .expect("manifest dir has a name");
+
+        // The ROOT holds no entrypoint of its own — it must reach the pack in
+        // its subdirectory, which is what broke when zoology/ was introduced.
+        let by_root = KnowledgeBase::from_directory(&root).expect("pack root should load");
+        // The pack directory itself.
+        let by_pack =
+            KnowledgeBase::from_directory(root.join("zoology")).expect("pack dir should load");
+        // A RELATIVE path: resolved before the CWD guard moves the process, or
+        // it would resolve against the pack directory and find nothing.
+        let by_relative =
+            KnowledgeBase::from_directory(&relative).expect("a relative path should load");
+
+        assert_eq!(by_root.predicates(), by_pack.predicates());
+        assert_eq!(by_root.predicates(), by_relative.predicates());
+        assert!(!by_root.predicates().is_empty());
+    }
+
+    /// A root may hold SEVERAL packs, and adding one must need no Rust change.
+    /// That is the whole point of discovering the entrypoint rather than
+    /// naming domain files: a chemistry pack drops in beside zoology and both
+    /// answer from one machine.
+    #[test]
+    fn a_second_domain_needs_no_rust_change() {
+        let _serial = serialized();
+        let root = tempfile::tempdir().expect("tempdir");
+        for (pack, facts) in [
+            ("zoology", "weight_kg(lion, 190).\n"),
+            ("chemistry", "element_number(hydrogen, 1).\n"),
+        ] {
+            let dir = root.path().join(pack);
+            std::fs::create_dir(&dir).expect("pack dir");
+            std::fs::write(dir.join("main.pl"), facts).expect("facts");
+        }
+
+        let mut kb = KnowledgeBase::from_directory(root.path()).expect("both packs should load");
+        assert!(
+            kb.query_succeeds("weight_kg(lion, 190).").expect("query"),
+            "the first pack must answer"
+        );
+        assert!(
+            kb.query_succeeds("element_number(hydrogen, 1).").expect("query"),
+            "the second pack must answer from the same machine"
+        );
+    }
+
+    #[test]
+    fn a_directory_with_no_prolog_anywhere_is_still_an_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(dir.path().join("empty_subdir")).expect("subdir");
+        assert!(KnowledgeBase::from_directory(dir.path()).is_err());
+        assert!(!holds_knowledge_pack(dir.path()));
+    }
+
+    #[test]
+    fn a_module_name_is_always_a_usable_atom() {
+        assert_eq!(module_name(Path::new("/k/zoology")), "zoology");
+        assert_eq!(module_name(Path::new("/k/Marine Biology")), "marine_biology");
+        // A leading non-lowercase character cannot open a Prolog atom.
+        assert_eq!(module_name(Path::new("/k/2024facts")), "pack_2024facts");
+    }
 }
 
 #[cfg(test)]

@@ -128,7 +128,7 @@ pub fn evaluate(input: &str) -> Result<String, String> {
 /// Every variable this engine's own tests use is a single letter, so refusing
 /// multi-letter symbols costs nothing and turns junk into an error.
 ///
-/// It matters most to a caller treating calc as an ORACLE: `lexi_bert` prints a
+/// It matters most to a caller treating calc as an ORACLE: `lexi_test` prints a
 /// computed answer INSTEAD of asking its language model, so a wrong answer here
 /// displaces the only thing that could have corrected it.
 fn parse_expr(src: &str) -> Result<ast::Expr, String> {

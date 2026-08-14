@@ -51,7 +51,7 @@ impl<'a> GrammarNet<'a> {
     /// Deliberately NOT `ml::MODEL_PATH`. That constant is anchored to
     /// `CARGO_MANIFEST_DIR`, which expands to whichever crate COMPILES the
     /// module — and a `#[path]` include compiles it here, so it would resolve
-    /// to `crates/lexi_bert/src/ml/model/…`, a path that does not exist. The
+    /// to `crates/lexi_test/src/ml/model/…`, a path that does not exist. The
     /// anchoring is right for the engine's own trainers and wrong for a
     /// foreign consumer; this walks to the engine crate explicitly instead.
     fn weights_path() -> String {

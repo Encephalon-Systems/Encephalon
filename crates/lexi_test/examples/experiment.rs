@@ -1,6 +1,6 @@
 // The experiment: a language model against Lexicon Grammaticae, both ways.
 //
-//   cargo run --release -p lexi_bert --example experiment
+//   cargo run --release -p lexi_test --example experiment
 //
 // Arm 1 (model -> engine) scores the model on sentences the ENGINE has already
 // labelled, and prints every disagreement. Arm 2 (engine -> model) gives the
@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 
 use colored::*;
-use lexi_bert::{agreement, masked, model, store, Run};
+use lexi_test::{agreement, masked, model, store, Run};
 use lexicon_grammaticae::Validator;
 
 /// Sentences the engine's own negative ratchet labels by hand. Using its
@@ -37,11 +37,11 @@ const LABELLED: &[(&str, bool)] = &[
 ];
 
 fn main() {
-    let lexicon = lexi_bert::engine();
+    let lexicon = lexi_test::engine();
     let validator = Validator::new(&lexicon);
     let (model, note) = model::load_default(&lexicon);
 
-    println!("{}", "═══ lexi_bert ═══".cyan().bold());
+    println!("{}", "═══ lexi_test ═══".cyan().bold());
     println!("  {note}\n");
 
     // ---- Arm 1: does the model agree with the engine? --------------------
@@ -53,7 +53,7 @@ fn main() {
     // labels first, or a disagreement cannot be attributed.
     let engine_wrong: Vec<&str> = LABELLED
         .iter()
-        .filter(|(s, want)| lexi_bert::judge(&validator, s).valid != *want)
+        .filter(|(s, want)| lexi_test::judge(&validator, s).valid != *want)
         .map(|(s, _)| *s)
         .collect();
     if engine_wrong.is_empty() {

@@ -25,7 +25,7 @@
 //                        existing module has at all.
 //
 // Plus the interrogative matrix — "Do you know …" — which is the shape a real
-// lexi_bert session rejected. Those carry Question purpose, since the sentence
+// lexi_test session rejected. Those carry Question purpose, since the sentence
 // as a whole is a question even though the embedded clause is not inverted.
 
 use crate::lexicon::{Lexicon, PatternPurpose, Slot, WordType};

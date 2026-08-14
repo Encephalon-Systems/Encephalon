@@ -25,6 +25,19 @@ pub enum Format {
 }
 
 impl Format {
+    /// Which format to prefer when one directory holds several. Lower wins.
+    ///
+    /// Stated once, as data, because the preference used to live only in a
+    /// comment while the code fell back on directory order.
+    pub fn priority(self) -> u8 {
+        match self {
+            // The format this crate runs fastest, and the one Vulkan needs.
+            Format::Gguf => 0,
+            Format::Onnx => 1,
+            Format::Safetensors => 2,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Format::Gguf => "GGUF",
@@ -49,6 +62,11 @@ pub struct Discovered {
     pub tokenizer: Option<PathBuf>,
     /// Empty when this model can be loaded; otherwise why it cannot.
     pub blocker: Option<String>,
+    /// A caveat about a model that IS loadable. Kept separate from `blocker`
+    /// because `usable()` reads `blocker`: an ONNX model missing config.json
+    /// still runs, and recording that caveat as a blocker hid every such model
+    /// from the menu entirely rather than offering it with a note.
+    pub warning: Option<String>,
 }
 
 impl Discovered {
@@ -102,14 +120,29 @@ pub fn discover(weights_dir: &Path) -> Vec<Discovered> {
                 }
                 if fname == "tokenizer.json" {
                     tokenizer = Some(p.clone());
-                } else if fname.ends_with(".gguf") {
-                    weights = Some((p, Format::Gguf));
-                } else if fname.ends_with(".onnx") && weights.is_none() {
-                    // GGUF wins if both are present: it is the format this
-                    // crate can actually run fastest.
-                    weights = Some((p, Format::Onnx));
-                } else if fname.ends_with(".safetensors") && weights.is_none() {
-                    weights = Some((p, Format::Safetensors));
+                    continue;
+                }
+                // Rank by FORMAT, never by the order the directory happened to
+                // be read in. The old chain took onnx or safetensors only when
+                // nothing was chosen yet, so with both present the winner was
+                // whichever `read_dir` yielded first — the preference was real
+                // in the comment and absent from the code.
+                let candidate = if fname.ends_with(".gguf") {
+                    Some(Format::Gguf)
+                } else if fname.ends_with(".onnx") {
+                    Some(Format::Onnx)
+                } else if fname.ends_with(".safetensors") {
+                    Some(Format::Safetensors)
+                } else {
+                    None
+                };
+                if let Some(format) = candidate {
+                    let better = weights
+                        .as_ref()
+                        .is_none_or(|(_, chosen)| format.priority() < chosen.priority());
+                    if better {
+                        weights = Some((p, format));
+                    }
                 }
             }
         }
@@ -123,17 +156,21 @@ pub fn discover(weights_dir: &Path) -> Vec<Discovered> {
             // Weights alone are not a model: safetensors store tensors, not the
             // architecture that arranges them.
             Some("safetensors without config.json — fetch the model's config".to_string())
-        } else if format == Format::Onnx && !dir.join("config.json").exists() {
-            // ONNX models can sometimes work without config, but we warn the user
-            // that architecture details might be missing.
-            Some("ONNX without config.json — may lack architecture metadata".to_string())
         } else if is_probably_incomplete(&dir, &weights) {
             Some("download looks unfinished (a .part file is still present)".to_string())
         } else {
             None
         };
 
-        out.push(Discovered { name, dir, weights, format, bytes, tokenizer, blocker });
+        // An ONNX graph carries its own architecture, so a missing config.json
+        // is a caveat rather than a blocker — unlike safetensors above, which
+        // are just tensors and genuinely cannot be arranged without one.
+        let warning = (blocker.is_none()
+            && format == Format::Onnx
+            && !dir.join("config.json").exists())
+        .then(|| "ONNX without config.json — may lack architecture metadata".to_string());
+
+        out.push(Discovered { name, dir, weights, format, bytes, tokenizer, blocker, warning });
     }
 
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -160,7 +197,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("lexi_bert_models_{name}"));
+        let d = std::env::temp_dir().join(format!("lexi_test_models_{name}"));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -226,9 +263,22 @@ mod tests {
         let root = scratch("onnx_noconfig");
         model(&root, "model_no_config", &[("model.onnx", "x"), ("tokenizer.json", "{}")]);
         let found = discover(&root);
+        // As the name says: USABLE, and warned about. These were the same
+        // field, and since `usable()` is `blocker.is_none()` the two halves
+        // contradicted each other — the assertion could never pass, and the
+        // shipped behaviour was to hide a runnable model from the menu.
         assert!(found[0].usable(), "ONNX should still be usable");
-        assert!(found[0].blocker.as_ref().unwrap().contains("without config.json"));
+        assert!(found[0].blocker.is_none(), "a caveat is not a blocker");
+        assert!(found[0].warning.as_ref().unwrap().contains("without config.json"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Two formats in one directory must resolve by preference, not by
+    /// whatever order the filesystem hands them back.
+    #[test]
+    fn format_preference_does_not_depend_on_directory_order() {
+        assert!(Format::Gguf.priority() < Format::Onnx.priority());
+        assert!(Format::Onnx.priority() < Format::Safetensors.priority());
     }
 
     #[test]
@@ -283,7 +333,7 @@ mod tests {
 
     #[test]
     fn an_empty_or_missing_directory_is_no_models_not_a_panic() {
-        assert!(discover(Path::new("/nonexistent/lexi_bert/weights")).is_empty());
+        assert!(discover(Path::new("/nonexistent/lexi_test/weights")).is_empty());
         let root = scratch("empty");
         assert!(discover(&root).is_empty());
         let _ = std::fs::remove_dir_all(&root);
@@ -326,7 +376,7 @@ mod tests {
     fn human_readable_size_formatting() {
         let root = scratch("size");
         model(&root, "size_test", &[("model.gguf", "x"), ("tokenizer.json", "{}")]);
-        let mut found = discover(&root);
+        let found = discover(&root);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].size(), "1 B");
         let _ = std::fs::remove_dir_all(&root);

@@ -1,6 +1,6 @@
 //! Which questions can the ENGINE answer on its own?
 //!
-//! lexi_bert currently uses the engine only as a judge: the model speaks and
+//! lexi_test currently uses the engine only as a judge: the model speaks and
 //! the validator grades. But the engine also KNOWS things — arithmetic through
 //! `math::calc`, elements and particles through `science`, definitions and
 //! synonyms through the thesaurus. Anything on that list is a question a 1.5B
@@ -11,13 +11,13 @@
 //! should behave the same way — because a router that works for "2 + 2" and
 //! fails for "what is 2 + 2?" is worse than no router at all.
 //!
-//! `cargo run --release -p lexi_bert --example probe_tools`
+//! `cargo run --release -p lexi_test --example probe_tools`
 
 use lexi::answer;
-use lexi_bert::tools;
+use lexi_test::tools;
 
 fn main() {
-    let lexicon = lexi_bert::engine();
+    let lexicon = lexi_test::engine();
 
     // (question, control phrasing of the same question)
     let pairs = [

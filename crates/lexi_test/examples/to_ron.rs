@@ -1,10 +1,10 @@
 // Convert a HuggingFace tokenizer.json into the RON form `lexi` reads.
 //
-//   cargo run --release -p lexi_bert --example to_ron -- \
-//       crates/lexi_bert/weights/tinyllama/tokenizer.json out.ron
+//   cargo run --release -p lexi_test --example to_ron -- \
+//       crates/lexi_test/weights/tinyllama/tokenizer.json out.ron
 //
 // The conversion lives HERE, not in lexi, because it needs the `tokenizers`
-// crate — an ML-toolchain dependency the agent must not acquire. lexi_bert
+// crate — an ML-toolchain dependency the agent must not acquire. lexi_test
 // already owns that stack, so it does the translating and lexi only ever
 // reads the result.
 //

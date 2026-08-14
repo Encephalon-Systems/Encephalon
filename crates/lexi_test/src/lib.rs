@@ -1,4 +1,4 @@
-//! `lexi_bert` — an experiment harness pointing a language model at Lexicon
+//! `lexi_test` — an experiment harness pointing a language model at Lexicon
 //! Grammaticae, and Lexicon Grammaticae at a language model.
 //!
 //! # What is actually being measured
@@ -24,7 +24,7 @@
 //! The ML quarantine. `tests/quarantine.rs` in the engine exists to keep Burn
 //! out of every default build, and the way to experiment with a real model
 //! without eroding that is to put the experiment somewhere the engine and the
-//! agent cannot see. The dependency edge runs **lexi_bert → {engine, lexi}**
+//! agent cannot see. The dependency edge runs **lexi_test → {engine, lexi}**
 //! and never back; nothing in this crate is reachable from `lg` or `lexi`.
 //!
 //! # Running without weights

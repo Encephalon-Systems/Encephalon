@@ -340,7 +340,7 @@ pub fn detect_verb_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
     // Guarded by `is_invalid_ed_past`: this detector manufactures a past for
     // any base it can find, which is what let "runned", "goed", "eated" and
     // "hitted" validate. The mirror of the is_invalid_s_plural guard on the
-    // noun side. Found by crates/lexi_bert, chasing a model/engine disagreement.
+    // noun side. Found by crates/lexi_test, chasing a model/engine disagreement.
     if word_lower.ends_with("ed")
         && word_lower.len() > 2
         && !super::irregular::is_invalid_ed_past(&word_lower)

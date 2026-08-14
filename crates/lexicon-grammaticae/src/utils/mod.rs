@@ -131,7 +131,7 @@ pub fn is_abbreviation(chars: &[char], i: usize) -> bool {
 /// [`is_abbreviation`]. Without that, "Martin Luther King Jr. died in 1968."
 /// split into a name and "died in 1968.", and the second half is not a
 /// sentence: splitting turned a valid input into a rejected one. That matters
-/// most to a caller that splits BEFORE judging, which is what `lexi_bert` now
+/// most to a caller that splits BEFORE judging, which is what `lexi_test` now
 /// does with every turn.
 ///
 /// Known limitation, deliberate: a sentence genuinely ending in an acronym
