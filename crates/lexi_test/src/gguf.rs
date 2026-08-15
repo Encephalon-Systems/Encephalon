@@ -24,6 +24,8 @@ use candle_core::quantized::gguf_file;
 use candle_core::{Device, Tensor};
 use candle_transformers::generation::LogitsProcessor;
 use candle_transformers::models::{quantized_llama, quantized_qwen2};
+
+use crate::gptneox;
 use tokenizers::Tokenizer;
 
 use crate::chat::{self, Template};
@@ -70,6 +72,9 @@ pub const DEFAULT_TEMPERATURE: f64 = 0.3;
 enum Weights {
     Llama(quantized_llama::ModelWeights),
     Qwen2(quantized_qwen2::ModelWeights),
+    /// candle-transformers has no GPT-NeoX, so this one is ours —
+    /// see `crate::gptneox`.
+    GptNeoX(gptneox::ModelWeights),
 }
 
 impl Weights {
@@ -77,6 +82,7 @@ impl Weights {
         match self {
             Weights::Llama(m) => m.forward(x, index_pos),
             Weights::Qwen2(m) => m.forward(x, index_pos),
+            Weights::GptNeoX(m) => m.forward(x, index_pos),
         }
     }
 }
@@ -133,10 +139,13 @@ impl GgufModel {
             "llama" => quantized_llama::ModelWeights::from_gguf(content, &mut file, &device)
                 .map(Weights::Llama)
                 .map_err(|e| e.to_string())?,
+            "gptneox" => gptneox::ModelWeights::from_gguf(content, &mut file, &device)
+                .map(Weights::GptNeoX)
+                .map_err(|e| e.to_string())?,
             other => {
                 return Err(format!(
                     "GGUF architecture {other:?} is not supported here — this crate \
-                     loads llama and qwen2"
+                     loads llama, qwen2 and gptneox"
                 ))
             }
         };
@@ -275,6 +284,17 @@ impl GgufModel {
             }
         }
         Ok(text)
+    }
+
+    /// Continue `prompt` directly — no chat template, no cleaning.
+    ///
+    /// `reply*` wrap the prompt in whatever template the tokenizer implies,
+    /// which is right for an instruction-tuned model and wrong for a BASE one:
+    /// Pythia has no chat format and answers a bare continuation. This is also
+    /// what a correctness probe wants, since a template would sit between the
+    /// weights and the text being judged.
+    pub fn complete(&self, prompt: &str, seed: u64, temperature: f64) -> Result<String, String> {
+        self.generate(prompt, seed, temperature)
     }
 
     /// Propose a reply to `user`, given the conversation so far.

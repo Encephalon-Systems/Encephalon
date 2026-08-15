@@ -40,6 +40,7 @@ pub mod agreement;
 pub mod generator;
 pub mod chat;
 pub mod gguf;
+pub mod gptneox;
 pub mod grounding;
 pub mod grammar_net;
 pub mod masked;

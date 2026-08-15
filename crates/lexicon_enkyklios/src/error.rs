@@ -20,6 +20,16 @@ pub enum Error {
     /// Failed to find or read the knowledge base directory.
     #[error("Knowledge base directory not found: {0}")]
     KnowledgeDirNotFound(String),
+
+    /// The query ran past its inference budget and was cut off.
+    ///
+    /// Deliberately an ERROR rather than a short result: a truncated
+    /// enumeration looks exactly like a complete one, and a caller that reads
+    /// "no more solutions" as "no such fact" would report a wrong answer with
+    /// full confidence. Losing the query is the recoverable failure; quietly
+    /// losing half of it is not.
+    #[error("Prolog query exceeded its {limit}-inference budget: {query}")]
+    Budget { query: String, limit: u64 },
 }
 
 /// Alias for `Result<T, Error>`.

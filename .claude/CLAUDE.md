@@ -281,6 +281,60 @@ crate. Correct for the engine's own trainers, wrong for a foreign consumer —
 lexi_test must build the path to the engine crate itself, or it silently finds
 no weights and falls back to the stub.
 
+### GPT-NeoX / Pythia GGUF (src/gptneox.rs)
+
+candle-transformers has **no GPT-NeoX at all** — quantized or otherwise — so
+the loader is written here. Four things differ from the Llama-shaped models
+next door, and every one is SILENT when wrong: a mistake produces fluent
+garbage, never an error.
+
+- **Rotary covers only PART of each head.** `gptneox.rope.dimension_count` is
+  16 against a head_dim of 64, so 25% rotates and 48 dimensions pass through.
+- **Parallel residual** — attention and MLP both read the SAME input and are
+  summed into it (`use_parallel_residual`), not chained.
+- **LayerNorm with bias**, not RMSNorm, plus biases on every projection.
+- **Packed QKV.** HF stores it interleaved PER HEAD (`[n_head, 3, head_dim,
+  hidden]`), but llama.cpp's converter rewrites it to three contiguous blocks
+  `[Q;K;V]` — so the split is a plain `narrow`, and that is a fact about the
+  FILE, not the architecture.
+
+Because none of it errors, the check has to be OUTPUT.
+`examples/probe_gptneox.rs` takes greedy (temperature 0) completions of prompts
+whose ending is not a matter of taste — "The capital of France is", "Monday,
+Tuesday, Wednesday," — and gets 6/6 on pythia-410m. 0/6 or garbage means the
+weights are being read wrong, not that the model is small. It also pins
+determinism and that the KV cache is cleared between generations.
+`examples/probe_gguf_dump.rs` prints any GGUF's metadata and tensor names, and
+is where to start on the next architecture.
+
+`GgufModel::complete` is the RAW continuation, no chat template — Pythia is a
+BASE model and has no chat format, and a template would sit between the weights
+and the text a correctness probe is judging.
+
+### Grounding must say WHICH thing, not just what KIND
+
+"What is a gray wolf?" answered "belongs to the **Ursidae** family" — bears —
+while the pack holds `family_name(gray_wolf, 'Canidae')`. Two causes, and the
+second was the larger:
+
+- **`describe_subject` read only arity-1 predicates.** The prompt got category
+  flags, and lion's line shared FIVE OF SIX with the wolf's. Nothing
+  distinguished them, so the model reached for its own weights.
+  `identifying_facts` now adds arity-2 facts ranked by how many DISTINCT values
+  the predicate takes across the pack — the same "specificity is fewness" idea
+  read from the other end, and still no domain predicate named in Rust.
+  Three filters, each bought with a bad line: a value that restates the subject
+  (`common_name = Gray Wolf`) is not a fact about it; two predicates with the
+  same value are one fact said twice (`scientific_name`/`species_name`); and a
+  90-char prose value (`diet_description`) crowds four real facts out of the
+  240-char cap. Multi-valued predicates are skipped entirely — reporting one of
+  three habitats implies it is the only one.
+- **`runs/memory.postcard` is ONE path shared by every model.** The transcript
+  is replayed into the prompt, so TinyLlama's lion boilerplate ("Felidae …
+  powerful body, sharp teeth, and long mane") became Pythia's conversation
+  history and came back as "Ursidae … long mane" for a wolf. `:forget` clears
+  it and the false claim disappears. Worth keying the file by model.
+
 ### The engine as a TOOL (src/tools.rs)
 
 A third arm, and the one that answers "can the model USE LG?". The other two
@@ -527,6 +581,161 @@ Gotcha: `KnowledgeBase` is `!Send`/`!Sync` (Scryer's `Machine` holds thread-
 unsafe state) — one owning thread or a channel, never `Arc<Mutex<_>>`. And
 `from_directory` moves the PROCESS working directory, so no other thread may do
 relative-path I/O while it loads.
+
+### The SECOND pack (knowledge/anatomy) — the pack boundary is not a namespace
+
+`knowledge/` now holds `anatomy` beside `zoology`, which is the first real test
+of the multi-pack path: everything about it was written when one pack existed.
+Anatomy is deliberately a different SHAPE of domain — zoology is a taxonomy
+organised by is-a, anatomy is a **mereology** organised by part-of, with a
+transitive `within/2` over an acyclic `subpart_of/2`. Discovery, loading and
+the interface filter all needed **no Rust change**, as designed.
+
+**Two packs share ONE flat predicate space.** Each is consulted under its own
+Prolog module name, which looks like isolation, but callers query with a bare
+goal naming no module. So two packs defining a name either share it or destroy
+each other's clauses — silently, no visible warning. Which one happens is not
+what you would guess (`examples/probe_collision_matrix.rs`):
+
+    clauses live in         multifile      no multifile
+    the entrypoint          LOST           LOST
+    a use_module'd file     additive       LOST
+
+So **`multifile` alone is not enough** — the entrypoint is the file consulted
+under the module name, and a predicate defined inside a module cannot accumulate
+with another pack's however it is declared. Both rules together: facts go in
+imported files, and anything shared is declared `multifile`. `common_name/2` is
+shared with zoology ON PURPOSE and correctly answers for both a lion and a
+heart; `length_cm/2` turned out to be shared by accident (anatomy bones,
+zoology spiders) and is fine for the same reason.
+
+`KnowledgeBase::shared_predicates()` reports every shared name and grades it;
+`unguarded_collisions()` returns the lossy ones. **A non-empty result is a
+load-time defect, not a warning** — the clauses are gone before any query runs,
+so nothing downstream can detect it. Pinned by
+`the_shipped_packs_do_not_destroy_each_others_clauses`, with the failing
+direction pinned separately on synthetic packs, because the shipped root is
+clean and a detector that always returned nothing would pass the first test.
+
+**The anatomy pack's first draft collided on its FRONT END, not its facts** —
+`main/0`, `command_loop/0`, `print_welcome/0`, `handle_command/1`,
+`display_profile/1`, `print_list/1`, six of six. Scryer printed "overwriting
+print_welcome/0" and discarded a copy of each. Hence everything in
+`anatomy/main.pl` is prefixed `anatomy_`. The rule to carry forward: **share a
+knowledge name when the packs mean the same thing by it, namespace everything
+else** — and a pack's private machinery is always "everything else".
+
+The interface filter passed its real test: anatomy ships its own REPL of the
+same shape, and every predicate of it was withheld the first time it loaded,
+by a filter that reads Prolog I/O builtins and has never been shown the word
+anatomy.
+
+Batteries: `probe_two_packs.rs` (discovery / isolation / answering / interface /
+mereology, with a control on each), `probe_pack_isolation.rs` (the namespace
+question on synthetic packs), `probe_collision_matrix.rs` (the table above).
+
+**The packs are NOT an authoritative source** — approximate values assembled by
+a non-expert for this experiment, and anatomy especially states a single number
+where the honest answer is a range. That matters structurally, not just as a
+disclaimer: a `LookedUp` fact is handed to the model as TRUE and displaces
+doubt rather than inviting it, so a wrong fact in a pack is worse than a missing
+one. Prefer omitting a predicate to guessing its value. Said in the crate README.
+
+### Adding a pack changed no zoology answer (probe_two_domains.rs)
+
+The bridge ranks a question's relation over the predicate list the KB offers.
+That list went from zoology's 399 to 436 across two domains, ranked together
+with nothing in the ranking aware a pack boundary exists — so the question worth
+asking is whether zoology's answers survived. `probe_two_domains.rs` runs the
+same ten questions against zoology-alone and zoology+anatomy and diffs them:
+**0/10 drifted**. That is a PROPERTY check, not a battery of opinions — adding a
+pack cannot change what zoology knows, so any difference is a bug by
+construction. Crosstalk is clean too: shared `length_cm` answers correctly for
+both a bone and a spider, and a cross-domain nonsense question returns nothing.
+
+**Anatomy exposed one latent bridge bug**, and it is the kind that only shows up
+with a second pack: anatomy carries far more derived CATEGORY predicates than
+zoology (`long_bone/1`, `vital_organ/1`, `hollow_organ/1`), and one shadowed a
+measurement — "How long is a femur?" answered `long_bone is true.` instead of
+`length_cm = 48`. The fix is not a better score for `length_cm`: **a magnitude
+question cannot be answered by `true`**, so an arity-1 predicate is not a
+candidate for a frame asking how much or how long. `extract_question_parts` now
+returns a `Wants` (Value / Either) alongside the subject and relation; the
+`is a lion a carnivore` frame stays `Either` and still answers from arity 1.
+Excluding the boolean also UNBLOCKED the synonym pass, which only runs when the
+direct pass finds nothing — with `long_bone` out of the way "long" rephrases to
+"lengthy" and reaches `length_cm`. The thesaurus route already worked and was
+simply never reached.
+
+Battery 13/14. The miss is "How much does a heart weigh?", and its paired
+control is what makes the diagnosis honest: "What is the weight of a heart?"
+answers `mass_g = 300`, because `weight` has `mass` in its synonym set and
+`weigh` does not. Same knowledge-graph gap as `eat`→`diet`, not a bridge bug.
+
+### A knowledge pack contains more than knowledge
+
+**The pack ships its own REPL, and asking it a question hangs the host.**
+`knowledge/zoology/main.pl` defines a command-line front end beside the facts:
+
+```prolog
+command_loop :- write('> '), read(Command), handle_command(Command).
+handle_command(Command) :-                    % the catch-all
+    write('Unknown command: '), write(Command), nl, !, command_loop.
+```
+
+`handle_command/1` scans **identically to `carnivore/1`** — same shape, same
+arity, both plain clause heads — so predicate discovery offered it as something
+to ask. `query_succeeds("handle_command(lion).")` enters that loop, `read/1`
+returns `end_of_file` at once (the machine's input is an empty string stream),
+the catch-all fires again, and it never yields a first answer. Measured: **19.4
+GB in ninety seconds, ~130 MB/s, one core pinned.** The growth is Scryer's
+in-memory `user_output` buffer accumulating "Unknown command: end_of_file" —
+which is also why nothing was ever printed to say so.
+
+Two independent guards now, and they fail in different directions on purpose:
+
+- **`predicates()` returns only what DESCRIBES, not what DOES.**
+  `interface_predicates` marks any clause whose body reaches a Prolog **I/O
+  builtin** — `write`, `read`, `format`, `assert`, … — and closes transitively,
+  because the dispatcher reaches `read/1` only one level down. Domain-free: the
+  list is names from the LANGUAGE, so a chemistry pack is classified by the
+  same rule and needs no Rust change. On the shipped pack it withholds 13 of
+  399 and keeps every zoological fact predicate.
+  **The line is not rule-versus-fact** — `animal/1`, `carnivore/1` and
+  `warm_blooded/1` are all rules and all good knowledge. `all_predicates()`
+  still shows everything, so "why isn't this offered?" is answerable.
+- **Every query is bounded** (`INFERENCE_BUDGET`, 1,000,000) via
+  `call_with_inference_limit/3` from `library(iso_ext)`, which must be
+  imported or it silently raises existence_error and the budget never applies.
+  Sized from measurement, not taste: the widest honest query in the pack
+  (`is_species(S)`, 1,482 solutions) costs **1,519** inferences, and a runaway
+  burns 100k in 14 ms — so it sits ~660x above anything real and still trips in
+  ~140 ms. Exceeding it is an `Error::Budget`, never a short result: a
+  truncated enumeration is indistinguishable from a complete one, and
+  `resolve_subject` reads every solution.
+
+**The one that will bite you: never drop a query iterator mid-flight.**
+`query_succeeds` used to take the first answer and return. Under the wrapper
+that aborts the process inside Scryer's `unwind_trail` — a panic in a
+destructor, so `panic in a destructor during cleanup / non-unwinding panic`,
+not catchable. Fixed by `once/1` (removes the choice point rather than
+abandoning it) plus draining the iterator into a Vec before inspecting it.
+Only bounded queries make draining safe. `budget_tests::
+asking_whether_a_many_solution_goal_succeeds_does_not_abort` pins it; a
+one-solution goal cannot reproduce it.
+
+**The stream config is pinned, not inherited.** `StreamConfig::in_memory()` is
+today's default, but against `stdin` a pack's `read/1` would BLOCK on a
+terminal — a hang no inference budget can interrupt, since a blocked goal runs
+no inferences — and would eat the user's keystrokes. Stated explicitly in
+`PrologEngine::new` so a scryer release cannot change it silently.
+
+Batteries: `examples/probe_unbounded.rs` sweeps every arity-1 predicate for
+non-termination one process at a time (found exactly three: `handle_command`,
+`print_list`, `print_traits`); `probe_interface_split.rs` prints both sides of
+the knowledge/interface line so it can be READ rather than trusted;
+`probe_inference_limit.rs` sizes the budget and checks the wrapper is
+answer-preserving solution-for-solution.
 
 ## A bold LABEL lead-in is two texts (markdown/mod.rs)
 

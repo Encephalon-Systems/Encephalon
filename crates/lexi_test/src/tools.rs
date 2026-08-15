@@ -242,22 +242,244 @@ fn consult_dynamic_kb(
     }
 
     let predicates = kb.predicates().to_vec();
-    let (subject, relation_words) = extract_question_parts(&words)?;
 
-    // The question's OWN words first. Only if they reach nothing is the
-    // engine's thesaurus used to rephrase the relation — "how fast" has to
-    // find `speed_kmh`, and `fast` is a synonym of `speedy`. Second, because a
-    // synonym is weaker evidence than the word actually asked, and this pass
-    // decides which fact is presented to the model as true.
-    if let Some(found) = answer_from_predicates(kb, &predicates, &subject, &relation_words) {
-        return Some(found);
-    }
-    for alternative in synonyms_for(&relation_words) {
-        if let Some(found) = answer_from_predicates(kb, &predicates, &subject, &[alternative]) {
+    if let Some((subject, relation_words, wants)) = extract_question_parts(&words) {
+        // The question's OWN words first. Only if they reach nothing is the
+        // engine's thesaurus used to rephrase the relation — "how fast" has to
+        // find `speed_kmh`, and `fast` is a synonym of `speedy`. Second,
+        // because a synonym is weaker evidence than the word actually asked,
+        // and this pass decides which fact is presented to the model as true.
+        if let Some(found) = answer_from_predicates(kb, &predicates, &subject, &relation_words, wants)
+        {
             return Some(found);
         }
+        for alternative in synonyms_for(&relation_words) {
+            if let Some(found) =
+                answer_from_predicates(kb, &predicates, &subject, &[alternative], wants)
+            {
+                return Some(found);
+            }
+        }
+    }
+
+    // No relation was asked for, or none was found. "What is a lion?" names a
+    // subject and NO relation, so every frame above declines — and the KB was
+    // then passed over for the dictionary on a subject it holds thirty facts
+    // about. The KB must be the one to say it has nothing, not merely fail to
+    // parse the question.
+    let subject = extract_bare_subject(&words)?;
+    describe_subject(kb, &predicates, &subject)
+}
+
+/// The subject of a question that asks WHAT something is, with no relation.
+///
+/// "What is a lion?", "Define lion.", "Tell me about a lion." Each names a
+/// subject and nothing else, which is exactly the shape every relation frame
+/// declines. Returns `None` for anything carrying a relation, so this can only
+/// ever run after those frames have had their turn.
+fn extract_bare_subject(words: &[String]) -> Option<String> {
+    // A relation word means this is not a bare subject; "of" in particular is
+    // the relation frame's own marker.
+    if words.iter().any(|w| w == "of") {
+        return None;
+    }
+
+    let rest: &[String] = match words.first().map(String::as_str) {
+        Some("what") | Some("who") => {
+            let second = words.get(1).map(String::as_str)?;
+            if !matches!(second, "is" | "are" | "was" | "were") {
+                return None;
+            }
+            &words[2..]
+        }
+        Some("define") | Some("describe") => &words[1..],
+        // "tell me about X"
+        Some("tell") => {
+            let about = words.iter().position(|w| w == "about")?;
+            &words[about + 1..]
+        }
+        _ => return None,
+    };
+
+    let mut rest = rest.to_vec();
+    while matches!(rest.first().map(String::as_str), Some("a" | "an" | "the")) {
+        rest.remove(0);
+    }
+    // A multi-word tail here is a sentence, not a subject; keeping it would
+    // manufacture atoms like `a_lion_that_lives_in_africa`.
+    if rest.is_empty() || rest.len() > MAX_SUBJECT_WORDS {
+        return None;
+    }
+    Some(rest.join("_"))
+}
+
+/// Longest subject a bare "what is …" may name. Two covers "blue whale".
+const MAX_SUBJECT_WORDS: usize = 2;
+
+/// Say what the knowledge base holds a subject to BE.
+///
+/// Reads the arity-1 predicates that succeed for the subject — in this pack
+/// `mammal`, `carnivore`, `vertebrate`, `warm_blooded` — which is a generic
+/// notion of category membership, not a list of zoology predicates compiled
+/// into Rust. Ordered MOST SPECIFIC first, specificity being how few subjects
+/// satisfy the predicate: `needs_water` holds of everything and says nothing,
+/// `dangerous_animal` holds of few and says a lot. Capped, because this is
+/// grounding for one prompt line, not a database dump.
+fn describe_subject(
+    kb: &mut crate::enkyklios::KnowledgeBase,
+    predicates: &[PredicateSignature],
+    subject: &str,
+) -> Option<Consulted> {
+    let unary: Vec<&PredicateSignature> =
+        predicates.iter().filter(|p| p.arity == 1).collect();
+
+    // The subject as asked, then whatever the pack calls it — the same
+    // species-vs-genus problem the relation path has.
+    let mut atoms = vec![subject.to_string()];
+    for predicate in &unary {
+        if kb.query_succeeds(&format!("{}({}).", predicate.name, subject)).unwrap_or(false) {
+            atoms.truncate(1);
+            break;
+        }
+        atoms.extend(resolve_subject(kb, predicate, subject));
+        if atoms.len() > 1 {
+            break;
+        }
+    }
+
+    for atom in atoms {
+        let mut held: Vec<(usize, String)> = Vec::new();
+        for predicate in &unary {
+            if !kb
+                .query_succeeds(&format!("{}({}).", predicate.name, atom))
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            // How many subjects satisfy it — lower is more informative.
+            let breadth = kb
+                .query_all(&format!("{}(S).", predicate.name))
+                .map(|s| s.len())
+                .unwrap_or(usize::MAX);
+            held.push((breadth, predicate.name.clone()));
+        }
+        let facts = identifying_facts(kb, predicates, &atom);
+        if held.is_empty() && facts.is_empty() {
+            continue;
+        }
+        held.sort();
+        let categories: Vec<String> =
+            held.into_iter().take(MAX_CATEGORIES).map(|(_, name)| name).collect();
+
+        // Categories say what KIND of thing it is; the facts say WHICH thing.
+        // Both, because categories alone are nearly identical for any two
+        // animals — lion and gray wolf shared five of six — and a model handed
+        // only those has nothing to tell them apart, so it reaches for its own
+        // weights and answers "Ursidae" for a wolf.
+        let mut answer = format!("{} is: {}", atom.replace('_', " "), categories.join(", "));
+        if !facts.is_empty() {
+            answer.push_str("; ");
+            answer.push_str(&facts.join(", "));
+        }
+        return Some(Consulted {
+            kind: Kind::LookedUp,
+            source: Source::Knowledge,
+            answer,
+        });
     }
     None
+}
+
+/// How many categories a description may name. A prompt line, not a dump.
+const MAX_CATEGORIES: usize = 4;
+
+/// How many `key = value` facts ride along with the categories.
+const MAX_FACTS: usize = 4;
+
+/// The facts that pick this subject OUT, rather than group it in.
+///
+/// Ranked by how many distinct values the predicate takes across the whole
+/// pack: `scientific_name` has one per animal and so says everything about
+/// identity, `diet_type` has three and says almost nothing. That is the same
+/// "specificity is fewness" idea the category ranking above uses, read from
+/// the other end, and — like it — no domain predicate is named in Rust. A
+/// chemistry pack's `atomic_number` would rank itself.
+///
+/// Only predicates holding ONE value for this subject are eligible. A
+/// multi-valued one (several habitats, several continents, several prey
+/// species) cannot be reported as a single fact without implying it is the
+/// only one, and a fact that quietly drops its siblings is the kind of wrong
+/// a `LookedUp` answer must not carry.
+fn identifying_facts(
+    kb: &mut crate::enkyklios::KnowledgeBase,
+    predicates: &[PredicateSignature],
+    atom: &str,
+) -> Vec<String> {
+    let mut scored: Vec<(usize, String, String)> = Vec::new();
+
+    for predicate in predicates.iter().filter(|p| p.arity == 2) {
+        let Ok(held) = kb.query_all(&format!("{}({}, V).", predicate.name, atom)) else {
+            continue;
+        };
+        if held.len() != 1 {
+            continue; // absent, or multi-valued — see above
+        }
+        let Some(value) = held[0].get("V") else { continue };
+        let value = lexicon_enkyklios::term_to_display(value);
+
+        // A value that just restates the subject is not a fact about it.
+        // `common_name = Gray Wolf` for `gray_wolf` costs a slot and tells the
+        // model something it was already told by the question.
+        if normalize(&value) == normalize(atom) {
+            continue;
+        }
+        // Prose is not a one-line fact. `diet_description` is ninety
+        // characters and crowded out four real facts against the 240-char
+        // prompt cap.
+        if value.chars().count() > MAX_FACT_VALUE_CHARS {
+            continue;
+        }
+
+        // How many DISTINCT values does this predicate take at all? Counted
+        // rather than assumed, so the ranking follows the pack.
+        let distinct = kb
+            .query_all(&format!("{}(_, V).", predicate.name))
+            .map(|rows| {
+                rows.iter()
+                    .filter_map(|b| b.get("V"))
+                    .map(lexicon_enkyklios::term_to_display)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+            })
+            .unwrap_or(0);
+        scored.push((distinct, predicate.name.clone(), value));
+    }
+
+    // Most distinct first — most identifying first.
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+
+    // Two predicates carrying the SAME value are one fact said twice
+    // (`scientific_name` and `species_name` are both "Canis lupus"). Keep the
+    // first, which the ranking has already put in the better order.
+    let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    scored
+        .into_iter()
+        .filter(|(_, _, value)| seen.insert(normalize(value)))
+        .take(MAX_FACTS)
+        .map(|(_, name, value)| format!("{name} = {value}"))
+        .collect()
+}
+
+/// Longest value that still reads as a FACT rather than a paragraph.
+const MAX_FACT_VALUE_CHARS: usize = 40;
+
+/// Compare a Prolog atom and a display string without caring which is which:
+/// `gray_wolf` and `Gray Wolf` name the same thing.
+fn normalize(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
 }
 
 /// Every single-word rephrasing of a relation the engine's thesaurus offers.
@@ -298,6 +520,7 @@ fn answer_from_predicates(
     predicates: &[PredicateSignature],
     subject: &str,
     relation_words: &[String],
+    wants: Wants,
 ) -> Option<Consulted> {
     let relation = relation_words.join("_");
 
@@ -322,6 +545,12 @@ fn answer_from_predicates(
     let subject_atom = subject.replace(' ', "_");
     for (_, predicate) in candidates {
         if !matches!(predicate.arity, 1 | 2) {
+            continue;
+        }
+        // A magnitude question cannot be answered by `true`. See [`Wants`] —
+        // without this, anatomy's `long_bone/1` answers "How long is a femur?"
+        // and also shadows the synonym pass that finds `length_cm`.
+        if wants == Wants::Value && predicate.arity == 1 {
             continue;
         }
 
@@ -492,7 +721,31 @@ fn normalize_words(input: &str) -> Vec<String> {
         .collect()
 }
 
-fn extract_question_parts(words: &[String]) -> Option<(String, Vec<String>)> {
+/// What SHAPE of answer a question frame demands.
+///
+/// Introduced when the anatomy pack landed beside zoology. Anatomy carries far
+/// more derived CATEGORY predicates than zoology did (`long_bone/1`,
+/// `vital_organ/1`, `hollow_organ/1`), and one of them shadowed a measurement:
+/// "How long is a femur?" answered `long_bone is true.` instead of
+/// `length_cm = 48`, because `long_bone` matches the word "long" exactly and so
+/// outranks everything.
+///
+/// The answer is not a better score for `length_cm` — it is that a magnitude
+/// question CANNOT be answered by `true`. An arity-1 predicate yields only
+/// success, so it is not a candidate for a frame asking how much or how long.
+/// Excluding it also unblocks the synonym fallback, which only runs when the
+/// direct pass finds nothing: with `long_bone` out of the way, "long" rephrases
+/// to "lengthy", which reaches `length_cm`. That is the whole fix — the
+/// thesaurus route already worked and was simply never reached.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Wants {
+    /// A magnitude or a named value.
+    Value,
+    /// A value or a plain yes — "Is a lion a carnivore?" is answered by `true`.
+    Either,
+}
+
+fn extract_question_parts(words: &[String]) -> Option<(String, Vec<String>, Wants)> {
     if words.len() < 3 {
         return None;
     }
@@ -506,7 +759,7 @@ fn extract_question_parts(words: &[String]) -> Option<(String, Vec<String>)> {
                 if let Some(first_relation) = relation.iter().position(|w| w == "weigh" || w == "weight" || w == "heavy") {
                     let subject = relation[..first_relation].join(" ");
                     let relation_words = vec![relation[first_relation].clone()];
-                    return subject_after_article(subject, relation_words);
+                    return subject_after_article(subject, relation_words, Wants::Value);
                 }
             }
         }
@@ -514,7 +767,7 @@ fn extract_question_parts(words: &[String]) -> Option<(String, Vec<String>)> {
             if is > 1 && is + 1 < words.len() {
                 let subject = words[is + 1..].join(" ");
                 let relation = words[1..is].to_vec();
-                return subject_after_article(subject, relation);
+                return subject_after_article(subject, relation, Wants::Value);
             }
         }
     }
@@ -529,7 +782,7 @@ fn extract_question_parts(words: &[String]) -> Option<(String, Vec<String>)> {
             if does + 2 < words.len() {
                 let subject = words[does + 1..words.len() - 1].join(" ");
                 let relation = vec![words[words.len() - 1].clone()];
-                if let Some(parts) = subject_after_article(subject, relation) {
+                if let Some(parts) = subject_after_article(subject, relation, Wants::Value) {
                     return Some(parts);
                 }
             }
@@ -542,7 +795,9 @@ fn extract_question_parts(words: &[String]) -> Option<(String, Vec<String>)> {
             if of > 1 && of + 1 < words.len() {
                 let relation = words[1..of].iter().filter(|w| *w != "is" && *w != "the").cloned().collect();
                 let subject = words[of + 1..].join(" ");
-                return subject_after_article(subject, relation);
+                // "What is the weight of a lion" names the relation and asks
+                // for its value, so `true` is not an answer here either.
+                return subject_after_article(subject, relation, Wants::Value);
             }
         }
     }
@@ -557,14 +812,20 @@ fn extract_question_parts(words: &[String]) -> Option<(String, Vec<String>)> {
             let split = rest.iter().position(|w| w == "a" || w == "an").unwrap_or(rest.len() - 1);
             let subject = rest[..split].join(" ");
             let relation = rest[split..].iter().filter(|w| *w != "a" && *w != "an" && *w != "the").cloned().collect();
-            return Some((subject, relation));
+            // "Is a lion a carnivore" / "Is a lion dangerous" — a yes IS the
+            // answer, so arity-1 category predicates stay eligible here.
+            return Some((subject, relation, Wants::Either));
         }
     }
 
     None
 }
 
-fn subject_after_article(subject: String, relation: Vec<String>) -> Option<(String, Vec<String>)> {
+fn subject_after_article(
+    subject: String,
+    relation: Vec<String>,
+    wants: Wants,
+) -> Option<(String, Vec<String>, Wants)> {
     let subject = subject
         .strip_prefix("a ")
         .or_else(|| subject.strip_prefix("an "))
@@ -575,7 +836,7 @@ fn subject_after_article(subject: String, relation: Vec<String>) -> Option<(Stri
     if subject.is_empty() || relation.is_empty() {
         None
     } else {
-        Some((subject, relation))
+        Some((subject, relation, wants))
     }
 }
 
@@ -738,5 +999,29 @@ mod tests {
             answer: "lion: a large cat".to_string(),
         };
         assert!(defined.as_prompt_block().contains("dictionary"));
+    }
+
+    /// A grounding fact whose value merely restates the subject teaches the
+    /// model nothing and costs a slot the real facts needed. `common_name =
+    /// Gray Wolf` for `gray_wolf` is the case that occurred.
+    #[test]
+    fn a_subject_and_its_display_name_are_recognised_as_the_same_thing() {
+        assert_eq!(normalize("gray_wolf"), normalize("Gray Wolf"));
+        assert_eq!(normalize("african_elephant"), normalize("African Elephant"));
+        // And genuinely different values stay different — a normalizer that
+        // collapsed everything would silently drop every fact.
+        assert_ne!(normalize("Canis lupus"), normalize("gray_wolf"));
+        assert_ne!(normalize("Canidae"), normalize("Ursidae"));
+    }
+
+    /// Two predicates carrying the same value are one fact said twice
+    /// (`scientific_name` and `species_name` are both "Canis lupus"), and the
+    /// deduplication keys on the same normalization.
+    #[test]
+    fn the_same_value_under_two_names_is_one_fact() {
+        let mut seen = std::collections::BTreeSet::new();
+        assert!(seen.insert(normalize("Canis lupus")));
+        assert!(!seen.insert(normalize("Canis lupus")), "the duplicate must be rejected");
+        assert!(seen.insert(normalize("Canis")), "a shorter DIFFERENT value is not a duplicate");
     }
 }

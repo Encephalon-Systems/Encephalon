@@ -99,8 +99,16 @@ fn main() {
     // What the model remembers between runs. It is stateless — every reply is
     // a fresh forward pass — so "memory" is the transcript replayed into the
     // prompt. Without it, it forgets your name the moment you stop typing.
-    let memory_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runs/memory.postcard");
-    let mut memory = match store::load_conversation(&memory_path) {
+    //
+    // PER MODEL, because the transcript is replayed as the model's OWN words.
+    // One shared file meant TinyLlama's lion boilerplate ("Felidae … powerful
+    // body, sharp teeth, and long mane") was handed to Pythia as its own
+    // history, and came back as "belongs to the Ursidae family" for a gray
+    // wolf — a flat contradiction of a fact the knowledge base holds and had
+    // put in the prompt. A model may repeat its own mistakes; it should not
+    // inherit somebody else's.
+    let (memory_source, memory_path) = memory_paths(chosen.as_ref().map(|d| d.name.as_str()));
+    let mut memory = match store::load_conversation(&memory_source) {
         Ok(c) => c,
         Err(e) => {
             println!("  {}", format!("(couldn't read memory: {e} — starting fresh)").yellow());
@@ -552,6 +560,31 @@ impl Speaker {
 /// Unusable models are SHOWN with their reason rather than filtered out.
 /// "my download is missing from the menu" is a worse failure than "your
 /// download is the wrong format".
+/// Where this model's transcript is read from, and where it is written to.
+///
+/// Those are not always the same file. The old shared `runs/memory.postcard`
+/// is still READ when a model has no file of its own yet, so switching to
+/// per-model memory does not throw an existing one away — the same migration
+/// courtesy the tab-separated and Markdown memory formats got. It is never
+/// WRITTEN back to: the first save lands under the model's own name, and from
+/// then on the two cannot mix. Returning one path for both is the bug that
+/// would quietly re-merge them.
+fn memory_paths(model: Option<&str>) -> (std::path::PathBuf, std::path::PathBuf) {
+    let runs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("runs");
+    let shared = runs.join("memory.postcard");
+    let Some(model) = model else {
+        // No speaker chosen: nothing will be generated to remember anyway.
+        return (shared.clone(), shared);
+    };
+    let slug: String = model
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .collect();
+    let own = runs.join(format!("memory-{slug}.postcard"));
+    let load = if own.exists() { own.clone() } else { shared };
+    (load, own)
+}
+
 fn choose_model(available: &[models::Discovered]) -> Option<models::Discovered> {
     use std::io::IsTerminal;
 

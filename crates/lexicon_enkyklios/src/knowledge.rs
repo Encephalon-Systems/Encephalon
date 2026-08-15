@@ -17,7 +17,67 @@ use crate::prolog::PrologEngine;
 pub struct KnowledgeBase {
     engine: PrologEngine,
     knowledge_dir: PathBuf,
+    /// Everything the source scan found, interface predicates included.
+    all_predicates: Vec<PredicateSignature>,
+    /// The subset that describes rather than does — see [`KnowledgeBase::predicates`].
     predicates: Vec<PredicateSignature>,
+    /// The packs that were loaded, in load order.
+    packs: Vec<PackInfo>,
+    /// Predicates defined by more than one pack — see [`KnowledgeBase::shared_predicates`].
+    shared: Vec<SharedPredicate>,
+}
+
+/// One knowledge pack that was loaded, as a caller sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackInfo {
+    /// The Prolog module name it was consulted under, derived from its directory.
+    pub name: String,
+    /// The pack's own directory.
+    pub dir: PathBuf,
+    /// How many distinct predicates its sources define.
+    pub predicate_count: usize,
+}
+
+/// A predicate name defined by more than one pack.
+///
+/// **The pack boundary is not a namespace boundary.** Each pack is consulted
+/// under its own Prolog module name, which looks like isolation — but callers
+/// query with a bare goal naming no module, so every pack's clauses land in one
+/// flat space. Measured in `examples/probe_pack_isolation.rs`.
+///
+/// That is usually harmless and occasionally additive on purpose: zoology and
+/// anatomy both have a `common_name/2`, and one predicate answering for both is
+/// the correct behaviour. It is a DEFECT when the clauses do not accumulate,
+/// because Scryer then REPLACES the earlier pack's with the later one's —
+/// silently, with no warning a caller can see, and the loser is whichever pack
+/// sorts first by path. `guarded` is that distinction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedPredicate {
+    pub signature: PredicateSignature,
+    /// The packs defining clauses for it, in load order.
+    pub packs: Vec<String>,
+    /// Will every defining pack's clauses actually survive loading?
+    ///
+    /// TWO conditions, both measured rather than assumed
+    /// (`examples/probe_collision_matrix.rs`):
+    ///
+    /// | clauses live in    | multifile | no multifile |
+    /// |--------------------|-----------|--------------|
+    /// | the entrypoint     | LOST      | LOST         |
+    /// | a use_module'd file| additive  | LOST         |
+    ///
+    /// So `multifile` alone is not enough. The entrypoint is consulted under a
+    /// per-pack Prolog MODULE name, and a predicate defined inside a module
+    /// does not accumulate with another pack's however it is declared; only
+    /// clauses arriving through the pack's own `use_module/1` do. Both shipped
+    /// packs put their facts in imported files and their entrypoint holds only
+    /// the front end, which is why `common_name/2` is additive across them.
+    ///
+    /// When false, all but the last-loaded pack's clauses are discarded during
+    /// loading. A caller that cares about correctness should treat that as a
+    /// load error in its own right: the facts are gone before any query runs,
+    /// so nothing downstream can detect it.
+    pub guarded: bool,
 }
 
 /// A predicate this knowledge base was built from — discovered by scanning
@@ -63,14 +123,20 @@ impl KnowledgeBase {
         let packs = find_packs(&dir)?;
 
         let mut engine = PrologEngine::new();
-        let mut predicates = Vec::new();
+        let mut clauses = Vec::new();
+        let mut pack_infos = Vec::new();
+        // What each pack DEFINES, WHERE, and what it DECLARES multifile. Kept
+        // apart per pack so a name defined by two of them can be recognised as
+        // such — pooling the scan (as this used to) makes a collision
+        // indistinguishable from one pack mentioning a predicate twice.
+        let mut scans: Vec<PackScan> = Vec::new();
+
         for pack in &packs {
             let source =
                 std::fs::read_to_string(&pack.entrypoint).map_err(|e| Error::PrologLoad {
                     path: pack.entrypoint.clone(),
                     source: Box::new(e),
                 })?;
-            predicates.extend(scan_predicates(&source));
 
             // Scryer resolves `use_module/1` against the process CWD, not
             // against the loading file, so each pack is consulted from inside
@@ -78,32 +144,87 @@ impl KnowledgeBase {
             // restored — before the next pack moves it again.
             {
                 let _cwd_guard = CwdGuard::change_to(&pack.dir)?;
-                engine.consult_module_str(&pack.module, source);
+                engine.consult_module_str(&pack.module, source.clone());
             }
+
+            // The entrypoint normally imports the rest of the pack, so discovery
+            // reads every Prolog source under the pack directory — a caller can
+            // then introspect what is available even when an imported file is
+            // not mentioned in the entrypoint source.
+            let mut scan = PackScan {
+                name: pack.module.clone(),
+                defined: Default::default(),
+                in_entrypoint: Default::default(),
+                declared: Default::default(),
+            };
+            for path in discover_prolog_files(&pack.dir)? {
+                let is_entrypoint = path == pack.entrypoint;
+                let source = if is_entrypoint {
+                    source.clone()
+                } else {
+                    std::fs::read_to_string(&path).map_err(|e| Error::PrologLoad {
+                        path: path.clone(),
+                        source: Box::new(e),
+                    })?
+                };
+                let scanned = scan_clauses(&source);
+                scan.defined.extend(scanned.iter().map(|c| c.head.clone()));
+                if is_entrypoint {
+                    // Tracked separately because WHERE a clause lives decides
+                    // whether it survives a collision — see `SharedPredicate`.
+                    scan.in_entrypoint.extend(scanned.iter().map(|c| c.head.clone()));
+                }
+                scan.declared.extend(scan_multifile(&source));
+                clauses.extend(scanned);
+            }
+
+            pack_infos.push(PackInfo {
+                name: pack.module.clone(),
+                dir: pack.dir.clone(),
+                predicate_count: scan.defined.len(),
+            });
+            scans.push(scan);
         }
 
-        // The entrypoint normally imports the rest of the pack. Predicate
-        // discovery therefore also scans every Prolog source in the pack so
-        // callers can introspect what is available even when an imported file
-        // is not mentioned directly in the entrypoint source.
+        // Prolog sitting under the root but inside no pack. Not loaded — only
+        // an entrypoint decides what runs — but still worth reporting, so a
+        // stray file does not look like it vanished.
+        let pack_dirs: Vec<&Path> = packs.iter().map(|p| p.dir.as_path()).collect();
         for path in discover_prolog_files(&dir)? {
-            if packs.iter().any(|p| p.entrypoint == path) {
+            if pack_dirs.iter().any(|d| path.starts_with(d)) {
                 continue;
             }
             let source = std::fs::read_to_string(&path).map_err(|e| Error::PrologLoad {
                 path: path.clone(),
                 source: Box::new(e),
             })?;
-            predicates.extend(scan_predicates(&source));
+            clauses.extend(scan_clauses(&source));
         }
 
-        predicates.sort();
-        predicates.dedup();
+        let shared = shared_predicates(&scans);
+
+        let mut all_predicates: Vec<PredicateSignature> =
+            clauses.iter().map(|c| c.head.clone()).collect();
+        all_predicates.sort();
+        all_predicates.dedup();
+
+        // Which of them DO something rather than describe something? Decided
+        // over every clause in the pack at once, because the property is
+        // transitive and a caller of an action is an action.
+        let actions = interface_predicates(&clauses);
+        let predicates: Vec<PredicateSignature> = all_predicates
+            .iter()
+            .filter(|p| !actions.contains(&p.name))
+            .cloned()
+            .collect();
 
         Ok(Self {
             engine,
             knowledge_dir: dir.to_path_buf(),
+            all_predicates,
             predicates,
+            packs: pack_infos,
+            shared,
         })
     }
 
@@ -133,20 +254,129 @@ impl KnowledgeBase {
         &self.knowledge_dir
     }
 
-    /// The predicates this knowledge base knows about, discovered from the
-    /// loaded source rather than hand-maintained. A caller building
-    /// question-answering on top of this (like `lexi_test`'s consult
-    /// bridge) can use this to figure out what SHAPES of question the
-    /// knowledge base can answer, without needing a Rust-side list of
-    /// predicate names that has to be kept in sync with the `.pl` files by
-    /// hand.
+    /// Inferences this machine has run since it was built. Exposed so a
+    /// caller can size a budget against real queries rather than guessing —
+    /// `PrologEngine` has had this since the beginning, but nothing reached
+    /// it through `KnowledgeBase`, which is part of why the budget the
+    /// comment there describes was never actually built.
+    pub fn inference_count(&mut self) -> u64 {
+        self.engine.inference_count()
+    }
+
+    /// The predicates it is safe and meaningful to ASK — the pack's knowledge,
+    /// with its interface left out. Discovered from the loaded source rather
+    /// than hand-maintained, so a caller building question-answering on top of
+    /// this (like `lexi_test`'s consult bridge) learns what SHAPES of question
+    /// the base can answer without a Rust-side list of predicate names to keep
+    /// in sync with the `.pl` files by hand.
+    ///
+    /// A knowledge pack contains more than knowledge. The shipped zoology pack
+    /// also defines its own command-line front end, and `handle_command/1`
+    /// scans identically to `carnivore/1` — same shape, same arity, both plain
+    /// clause heads. Asking the first as though it were a fact runs
+    /// `command_loop/0`, which is `write('> '), read(Command),
+    /// handle_command(Command)`: it never yields an answer, and it took the
+    /// host process to 19 GB in ninety seconds. So the filter is not a
+    /// nicety — it is what makes this list safe to iterate.
+    ///
+    /// Filtered by [`interface_predicates`], which reads Prolog's own I/O
+    /// builtins and no domain word whatsoever. Use [`Self::all_predicates`] to
+    /// see everything, including what was excluded.
     pub fn predicates(&self) -> &[PredicateSignature] {
         &self.predicates
+    }
+
+    /// Every predicate the scan found, interface included.
+    ///
+    /// For introspection and for answering "why is this one not offered?" —
+    /// the difference against [`Self::predicates`] is exactly the set judged
+    /// to perform I/O. Do not drive question-answering from this: that is the
+    /// bug it exists to document.
+    pub fn all_predicates(&self) -> &[PredicateSignature] {
+        &self.all_predicates
+    }
+
+    /// The packs this knowledge base was built from, in load order.
+    ///
+    /// A root may hold several — `knowledge/` ships `anatomy` beside `zoology`.
+    /// Load order is by path, so it is stable across runs; that matters because
+    /// an unguarded name collision is resolved by whichever pack loads LAST.
+    pub fn packs(&self) -> &[PackInfo] {
+        &self.packs
+    }
+
+    /// Predicates defined by more than one pack.
+    ///
+    /// Empty for a single-pack root. With two or more, this is the list a
+    /// caller needs in order to know whether the packs are merely sharing a
+    /// predicate (fine, and sometimes intended) or silently destroying each
+    /// other's facts — see [`SharedPredicate::guarded`].
+    pub fn shared_predicates(&self) -> &[SharedPredicate] {
+        &self.shared
+    }
+
+    /// The shared predicates that are NOT declared `multifile` by every pack
+    /// defining them, and whose clauses are therefore already lost.
+    ///
+    /// A convenience over [`Self::shared_predicates`] because this is the half
+    /// that is always a bug. Non-empty means a pack loaded and its facts did
+    /// not: no query can detect that afterwards, since the clauses never
+    /// reached the database.
+    pub fn unguarded_collisions(&self) -> Vec<&SharedPredicate> {
+        self.shared.iter().filter(|s| !s.guarded).collect()
     }
 
     pub fn version(&self) -> &str {
         env!("CARGO_PKG_VERSION")
     }
+}
+
+/// What one pack's sources define, where, and what they declare.
+struct PackScan {
+    name: String,
+    /// Every predicate the pack defines anywhere.
+    defined: std::collections::BTreeSet<PredicateSignature>,
+    /// Those with at least one clause in the ENTRYPOINT file, which is
+    /// consulted under a per-pack module name and therefore cannot accumulate
+    /// with another pack's clauses however it is declared.
+    in_entrypoint: std::collections::BTreeSet<PredicateSignature>,
+    /// Those declared `multifile`.
+    declared: std::collections::BTreeSet<PredicateSignature>,
+}
+
+impl PackScan {
+    /// Would this pack's clauses for `signature` survive colliding with
+    /// another pack's? Both conditions are measured, not assumed — see the
+    /// table on [`SharedPredicate::guarded`].
+    fn keeps(&self, signature: &PredicateSignature) -> bool {
+        self.declared.contains(signature) && !self.in_entrypoint.contains(signature)
+    }
+}
+
+/// Which predicates does more than one pack define, and is each one safe?
+///
+/// A predicate defined by two packs survives intact only if EVERY defining pack
+/// both declares it `multifile` and keeps its clauses out of the entrypoint.
+/// Scryer does not warn when colliding definitions arrive from separate
+/// consults, so nothing else reports this.
+fn shared_predicates(scans: &[PackScan]) -> Vec<SharedPredicate> {
+    let mut owners: std::collections::BTreeMap<&PredicateSignature, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (index, scan) in scans.iter().enumerate() {
+        for signature in &scan.defined {
+            owners.entry(signature).or_default().push(index);
+        }
+    }
+
+    owners
+        .into_iter()
+        .filter(|(_, packs)| packs.len() > 1)
+        .map(|(signature, indices)| SharedPredicate {
+            signature: signature.clone(),
+            guarded: indices.iter().all(|i| scans[*i].keeps(signature)),
+            packs: indices.iter().map(|i| scans[*i].name.clone()).collect(),
+        })
+        .collect()
 }
 
 /// Would `from_directory` find something to load here?
@@ -341,21 +571,218 @@ impl Drop for CwdGuard {
 ///   - a clause head that isn't a plain lowercase-atom functor (a DCG rule,
 ///     an operator-defined head, a quoted atom) is skipped rather than
 ///     guessed at.
+/// Only the loading path needs clauses; the scan's own tests are written
+/// against the signatures, which is the part whose behaviour they pin.
+#[cfg(test)]
 fn scan_predicates(source: &str) -> Vec<PredicateSignature> {
+    let mut found: Vec<PredicateSignature> =
+        scan_clauses(source).into_iter().map(|c| c.head).collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// One clause: what it defines, and what its body calls.
+///
+/// The body is kept because a predicate's NAME and ARITY say nothing about
+/// whether asking it is safe — `handle_command/1` and `carnivore/1` are
+/// indistinguishable until you look at what they do.
+#[derive(Debug, Clone)]
+struct ScannedClause {
+    head: PredicateSignature,
+    /// Functor names appearing in the body, in source order. Facts have none.
+    calls: Vec<String>,
+}
+
+/// Scans Prolog source text into clauses.
+fn scan_clauses(source: &str) -> Vec<ScannedClause> {
     let stripped = strip_comments(source);
-    let mut found = std::collections::BTreeSet::new();
+    let mut found = Vec::new();
 
     for clause in split_clauses(&stripped) {
         let clause = clause.trim();
         if clause.is_empty() || clause.starts_with(":-") {
             continue; // a directive, not a fact/rule definition
         }
-        let head = clause.split(":-").next().unwrap_or(clause).trim();
-        if let Some(sig) = parse_head(head) {
-            found.insert(sig);
+        // `split_once` rather than `split`, so a body containing further `:-`
+        // text cannot lose everything after the second one.
+        let (head, body) = match clause.split_once(":-") {
+            Some((head, body)) => (head.trim(), body),
+            None => (clause, ""),
+        };
+        if let Some(head) = parse_head(head) {
+            found.push(ScannedClause { head, calls: body_goals(body) });
         }
     }
-    found.into_iter().collect()
+    found
+}
+
+/// Prolog builtins that DO something rather than describe something.
+///
+/// These are names from the LANGUAGE, not from any domain — which is what
+/// keeps the "no domain word is compiled into Rust" rule intact. A chemistry
+/// pack dropped in beside zoology is classified by the same list, because
+/// `write/1` means the same thing in every pack. Adding a domain predicate
+/// here would be the bug this design exists to avoid.
+const SIDE_EFFECTING_BUILTINS: &[&str] = &[
+    // Output.
+    "write", "writeln", "write_canonical", "writeq", "write_term", "print",
+    "portray_clause", "nl", "tab", "format", "put_char", "flush_output",
+    // Input — the dangerous half. `read/1` on an interactive stream BLOCKS,
+    // and on a closed one returns end_of_file forever, which is how the
+    // zoology REPL span at 130 MB/s.
+    "read", "read_term", "get_char", "peek_char", "get_byte", "peek_byte",
+    // Streams.
+    "open", "close", "see", "seen", "tell", "told", "set_output", "set_input",
+    // Control of the process itself.
+    "halt",
+    // The database. A pack that rewrites itself mid-question is not a fact
+    // source, and repeating the question would not repeat the answer.
+    "assert", "asserta", "assertz", "retract", "retractall",
+];
+
+/// Which predicates perform I/O, directly or through something they call?
+///
+/// The distinction that matters is not rule-versus-fact — `carnivore/1`,
+/// `animal/1` and `warm_blooded/1` are all rules and all perfectly good
+/// knowledge. It is whether the predicate DESCRIBES something or DOES
+/// something. A knowledge pack's front end does something; its knowledge does
+/// not.
+///
+/// Transitive, to a fixpoint, because the pack's own dispatcher reaches I/O
+/// one level down: `handle_command/1` calls `command_loop/0` calls `read/1`.
+/// Closing over that is what catches the mutual recursion between them.
+///
+/// Matched by NAME, ignoring arity: this reads source text with a heuristic
+/// scanner (see [`scan_predicates`]), and resolving arity through `call/N`,
+/// operators and meta-calls is beyond what that scanner honestly knows. Name
+/// alone is the conservative choice, and conservative is the right direction
+/// here — over-matching hides a predicate from questions, which loses a fact
+/// and is recoverable; under-matching hangs the host, which is not. The
+/// inference budget in `prolog.rs` covers whatever still slips through.
+fn interface_predicates(clauses: &[ScannedClause]) -> std::collections::BTreeSet<String> {
+    let mut actions: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+
+    // Seed: a clause whose body names an I/O builtin.
+    for clause in clauses {
+        if clause.calls.iter().any(|c| SIDE_EFFECTING_BUILTINS.contains(&c.as_str())) {
+            actions.insert(clause.head.name.clone());
+        }
+    }
+
+    // Close: a clause that calls an action is itself an action.
+    loop {
+        let mut grew = false;
+        for clause in clauses {
+            if actions.contains(&clause.head.name) {
+                continue;
+            }
+            if clause.calls.iter().any(|c| actions.contains(c)) {
+                actions.insert(clause.head.name.clone());
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+
+    actions
+}
+
+/// The functor names appearing in a clause body.
+///
+/// Deliberately crude: every lowercase-atom token that is not inside quotes.
+/// That over-collects — argument atoms come back too — but over-collection is
+/// harmless here, because a name only matters if it also names a builtin or a
+/// known action. It runs on RULE bodies only; a fact has no body, so the bulk
+/// of a knowledge pack cannot be misjudged by it at all.
+fn body_goals(body: &str) -> Vec<String> {
+    let mut goals = Vec::new();
+    let mut chars = body.char_indices().peekable();
+
+    while let Some((i, c)) = chars.next() {
+        // Skip quoted atoms and strings whole: `write('Unknown command: ')`
+        // must contribute `write`, and nothing from inside the quotes.
+        if c == '\'' || c == '"' {
+            for (_, c2) in chars.by_ref() {
+                if c2 == c {
+                    break;
+                }
+            }
+            continue;
+        }
+        if !c.is_ascii_lowercase() {
+            continue;
+        }
+        // A lowercase token, but only when it STARTS one — otherwise the tail
+        // of every variable and compound name is read as its own goal.
+        if i > 0 {
+            let prev = body[..i].chars().next_back().unwrap_or(' ');
+            if prev.is_alphanumeric() || prev == '_' {
+                continue;
+            }
+        }
+        let mut end = body.len();
+        for (j, c2) in body[i..].char_indices() {
+            if !(c2.is_alphanumeric() || c2 == '_') {
+                end = i + j;
+                break;
+            }
+        }
+        goals.push(body[i..end].to_string());
+        // Resume after the token.
+        while chars.peek().is_some_and(|(j, _)| *j < end) {
+            chars.next();
+        }
+    }
+    goals
+}
+
+/// Scans source text for `:- multifile(name/arity).` declarations.
+///
+/// A separate pass because [`scan_clauses`] discards directives — they define
+/// no predicate, which is the right call for "what can I ask" and the wrong one
+/// for "will these two packs destroy each other". Accepts the parenthesised and
+/// bare forms, and a comma-separated list, since all three are legal and the
+/// shipped packs use the first.
+///
+/// Same heuristic status as the rest of this scanner: a missed declaration
+/// reports a collision as unguarded when it is fine, which is a false alarm a
+/// human can check. It cannot go the other way and call a real collision safe,
+/// because that would require inventing a declaration that is not in the text.
+fn scan_multifile(source: &str) -> Vec<PredicateSignature> {
+    let stripped = strip_comments(source);
+    let mut found = Vec::new();
+
+    for clause in split_clauses(&stripped) {
+        let Some(rest) = clause.trim().strip_prefix(":-") else {
+            continue;
+        };
+        let Some(rest) = rest.trim().strip_prefix("multifile") else {
+            continue;
+        };
+        // `multifile(a/1, b/2)` and `multifile a/1` are both legal.
+        let rest = rest.trim();
+        let inner = rest
+            .strip_prefix('(')
+            .map(|s| s.trim_end_matches(')'))
+            .unwrap_or(rest);
+        found.extend(inner.split(',').filter_map(|item| parse_indicator(item.trim())));
+    }
+    found
+}
+
+/// Parses a `name/arity` predicate indicator.
+fn parse_indicator(text: &str) -> Option<PredicateSignature> {
+    let (name, arity) = text.rsplit_once('/')?;
+    let name = name.trim();
+    if !name.starts_with(|c: char| c.is_ascii_lowercase())
+        || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
+    {
+        return None;
+    }
+    Some(PredicateSignature { name: name.to_string(), arity: arity.trim().parse().ok()? })
 }
 
 /// Strips `% ...` line comments and `/* ... */` block comments.
@@ -471,7 +898,13 @@ mod loading_tests {
         LOADING.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Every way of naming the same pack must load the same pack.
+    /// Every way of naming the same thing must load the same thing — and
+    /// naming the ROOT is not the same as naming one pack inside it.
+    ///
+    /// This used to assert `by_root == by_zoology`, which was true only while
+    /// zoology was the sole pack. The anatomy pack made the root a genuine
+    /// container, so the relationship is now containment: each pack is a
+    /// SUBSET of the root, and the root is nothing more than its packs.
     ///
     /// Deliberately ONE test rather than four: `from_directory` moves the
     /// process CWD, and Rust runs tests in parallel, so four of these could
@@ -489,20 +922,83 @@ mod loading_tests {
             .map(|crate_dir| Path::new("..").join(crate_dir).join("knowledge"))
             .expect("manifest dir has a name");
 
-        // The ROOT holds no entrypoint of its own — it must reach the pack in
-        // its subdirectory, which is what broke when zoology/ was introduced.
+        // The ROOT holds no entrypoint of its own — it must reach the packs in
+        // its subdirectories, which is what broke when zoology/ was introduced.
         let by_root = KnowledgeBase::from_directory(&root).expect("pack root should load");
-        // The pack directory itself.
-        let by_pack =
-            KnowledgeBase::from_directory(root.join("zoology")).expect("pack dir should load");
         // A RELATIVE path: resolved before the CWD guard moves the process, or
         // it would resolve against the pack directory and find nothing.
         let by_relative =
             KnowledgeBase::from_directory(&relative).expect("a relative path should load");
 
-        assert_eq!(by_root.predicates(), by_pack.predicates());
         assert_eq!(by_root.predicates(), by_relative.predicates());
         assert!(!by_root.predicates().is_empty());
+
+        // Naming a pack directly loads that pack and no other.
+        let root_predicates: std::collections::BTreeSet<&PredicateSignature> =
+            by_root.predicates().iter().collect();
+        for pack in by_root.packs() {
+            let alone = KnowledgeBase::from_directory(&pack.dir).expect("pack dir should load");
+            assert!(!alone.predicates().is_empty(), "{} loaded nothing", pack.name);
+            for signature in alone.predicates() {
+                assert!(
+                    root_predicates.contains(signature),
+                    "{}/{} is in pack {} but missing from the root",
+                    signature.name,
+                    signature.arity,
+                    pack.name
+                );
+            }
+            assert_eq!(alone.packs().len(), 1, "a pack directory is one pack");
+        }
+    }
+
+    /// The shipped root holds more than one pack, and they must not corrupt
+    /// each other.
+    ///
+    /// The pack boundary is NOT a namespace boundary — see [`SharedPredicate`].
+    /// The first draft of the anatomy pack collided with zoology on six
+    /// interface predicates (`main/0`, `command_loop/0`, `print_welcome/0`, …)
+    /// and Scryer silently discarded one pack's clauses for each. This is the
+    /// standing check that no such collision ships, and it is written against
+    /// whatever packs exist rather than against a list of names, so a third
+    /// pack is covered the day it is added.
+    #[test]
+    fn the_shipped_packs_do_not_destroy_each_others_clauses() {
+        let _serial = serialized();
+        let root = knowledge_root();
+        if !root.is_dir() {
+            return;
+        }
+        let kb = KnowledgeBase::from_directory(&root).expect("pack root should load");
+        assert!(kb.packs().len() > 1, "this test is about a multi-pack root");
+
+        let unguarded = kb.unguarded_collisions();
+        assert!(
+            unguarded.is_empty(),
+            "these predicates are defined by several packs without multifile, \
+             so all but the last-loaded pack's clauses were silently discarded: {:?}",
+            unguarded
+                .iter()
+                .map(|s| format!(
+                    "{}/{} ({})",
+                    s.signature.name,
+                    s.signature.arity,
+                    s.packs.join(" + ")
+                ))
+                .collect::<Vec<_>>()
+        );
+
+        // ...and the control: a shared name that IS guarded stays additive, so
+        // the assertion above cannot be satisfied by the packs sharing nothing.
+        let mut kb = kb;
+        assert!(
+            kb.query_succeeds("common_name(lion, 'Lion').").expect("query"),
+            "zoology's clause for the shared predicate must survive"
+        );
+        assert!(
+            kb.query_succeeds("common_name(heart, 'Heart').").expect("query"),
+            "anatomy's clause for the same predicate must survive too"
+        );
     }
 
     /// A root may hold SEVERAL packs, and adding one must need no Rust change.
@@ -531,6 +1027,150 @@ mod loading_tests {
             kb.query_succeeds("element_number(hydrogen, 1).").expect("query"),
             "the second pack must answer from the same machine"
         );
+    }
+
+    /// A pack's own front end must not be offered as something to ask.
+    ///
+    /// Domain-free on purpose: the rule is about Prolog, so the test says
+    /// nothing about zoology and would hold for a chemistry pack unchanged.
+    #[test]
+    fn a_packs_own_front_end_is_not_offered_as_knowledge() {
+        let _serial = serialized();
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            root.path().join("main.pl"),
+            // Knowledge...
+            "boiling_point_c(water, 100).\n\
+             solvent(water).\n\
+             miscible(X) :- solvent(X).\n\
+             % ...and the pack's interface, which merely LOOKS the same.\n\
+             menu :- write('> '), read(C), handle(C).\n\
+             handle(quit) :- !.\n\
+             handle(C) :- write('unknown: '), write(C), nl, menu.\n\
+             report(X) :- boiling_point_c(X, T), show(T).\n\
+             show(T) :- write(T), nl.\n",
+        )
+        .expect("pack");
+
+        let kb = KnowledgeBase::from_directory(root.path()).expect("pack should load");
+        let askable: Vec<&str> = kb.predicates().iter().map(|p| p.name.as_str()).collect();
+        let all: Vec<&str> = kb.all_predicates().iter().map(|p| p.name.as_str()).collect();
+
+        // Knowledge survives, rules included.
+        for keep in ["boiling_point_c", "solvent", "miscible"] {
+            assert!(askable.contains(&keep), "{keep} is knowledge and must stay askable");
+        }
+        // Anything that DOES something is withheld — including `handle`, which
+        // only reaches I/O through `menu`, and `report`, which reaches it two
+        // levels down through `show`. That transitivity is the whole point:
+        // the pack's dispatcher never calls `read/1` itself.
+        for drop in ["menu", "handle", "show", "report"] {
+            assert!(!askable.contains(&drop), "{drop} performs I/O and must not be offered");
+            assert!(all.contains(&drop), "but it must still be visible for introspection");
+        }
+    }
+
+    /// Regression, named after the real thing: asking the shipped pack's REPL
+    /// as though it were a fact took the host process to 19 GB in ninety
+    /// seconds at about 130 MB/s. Two independent guards now stop it, and this
+    /// pins the first — `handle_command/1` is never handed to a caller at all.
+    #[test]
+    fn the_shipped_packs_repl_is_never_handed_out() {
+        let _serial = serialized();
+        let root = knowledge_root();
+        if !root.is_dir() {
+            return; // the pack is optional
+        }
+        let kb = KnowledgeBase::from_directory(&root).expect("pack should load");
+        let askable: Vec<&str> = kb.predicates().iter().map(|p| p.name.as_str()).collect();
+
+        // The three that provably do not terminate under an unbound query,
+        // found by sweeping every arity-1 predicate in the pack.
+        for repl in ["handle_command", "command_loop", "print_list", "print_traits"] {
+            assert!(
+                !askable.contains(&repl),
+                "{repl} is interface, not knowledge, and must not be askable"
+            );
+        }
+        // And the zoology is untouched — a filter that ate the facts would
+        // pass the assertions above while destroying the pack.
+        for fact in ["animal", "mammal", "carnivore", "weight_kg", "diet_type"] {
+            assert!(askable.contains(&fact), "{fact} must remain askable");
+        }
+        assert!(
+            kb.predicates().len() > kb.all_predicates().len() * 9 / 10,
+            "the filter should remove a handful of predicates, not most of them"
+        );
+    }
+
+    /// The detector must fire when a collision is real.
+    ///
+    /// The shipped root is clean, so the test above can only ever confirm the
+    /// good case — and a detector that returns nothing unconditionally would
+    /// pass it. This builds the bad case deliberately: two packs, one shared
+    /// name declared multifile on both sides (safe, additive) and one not
+    /// (unsafe, one pack's clause is gone). Domain-free names, because the rule
+    /// is about Prolog rather than about zoology or anatomy.
+    ///
+    /// The facts sit in a `use_module`'d file rather than in the entrypoint —
+    /// the shape both shipped packs use, and the only one where `multifile` can
+    /// save anything. Writing them into `main.pl` instead loses a clause even
+    /// when both packs declare it, because the entrypoint is consulted under a
+    /// per-pack module name. Measured in `examples/probe_collision_matrix.rs`,
+    /// and it is why `guarded` tests where a clause lives as well as how it is
+    /// declared.
+    #[test]
+    fn a_collision_between_packs_is_reported_and_graded() {
+        let _serial = serialized();
+        let root = tempfile::tempdir().expect("tempdir");
+        for (pack, facts) in [
+            (
+                "alpha",
+                ":- multifile(shared_ok/2).\n\
+                 shared_ok(a, 1).\n\
+                 clashes(a, 1).\n\
+                 alpha_only(a).\n",
+            ),
+            (
+                "beta",
+                ":- multifile(shared_ok/2).\n\
+                 shared_ok(b, 2).\n\
+                 clashes(b, 2).\n\
+                 beta_only(b).\n",
+            ),
+        ] {
+            let dir = root.path().join(pack);
+            std::fs::create_dir(&dir).expect("pack dir");
+            std::fs::write(dir.join("main.pl"), ":- use_module('facts.pl').\n")
+                .expect("entrypoint");
+            std::fs::write(dir.join("facts.pl"), facts).expect("facts");
+        }
+
+        let mut kb = KnowledgeBase::from_directory(root.path()).expect("both packs should load");
+        assert_eq!(kb.packs().len(), 2);
+
+        let shared: std::collections::BTreeMap<&str, bool> = kb
+            .shared_predicates()
+            .iter()
+            .map(|s| (s.signature.name.as_str(), s.guarded))
+            .collect();
+        assert_eq!(shared.get("shared_ok"), Some(&true), "declared by both — safe");
+        assert_eq!(shared.get("clashes"), Some(&false), "declared by neither — lossy");
+        assert!(!shared.contains_key("alpha_only"), "a name only one pack defines is not shared");
+
+        assert_eq!(
+            kb.unguarded_collisions().len(),
+            1,
+            "exactly the undeclared one is a defect"
+        );
+
+        // And the report is TRUE, not merely plausible: the guarded predicate
+        // really does answer for both packs, and the unguarded one really has
+        // lost a clause. Without this, `guarded` could be any arbitrary flag.
+        assert!(kb.query_succeeds("shared_ok(a, 1).").expect("query"));
+        assert!(kb.query_succeeds("shared_ok(b, 2).").expect("query"));
+        let surviving = kb.query_all("clashes(S, _).").expect("query").len();
+        assert_eq!(surviving, 1, "one pack's clauses for the clash are gone");
     }
 
     #[test]
