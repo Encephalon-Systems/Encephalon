@@ -1320,6 +1320,30 @@ NB `gaps` prints its reject list as a SAMPLE, so diffing two runs' printed lines
 reports sentences that did not actually change verdict. Attribute a suspected
 regression by stashing the change and re-validating the sentence directly.
 
+## Validation cost is BUDGETED (CLAUSE_BUDGET)
+
+`clause_is_valid` is memoized, but its peels BUILD new strings — the
+participial peel splices every span after every noun+participle site, and each
+splice is re-peeled — so the number of DISTINCT strings grows exponentially
+with the number of sites. Several sentences handed to `validate` as one input
+(split_words strips the periods) hit it: twelve bAbI sentences took 24 s, and
+each extra sentence roughly doubled it. Found by the grade-5 benchmark, where
+Lexi validates a whole story as one sentence.
+
+`CLAUSE_BUDGET` (4,000 distinct analyses per `validate`) caps it near a second.
+Sized from measurement: the worst of 1,093 real prose sentences needed 184
+(median 6, p99 96). Two properties make it safe, and both must be kept:
+
+- **Every route it cuts is ACCEPT-only** (the two negated calls are `continue`),
+  so exhaustion can cost an accept but never invent one. A new branch that
+  REJECTS on a `clause_is_valid` result breaks this.
+- **Exhaustion is REPORTED** as `ValidationDetails::budget_exhausted` and never
+  memoized, so a cut-short `Error` is not mistaken for "ungrammatical". The
+  caller's fix is to split the input, not to raise the budget.
+
+Pinned by `tests/validation_cost.rs` (verified to fail with the budget stubbed
+out). Probe: `examples/probe_long_validate.rs`.
+
 ## Pattern deduplication
 
 `Lexicon::dedup_patterns`, run once at the end of `init_patterns`, drops every

@@ -30,6 +30,12 @@ pub struct ValidationDetails {
     /// (the truth/sense stage is gated behind grammar validation).
     pub sense: Option<CoherenceResult>,
     pub grammar_issues: Vec<String>,
+    /// The clause-recursion work budget (`CLAUSE_BUDGET`) ran out, so some
+    /// analyses were never tried. Only ever costs an ACCEPT — every route it
+    /// cuts short is accept-only — so an `Error` with this set means "too
+    /// costly to analyse as one sentence", not "ungrammatical". Callers that
+    /// handed over several sentences at once should split and retry.
+    pub budget_exhausted: bool,
 }
 
 pub struct Validator<'a> {
@@ -58,6 +64,9 @@ thread_local! {
     /// overlapping sub-slices exponentially.
     static CLAUSE_MEMO: std::cell::RefCell<std::collections::HashMap<String, bool>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
+    /// Memo MISSES in the current `validate()` — the distinct sub-analyses
+    /// actually computed. See `CLAUSE_BUDGET`.
+    static CLAUSE_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Inflected comparative and superlative adjective forms. Module-level so the
@@ -168,6 +177,22 @@ impl<'a> Validator<'a> {
     /// what makes the memo (keyed on the word string alone, ignoring depth) sound.
     const MAX_CLAUSE_DEPTH: usize = 60;
 
+    /// Ceiling on DISTINCT clause analyses per `validate()`.
+    ///
+    /// The memo makes repeats free, but the peels BUILD new strings — the
+    /// participial peel splices every span after every noun+participle site,
+    /// and each splice is re-peeled — so the number of distinct strings, not
+    /// repeats, grows exponentially with the number of sites. A 12-sentence
+    /// story handed over as one input made 40,000+ of them and took 24 s;
+    /// each extra sentence roughly doubled it.
+    ///
+    /// Sized from measurement: over 1,093 sentences of real prose the worst
+    /// needed 184 (median 6, p99 96), so 4,000 sits ~22x above anything real
+    /// and caps the pathological case near a second. Exhaustion only ever
+    /// costs an accept (every route it cuts is accept-only) and is reported
+    /// on the result as `budget_exhausted`, never hidden.
+    const CLAUSE_BUDGET: usize = 4_000;
+
     /// Whether a clause stands alone as a valid declarative or negative sentence.
     /// Recurses through coordination ("X and Y") and trailing subordination
     /// ("X because Y") so an arbitrarily long/nested clause is accepted whenever
@@ -192,6 +217,12 @@ impl<'a> Validator<'a> {
         let key = words.join("\u{1}");
         if let Some(v) = CLAUSE_MEMO.with(|m| m.borrow().get(&key).copied()) {
             return v;
+        }
+        // Out of budget: answer "not shown valid" WITHOUT memoizing, so the
+        // verdict is never cached as though it were a real analysis.
+        let work = CLAUSE_WORK.with(|w| { let n = w.get(); w.set(n + 1); n });
+        if work >= Self::CLAUSE_BUDGET {
+            return false;
         }
         let result = self.clause_is_valid_inner(words, depth);
         CLAUSE_MEMO.with(|m| m.borrow_mut().insert(key, result));
@@ -1739,6 +1770,7 @@ impl<'a> Validator<'a> {
         let start = std::time::Instant::now();
         // One fresh clause memo per sentence, shared across all the fallback paths.
         CLAUSE_MEMO.with(|m| m.borrow_mut().clear());
+        CLAUSE_WORK.with(|w| w.set(0));
         let (words, _caps) = prepare_sentence(sentence);
 
         if words.is_empty() {
@@ -1755,6 +1787,7 @@ impl<'a> Validator<'a> {
                 semantic: None,
                 sense: None,
                 grammar_issues: vec!["Empty sentence".to_string()],
+                budget_exhausted: false,
             };
         }
 
@@ -1790,6 +1823,7 @@ impl<'a> Validator<'a> {
                 semantic: None,
                 sense: None,
                 grammar_issues: vec![],
+                budget_exhausted: false,
             };
         }
 
@@ -2503,6 +2537,7 @@ impl<'a> Validator<'a> {
             semantic,
             sense,
             grammar_issues,
+            budget_exhausted: CLAUSE_WORK.with(|w| w.get()) >= Self::CLAUSE_BUDGET,
         }
     }
     
