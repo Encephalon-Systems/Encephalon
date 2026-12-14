@@ -24,20 +24,37 @@ use super::text;
 /// of these for the session.
 #[derive(Debug, Clone, Default)]
 pub struct Context {
+    pub(super) events: super::events::Events,
+    small_talk: super::conversation::SmallTalk,
     /// The last subject successfully looked up ("volcano", "happy", "helium").
     topic: Option<String>,
     /// The last thesaurus relation asked for, so a bare "an antonym" can follow
     /// "a synonym for happy".
     relation: Option<Relation>,
+    // Session only. Never persist the transcript in long-term memory.
+    last_question: Option<String>,
+    last_reply: Option<String>,
+    pub(super) explanation: Option<String>,
+    pub(super) previous: Vec<String>,
+    related_index: usize,
+    choice: Option<super::clarify::Choice>,
 }
 
 /// Pronouns and pro-forms that can stand in for the current topic.
-const PRO_FORMS: &[&str] = &["it", "its", "that", "this", "they", "them", "those", "these", "one"];
+const PRO_FORMS: &[&str] = &[
+    "it", "its", "that", "this", "they", "them", "those", "these", "one",
+];
 
 /// Turns asking for more of the same, with no new content of their own.
 const ELABORATIONS: &[&str] = &[
-    "tell me more", "more", "go on", "continue", "anything else",
-    "what else", "tell me more about it", "say more",
+    "tell me more",
+    "more",
+    "go on",
+    "continue",
+    "anything else",
+    "what else",
+    "tell me more about it",
+    "say more",
 ];
 
 impl Context {
@@ -54,7 +71,10 @@ impl Context {
     pub fn set_topic(&mut self, topic: impl Into<String>) {
         let t = topic.into();
         if !t.is_empty() {
+            self.choice = None;
+            self.related_index = 0;
             self.topic = Some(t);
+            self.relation = None;
         }
     }
 
@@ -64,8 +84,229 @@ impl Context {
 
     /// Forget everything (a REPL may expose this as ":reset").
     pub fn clear(&mut self) {
-        self.topic = None;
-        self.relation = None;
+        *self = Self::default();
+    }
+
+    pub(super) fn ask_meaning(&mut self, word: String, choice: super::clarify::Choice) -> String {
+        self.set_topic(word);
+        let question = choice.prompt();
+        self.choice = Some(choice);
+        question
+    }
+
+    pub(super) fn select_meaning(&mut self, label: &str) -> Option<String> {
+        self.choice.as_mut()?.answer(label)
+    }
+
+    /// Record one ordinary turn, regardless of which answer route handled it.
+    /// Reviewing a turn must not overwrite it.
+    pub(super) fn turn(
+        &mut self,
+        input: &str,
+        validator: &super::Validator,
+        respond: impl FnOnce(&mut Self, &str) -> String,
+    ) -> String {
+        let lower = super::normalize(input);
+        if lower == "clear this conversation" {
+            self.clear();
+            return "I've cleared this conversation. Saved facts are unchanged.".into();
+        }
+        if let Some(reply) = self.meta_reply(&lower) {
+            return reply;
+        }
+        let reason = self.explanation.take();
+        if let Some(reply) = self
+            .choice
+            .as_mut()
+            .and_then(|choice| choice.answer(&lower))
+        {
+            self.previous.clear();
+            self.last_reply = Some(reply.clone());
+            return reply;
+        }
+        let mut reply = if matches!(
+            lower.as_str(),
+            "the other one" | "i meant the other one" | "no, i meant the other one"
+        ) {
+            "Which word would you like me to clarify?".into()
+        } else if matches!(
+            lower.as_str(),
+            "why" | "why is that" | "how do you know" | "explain that"
+        ) {
+            reason.unwrap_or_else(|| "Which claim would you like me to explain?".into())
+        } else if let Some(reply) = super::inference::analyze(validator, &lower) {
+            reply
+        } else {
+            if let Some(reply) = self.events.respond(validator, input.trim(), &lower) {
+                self.small_talk.end_follow_up();
+                if let Some(topic) = self.events.topic() {
+                    self.set_topic(topic);
+                }
+                self.explanation = self.events.explanation();
+                reply
+            } else if let Some(reply) = self.small_talk.respond(input.trim(), &lower) {
+                self.choice = None;
+                reply
+            } else {
+                respond(self, &lower)
+            }
+        };
+        self.previous = if super::is_interrogative(&lower, input.trim()) {
+            Vec::new()
+        } else {
+            super::inference::cues(&lower)
+        };
+        if lower == "forget that event" {
+            self.topic = None;
+            self.last_question = None;
+            self.previous.clear();
+        } else if let Some(rest) = super::after(
+            &lower,
+            &["forget everything about ", "forget about ", "forget "],
+        ) {
+            let subject = super::bare(rest);
+            if matches!(subject, "me" | "myself" | "user" | "everything") {
+                self.clear();
+            } else {
+                let removed = self.events.forget(subject) | self.small_talk.forget(subject);
+                self.choice = None;
+                self.explanation = None;
+                self.previous.clear();
+                self.topic = None;
+                self.relation = None;
+                self.last_question = None;
+                if removed {
+                    reply.push_str(" I cleared related details from this conversation.");
+                }
+            }
+        } else if super::is_interrogative(&lower, input.trim())
+            || text::query_target(&lower).is_some()
+            || text::thesaurus_query(&lower).is_some()
+        {
+            self.last_question = Some(input.trim().to_owned());
+        }
+        self.last_reply = Some(reply.clone());
+        reply
+    }
+
+    pub(super) fn about_user(
+        &self,
+        lower: &str,
+        memory: &crate::memory::LongTermMemory,
+    ) -> Option<String> {
+        if !matches!(
+            lower,
+            "what do you remember about me" | "what do you know about me"
+        ) {
+            return None;
+        }
+        let facts: Vec<_> = memory
+            .recall("user")
+            .iter()
+            .take(5)
+            .map(|f| super::phrase_fact(f))
+            .collect();
+        if let Some(preference) = self.small_talk.preference() {
+            let prefix = if facts.is_empty() {
+                String::new()
+            } else {
+                format!("I remember that {}. ", facts.join(" and "))
+            };
+            return Some(prefix + &preference);
+        }
+        None
+    }
+
+    /// Bind explicit teaching to the selected node, never to the pronoun.
+    pub(super) fn sense_teaching(&self, lower: &str) -> Option<Result<String, String>> {
+        let choice = self.choice.as_ref()?;
+        let predicate = lower.strip_prefix("remember that it is ")?;
+        Some(match choice.node() {
+            Some(node) => Ok(format!("remember that {node} is {predicate}")),
+            None => Err(choice.prompt()),
+        })
+    }
+
+    pub(super) fn sense_follow_up(
+        &mut self,
+        lower: &str,
+        graph: Option<&crate::concepts::ConceptGraph>,
+    ) -> Option<String> {
+        use super::inference::BASE;
+        let choice = self.choice.take()?;
+        let reply = choice.follow_up(
+            lower,
+            ELABORATIONS.contains(&lower),
+            graph.unwrap_or_else(|| &BASE),
+            self,
+        )?;
+        self.choice = Some(choice);
+        Some(reply)
+    }
+
+    /// Keep the proof for one follow-up, without having to parse the printed answer.
+    pub(super) fn verdict(&mut self, verdict: crate::reasoning::Verdict) -> String {
+        use crate::reasoning::Verdict;
+        match &verdict {
+            Verdict::Yes(e) => self.set_topic(e.subject.clone()),
+            Verdict::No(c) => self.set_topic(c.subject.clone()),
+            Verdict::Unknown => {}
+        }
+        self.sense_verdict(verdict)
+    }
+
+    // A selected sense retains the conversational topic (the word).
+    pub(super) fn sense_verdict(&mut self, verdict: crate::reasoning::Verdict) -> String {
+        use crate::reasoning::Verdict;
+        let reply = verdict.explain();
+        self.explanation = Some(match verdict {
+            Verdict::Yes(e) => e.explain_steps(),
+            Verdict::No(c) => {
+                format!("Because {}.", c.reason)
+            }
+            Verdict::Unknown => "I don't have enough evidence to confirm or rule that out.".into(),
+        });
+        reply
+    }
+
+    /// Walk dictionary links without moving the focus away from the original word.
+    pub(super) fn elaborate(
+        &mut self,
+        lex: &lexicon_grammaticae::Lexicon,
+        lower: &str,
+    ) -> Option<String> {
+        if !ELABORATIONS.contains(&lower) {
+            return None;
+        }
+        let Some(topic) = self.topic.as_deref() else {
+            return Some("What would you like to hear more about?".into());
+        };
+        if let Some(entry) = lex.lookup(topic) {
+            let links = entry
+                .hyponyms
+                .iter()
+                .map(|w| ("narrower", w))
+                .chain(entry.hypernyms.iter().map(|w| ("broader", w)));
+            for (index, (kind, word)) in links.enumerate().skip(self.related_index) {
+                self.related_index = index + 1;
+                if word == topic {
+                    continue;
+                }
+                if let Some((_, gloss)) = lex
+                    .define(word)
+                    .into_iter()
+                    .find(|(_, gloss)| !gloss.starts_with("a thing or concept:"))
+                {
+                    let gloss = gloss.trim_end_matches('.');
+                    return Some(format!(
+                        "A {kind} term for “{topic}” is “{word}”, meaning {gloss}."
+                    ));
+                }
+            }
+        }
+        Some(format!(
+            "That's all I have on “{topic}” for now. What aspect interests you?"
+        ))
     }
 
     /// Answer a question about the CONVERSATION rather than about the world:
@@ -77,8 +318,26 @@ impl Context {
     /// about" left the target "we talking about", whose last word is "about", so
     /// Lexi confidently defined the adverb.
     pub fn meta_reply(&self, lower: &str) -> Option<String> {
-        if !is_meta_question(lower) {
-            return None;
+        match lower.trim() {
+            "repeat that" | "say that again" | "what did you just say" => {
+                return Some(
+                    self.last_reply
+                        .clone()
+                        .unwrap_or_else(|| "I haven't said anything yet.".into()),
+                );
+            }
+            "what did i just ask" | "what did i ask" | "what was my question" => {
+                return Some(self.last_question.as_ref().map_or_else(
+                    || "You haven't asked a question yet.".into(),
+                    |q| format!("You asked: {q}"),
+                ));
+            }
+            "what are we talking about"
+            | "what were we talking about"
+            | "what is the topic"
+            | "what's the topic"
+            | "what are we discussing" => {}
+            _ => return None,
         }
         Some(match self.topic.as_deref() {
             Some(t) => format!("We were talking about \"{t}\"."),
@@ -122,6 +381,13 @@ impl Context {
         //    subject here — it only licenses reading the fragment as a query at
         //    all, since these are answers-shaped only in context.
         if let Some(rest) = continuation_target(lower) {
+            if !rest.contains(' ') {
+                match self.relation {
+                    Some(Relation::Synonym) => return Some(format!("synonyms for {rest}")),
+                    Some(Relation::Antonym) => return Some(format!("antonyms for {rest}")),
+                    None => {}
+                }
+            }
             return Some(format!("what is {rest}"));
         }
 
@@ -129,27 +395,26 @@ impl Context {
     }
 }
 
-/// A question about the conversation rather than about the world.
-fn is_meta_question(lower: &str) -> bool {
-    const METAS: &[&str] = &[
-        "what are we talking about", "what were we talking about",
-        "what did i just ask", "what did i ask", "what was my question",
-        "what is the topic", "what's the topic", "what are we discussing",
-        "repeat that", "say that again", "what did you just say",
-    ];
-    METAS.contains(&lower.trim())
-}
-
 /// A relation frame with no target attached ("an antonym", "the opposite").
 fn bare_relation(lower: &str) -> Option<Relation> {
     let s = lower.trim();
     let syn = [
-        "a synonym", "synonym", "synonyms", "another word", "other words",
-        "some synonyms", "any synonyms",
+        "a synonym",
+        "synonym",
+        "synonyms",
+        "another word",
+        "other words",
+        "some synonyms",
+        "any synonyms",
     ];
     let ant = [
-        "an antonym", "antonym", "antonyms", "the opposite", "opposite",
-        "some antonyms", "any antonyms",
+        "an antonym",
+        "antonym",
+        "antonyms",
+        "the opposite",
+        "opposite",
+        "some antonyms",
+        "any antonyms",
     ];
     if syn.contains(&s) {
         return Some(Relation::Synonym);
@@ -198,15 +463,24 @@ mod tests {
     #[test]
     fn bare_relation_takes_the_current_topic() {
         let c = ctx("happy");
-        assert_eq!(c.resolve("an antonym").as_deref(), Some("antonyms for happy"));
+        assert_eq!(
+            c.resolve("an antonym").as_deref(),
+            Some("antonyms for happy")
+        );
         assert_eq!(c.resolve("synonyms").as_deref(), Some("synonyms for happy"));
     }
 
     #[test]
     fn pro_forms_and_elaboration_resolve_to_the_topic() {
         let c = ctx("volcano");
-        assert_eq!(c.resolve("tell me more").as_deref(), Some("tell me about volcano"));
-        assert_eq!(c.resolve("what is it").as_deref(), Some("tell me about volcano"));
+        assert_eq!(
+            c.resolve("tell me more").as_deref(),
+            Some("tell me about volcano")
+        );
+        assert_eq!(
+            c.resolve("what is it").as_deref(),
+            Some("tell me about volcano")
+        );
     }
 
     #[test]
@@ -215,7 +489,10 @@ mod tests {
         // `clean_target` strips the article, so the rewrite is bare — which is
         // what the definition lookup wants anyway.
         assert_eq!(c.resolve("and a cat").as_deref(), Some("what is cat"));
-        assert_eq!(c.resolve("what about courage").as_deref(), Some("what is courage"));
+        assert_eq!(
+            c.resolve("what about courage").as_deref(),
+            Some("what is courage")
+        );
     }
 
     #[test]
@@ -239,9 +516,11 @@ mod tests {
         // With no topic yet it must still answer, not look anything up: this
         // used to reach the dictionary, where the target "we talking about"
         // resolved to its last word and Lexi defined the adverb "about".
-        assert!(Context::new()
-            .meta_reply("what are we talking about")
-            .is_some_and(|r| r.contains("haven't settled")));
+        assert!(
+            Context::new()
+                .meta_reply("what are we talking about")
+                .is_some_and(|r| r.contains("haven't settled"))
+        );
         // Not a meta question.
         assert_eq!(c.meta_reply("what is a dog"), None);
     }

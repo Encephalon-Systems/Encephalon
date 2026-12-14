@@ -12,6 +12,10 @@
 //
 // See `examples/lexi_chat.rs` for a conversational REPL built on `reply`.
 
+pub(crate) mod events;
+mod knowledge;
+mod clarify;
+mod inference;
 mod context;
 mod conversation;
 pub mod dictionary;
@@ -62,6 +66,12 @@ fn bare(s: &str) -> &str {
     s.trim()
 }
 
+fn mentions(text: &str, subject: &str) -> bool {
+    let target:Vec<_>=subject.split_whitespace().collect();
+    !target.is_empty() && text.to_lowercase().split_whitespace().collect::<Vec<_>>()
+        .windows(target.len()).any(|words| words==target)
+}
+
 /// The full conversational turn: given a user `input`, always return Lexi's
 /// reply. Resolution order:
 ///   1. social small talk (greetings, thanks, identity, ...)
@@ -108,35 +118,62 @@ pub fn reply_with_mind(
     validator: &Validator,
     input: &str,
 ) -> String {
-    let lower = normalize(input);
-
-    // Memory commands first — see the note above.
-    let before = mind.memory().len();
-    if let Some(r) = recall::respond_with_original(mind.memory_mut(), &lower, input) {
-        // A teach or forget turn changed memory; the graph is derived from it,
-        // so bring it back into step. resync is cheap relative to a reply and
-        // cannot drift, unlike unpicking individual edges.
-        if mind.memory().len() != before || mind.memory().is_dirty() {
-            mind.resync();
+    ctx.events.sync(&mind.memory().episodes);
+    let reply = ctx.turn(input, validator, |ctx, lower| {
+        if let Some(reply) = knowledge::respond(ctx, lower) { return reply; }
+        if let Some(reply) = ctx.about_user(lower,mind.memory()) {return reply;}
+        if let Some(command) = ctx.sense_teaching(lower) {
+            let command = match command {
+                Ok(command) => command,
+                Err(prompt) => return prompt,
+            };
+            if let Some(reply) = recall::respond_with_original(mind.memory_mut(), &command, &command) {
+                mind.resync();
+                return reply;
+            }
         }
-        return r;
-    }
+        if let Some(reply) = ctx.sense_follow_up(lower, Some(mind.graph())) {
+            return reply;
+        }
+        // Memory commands first — see the note above.
+        let before = mind.memory().len();
+        if let Some(r) = recall::respond_with_original(mind.memory_mut(), lower, input) {
+            // A teach or forget turn changed memory; the graph is derived from it,
+            // so bring it back into step. resync is cheap relative to a reply and
+            // cannot drift, unlike unpicking individual edges.
+            if mind.memory().len() != before || mind.memory().is_dirty() {
+                mind.resync();
+            }
+            return r;
+        }
 
-    if let Some(r) = thinking::respond(mind, &lower) {
-        return r;
-    }
+        // Resolve the subject only for simple predicate questions. Never
+        // rewrite a statement that might subsequently enter long-term memory.
+        let resolved = lower.strip_prefix("is it ").and_then(|predicate| {
+            let topic = ctx.topic()?;
+            if topic.contains(char::is_whitespace) || predicate.is_empty() {
+                return None;
+            }
+            Some(format!("is {topic} {predicate}"))
+        });
+        if let Some(r) = thinking::respond(ctx, mind, resolved.as_deref().unwrap_or(lower)) {
+            return r;
+        }
 
-    // Ordinary statements teach too. Telling Lexi "A gizmo is a dog." and
-    // having it answer "Noted — a valid statement." then deny all knowledge of
-    // gizmos on the very next turn is the least intelligent thing it does: the
-    // reply even claims to have noted something it discarded. Learning here,
-    // rather than only from "remember that ...", is what lets a conversation
-    // accumulate.
-    if let Some(r) = learn_from_statement(mind, validator, input, &lower) {
-        return r;
-    }
+        // Ordinary statements teach too. Telling Lexi "A gizmo is a dog." and
+        // having it answer "Noted — a valid statement." then deny all knowledge of
+        // gizmos on the very next turn is the least intelligent thing it does: the
+        // reply even claims to have noted something it discarded. Learning here,
+        // rather than only from "remember that ...", is what lets a conversation
+        // accumulate.
+        if let Some(r) = learn_from_statement(ctx, mind, validator, input, lower) {
+            return r;
+        }
 
-    reply_in_context(ctx, lexicon, validator, input)
+        answer_turn(ctx, lexicon, validator, input, lower, Some(mind.memory()), Some(mind.graph()))
+    });
+    mind.memory_mut().set_episodes(&ctx.events.records);
+    reply
 }
 
 /// Learn a fact asserted by an ordinary declarative sentence, returning the
@@ -158,6 +195,7 @@ pub fn reply_with_mind(
 /// Gate 4 is why this sits downstream of the sense work: an engine that learns
 /// whatever it is told is credulous, not smart.
 fn learn_from_statement(
+    ctx: &mut Context,
     mind: &mut Mind,
     validator: &Validator,
     input: &str,
@@ -209,6 +247,9 @@ fn learn_from_statement(
     let report =
         recall::store_and_report_tagged(mind.memory_mut(), fact.clone(), input, &proper);
     mind.resync();
+    if fact.relation == crate::memory::Relation::IsA {
+        ctx.set_topic(fact.subject);
+    }
     Some(report)
 }
 
@@ -252,13 +293,18 @@ pub fn reply_with_memory(
     validator: &Validator,
     input: &str,
 ) -> String {
-    let lower = normalize(input);
-    // The UNTOUCHED input goes through too, so a name keeps its capitalisation
-    // on this path exactly as it does via reply_with_mind.
-    if let Some(r) = recall::respond_with_original(memory, &lower, input) {
-        return r;
-    }
-    reply_in_context(ctx, lexicon, validator, input)
+    ctx.turn(input, validator, |ctx, lower| {
+        if let Some(reply) = ctx.sense_follow_up(lower, None) {
+            return reply;
+        }
+        if let Some(reply) = ctx.about_user(lower,memory) {return reply;}
+        // The UNTOUCHED input goes through too, so a name keeps its capitalisation
+        // on this path exactly as it does via reply_with_mind.
+        if let Some(r) = recall::respond_with_original(memory, lower, input) {
+            return r;
+        }
+        answer_turn(ctx, lexicon, validator, input, lower, Some(memory), None)
+    })
 }
 
 pub fn reply_in_context(
@@ -267,18 +313,61 @@ pub fn reply_in_context(
     validator: &Validator,
     input: &str,
 ) -> String {
-    let raw_lower = normalize(input);
+    ctx.turn(input, validator, |ctx, lower| {
+        ctx.sense_follow_up(lower, None)
+            .unwrap_or_else(|| answer_turn(ctx, lexicon, validator, input, lower, None, None))
+    })
+}
+
+fn answer_turn(
+    ctx: &mut Context,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+    raw_lower: &str,
+    memory: Option<&crate::memory::LongTermMemory>,
+    graph: Option<&crate::concepts::ConceptGraph>,
+) -> String {
+    if let Some(reply) = inference::example(ctx, lexicon, graph, validator, raw_lower) {
+        return reply;
+    }
     // Rewrite only when the turn cannot stand on its own; a self-contained
     // input is passed through untouched.
-    let rewritten = ctx.resolve(&raw_lower);
+    if let Some(reply) = ctx.elaborate(lexicon, raw_lower) {
+        return reply;
+    }
+    let rewritten = ctx.resolve(raw_lower);
     let input = rewritten.as_deref().unwrap_or(input);
     let lower = normalize(input);
 
     if let Some(r) = conversation::respond(&lower) {
         return r;
     }
-    if let Some(r) = ctx.meta_reply(&lower) {
-        return r;
+    // Use explicitly learned categories before a generic dictionary gloss.
+    // Attribute them to the speaker, keeping the dictionary itself unchanged.
+    if let (Some(store), Some(target)) = (memory, text::query_target(&lower)) {
+        let facts = store.recall_relation(&target, &crate::memory::Relation::IsA);
+        if !facts.is_empty() {
+            ctx.set_topic(target);
+            let claims: Vec<_> = facts.iter().take(5).map(|f| phrase_fact(f)).collect();
+            return format!("You told me that {}.", claims.join(" and "));
+        }
+    }
+    let target = text::query_target(&lower)
+        .or_else(|| (!lower.contains(char::is_whitespace)).then(|| lower.clone()));
+    if let Some(word) = target {
+        if !matches!(lower.as_str(), "what is a can" | "what's a can") {
+            if let Some(reply) = inference::lookup(ctx, lexicon, graph, &word) {
+                return reply;
+            }
+        }
+        if let Some(choice) = clarify::Choice::lookup(lexicon, &word, lower.starts_with("define ")) {
+            if word == "can" && matches!(lower.as_str(), "what is a can" | "what's a can") {
+                let prompt = ctx.ask_meaning(word, choice);
+                return ctx.select_meaning("container").unwrap_or(prompt);
+            }
+            return ctx.ask_meaning(word, choice);
+        }
     }
     if let Some(r) = answer(lexicon, input) {
         remember_subject(ctx, &lower);
@@ -536,8 +625,8 @@ fn lookup_coordinated(lexicon: &Lexicon, target: &str) -> Option<String> {
 /// topic just as a definitional one does.
 fn remember_subject(ctx: &mut Context, lower: &str) {
     if let Some((rel, target)) = text::thesaurus_query(lower) {
-        ctx.set_relation(rel);
         ctx.set_topic(target);
+        ctx.set_relation(rel);
         return;
     }
     if let Some(target) = text::query_target(lower) {

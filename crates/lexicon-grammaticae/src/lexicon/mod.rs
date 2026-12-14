@@ -6,6 +6,7 @@ pub mod multi_def_speech;
 mod names;
 mod nouns;
 mod verbs;
+pub(crate) use verbs::base_of_irregular;
 pub mod adverbs;
 mod adjectives;
 pub mod numbers;
@@ -2827,7 +2828,47 @@ impl Lexicon {
             }
         });
 
+        Self::resolve_can(words, &mut tags);
         tags
+    }
+
+    // Resolve after the general homograph rules, once subject and object
+    // readings are available. Preserve a verbal complement in "can fish".
+    fn resolve_can(words: &[String], tags: &mut [WordType]) {
+        use WordType::*;
+        for (i, word) in words.iter().enumerate() {
+            if word != "can" {
+                continue;
+            }
+            if i == 0 && matches!(tags.get(1), Some(PronounSubj | PronounSg3 | NounPl)) {
+                tags[i] = Auxiliary;
+                if matches!(tags.get(2), Some(VerbPl | VerbBase)) {
+                    tags[2] = VerbBase;
+                }
+                continue;
+            }
+            if i == 0 || matches!(tags[i - 1], Determiner) {
+                continue;
+            }
+            let inverted = i >= 2 && tags[i - 2] == Auxiliary
+                && matches!(tags[i - 1], PronounSubj | PronounSg3);
+            if inverted || tags[i - 1] == Auxiliary || words[i - 1] == "to" {
+                if matches!(tags.get(i + 1), Some(Determiner | NounPl | NounSg)) {
+                    tags[i] = VerbBase;
+                }
+                continue;
+            }
+            if !matches!(words[i - 1].as_str(), "i" | "you" | "we" | "they")
+                && tags[i - 1] != NounPl {
+                continue;
+            }
+            let object = i + 1 + usize::from(tags.get(i + 1) == Some(&Determiner));
+            if matches!(tags.get(object), Some(NounPl | NounSg))
+                && semantics::resolved_field(&words[object]) == semantics::SemanticField::Food
+            {
+                tags[i] = VerbPl;
+            }
+        }
     }
 
     /// Check context clues and override the base type when evidence is strong.
@@ -3720,7 +3761,28 @@ impl Lexicon {
 
     /// Match question patterns
     pub fn match_question_pattern(&self, words: &[String]) -> Vec<String> {
-        self.match_by_purpose(words, PatternPurpose::Question)
+        let mut matches = self.match_by_purpose(words, PatternPurpose::Question);
+        // These frames require a modal and, for a partitive, the literal
+        // "of". Generic auxiliary/preposition slots would accept other words.
+        if matches.is_empty() && matches!(words.first().map(String::as_str),
+            Some("can" | "could" | "will" | "would" | "should" | "may" | "might" | "must" | "shall"))
+        {
+            use WordType::*;
+            let tags = self.resolve_sentence(words);
+            let frame = match tags.as_slice() {
+                [Auxiliary, NounPl, VerbBase | VerbPl] => Some("q_modal_plural_subject"),
+                [Auxiliary, PronounSubj | PronounSg3, VerbBase | VerbPl, NounPl] =>
+                    Some("q_modal_plural_object"),
+                [Auxiliary, PronounSubj | PronounSg3, VerbBase | VerbPl, Determiner,
+                    NounSg, Preposition, NounPl] if words[5] == "of" =>
+                    Some("q_modal_partitive_object"),
+                _ => None,
+            };
+            if let Some(name) = frame {
+                matches.push(name.into());
+            }
+        }
+        matches
     }
 
     /// Match negative patterns
@@ -4244,11 +4306,14 @@ impl Lexicon {
     }
 
     pub fn diagnose(&self, words: &[String]) -> DiagResult {
-        let tagged: Vec<WordType> = words.iter()
-            .map(|w| self.get_type_dynamic(w))
-            .collect();
+        let tagged = self.resolve_sentence(words);
+        self.diagnose_tagged(words, &tagged)
+    }
 
-        let unknown: Vec<String> = words.iter().zip(&tagged)
+    /// Use the exact contextual readings selected during validation.
+    pub(crate) fn diagnose_tagged(&self, words: &[String], tagged: &[WordType]) -> DiagResult {
+        debug_assert_eq!(words.len(), tagged.len());
+        let unknown: Vec<String> = words.iter().zip(tagged)
             .filter(|(_, t)| **t == WordType::Unknown)
             .map(|(w, _)| w.clone())
             .collect();
@@ -4258,7 +4323,7 @@ impl Lexicon {
         let mut best_fail: Option<FailDetail> = None;
 
         for pattern in self.patterns.iter().filter(|p| p.purpose == PatternPurpose::Sentence) {
-            let (score, fail) = self.score_match(words, &tagged, &pattern.slots);
+            let (score, fail) = self.score_match(words, tagged, &pattern.slots);
             let adjusted_score = score + (pattern.priority as usize * 10);
             if adjusted_score > best_score {
                 best_score = adjusted_score;
@@ -4317,21 +4382,26 @@ impl Lexicon {
         (score, None)
     }
 
+    /// Return up to five alternatives within two edits, breaking ties alphabetically.
     pub fn suggest_corrections(&self, word: &str) -> Vec<String> {
-        let mut suggestions = Vec::new();
         let target = word.to_lowercase();
-        
-        for (dict_word, _) in self.words.iter() {
-            let distance = crate::utils::levenshtein_distance(&target, dict_word);
-            if distance <= 2 && distance > 0 {
-                suggestions.push(dict_word.clone());
-                if suggestions.len() >= 5 {
-                    break;
+        let len = target.chars().count();
+        let mut best = Vec::with_capacity(6);
+        for candidate in self.words.keys() {
+            if len.abs_diff(candidate.chars().count()) > 2 {
+                continue;
+            }
+            let distance = crate::utils::levenshtein_distance(&target, candidate);
+            if (1..=2).contains(&distance) {
+                let entry = (distance, candidate);
+                let index = best.partition_point(|item| *item < entry);
+                if index < 5 {
+                    best.insert(index, entry);
+                    best.truncate(5);
                 }
             }
         }
-        
-        suggestions
+        best.into_iter().map(|(_, word)| word.clone()).collect()
     }
 
     pub fn list_words_by_type(&self, word_type: &WordType) -> Vec<String> {

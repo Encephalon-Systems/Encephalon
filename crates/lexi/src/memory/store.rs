@@ -48,7 +48,7 @@ struct SaveFile {
 }
 
 const MAGIC: &str = "lexi-memory";
-const SAVE_VERSION: u32 = 1;
+const SAVE_VERSION: u32 = 2;
 
 /// The most a single save file may occupy.
 ///
@@ -261,13 +261,15 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
 }
 
 /// Encode `facts` as a save file.
-fn encode(facts: &[Fact]) -> Result<Vec<u8>, StoreError> {
+fn encode(facts: &[Fact], memory: &LongTermMemory) -> Result<Vec<u8>, StoreError> {
     let save = SaveFile {
         magic: MAGIC.to_string(),
         version: SAVE_VERSION,
         facts: facts.to_vec(),
     };
-    postcard::to_allocvec(&save).map_err(|e| StoreError::Format(format!("could not encode: {e}")))
+    // Keep the v1 prefix readable so we can check the version before decoding events.
+    postcard::to_allocvec(&(save, &memory.episodes))
+        .map_err(|e| StoreError::Format(format!("could not encode: {e}")))
 }
 
 /// Write the memory as a Postcard save file, within [`MAX_SAVE_BYTES`].
@@ -285,7 +287,7 @@ pub fn save(memory: &LongTermMemory, path: impl AsRef<Path>) -> Result<SaveRepor
     let path = path.as_ref();
     let all = memory.facts();
 
-    let bytes = encode(all)?;
+    let bytes = encode(all, memory)?;
     if bytes.len() <= MAX_SAVE_BYTES {
         write_atomic(path, &bytes)?;
         return Ok(SaveReport { written: all.len(), dropped: 0 });
@@ -305,14 +307,18 @@ pub fn save(memory: &LongTermMemory, path: impl AsRef<Path>) -> Result<SaveRepor
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
         let candidate = &keep[keep.len() - mid..];
-        if encode(candidate)?.len() <= MAX_SAVE_BYTES {
+        if encode(candidate, memory)?.len() <= MAX_SAVE_BYTES {
             lo = mid;
         } else {
             hi = mid - 1;
         }
     }
     let kept = &keep[keep.len() - lo..];
-    write_atomic(path, &encode(kept)?)?;
+    let bytes = encode(kept, memory)?;
+    if bytes.len() > MAX_SAVE_BYTES {
+        return Err(StoreError::Format("event history exceeds save limit".into()));
+    }
+    write_atomic(path, &bytes)?;
     Ok(SaveReport { written: kept.len(), dropped: all.len() - kept.len() })
 }
 
@@ -330,7 +336,7 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
     }
     let bytes = fs::read(path)?;
 
-    if let Ok(save) = postcard::from_bytes::<SaveFile>(&bytes) {
+    if let Ok((save, tail)) = postcard::take_from_bytes::<SaveFile>(&bytes) {
         if save.magic == MAGIC {
             if save.version > SAVE_VERSION {
                 return Err(StoreError::Format(format!(
@@ -338,9 +344,17 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
                     save.version
                 )));
             }
-            return Ok(LongTermMemory::from_facts(
+            let mut memory = LongTermMemory::from_facts(
                 save.facts.into_iter().map(migrate).collect(),
-            ));
+            );
+            if save.version == 2 {
+                memory.episodes = postcard::from_bytes(tail)
+                    .map_err(|e| StoreError::Format(format!("invalid events: {e}")))?;
+                if memory.episodes.len() > 32 {
+                    return Err(StoreError::Format("too many events".into()));
+                }
+            }
+            return Ok(memory);
         }
     }
 

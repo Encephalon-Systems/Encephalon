@@ -1,0 +1,198 @@
+//! English stays here. Only validated noun atoms enter fixed Prolog goals.
+use super::Context;
+use lexicon_enkyklios::{NounFacts, term_to_display};
+use std::cell::RefCell;
+
+thread_local! {
+    static KB: RefCell<lexicon_enkyklios::Result<NounFacts>> =
+        RefCell::new(NounFacts::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")), &QUESTIONS.iter().map(|q| q.2).collect::<Vec<_>>()));
+}
+
+type Pattern = (&'static str, &'static str, &'static str, &'static str);
+const QUESTIONS: &[Pattern] = &[
+    (
+        "what is the function of ",
+        "",
+        "primary_function",
+        "Primary function",
+    ),
+    ("what is the latin name of ", "", "latin_name", "Latin name"),
+    ("what does ", " eat", "diet_item", "Foods"),
+    ("what do ", " eat", "diet_item", "Foods"),
+    ("where does ", " live", "habitat_type", "Habitats"),
+    ("where do ", " live", "habitat_type", "Habitats"),
+    (
+        "what is the scientific name of ",
+        "",
+        "scientific_name",
+        "Scientific name",
+    ),
+    (
+        "what is ",
+        " scientific name",
+        "scientific_name",
+        "Scientific name",
+    ),
+    (
+        "how many players are on ",
+        " team",
+        "team_size",
+        "Players per side",
+    ),
+    (
+        "how many players play ",
+        "",
+        "team_size",
+        "Players per side",
+    ),
+    (
+        "how many players are there in ",
+        "",
+        "team_size",
+        "Players per side",
+    ),
+    ("where is ", " played", "playing_area", "Playing area"),
+    ("what equipment does ", " use", "equipment", "Equipment"),
+    (
+        "how many wheels does ",
+        " have",
+        "wheel_count",
+        "Usual wheel count",
+    ),
+    (
+        "how many wheels do ",
+        " have",
+        "wheel_count",
+        "Usual wheel count",
+    ),
+    ("what powers ", "", "power_source", "Power source"),
+    ("what color is ", "", "fruit_color", "Common colours"),
+    ("what colour is ", "", "fruit_color", "Common colours"),
+    ("where does ", " grow", "grows_on", "Grows on"),
+    ("where do ", " grow", "grows_on", "Grows on"),
+    (
+        "what kind of fruit is ",
+        "",
+        "fruit_type",
+        "Botanical fruit type",
+    ),
+    ("what is ", "", "noun_kind", "Category"),
+    ("tell me about ", "", "noun_kind", "Category"),
+];
+
+pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
+    let (name, predicate, label) = QUESTIONS.iter().find_map(|&(prefix, suffix, p, l)| {
+        let noun = s.strip_prefix(prefix)?.strip_suffix(suffix)?;
+        if noun.is_empty() || noun.starts_with("my ") {
+            return None;
+        }
+        Some((noun, p, l))
+    })?;
+    let name = match name {
+        "it" | "its" | "they" => ctx.topic()?,
+        n => ["the ", "a ", "an "]
+            .iter()
+            .find_map(|a| n.strip_prefix(a))
+            .unwrap_or(n),
+    };
+    if name.is_empty()
+        || name.len() > 64
+        || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b' ')
+    {
+        return None;
+    }
+    let atom = name.replace(' ', "_");
+    let ies = atom.strip_suffix("ies").map(|stem| format!("{stem}y"));
+    let (noun, values) = KB.with(|cell| {
+        let mut db = cell.borrow_mut();
+        let db = db.as_mut().ok()?;
+        for key in [
+            Some(atom.as_str()),
+            atom.strip_suffix('s'),
+            atom.strip_suffix("es"),
+            ies.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let items = db.values(predicate, key).ok()?;
+            let mut values = Vec::new();
+            for row in &items {
+                let value = term_to_display(row).replace('_', " ");
+                if !values.contains(&value) {
+                    values.push(value);
+                }
+            }
+            if !values.is_empty() {
+                return Some((key.replace('_', " "), values));
+            }
+        }
+        None
+    })?;
+    ctx.set_topic(&noun);
+    ctx.explanation = Some(format!(
+        "I looked up {noun} in Lexicon Enkyklios using Scryer Prolog ({predicate}/2)."
+    ));
+    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) && !noun.starts_with("uni") {
+        "an"
+    } else {
+        "a"
+    };
+    let subject = if article == "a" { "A" } else { "An" };
+    let mut values = values;
+    let last = values.pop()?;
+    let list = if values.is_empty() {
+        last
+    } else {
+        format!("{} and {last}", values.join(", "))
+    };
+    Some(match predicate {
+        "noun_kind" if list.ends_with("sport") => {
+            let mut chars = noun.chars();
+            format!(
+                "{}{} is a {list}.",
+                chars.next()?.to_ascii_uppercase(),
+                chars.as_str()
+            )
+        }
+        "grows_on" => format!("{subject} {noun} grows on a {list}."),
+        "fruit_type" => {
+            let a = if list.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            format!("Botanically, {article} {noun} is {a} {list}.")
+        }
+        "power_source" if list == "human power" => format!("{subject} {noun} is human-powered."),
+        "power_source" => format!(
+            "{subject} {noun} can run on {}.",
+            list.replace(" and ", " or ")
+        ),
+        "habitat_type" => format!("{subject} {noun} can live in {}.", list.to_lowercase()),
+        "noun_kind" => {
+            let kind_article = if list.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
+            format!("{subject} {noun} is {kind_article} {list}.")
+        }
+        "wheel_count" => match list.as_str() {
+            "0" => format!("{subject} {noun} normally has no wheels."),
+            "1" => format!("{subject} {noun} normally has one wheel."),
+            _ => format!("{subject} {noun} normally has {list} wheels."),
+        },
+        "team_size" => format!(
+            "In {noun}, there are {} players per side.",
+            list.replace(" and ", " or ")
+        ),
+        "playing_area" if list.starts_with(['a', 'e', 'i', 'o', 'u']) => {
+            format!("You play {noun} on an {list}.")
+        }
+        "playing_area" => format!("You play {noun} on a {list}."),
+        "diet_item" => format!("{subject} {noun} can eat {list}."),
+        "scientific_name" => format!("The scientific name for {article} {noun} is {list}."),
+        _ => format!("{label} for {noun}: {list}."),
+    })
+}

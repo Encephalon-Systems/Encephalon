@@ -10,20 +10,32 @@
 pub fn respond(lower: &str) -> Option<String> {
     // Exact one-word/short moves first.
     match lower {
-        "yes" | "yeah" | "yep" | "yup" | "sure" | "ok" | "okay" => {
-            return Some("Got it.".into())
-        }
+        "yes" | "yeah" | "yep" | "yup" | "sure" | "ok" | "okay" => return Some("Got it.".into()),
         "no" | "nope" | "nah" => return Some("All right.".into()),
         "sorry" | "my apologies" | "apologies" => return Some("No worries.".into()),
         _ => {}
     }
 
     // Greetings.
+    if matches!(
+        lower,
+        "hello, lexi" | "hi, lexi" | "hey, lexi" | "hello again" | "hi again"
+    ) {
+        return Some("Hello! How's your day going?".into());
+    }
     if starts_any(
         lower,
         &[
-            "hello", "hi", "hey", "hiya", "howdy", "yo", "greetings",
-            "good morning", "good afternoon", "good evening",
+            "hello",
+            "hi",
+            "hey",
+            "hiya",
+            "howdy",
+            "yo",
+            "greetings",
+            "good morning",
+            "good afternoon",
+            "good evening",
         ],
     ) {
         return Some("Hello! I'm Lexi. Ask me something, or give me a sentence to check.".into());
@@ -32,13 +44,31 @@ pub fn respond(lower: &str) -> Option<String> {
     // Well-being check.
     if contains_any(
         lower,
-        &["how are you", "how's it going", "hows it going", "how are things", "how do you do"],
+        &[
+            "how are you",
+            "how's it going",
+            "hows it going",
+            "how are things",
+            "how do you do",
+        ],
     ) {
-        return Some("Running well — every pattern loaded and ready. What can I do for you?".into());
+        return Some(
+            "Running well — every pattern loaded and ready. What can I do for you?".into(),
+        );
     }
 
     // "I'm fine / I'm good" responses to our own question.
-    if contains_any(lower, &["i am fine", "i'm fine", "i am good", "i'm good", "i am well", "i'm well"]) {
+    if contains_any(
+        lower,
+        &[
+            "i am fine",
+            "i'm fine",
+            "i am good",
+            "i'm good",
+            "i am well",
+            "i'm well",
+        ],
+    ) {
         return Some("Glad to hear it!".into());
     }
 
@@ -46,8 +76,12 @@ pub fn respond(lower: &str) -> Option<String> {
     if contains_any(
         lower,
         &[
-            "who are you", "what are you", "what is your name", "what's your name",
-            "your name", "tell me about yourself",
+            "who are you",
+            "what are you",
+            "what is your name",
+            "what's your name",
+            "your name",
+            "tell me about yourself",
         ],
     ) {
         return Some(
@@ -63,15 +97,10 @@ pub fn respond(lower: &str) -> Option<String> {
     // These are questions ABOUT LEXI, and before this branch existed they fell
     // all the way through to the knowledge-base path and got answered as if they
     // were about whatever was last discussed ("I don't have that information
-    // about \"chicken\""). They deserve a straight answer, and the honest one is
-    // no: this engine has no model, no inference and no learning.
+    // about \"chicken\""). Describe the actual rule-based capabilities.
     if let Some(faculty) = self_faculty_query(lower) {
         return Some(format!(
-            "No — I don't {faculty}. I'm rule-based: I match sentences against \
-             hand-written grammar patterns and look words up in a fixed dictionary. \
-             There's no model behind me and I don't learn between turns. What I can \
-             do is check a sentence's grammar, define a word, give synonyms, do \
-             arithmetic, and look up particles and elements."
+            "No — I don't {faculty} the way a person does. I'm rule-based. I can remember facts, follow relationships and explain how I reached an answer."
         ));
     }
 
@@ -79,8 +108,12 @@ pub fn respond(lower: &str) -> Option<String> {
     if contains_any(
         lower,
         &[
-            "what can you do", "what do you do", "how can you help", "what can i ask",
-            "can you help", "what are you capable of",
+            "what can you do",
+            "what do you do",
+            "how can you help",
+            "what can i ask",
+            "can you help",
+            "what are you capable of",
         ],
     ) {
         return Some(
@@ -92,12 +125,34 @@ pub fn respond(lower: &str) -> Option<String> {
     }
 
     // Thanks.
-    if contains_any(lower, &["thank you", "thanks", "thank u", "thx", "appreciate it", "cheers"]) {
+    if contains_any(
+        lower,
+        &[
+            "thank you",
+            "thanks",
+            "thank u",
+            "thx",
+            "appreciate it",
+            "cheers",
+        ],
+    ) {
         return Some("You're welcome!".into());
     }
 
     // Farewell.
-    if starts_any(lower, &["bye", "goodbye", "good night", "goodnight", "farewell", "see you", "see ya", "later"]) {
+    if starts_any(
+        lower,
+        &[
+            "bye",
+            "goodbye",
+            "good night",
+            "goodnight",
+            "farewell",
+            "see you",
+            "see ya",
+            "later",
+        ],
+    ) {
         return Some("Goodbye! Come back with more sentences to parse.".into());
     }
 
@@ -118,8 +173,9 @@ pub fn reflect(lower: &str) -> Option<String> {
     }
 
     // Verb-headed openers get a "Why do you ..." or "What makes you ..." frame.
-    const WHY_VERBS: [&str; 9] =
-        ["feel", "like", "love", "hate", "enjoy", "want", "need", "prefer", "miss"];
+    const WHY_VERBS: [&str; 9] = [
+        "feel", "like", "love", "hate", "enjoy", "want", "need", "prefer", "miss",
+    ];
     const WHAT_VERBS: [&str; 3] = ["think", "believe", "know"];
 
     if let Some(rest) = lower.strip_prefix("i ") {
@@ -139,9 +195,10 @@ pub fn reflect(lower: &str) -> Option<String> {
 
 /// Swap first-person pronouns for second-person ones so a reflected clause reads
 /// naturally ("my cat" -> "your cat", "me" -> "you").
-fn swap_person(s: &str) -> String {
+pub(super) fn swap_person(s: &str) -> String {
     s.split_whitespace()
         .map(|w| match w {
+            "i" => "you",
             "my" => "your",
             "mine" => "yours",
             "me" => "you",
@@ -158,7 +215,9 @@ fn swap_person(s: &str) -> String {
 }
 
 fn starts_any(s: &str, needles: &[&str]) -> bool {
-    needles.iter().any(|n| s == *n || s.starts_with(&format!("{} ", n)))
+    needles
+        .iter()
+        .any(|n| s == *n || s.starts_with(&format!("{} ", n)))
 }
 
 fn contains_any(s: &str, needles: &[&str]) -> bool {
@@ -174,11 +233,20 @@ fn contains_any(s: &str, needles: &[&str]) -> bool {
 /// ("can you define courage" is a capability request, not a faculty question).
 fn self_faculty_query(lower: &str) -> Option<&'static str> {
     const ABILITY_FRAMES: &[&str] = &[
-        "do you have the ability to", "do you have the capacity to",
-        "are you able to", "are you capable of", "do you know how to",
-        "can you actually", "can you really", "are you conscious",
-        "are you sentient", "are you alive", "are you intelligent",
-        "do you", "can you", "could you",
+        "do you have the ability to",
+        "do you have the capacity to",
+        "are you able to",
+        "are you capable of",
+        "do you know how to",
+        "can you actually",
+        "can you really",
+        "are you conscious",
+        "are you sentient",
+        "are you alive",
+        "are you intelligent",
+        "do you",
+        "can you",
+        "could you",
     ];
     const FACULTIES: &[(&str, &str)] = &[
         ("reason", "reason"),
@@ -239,7 +307,10 @@ mod tests {
         // "can you" also opens an ordinary request. These must fall through so
         // the knowledge-base path can answer them.
         for q in ["can you define courage", "could you look up helium"] {
-            assert!(self_faculty_query(q).is_none(), "{q:?} misread as a faculty question");
+            assert!(
+                self_faculty_query(q).is_none(),
+                "{q:?} misread as a faculty question"
+            );
         }
     }
 
@@ -247,5 +318,208 @@ mod tests {
     fn capability_and_identity_questions_still_route_correctly() {
         assert!(respond("what can you do").is_some_and(|r| r.contains("Try:")));
         assert!(respond("who are you").is_some_and(|r| r.contains("I'm Lexi")));
+    }
+}
+
+/// Conversational preferences and feelings stay in this session. A "because"
+/// response belongs to the question Lexi just asked.
+#[derive(Debug, Clone, Default)]
+pub(super) struct SmallTalk {
+    introduction: Option<String>,
+    like: Option<String>,
+    reason: Option<String>,
+    awaiting: Option<String>,
+}
+
+impl SmallTalk {
+    pub fn forget(&mut self, subject: &str) -> bool {
+        self.awaiting = None;
+        let mut removed = false;
+        if self
+            .introduction
+            .as_ref()
+            .is_some_and(|name| super::mentions(name, subject))
+        {
+            self.introduction = None;
+            removed = true;
+        }
+        if [&self.like, &self.reason]
+            .into_iter()
+            .flatten()
+            .any(|text| super::mentions(text, subject))
+        {
+            self.like = None;
+            self.reason = None;
+            removed = true;
+        }
+        removed
+    }
+
+    pub fn preference(&self) -> Option<String> {
+        let intro = self
+            .introduction
+            .as_ref()
+            .map(|name| format!("You introduced yourself as {name}."));
+        let Some(item) = self.like.as_ref() else {
+            return intro;
+        };
+        let reason = self
+            .reason
+            .as_ref()
+            .map(|r| format!(" because {r}"))
+            .unwrap_or_default();
+        let start = intro.map(|s| s + " ").unwrap_or_default();
+        Some(format!("{start}You said you like {item}{reason}."))
+    }
+
+    pub fn end_follow_up(&mut self) {
+        self.awaiting = None;
+    }
+
+    pub fn respond(&mut self, raw: &str, lower: &str) -> Option<String> {
+        let awaiting = self.awaiting.take();
+        if lower == "what do you think of grammar" || lower == "what do you think about grammar" {
+            return Some("Grammar helps me work out who did what. Give me a sentence starting with “Analyze” and I'll show you how.".into());
+        }
+        if let Some(pair) = lower
+            .strip_prefix("which is better, ")
+            .and_then(|p| p.split_once(" or "))
+        {
+            return Some(format!(
+                "What matters most to you when choosing between {} and {}?",
+                pair.0, pair.1
+            ));
+        }
+        if ["my name is ", "i am called ", "call me "]
+            .iter()
+            .any(|p| lower.starts_with(p))
+        {
+            self.introduction = None;
+        }
+        if matches!(lower, "what is my name" | "what's my name" | "who am i") {
+            if let Some(name) = &self.introduction {
+                return Some(format!("You're {name}."));
+            }
+        }
+        let intro = raw.trim_end_matches(['.', '!']).trim();
+        if let Some(name) = ["I'm ", "I’m ", "I am "]
+            .iter()
+            .find_map(|p| intro.strip_prefix(p))
+        {
+            if name.starts_with(char::is_uppercase)
+                && name.chars().all(char::is_alphabetic)
+                && name.len() <= 40
+                && !matches!(
+                    name.to_lowercase().as_str(),
+                    "happy"
+                        | "sad"
+                        | "tired"
+                        | "fine"
+                        | "good"
+                        | "excited"
+                        | "nervous"
+                        | "well"
+                        | "ok"
+                        | "okay"
+                )
+            {
+                self.introduction = Some(name.into());
+                return Some(format!("Nice to meet you, {name}."));
+            }
+        }
+        if matches!(lower, "what about you" | "how about you" | "and you") {
+            return Some(if let Some(item) = &self.like {
+                format!(
+                    "I don't have personal tastes, but I can explore {item} with you. What would you like to know?"
+                )
+            } else {
+                "I'm here and ready to chat. What's on your mind?".into()
+            });
+        }
+        if raw.ends_with('?') && lower.starts_with("i ") {
+            return None;
+        }
+        if let Some(item) = awaiting
+            .as_ref()
+            .filter(|item| self.like.as_ref() == Some(*item))
+        {
+            if ["they are ", "they're ", "it is ", "it's "]
+                .iter()
+                .any(|prefix| lower.starts_with(prefix))
+            {
+                self.reason = Some(lower.to_owned());
+                return Some(format!("So you like {item} because {lower}."));
+            }
+        }
+        if let Some(reason) = lower.strip_prefix("because ") {
+            let Some(subject) = awaiting else {
+                return Some("What does that explain?".into());
+            };
+            let why = swap_person(reason);
+            if self.like.as_ref() == Some(&subject) {
+                self.reason = Some(why.clone());
+                return Some(format!(
+                    "So you like {subject} because {why}. What else do you enjoy?"
+                ));
+            }
+            return Some(format!(
+                "So you're {subject} because {why}. How did that come about?"
+            ));
+        }
+        if matches!(
+            lower,
+            "what do i like" | "what do i enjoy" | "what did i say i like"
+        ) {
+            return self
+                .like
+                .as_ref()
+                .map(|item| format!("You said you like {item}."));
+        }
+        if let Some(item) = lower.strip_prefix("why do i like ") {
+            if self.like.as_deref() == Some(item) {
+                return Some(self.reason.as_ref().map_or_else(
+                    || "You haven't told me why yet.".into(),
+                    |r| format!("You said it's because {r}."),
+                ));
+            }
+        }
+        if let Some(item) = lower.strip_prefix("do you like ") {
+            return Some(if self.like.as_deref() == Some(item) {
+                format!("I don't have personal preferences. You mentioned that you like {item}.")
+            } else {
+                format!("I don't have personal preferences. What do you think of {item}?")
+            });
+        }
+        if let Some(item) = lower
+            .strip_prefix("i like ")
+            .or_else(|| lower.strip_prefix("i enjoy "))
+        {
+            if item.is_empty() || item.len() > 120 {
+                return None;
+            }
+            let (item, reason) = item
+                .split_once(" because ")
+                .map_or((item, None), |(i, r)| (i, Some(swap_person(r))));
+            self.like = Some(item.to_owned());
+            self.reason = reason;
+            if self.reason.is_some() {
+                return Some(format!("What else do you enjoy besides {item}?"));
+            }
+            self.awaiting = Some(item.into());
+            return Some(format!("What do you like about {item}?"));
+        }
+        if let Some(mood) = lower
+            .strip_prefix("i am ")
+            .or_else(|| lower.strip_prefix("i'm "))
+        {
+            if matches!(
+                mood.split_whitespace().next(),
+                Some("happy" | "excited" | "sad" | "worried" | "tired" | "nervous" | "proud")
+            ) {
+                self.awaiting = Some(mood.to_owned());
+                return Some(format!("Why are you {mood}?"));
+            }
+        }
+        None
     }
 }

@@ -49,7 +49,8 @@ burn = { version = "0.21", default-features = false, features = [
 ] }
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 
-scryer-prolog = "0.10.0"
+# Post-0.10.0 Heap::clear fix prevents freeing a null pointer on startup.
+scryer-prolog = { git = "https://github.com/mthom/scryer-prolog.git", rev = "616f071cd93b2e6061878a7a581787a861cb2429" }
 thiserror = "2.0.20"
 tempfile = "3.27.0"
 which = "7.0"

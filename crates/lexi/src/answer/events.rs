@@ -1,0 +1,749 @@
+//! Bounded, saveable event recall. Each question selects a whole record
+//! before reading a field, so details from different transfers cannot mix.
+use super::Validator;
+use lexicon_grammaticae::{WordType, roles::Role};
+
+const ACTIONS: &[(&str, &str)] = &[
+    ("gave", "give"),
+    ("sent", "send"),
+    ("lent", "lend"),
+    ("showed", "show"),
+    ("offered", "offer"),
+    ("bought", "buy"),
+    ("found", "find"),
+    ("lost", "lose"),
+    ("visited", "visit"),
+    ("chased", "chase"),
+    ("read", "read"),
+    ("wrote", "write"),
+    ("held", "hold"),
+    ("saw", "see"),
+    ("brought", "bring"),
+    ("made", "make"),
+    ("painted", "paint"),
+    ("picked", "pick"),
+    ("ate", "eat"),
+];
+const COLORS: &[&str] = &[
+    "red", "orange", "yellow", "green", "blue", "purple", "pink", "black", "white", "gray", "grey",
+    "brown", "gold", "silver", "violet",
+];
+const TIMES: &[&str] = &[
+    "yesterday",
+    "today",
+    "tonight",
+    "last night",
+    "last week",
+    "this morning",
+    "this afternoon",
+    "this evening",
+    "last month",
+    "on monday",
+    "on tuesday",
+    "on wednesday",
+    "on thursday",
+    "on friday",
+    "on saturday",
+    "on sunday",
+];
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Event {
+    day: Option<i32>,
+    actor: String,
+    verb: String,
+    base: String,
+    recipient: Option<String>,
+    item: String,
+    modifiers: Vec<String>,
+    time: Option<String>,
+    place: Option<String>,
+    reason: Option<String>,
+}
+
+use chrono::{Datelike, Local, NaiveDate};
+
+fn day(time: &str) -> Option<i32> {
+    let today = Local::now().date_naive();
+    let ago = match time.to_lowercase().as_str() {
+        "today" | "tonight" | "this morning" | "this afternoon" | "this evening" => 0,
+        "yesterday" | "last night" => 1,
+        t => {
+            let weekday = TIMES[8..].iter().position(|&name| name == t)? as i32;
+            (today.weekday().num_days_from_monday() as i32 - weekday).rem_euclid(7)
+        }
+    };
+    Some(today.num_days_from_ce() - ago)
+}
+
+fn cap(s: &str) -> String {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
+        .unwrap_or_default()
+}
+
+impl Event {
+    fn parse(v: &Validator, raw: &str, lower: &str) -> Option<Self> {
+        if lower.starts_with("analyze ")
+            || lower.starts_with("analyse ")
+            || lower.starts_with("because ")
+            || lower.starts_with("remember ")
+            || raw.contains(['?', '"', '“', '”', ';'])
+            || super::is_interrogative(lower, raw)
+            || lower.split_whitespace().any(|s| {
+                matches!(
+                    s,
+                    "if" | "unless"
+                        | "never"
+                        | "not"
+                        | "and"
+                        | "or"
+                        | "but"
+                        | "maybe"
+                        | "probably"
+                        | "said"
+                        | "that"
+                        | "did"
+                        | "would"
+                        | "could"
+                        | "might"
+                        | "will"
+                        | "should"
+                        | "may"
+                        | "can"
+                )
+            })
+            || !lower
+                .split_whitespace()
+                .any(|s| ACTIONS.iter().any(|a| a.0 == s))
+        {
+            return None;
+        }
+        let mut d = v.validate(raw);
+        if d.is_negative
+            || d.is_question
+            || !d.grammar_issues.is_empty()
+            || super::sense_objection(&d).is_some()
+        {
+            return None;
+        }
+        let w = &d.words;
+        if w.len() < 3 || w.len() > 24 || w.len() != raw.split_whitespace().count() {
+            return None;
+        }
+        // A name such as Bob can also be tagged as an imperative verb.
+        if d.tags[0] == WordType::VerbBase
+            && raw.starts_with(char::is_uppercase)
+            && d.tags[1] == WordType::VerbPast
+        {
+            d.tags[0] = WordType::ProperNoun;
+        }
+        let parsed = d.clauses(v.lexicon);
+        let [c] = parsed.as_slice() else { return None };
+        let &(_, base) = ACTIONS.iter().find(|a| a.0 == w[c.predicate])?;
+        if c.passive || c.subject.head + 1 != c.predicate || c.subject.head > 2 {
+            return None;
+        }
+        let object = c.object.as_ref()?;
+        let name = |i: usize| match w[i].as_str() {
+            "i" | "me" => Some("you".to_owned()),
+            "he" | "she" | "they" | "him" | "her" | "them" | "it" | "you" | "we" | "us" => None,
+            _ if d.tags[i] == WordType::ProperNoun => Some(cap(&w[i])),
+            _ => Some(w[i].clone()),
+        };
+        let actor = name(c.subject.head)?;
+        let recipient = match &c.indirect_object {
+            Some(a) => Some(name(a.head)?),
+            None => None,
+        };
+        let item = name(object.head)?;
+        let modifiers = object.modifiers.iter().map(|&i| w[i].clone()).collect();
+        let time = TIMES
+            .iter()
+            .find(|t| lower.ends_with(&format!(" {t}")))
+            .map(|s| {
+                s.strip_prefix("on ")
+                    .map(|day| format!("on {}", cap(day)))
+                    .unwrap_or_else(|| s.to_string())
+            });
+        let mut place = None;
+        for (prep, arg) in &c.obliques {
+            if arg.role != Role::Oblique
+                || !matches!(
+                    w[*prep].as_str(),
+                    "in" | "at" | "near" | "through" | "outside" | "inside"
+                )
+            {
+                continue;
+            }
+            let mut phrase = w[*prep..=arg.head].to_vec();
+            *phrase.last_mut()? = name(arg.head)?;
+            place = Some(phrase.join(" "));
+        }
+        Some(Self {
+            actor,
+            verb: w[c.predicate].clone(),
+            base: base.into(),
+            recipient,
+            item,
+            modifiers,
+            day: time.as_deref().and_then(day),
+            time,
+            place,
+            reason: None,
+        })
+    }
+    // Resolve only an explicit object pronoun in a short transfer. Do not
+    // guess the people or carry time/place over to the new event.
+    fn continuation(&self, v: &Validator, raw: &str) -> Option<Self> {
+        let mut words: Vec<_> = raw.split_whitespace().collect();
+        if words
+            .first()?
+            .trim_end_matches(',')
+            .eq_ignore_ascii_case("then")
+        {
+            words.remove(0);
+        }
+        if !matches!(
+            words.get(1)?.to_lowercase().as_str(),
+            "gave" | "lent" | "sent" | "offered" | "showed"
+        ) {
+            return None;
+        }
+        let i = words
+            .iter()
+            .position(|w| w.trim_end_matches('.').eq_ignore_ascii_case("it"))?;
+        if !matches!(i, 2 | 3) {
+            return None;
+        }
+        let object = format!("the {}", self.object());
+        words[i] = &object;
+        let expanded = words.join(" ");
+        let event = Self::parse(v, &expanded, &super::normalize(&expanded))?;
+        (event.item == self.item && event.recipient.is_some()).then_some(event)
+    }
+
+    fn time_label(&self) -> Option<String> {
+        let time = self.time.as_ref()?;
+        if self.day != day(time) {
+            return Some(format!(
+                "on {}",
+                NaiveDate::from_num_days_from_ce_opt(self.day?)?
+            ));
+        }
+        Some(time.clone())
+    }
+
+    fn object(&self) -> String {
+        let mut phrase = self.modifiers.clone();
+        phrase.push(self.item.clone());
+        phrase.join(" ")
+    }
+    fn summary(&self) -> String {
+        let mut words = vec![cap(&self.actor), self.verb.clone()];
+        if let Some(r) = &self.recipient {
+            words.push(r.clone());
+        }
+        if !self.item.starts_with(char::is_uppercase) {
+            words.push("the".into());
+        }
+        words.push(self.object());
+        words.extend(self.place.clone());
+        words.extend(self.time_label());
+        words.join(" ")
+    }
+    // Subject and recipient are ordered. A bag of names cannot distinguish
+    // "What did Alice give Bob?" from "What did Bob give Alice?".
+    fn answers(&self, s: &str, keys: &[&str]) -> bool {
+        if s.split_whitespace().any(|w| w == "my")
+            && self.actor != "you"
+            && self.recipient.as_deref() != Some("you")
+        {
+            return false;
+        }
+        if s.split_whitespace().any(|w| w == "me") && self.recipient.as_deref() != Some("you") {
+            return false;
+        }
+        let words: Vec<_> = s.split_whitespace().collect();
+        let participant = |name: &str, actual: &str| {
+            actual.eq_ignore_ascii_case(name)
+                || (matches!(name, "i" | "me") && actual == "you")
+                || matches!(name, "she" | "he" | "him" | "her" | "they" | "them")
+        };
+        if let Some(pos) = words.iter().position(|w| *w == "did") {
+            if let [person, action, rest @ ..] = &words[pos + 1..] {
+                if matches!(*action, "receive" | "get") {
+                    if !self
+                        .recipient
+                        .as_deref()
+                        .is_some_and(|r| participant(person, r))
+                    {
+                        return false;
+                    }
+                } else if *action == self.base {
+                    if !participant(person, &self.actor) {
+                        return false;
+                    }
+                    if let Some(first) = rest.first() {
+                        if self.recipient.is_some()
+                            && !matches!(*first, "a" | "an" | "the" | "it" | "to" | "that")
+                            && !self
+                                .recipient
+                                .as_deref()
+                                .is_some_and(|r| participant(first, r))
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        if s.starts_with("who ") && words.get(1) == Some(&self.verb.as_str()) {
+            if let (Some(r), Some(name)) = (&self.recipient, words.get(2)) {
+                if !matches!(*name, "the" | "a" | "an" | "it" | "that") && !participant(name, r) {
+                    return false;
+                }
+            }
+        }
+        let summary = self.summary().to_lowercase();
+        keys.iter().all(|k| {
+            self.base == *k
+                || (matches!(*k, "today" | "yesterday") && self.day == day(k))
+                || summary
+                    .split_whitespace()
+                    .any(|w| w == *k || (*k == "i" && w == "you"))
+        })
+    }
+
+    fn color(&self) -> Option<String> {
+        self.modifiers
+            .iter()
+            .find(|m| COLORS.contains(&m.as_str()))
+            .cloned()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Field {
+    Actor,
+    Recipient,
+    Item,
+    Color,
+    Time,
+    Place,
+    Summary,
+    Reason,
+    Confirm,
+}
+use Field::*;
+
+fn query(s: &str) -> Option<Field> {
+    if s.starts_with("did ")
+        && s.split_whitespace()
+            .any(|w| ACTIONS.iter().any(|a| a.1 == w) || matches!(w, "receive" | "get"))
+    {
+        return Some(Confirm);
+    }
+    if s.starts_with("why did ") {
+        return Some(Reason);
+    }
+    if s == "what about the colour" || s == "what about the color" {
+        return Some(Color);
+    }
+    if s.starts_with("what colour") || s.starts_with("what color") {
+        return Some(Color);
+    }
+    if s.starts_with("what happened") || s == "tell me about it" || s == "what did i tell you" {
+        return Some(Summary);
+    }
+    if s.starts_with("when did ")
+        || matches!(s, "when" | "and when" | "when was that" | "when was it")
+    {
+        return Some(Time);
+    }
+    if s.starts_with("where did ")
+        || matches!(s, "where" | "and where" | "where was that" | "where was it")
+    {
+        return Some(Place);
+    }
+    if s.starts_with("who received")
+        || s.starts_with("who got")
+        || s.starts_with("who was it for")
+        || s.starts_with("to whom ")
+        || (s.starts_with("who did ") && s.ends_with(" to"))
+    {
+        return Some(Recipient);
+    }
+    if s.starts_with("who ")
+        && (ACTIONS
+            .iter()
+            .any(|a| s.split_whitespace().nth(1) == Some(a.0))
+            || s.ends_with(" from"))
+    {
+        return Some(Actor);
+    }
+    if s.starts_with("what did ") {
+        return Some(Item);
+    }
+    None
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct Events {
+    pub(super) records: Vec<Event>,
+    focus: Option<usize>,
+    missing: Option<Field>,
+    pending: Option<(Field, Vec<usize>)>,
+}
+
+impl Events {
+    pub(super) fn sync(&mut self, records: &[Event]) {
+        if self.records != records {
+            *self = Self {
+                records: records.to_vec(),
+                ..Self::default()
+            };
+        }
+    }
+
+    fn chronological(&self, ids: &mut [usize]) -> bool {
+        if ids.iter().any(|&i| self.records[i].day.is_none()) {
+            return false;
+        }
+        ids.sort_by_key(|&i| self.records[i].day);
+        true
+    }
+
+    fn answer(&mut self, index: usize, field: Field) -> String {
+        self.focus = Some(index);
+        let e = &self.records[index];
+        let value = match field {
+            Actor => Some(e.actor.clone()),
+            Recipient => e.recipient.clone(),
+            Item => Some(format!("the {}", e.object())),
+            Time => e.time_label(),
+            Place => e.place.clone(),
+            Color => e.color(),
+            Summary => Some(e.summary()),
+            Confirm => Some(format!("Yes. {}", e.summary())),
+            Reason => e
+                .reason
+                .as_ref()
+                .map(|r| format!("You said it was because {r}")),
+        };
+        if let Some(value) = value {
+            return format!("{}.", cap(&value));
+        }
+        self.missing = Some(field);
+        match field {
+            Reason => "You haven't told me why. What was the reason?".into(),
+            Place => "You haven't mentioned the place. Where did it happen?".into(),
+            Time => "I don't know when that happened. When was it?".into(),
+            Color => format!("What colour was the {}?", e.item),
+            _ => "I don't know who received it.".into(),
+        }
+    }
+
+    fn change(&mut self, raw: &str, s: &str, missing: Option<Field>) -> Option<String> {
+        let index = self.focus?;
+        let correction = [
+            "actually, ",
+            "actually ",
+            "no, ",
+            "i meant ",
+            "correction: ",
+        ]
+        .iter()
+        .find_map(|p| s.strip_prefix(p));
+        let text = correction.unwrap_or(s);
+        let value = text.strip_prefix("it was ").unwrap_or(text);
+        if correction.is_none() && missing.is_none() && value == text {
+            return None;
+        }
+        let e = &mut self.records[index];
+        if let Some(reason) = value
+            .strip_prefix("because ")
+            .filter(|r| !r.is_empty() && (missing == Some(Reason) || correction.is_some()))
+        {
+            let reason = super::conversation::swap_person(reason);
+            e.reason = Some(reason.clone());
+            return Some(format!(
+                "That explains why. {} because {reason}.",
+                e.summary()
+            ));
+        }
+        if COLORS.contains(&value)
+            && (correction.is_some() || missing == Some(Color) || e.color().is_none())
+        {
+            e.modifiers.retain(|m| !COLORS.contains(&m.as_str()));
+            e.modifiers.insert(0, value.into());
+        } else if TIMES.contains(&value)
+            && (correction.is_some() || missing == Some(Time) || e.time.is_none())
+        {
+            e.day = day(value);
+            e.time = Some(value.into());
+        } else if value.split_whitespace().count() >= 2
+            && value.split_whitespace().count() <= 6
+            && matches!(
+                value.split_whitespace().next(),
+                Some("at" | "in" | "near" | "outside" | "inside")
+            )
+            && (correction.is_some() || missing == Some(Place) || e.place.is_none())
+        {
+            let mut place: Vec<_> = raw
+                .trim_end_matches(['.', '!'])
+                .split_whitespace()
+                .rev()
+                .take(value.split_whitespace().count())
+                .collect();
+            place.reverse();
+            e.place = Some(format!(
+                "{} {}",
+                place[0].to_lowercase(),
+                place[1..].join(" ")
+            ));
+        } else {
+            return None;
+        }
+        Some(format!("Thanks. {}.", e.summary()))
+    }
+
+    fn select(&mut self, field: Field, ids: Vec<usize>) -> String {
+        if ids.len() == 1 {
+            return self.answer(ids[0], field);
+        }
+        let options = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| format!("{} ({})", self.records[*id].summary(), i + 1))
+            .collect::<Vec<_>>();
+        self.focus = None;
+        self.pending = Some((field, ids));
+        format!("Which event do you mean? {}", options.join(" or "))
+    }
+
+    pub fn respond(&mut self, v: &Validator, raw: &str, s: &str) -> Option<String> {
+        let missing = self.missing.take();
+        if let Some((field, ids)) = self.pending.take() {
+            let key = s.trim_start_matches("the ").trim_end_matches(" one");
+            let n = match key {
+                "first" => Some(1),
+                "second" => Some(2),
+                "last" => Some(ids.len()),
+                _ => key.parse().ok(),
+            };
+            if let Some(index) = n.and_then(|n| n.checked_sub(1)).and_then(|i| ids.get(i)) {
+                return Some(self.answer(*index, field));
+            }
+            let hits: Vec<_> = ids
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    self.records[i]
+                        .summary()
+                        .to_lowercase()
+                        .split_whitespace()
+                        .any(|w| w == key)
+                })
+                .collect();
+            if !hits.is_empty() {
+                return Some(self.select(field, hits));
+            }
+        }
+        if !raw.ends_with('?') {
+            if let Some(r) = self.change(raw, s, missing) {
+                return Some(r);
+            }
+        }
+        let cause = s
+            .split_once(" because ")
+            .filter(|(_, r)| !r.is_empty() && !raw.contains(['?', '"', '“', '”', ';']));
+        let (action, statement) = match cause {
+            Some((action, _)) => (
+                action,
+                raw.get(..raw.to_ascii_lowercase().find(" because ")?)?,
+            ),
+            None => (s, raw),
+        };
+        if let Some(mut e) = self
+            .focus
+            .and_then(|i| self.records[i].continuation(v, statement))
+            .or_else(|| Event::parse(v, statement, action))
+        {
+            e.reason = cause.map(|(_, r)| super::conversation::swap_person(r));
+            let summary = e.summary();
+            if let Some(i) = self
+                .records
+                .iter()
+                .position(|other| other.summary() == summary)
+            {
+                self.focus = Some(i);
+                if e.reason.is_some() {
+                    self.records[i].reason = e.reason;
+                }
+                return Some(format!("I remember. {summary}."));
+            }
+            if self.records.len() == 32 {
+                self.records.remove(0);
+            }
+            self.records.push(e);
+            self.focus = Some(self.records.len() - 1);
+            return Some(format!("Got it. {summary}."));
+        }
+        if self.records.is_empty() {
+            return (s == "forget that event").then(|| "There isn't an event in focus.".into());
+        }
+        if matches!(
+            s,
+            "what happened next"
+                | "what happened before that"
+                | "what happened first"
+                | "what happened last"
+                | "and then"
+        ) {
+            let mut ids: Vec<_> = (0..self.records.len()).collect();
+            let dated = self.chronological(&mut ids);
+            let position = || ids.iter().position(|&i| Some(i) == self.focus);
+            let i = match s {
+                "what happened first" => Some(0),
+                "what happened last" => Some(ids.len() - 1),
+                "what happened before that" => position()?.checked_sub(1),
+                _ => position()?.checked_add(1),
+            };
+            let basis = if !dated {
+                "In the order you told me"
+            } else if ids
+                .windows(2)
+                .any(|pair| self.records[pair[0]].day == self.records[pair[1]].day)
+            {
+                "By date, using story order for the same day"
+            } else {
+                "By date"
+            };
+            return Some(match i.and_then(|n| ids.get(n)) {
+                Some(&i) => format!("{basis}, {}", self.answer(i, Summary)),
+                None => "That's as far as the story goes so far.".into(),
+            });
+        }
+        if s == "forget that event" {
+            let Some(i) = self.focus.take() else {
+                return Some("Which event do you mean?".into());
+            };
+            self.records.remove(i);
+            return Some("I've forgotten that event.".into());
+        }
+        if let Some(i) = self.focus {
+            if let Some(color) = s
+                .strip_prefix("was it ")
+                .or_else(|| s.strip_prefix("is it "))
+                .filter(|c| COLORS.contains(c))
+            {
+                return Some(match self.records[i].color() {
+                    Some(actual) if color == actual => format!("Yes, it was {actual}."),
+                    Some(actual) => format!("You described it as {actual}."),
+                    None => self.answer(i, Color),
+                });
+            }
+        }
+        let Some(field) = query(s) else {
+            self.focus = None;
+            return None;
+        };
+        if matches!(
+            s,
+            "what did i tell you"
+                | "tell me about it"
+                | "what about the colour"
+                | "what about the color"
+        ) {
+            return Some(self.answer(self.focus?, field));
+        }
+        let pronoun = s
+            .split_whitespace()
+            .any(|w| matches!(w, "it" | "him" | "her" | "them" | "he" | "she" | "they"));
+        // Keep descriptive words as constraints. Order markers only select
+        // transfers, so "last week" remains a time constraint elsewhere.
+        const FRAME: &[&str] = &[
+            "what", "why", "my", "where", "when", "who", "whom", "colour", "color", "did", "was",
+            "is", "the", "a", "an", "it", "that", "and", "to", "he", "she", "they", "him", "her",
+            "them", "for", "from", "got", "received", "receive", "get", "happen", "happened", "do",
+            "tell", "about", "in", "at", "near", "me", "on",
+        ];
+        let keys: Vec<_> = s
+            .split_whitespace()
+            .filter(|w| {
+                !FRAME.contains(w) && !(field == Recipient && matches!(*w, "first" | "last"))
+            })
+            .collect();
+        if keys.is_empty() {
+            return Some(self.answer(self.focus?, field));
+        }
+        let mut ids: Vec<_> = self
+            .records
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.answers(s, &keys))
+            .map(|(i, _)| i)
+            .collect();
+        if !ids.is_empty()
+            && (s.starts_with("who got ") || s.starts_with("who received "))
+            && (s.ends_with(" first") || s.ends_with(" last"))
+        {
+            self.chronological(&mut ids);
+            let i = if s.ends_with(" first") {
+                ids[0]
+            } else {
+                *ids.last()?
+            };
+            return Some(self.answer(i, field));
+        }
+        if pronoun {
+            if let Some(i) = self.focus.filter(|i| ids.contains(i)) {
+                return Some(self.answer(i, field));
+            }
+        }
+        if ids.is_empty() {
+            let relevant = s.starts_with("who received")
+                || (field == Confirm
+                    && keys
+                        .iter()
+                        .any(|k| self.records.iter().any(|e| e.base == *k)))
+                || keys
+                    .iter()
+                    .any(|k| self.records.iter().any(|e| e.item.eq_ignore_ascii_case(k)));
+            self.focus = None;
+            return relevant.then(|| "I don't remember an event matching those details.".into());
+        }
+        Some(self.select(field, ids))
+    }
+
+    pub fn forget(&mut self, subject: &str) -> bool {
+        self.focus = None;
+        self.pending = None;
+        self.missing = None;
+        let count = self.records.len();
+        self.records.retain(|e| {
+            !super::mentions(&e.summary(), subject)
+                && !e
+                    .reason
+                    .as_ref()
+                    .is_some_and(|r| super::mentions(r, subject))
+        });
+        self.records.len() != count
+    }
+
+    pub fn explanation(&self) -> Option<String> {
+        self.focus.map(|i| {
+            format!(
+                "You told me about this event earlier. {}",
+                self.records[i].summary() + "."
+            )
+        })
+    }
+
+    pub fn topic(&self) -> Option<String> {
+        self.focus.map(|i| self.records[i].object())
+    }
+}

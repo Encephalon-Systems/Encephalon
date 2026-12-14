@@ -70,6 +70,27 @@ pub struct Entailment {
 }
 
 impl Entailment {
+    /// Give each premise its own subject when the speaker asks how we know.
+    pub(crate) fn explain_steps(&self) -> String {
+        if self.because.is_empty() {
+            return format!("I have this recorded directly: {}", self.explain());
+        }
+        let mut from = self.because.from.as_str();
+        let mut claims = Vec::new();
+        for step in &self.because.steps {
+            let object = match step.edge {
+                Edge::IsA => format!("is {}", an(&step.to)),
+                edge => format!("{} {}", edge.phrase(), step.to),
+            };
+            claims.push(format!("{} {object}", an(from)));
+            from = &step.to;
+        }
+        if self.edge == Edge::HasProperty {
+            claims.push(format!("{} is {}", an(from), self.object));
+        }
+        format!("Because {}.", claims.join(", and "))
+    }
+
     pub fn explain(&self) -> String {
         if self.because.is_empty() {
             return format!("{} {} {}.", self.subject, self.edge.phrase(), self.object);

@@ -588,6 +588,172 @@ This allows Lexi to answer some questions without invoking a neural model at all
 
 ---
 
+## Try a conversation without a language model
+
+Run `cargo run --locked -p lexi --example dialogue_session` from the workspace
+root. Enter one turn per line. The example uses the same `reply_with_mind`
+function as the interactive shell. It starts with a fresh in-memory session
+and does not load or save a memory file. End input with Ctrl+D on Unix.
+
+```text
+You: A gizmo is a dog.
+Lexi: Noted: gizmo is a dog.
+You: Is it an animal?
+Lexi: Yes — gizmo is a dog, which is an animal.
+You: Why?
+Lexi: Because a gizmo is a dog, and a dog is an animal.
+You: What is a gizmo?
+Lexi: You told me that gizmo is a dog.
+```
+
+Try “What did I just ask?” and “Repeat that.” These review the last question
+and answer without replacing them. For a different kind of follow-up, try
+“A synonym for happy”, “And sad?” and “An antonym” in sequence.
+
+After a yes/no reasoning answer, “Why?” or “How do you know?” asks for the
+premises behind that answer. A new ordinary turn clears the previous explanation.
+After “What is a dog?”, try “Tell me more” and “Anything else?” to explore
+narrower and broader terms while keeping the original topic.
+
+Try “What is a bat?”, “The animal”, then “No, I meant the other one.”
+You can pick a meaning by label or number. “The other one” switches only
+when there is a single alternative. For “spring”, choose the season, water
+source or mechanical spring explicitly. The other supported noun choices
+are bank, bark, crane and mouse. “Define light” demonstrates selection by
+part of speech using the dictionary. Choices last for the current exchange
+and are never saved as facts.
+
+### A conversation across topics
+
+Run a 23-turn conversation with the same `Context` and `Mind` throughout.
+
+```sh
+cargo run --locked -p lexi --example dialogue_session < crates/lexi/examples/story.txt
+```
+
+The [sample conversation](crates/lexi/examples/story.txt) starts with an
+introduction and a preference. Alice gives Bob a book, the speaker corrects
+its colour, and Bob passes it to Carol. Lexi can ask where an event happened,
+take a short answer, and distinguish the two transfers when asked who
+received the book. Ask “How do you know?” to review the event Lexi used.
+
+The Lexi REPL saves up to 32 recent events alongside learned facts on exit
+or `:save`. Old postcard saves still load. The plain-text dialogue example
+starts fresh each time. Pronoun focus and pending questions stay in the session.
+The Markdown export only includes facts.
+
+Lexi recognises simple past-tense actions such as giving, sending, buying
+and finding. It anchors today, yesterday, last night and named weekdays to
+local dates. A weekday means its most recent occurrence, including today.
+“First”, “last” and “next” use date order when every matching event has a
+known day. Ties and undated stories use mention order. A reason can be given
+in the same sentence or as a follow-up. Lexi asks when the cause is unknown.
+
+- “Actually, it was blue” updates the event in focus.
+- “Forget that event” removes just that event.
+- “Clear this conversation” clears session history, including events and
+  casual preferences. Facts in the separate long-term store remain available.
+
+### Noun packs in conversation
+
+Lexi uses Lexicon Enkyklios and embedded Scryer Prolog. English question
+patterns, pronoun resolution and reply wording live in Rust. The noun entries
+and their properties live in the Prolog packs under
+`crates/lexicon_enkyklios/knowledge/`. Try these sequences in the same chat.
+
+- “What is a bicycle?” → “How many wheels does it have?” → “What powers it?”
+- “How many players are on a soccer team?” → “Where is it played?”
+- “What is an apple?” → “Where does it grow?” → “What kind of fruit is it?”
+- “What do lions eat?” → “Where do they live?” → “How do you know?”
+- “What is the function of the heart?”
+
+For dialogue, Enkyklios collects single-line binary noun facts from the
+trusted packs and starts Scryer on the first matching lookup. Use a lowercase
+atom for the noun and an atom or unsigned integer for the value. For example,
+`wheel_count(bicycle, 2).` adds a property under an existing predicate.
+This lookup skips rules and interactive pack commands. Reload by restarting
+Lexi. Sports entries describe standard play and vehicles describe typical
+configurations. The packs are small examples with limited coverage.
+
+### Reasoning about a selected meaning
+
+Lexi also distinguishes five readings of “can”. Try “Define can”, then
+“Permission” or “The fourth one”. “What is a can?” selects the container
+reading directly. To see the grammar behind an example, ask the following.
+
+```text
+What does can mean in "Can you can a can of peaches?"
+```
+
+The resolver identifies an auxiliary, a preservation verb and a noun in
+order. Ability, permission and possibility share the same modal tag.
+The speaker may need to clarify which one they intend. In “They can fish”,
+Lexi defaults to the modal reading because “fish” can be a verb.
+
+These seven words have 18 distinct concepts in
+`crates/lexi/src/concepts/senses.rs`. Each connects to the same graph as
+the rest of Lexi's vocabulary. A flying bat inherits properties from mammals.
+A sports bat has a handle and belongs to the equipment branch.
+
+Try these turns in one session.
+
+```text
+What is a bat?
+The animal.
+Is it warm-blooded?
+Why?
+Does it have wings?
+The other one.
+Does it have a handle?
+Remember that it is varnished.
+Is it varnished?
+The other one.
+Is it varnished?
+```
+
+The explicit memory command stores the property on “sports bat”. The last
+question should return uncertainty for the animal. In the interactive shell,
+use “Forget sports bat” to remove user facts about that concept. The built-in
+relationships remain. Part-of-speech choices without a graph entry can
+provide definitions only.
+
+### Choosing a meaning from context
+
+Try “We played baseball yesterday”, “What is a bat?”, “Why?” and “The
+other one”. Lexi can explain the clue and switch meanings. A bare lookup
+can use keywords from the preceding statement. A phrase such as “river
+bank” supplies its own clues. For a quoted example, try “What does mouse
+mean in ‘The mouse was warm-blooded’?” Lexi checks graph properties,
+categories and parts as well as vocabulary hints.
+
+For “can”, the sentence pattern can suggest a modal reading. Compare
+“I can swim”, “Can I leave?” and “Accidents can happen” using the same
+“What does can mean in …?” question. These are heuristics. When several
+readings fit, Lexi asks for clarification.
+
+### Inspecting clauses and semantic roles
+
+In the model-free dialogue session, try the following turns.
+
+```text
+Analyze A mammal held a baseball bat.
+What does bat mean in "A mammal held a baseball bat"?
+Why?
+Analyze A baseball bat was held by a mammal.
+What does bat mean in "A mammal held a bat"?
+```
+
+In the active sentence, *mammal* is the subject and agent. In the passive
+sentence, *bat* becomes the subject and remains the theme. In both sentences,
+*baseball* modifies *bat*. Without that modifier, the identity of the holder
+alone gives Lexi too little evidence to choose a meaning.
+
+Rust callers can use `validator.validate(sentence).clauses(&lexicon)`.
+Each index points into the normalized words and tags of the validation
+result. The analysis covers simple clauses, including some coordinated
+clauses, passive constructions and verbs with recipients. Role assignments
+are heuristic. Complex embeddings and omitted subjects may be missed.
+
 ## Memory
 
 Lexi maintains persistent memory separately from its language model.

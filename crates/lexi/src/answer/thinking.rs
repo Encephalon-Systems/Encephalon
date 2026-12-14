@@ -102,7 +102,7 @@ fn pair<'a>(s: &'a str, seps: &[&str]) -> Option<(&'a str, &'a str)> {
 }
 
 /// Handle a reasoning/planning turn, or None to let the pipeline continue.
-pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
+pub fn respond(ctx: &mut super::Context, mind: &Mind, lower: &str) -> Option<String> {
     let s = lower.trim().trim_end_matches(['.', '!', '?']).trim();
 
     // ---- is X part of Y? --------------------------------------------------
@@ -112,7 +112,7 @@ pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
         if let Some((part, whole)) = pair(rest, &[" part of "]) {
             let (part, whole) = (concept_form(mind, part), concept_form(mind, whole));
             if !part.is_empty() && !whole.is_empty() {
-                return Some(mind.reasoner().part_of(&part, &whole).explain());
+                return Some(ctx.verdict(mind.reasoner().part_of(&part, &whole)));
             }
         }
     }
@@ -124,7 +124,7 @@ pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
             let verdict = mind
                 .reasoner()
                 .is_a(&concept_form(mind, subject), &concept_form(mind, category));
-            return Some(verdict.explain());
+            return Some(ctx.verdict(verdict));
         }
         // Two content words, once any article is off the front. That covers a
         // bare plural ("are dogs animals?") and a property ("is a dog
@@ -141,16 +141,16 @@ pub fn respond(mind: &Mind, lower: &str) -> Option<String> {
                 let reasoner = mind.reasoner();
                 let as_category = reasoner.is_a(&subject, &category);
                 if !as_category.is_unknown() {
-                    return Some(as_category.explain());
+                    return Some(ctx.verdict(as_category));
                 }
                 // Properties are looked up under the word AS TYPED: they are not
                 // taxonomy entries, so de-pluralising one ("warm-blooded" is not
                 // a plural) could only turn a hit into a miss.
                 let as_property = reasoner.has_property(&subject, words[1]);
                 if !as_property.is_unknown() {
-                    return Some(as_property.explain());
+                    return Some(ctx.verdict(as_property));
                 }
-                return Some(as_category.explain());
+                return Some(ctx.verdict(as_category));
             }
         }
     }

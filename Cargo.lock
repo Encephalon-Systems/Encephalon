@@ -4040,7 +4040,9 @@ name = "lexi"
 version = "0.3.0"
 dependencies = [
  "burn",
+ "chrono",
  "colored 2.2.0",
+ "lexicon_enkyklios",
  "lexicon_grammaticae",
  "messagio",
  "once_cell",
@@ -6386,8 +6388,7 @@ dependencies = [
 [[package]]
 name = "scryer-prolog"
 version = "0.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "71005b1fa8d6cadbfc90bfe0092ee07d0676a56b71d02b8c475d72b64c105623"
+source = "git+https://github.com/mthom/scryer-prolog.git?rev=616f071cd93b2e6061878a7a581787a861cb2429#616f071cd93b2e6061878a7a581787a861cb2429"
 dependencies = [
  "arcu",
  "base64 0.22.1",

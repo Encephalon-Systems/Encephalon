@@ -641,7 +641,7 @@ struct Predication {
 /// Clause segments, split at conjunctions, so every coordinated and
 /// subordinate clause is judged on its own subject–verb pairs — not just the
 /// sentence's first ("I slept because the rock was thinking").
-fn clause_segments(tags: &[WordType]) -> Vec<(usize, usize)> {
+pub(crate) fn clause_segments(tags: &[WordType]) -> Vec<(usize, usize)> {
     let mut segs = Vec::new();
     let mut start = 0;
     for (i, t) in tags.iter().enumerate() {
@@ -661,7 +661,7 @@ fn clause_segments(tags: &[WordType]) -> Vec<(usize, usize)> {
 /// A subject candidate is a subject-tagged word that is neither a possessor
 /// ("the rock's owner sleeps" — the owner acts) nor an oblique behind a
 /// preposition ("the color of the sky changed" — the color changes).
-fn subject_candidate(words: &[String], tags: &[WordType], lo: usize, i: usize) -> bool {
+pub(crate) fn subject_candidate(words: &[String], tags: &[WordType], lo: usize, i: usize) -> bool {
     if !matches!(
         tags[i],
         WordType::NounSg | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3
@@ -699,7 +699,7 @@ fn subject_candidate(words: &[String], tags: &[WordType], lo: usize, i: usize) -
 /// Whether position `i` holds an action verb worth judging. A gerund counts
 /// only as a progressive: a be-form directly before it (skipping adverbs:
 /// "the trees are quietly hoping").
-fn action_verb_at(tags: &[WordType], lo: usize, i: usize) -> bool {
+pub(crate) fn action_verb_at(tags: &[WordType], lo: usize, i: usize) -> bool {
     match tags[i] {
         WordType::VerbSg | WordType::VerbPl | WordType::VerbBase | WordType::VerbPast => true,
         WordType::VerbIng => {
@@ -717,7 +717,7 @@ fn action_verb_at(tags: &[WordType], lo: usize, i: usize) -> bool {
 /// passive participle: its surface subject is the patient, not the agent, so
 /// the agent-oriented selectional checks must not judge it ("the story is
 /// told", "the bread got eaten").
-fn passive_participle(words: &[String], tags: &[WordType], lo: usize, i: usize) -> bool {
+pub(crate) fn passive_participle(words: &[String], tags: &[WordType], lo: usize, i: usize) -> bool {
     if tags[i] != WordType::VerbPast {
         return false;
     }
@@ -1163,7 +1163,7 @@ fn find_pp_object(
 /// singulars, so a plural must be singularized or it silently draws no opinion
 /// ("read seven allspices" went unjudged; "for three hours" — "hours" — reads
 /// Unknown while "hour" reads Time).
-fn resolved_field(word: &str) -> SemanticField {
+pub(crate) fn resolved_field(word: &str) -> SemanticField {
     noun_singular_candidates(word)
         .iter()
         .map(|c| get_semantic_field(c))
@@ -1944,7 +1944,7 @@ fn adjective_violations(
 
 /// Candidate base forms for an inflected verb surface form, covering regular
 /// -s/-es/-ing/-ed plus the lexicon's irregular table.
-fn verb_lemmas(word: &str) -> Vec<String> {
+pub(crate) fn verb_lemmas(word: &str) -> Vec<String> {
     let w = word.to_lowercase();
     let mut out = vec![w.clone()];
 

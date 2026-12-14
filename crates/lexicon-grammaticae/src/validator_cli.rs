@@ -70,12 +70,14 @@ impl<'a> CliValidator<'a> {
                 .send();
         }
         
-        // Tagged word breakdown
+        // Compute once, including when repeated words have different readings.
+        let highlight_error = matches!(details.result, ValidationResult::Error)
+            && !details.tags.contains(&WordType::Unknown);
         print!("     ");
         for (word, tag) in details.words.iter().zip(&details.tags) {
             if *tag == WordType::Unknown {
                 print!("{}  ", format!("{}[⚠?]", word).yellow().bold());
-            } else if matches!(details.result, ValidationResult::Error) && !details.words.iter().any(|t| details.tags[details.words.iter().position(|w| w == t).unwrap()] == WordType::Unknown) {
+            } else if highlight_error {
                 print!("{}[{}]  ", format!("{}", word).red().bold(), abbrev(tag));
             } else {
                 print!("{}[{}]  ", word.cyan(), abbrev(tag).dimmed());
@@ -90,7 +92,7 @@ impl<'a> CliValidator<'a> {
                 .with_sound(SoundType::Success)
                 .send();
         } else {
-            let diag = self.validator.diagnose(sentence);
+            let diag = self.validator.lexicon.diagnose_tagged(&details.words, &details.tags);
             
             if !diag.unknown.is_empty() {
                 message("⚠ Unknown words detected: ")

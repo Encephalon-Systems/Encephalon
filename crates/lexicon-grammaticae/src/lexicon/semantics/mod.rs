@@ -3,12 +3,13 @@
 mod word_meaning;
 mod semantic_fields;
 mod sentiment;
-mod coherence;
+pub(crate) mod coherence;
 mod wordnet;
 
 pub use word_meaning::{WordMeaning, WordMeaningDB};
 pub use semantic_fields::{SemanticField, get_semantic_field, are_compatible, related_words};
 pub use sentiment::{SentimentAnalyzer, Sentiment};
+pub(crate) use coherence::resolved_field;
 pub use coherence::{CoherenceChecker, CoherenceResult, debug_resolution};
 pub(crate) use coherence::has_animacy_opinion;
 pub use wordnet::WordNet;

@@ -184,6 +184,7 @@ pub enum Learned {
 /// A disk-backed set of facts, indexed by subject.
 #[derive(Debug, Clone, Default)]
 pub struct LongTermMemory {
+    pub(crate) episodes: Vec<crate::answer::events::Event>,
     facts: Vec<Fact>,
     /// subject → indices into `facts`. Rebuilt on load and maintained on write.
     index: HashMap<String, Vec<usize>>,
@@ -192,13 +193,24 @@ pub struct LongTermMemory {
 }
 
 impl LongTermMemory {
+    pub(crate) fn set_episodes(&mut self, records: &[crate::answer::events::Event]) {
+        if self.episodes != records {
+            self.episodes = records.to_vec();
+            self.dirty = true;
+        }
+    }
+
+    pub fn event_count(&self) -> usize {
+        self.episodes.len()
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Build from facts already in hand (used by the loader and by tests).
     pub fn from_facts(facts: Vec<Fact>) -> Self {
-        let mut m = Self { facts, index: HashMap::new(), dirty: false };
+        let mut m = Self { episodes: Vec::new(), facts, index: HashMap::new(), dirty: false };
         m.reindex();
         m
     }

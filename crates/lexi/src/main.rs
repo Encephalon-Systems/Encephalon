@@ -102,15 +102,10 @@ fn main() {
         }
     };
 
-    let remembered = mind.memory().len();
-    println!(
-        "{}",
-        match remembered {
-            0 => "(memory empty — anything you teach me will be here next time)".dimmed(),
-            1 => "(1 fact remembered from last time)".dimmed(),
-            n => format!("({n} facts remembered from last time)").dimmed(),
-        }
-    );
+    println!("{}", format!(
+        "({} facts and {} events remembered. Up to 32 events are saved on exit.)",
+        mind.memory().len(), mind.memory().event_count()
+    ).dimmed());
 
     println!();
     println!("┌───────────────────────────────────────────────────────┐");
@@ -451,7 +446,7 @@ fn report_save(mind: &Mind, store: &str) {
         Ok(r) => {
             println!(
                 "{}",
-                format!("(saved {} fact(s) to {store})", r.written).dimmed()
+                format!("(saved {} facts and {} events to {store})", r.written, mind.memory().event_count()).dimmed()
             );
             // Eviction is never silent. A memory that quietly shrank would look
             // like Lexi forgetting at random, which is the one thing a

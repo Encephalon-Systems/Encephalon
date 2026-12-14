@@ -37,24 +37,15 @@ pub struct Validator<'a> {
     semantic_analyzer: Option<SemanticAnalyzer>,
 }
 
-/// Resolve `sentence` to (words, tags) through EXACTLY the pipeline
-/// `Validator::validate` uses: downcase -> `split_words` -> `expand_contractions`
-/// -> install the caps mask built from the ORIGINAL text -> `resolve_sentence`.
-///
-/// This lives here, next to `validate`, because it has to mirror it and any
-/// change to that preamble has to be made in both places at once. Seven
-/// diagnostic examples used to carry their own private copies of this function;
-/// per CLAUDE.md two of them had drifted in opposite directions for months and
-/// "lied convincingly" — skipping the caps mask makes names, acronyms and Roman
-/// numerals all tag Unknown, which cost ~9 points of apparent corpus coverage
-/// before anyone noticed. One copy means a probe can no longer disagree with the
-/// engine about what the engine does.
-///
-/// The returned tags are what `validate` really sees. The caps guard is RAII and
-/// is dropped here, so callers get no ambient state.
-pub fn resolve_like_validator(lex: &Lexicon, sentence: &str) -> (Vec<String>, Vec<WordType>) {
+// Keep the capitalization guard alive through resolution and any fallback clauses.
+fn prepare_sentence(sentence: &str) -> (Vec<String>, crate::lexicon::CapsHintGuard) {
     let words = expand_contractions(split_words(&downcase_atom(sentence)));
-    let _caps = crate::lexicon::CapsHintGuard::install_for(sentence);
+    (words, crate::lexicon::CapsHintGuard::install_for(sentence))
+}
+
+/// Resolve words and contextual tags using the validator's preprocessing.
+pub fn resolve_like_validator(lex: &Lexicon, sentence: &str) -> (Vec<String>, Vec<WordType>) {
+    let (words, _caps) = prepare_sentence(sentence);
     let tags = lex.resolve_sentence(&words);
     (words, tags)
 }
@@ -1748,12 +1739,7 @@ impl<'a> Validator<'a> {
         let start = std::time::Instant::now();
         // One fresh clause memo per sentence, shared across all the fallback paths.
         CLAUSE_MEMO.with(|m| m.borrow_mut().clear());
-        let lower = downcase_atom(sentence);
-        let words = expand_contractions(split_words(&lower));
-        // Record the original capitalization for resolve_sentence's proper-noun
-        // inference ("Emmett Till") before the case information is lost. The
-        // RAII guard clears the mask whichever path returns.
-        let _caps = crate::lexicon::CapsHintGuard::install_for(sentence);
+        let (words, _caps) = prepare_sentence(sentence);
 
         if words.is_empty() {
             return ValidationDetails {
@@ -4324,9 +4310,8 @@ impl<'a> Validator<'a> {
     
     /// Get diagnostic information for a sentence
     pub fn diagnose(&self, sentence: &str) -> crate::lexicon::DiagResult {
-        let lower = downcase_atom(sentence);
-        let words = split_words(&lower);
-        self.lexicon.diagnose(&words)
+        let (words, tags) = resolve_like_validator(self.lexicon, sentence);
+        self.lexicon.diagnose_tagged(&words, &tags)
     }
     
     /// Get the matched pattern names for a sentence

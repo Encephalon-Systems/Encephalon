@@ -114,6 +114,12 @@ pub(super) fn adv(def: &str, syn: &[&str], ant: &[&str]) -> WordSense {
     sense(WordType::Adverb, def, syn, ant)
 }
 
+/// Glosses shared with Lexi's sense catalogue.
+pub const CAN_ABILITY: &str = "to be able to do something, as in “I can swim”";
+pub const CAN_PERMISSION: &str = "to be allowed to do something, as in “You can leave now”";
+pub const CAN_POSSIBILITY: &str = "to be possible, as in “Accidents can happen”";
+pub const CAN_PRESERVE: &str = "to preserve food in sealed containers";
+
 /// Authored entries, keyed by word. A word may appear under several senses (e.g.
 /// a noun and a verb reading) — they are collected into one `Vec`.
 static THESAURUS: Lazy<HashMap<&'static str, Vec<WordSense>>> = Lazy::new(|| {
@@ -127,6 +133,11 @@ static THESAURUS: Lazy<HashMap<&'static str, Vec<WordSense>>> = Lazy::new(|| {
         .chain(bulk::entries())
     {
         map.entry(word).or_default().push(sense);
+    }
+    let can = map.entry("can").or_default();
+    can.push(verb(CAN_PRESERVE, &["preserve"], &[]));
+    for gloss in [CAN_ABILITY, CAN_PERMISSION, CAN_POSSIBILITY] {
+        can.push(sense(WordType::Auxiliary, gloss, &[], &[]));
     }
     map
 });

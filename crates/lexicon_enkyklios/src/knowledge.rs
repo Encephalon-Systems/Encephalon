@@ -8,6 +8,89 @@ use scryer_prolog::Term;
 use crate::error::{Error, Result};
 use crate::prolog::PrologEngine;
 
+/// A projection of trusted packs for lexical lookups. Accept only simple,
+/// single-line binary facts with an atom subject and an atom or integer value.
+/// Group clauses before consulting once, without executing pack front ends or
+/// changing the process working directory.
+pub struct NounFacts {
+    source: String,
+    subjects: std::collections::HashSet<(String, String)>,
+    engine: Option<PrologEngine>,
+}
+
+impl NounFacts {
+    pub fn load(root: &Path, properties: &[&str]) -> Result<Self> {
+        let mut groups = std::collections::BTreeMap::<String, String>::new();
+        let mut subjects = std::collections::HashSet::new();
+        for pack in find_packs(root)? {
+            for path in discover_prolog_files(&pack.dir)? {
+                let text = std::fs::read_to_string(&path).map_err(|e| Error::PrologLoad {
+                    path,
+                    source: Box::new(e),
+                })?;
+                for line in text.lines().map(str::trim) {
+                    let Some((pred, args)) =
+                        line.strip_suffix(").").and_then(|s| s.split_once('('))
+                    else {
+                        continue;
+                    };
+                    if !properties.contains(&pred) {
+                        continue;
+                    }
+                    let Some((noun, value)) = args.split_once(',') else {
+                        continue;
+                    };
+                    let value = value.trim();
+                    let atom = |s: &str| {
+                        s.starts_with(|c: char| c.is_ascii_lowercase())
+                            && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    };
+                    let quoted = value
+                        .strip_prefix('\'')
+                        .and_then(|s| s.strip_suffix('\''))
+                        .is_some_and(|s| !s.contains(['\'', '\\']));
+                    if !atom(pred)
+                        || !atom(noun)
+                        || !(atom(value) || quoted || value.parse::<u32>().is_ok())
+                    {
+                        continue;
+                    }
+                    subjects.insert((pred.to_owned(), noun.to_owned()));
+                    let group = groups.entry(pred.to_owned()).or_default();
+                    group.push_str(line);
+                    group.push('\n');
+                }
+            }
+        }
+        Ok(Self {
+            source: groups.into_values().collect(),
+            subjects,
+            engine: None,
+        })
+    }
+
+    pub fn values(&mut self, predicate: &str, noun: &str) -> Result<Vec<Term>> {
+        // Only interpolate validated identifiers found in the packs. Misses
+        // (e.g. ordinary dictionary requests) never start a Prolog machine.
+        if !self
+            .subjects
+            .contains(&(predicate.to_owned(), noun.to_owned()))
+        {
+            return Ok(Vec::new());
+        }
+        let db = self.engine.get_or_insert_with(|| {
+            let mut db = PrologEngine::new();
+            db.consult_module_str("noun_facts", std::mem::take(&mut self.source));
+            db
+        });
+        Ok(db
+            .query_all(format!("{predicate}({noun},Value)."))?
+            .into_iter()
+            .filter_map(|mut row| row.remove("Value"))
+            .collect())
+    }
+}
+
 /// The main knowledge base interface.
 ///
 /// Not `Send`/`Sync` — see the note in `prolog.rs`. If Lexi needs to
@@ -144,7 +227,17 @@ impl KnowledgeBase {
             // restored — before the next pack moves it again.
             {
                 let _cwd_guard = CwdGuard::change_to(&pack.dir)?;
-                engine.consult_module_str(&pack.module, source.clone());
+                // A bare import needs no new module frame. Repeated
+                // consult_module_string calls leave Scryer choice points on
+                // the stack that can corrupt the next query on large roots.
+                if source.trim() == format!(":- use_module('{}.pl').", pack.module) {
+                    let goal = format!("use_module('{}.pl').", pack.module);
+                    if !engine.query_succeeds(&goal)? {
+                        return Err(Error::Query(format!("failed to import {}", pack.module)));
+                    }
+                } else {
+                    engine.consult_module_str(&pack.module, source.clone());
+                }
             }
 
             // The entrypoint normally imports the rest of the pack, so discovery
@@ -991,6 +1084,16 @@ mod loading_tests {
         // ...and the control: a shared name that IS guarded stays additive, so
         // the assertion above cannot be satisfied by the packs sharing nothing.
         let mut kb = kb;
+        for goal in [
+            "noun_kind(apple, fruit).",
+            "noun_kind(soccer, team_sport).",
+            "noun_kind(bicycle, land_vehicle).",
+            "team_size(soccer, 11).",
+            "wheel_count(bicycle, 2).",
+            "fruit_type(apple, pome).",
+        ] {
+            assert!(kb.query_succeeds(goal).expect("query"), "{goal}");
+        }
         assert!(
             kb.query_succeeds("common_name(lion, 'Lion').").expect("query"),
             "zoology's clause for the shared predicate must survive"

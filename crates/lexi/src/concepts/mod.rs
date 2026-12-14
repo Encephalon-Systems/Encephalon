@@ -1,3 +1,4 @@
+pub mod senses;
 // src/concepts/ - A concept graph over the engine's own knowledge.
 //
 // The taxonomy already existed: src/lexicon/semantics/wordnet.rs holds
@@ -242,6 +243,12 @@ impl ConceptGraph {
         // reasoner could not answer a single question about what a dog IS.
         for w in self.wordnet.get_properties(&c) {
             push(&mut out, &mut seen, Edge::HasProperty, norm(&w));
+        }
+
+        if let Some(links) = senses::LINKS.get(c.as_str()) {
+            for step in links {
+                push(&mut out, &mut seen, step.edge, step.to.clone());
+            }
         }
 
         // Learned edges, forward...

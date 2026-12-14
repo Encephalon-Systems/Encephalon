@@ -399,30 +399,19 @@ pub fn starts_with_vowel_sound(word: &str) -> bool {
 
 /// Levenshtein distance for spelling suggestions
 pub fn levenshtein_distance(a: &str, b: &str) -> usize {
-    let a_chars: Vec<char> = a.chars().collect();
-    let b_chars: Vec<char> = b.chars().collect();
-    let len_a = a_chars.len();
-    let len_b = b_chars.len();
-    
-    if len_a == 0 { return len_b; }
-    if len_b == 0 { return len_a; }
-    
-    let mut matrix = vec![vec![0; len_b + 1]; len_a + 1];
-    
-    for i in 0..=len_a { matrix[i][0] = i; }
-    for j in 0..=len_b { matrix[0][j] = j; }
-    
-    for i in 1..=len_a {
-        for j in 1..=len_b {
-            let cost = if a_chars[i-1] == b_chars[j-1] { 0 } else { 1 };
-            matrix[i][j] = std::cmp::min(
-                std::cmp::min(matrix[i-1][j] + 1, matrix[i][j-1] + 1),
-                matrix[i-1][j-1] + cost
-            );
+    // Only the previous row and its old diagonal are needed.
+    let mut row: Vec<usize> = (0..=b.chars().count()).collect();
+    for (i, left) in a.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, right) in b.chars().enumerate() {
+            let above = row[j + 1];
+            let substitution = diagonal + usize::from(left != right);
+            row[j + 1] = substitution.min(1 + above.min(row[j]));
+            diagonal = above;
         }
     }
-    
-    matrix[len_a][len_b]
+    row[row.len() - 1]
 }
 
 // ============================================================================

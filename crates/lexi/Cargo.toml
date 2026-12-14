@@ -30,6 +30,8 @@ path = "src/main.rs"
 
 [dependencies]
 lexicon_grammaticae.workspace = true
+lexicon_enkyklios.workspace = true
+chrono.workspace = true
 colored.workspace = true
 once_cell.workspace = true
 rand.workspace = true

@@ -129,3 +129,30 @@ fn learning_is_idempotent_and_rejects_degenerate_edges() {
     g.learn("GIZMO", Edge::IsA, "Dog");
     assert_eq!(g.learned_count(), 1);
 }
+
+#[test]
+fn distinct_sense_nodes_survive_graph_rebuilds() {
+    use lexi::answer::Mind;
+    use lexi::concepts::senses::SENSES;
+    let mut mind = Mind::new();
+    let mut seen = std::collections::HashSet::new();
+    for sense in SENSES {
+        assert!(seen.insert(sense.node));
+        assert_ne!(sense.node, sense.word);
+        for &(edge, target) in sense.facts {
+            assert!(mind.graph().neighbors_by(sense.node, edge).iter().any(|v| v == target));
+        }
+    }
+    assert_eq!(mind.graph().learned_count(), 0);
+    mind.learn(Fact::new("sports bat", Relation::HasProperty, "varnished"));
+    mind.resync();
+    let r = mind.reasoner();
+    assert!(r.has_property("sports bat", "varnished").is_yes());
+    assert!(r.has_property("flying bat", "varnished").is_unknown());
+    assert!(r.has_property("flying bat", "warm-blooded").is_yes());
+    assert!(r.has_property("sports bat", "warm-blooded").is_unknown());
+    assert!(r.part_of("tree bark", "tree").is_yes());
+    assert!(!r.part_of("dog bark", "tree").is_yes());
+    assert!(r.is_a("house mouse", "mammal").is_yes());
+    assert!(!r.is_a("computer mouse", "mammal").is_yes());
+}

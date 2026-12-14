@@ -243,3 +243,167 @@ fn the_indefinite_article_agrees_with_the_object() {
     let r = conversation(&lex, &v, &["Dogs are animals."]);
     assert!(r[0].contains("is an animal"), "{:?}", r[0]);
 }
+
+#[test]
+fn short_followups_use_the_current_turn_and_clear_on_reset() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let mut ctx = Context::new();
+    let mut mind = Mind::new();
+    let mut ask = |s: &str| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s);
+
+    ask("My name is Mira.");
+    let name = ask("What is my name?");
+    assert!(name.contains("Mira"));
+    assert_eq!(ask("Repeat that."), name);
+    assert_eq!(ask("What did I just ask?"), "You asked: What is my name?");
+    assert_eq!(ask("Say that again."), name);
+
+    ask("A synonym for happy");
+    assert!(ask("And sad?").starts_with("Synonyms for \"sad\""));
+    assert!(ask("An antonym").starts_with("Antonyms for \"sad\""));
+    ask("What is a dog?");
+    assert!(ask("And a cat?").starts_with("cat —"));
+
+    ask("A gizmo is a dog.");
+    let chain = ask("Is it an animal?");
+    assert!(chain.contains("gizmo is a dog") && chain.contains("animal"), "{chain}");
+    assert!(ask("What is a gizmo?").contains("gizmo is a dog"));
+    ask("Forget gizmo.");
+    assert!(!ask("What did I just ask?").contains("gizmo"));
+    assert!(!ask("What is a gizmo?").contains("gizmo is a dog"));
+    ctx.clear();
+    assert!(ctx.topic().is_none());
+    assert!(ctx.meta_reply("repeat that").unwrap().contains("haven't"));
+}
+
+#[test]
+fn followups_explain_evidence_and_explore_related_words() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(&lex, &v, &[
+        "Why?",
+        "A gizmo is a dog.",
+        "Is it an animal?",
+        "How do you know?",
+        "Repeat that.",
+        "Is a dog a bird?",
+        "Why?",
+        "What is a volcano?",
+        "Is it dangerous?",
+        "Why?",
+        "Tell me more about it.",
+        "What is a dog?",
+        "Tell me more.",
+        "Anything else?",
+        "What are we talking about?",
+        "Why?",
+    ]);
+    assert!(r[0].contains("Which claim"));
+    assert!(r[3].contains("a gizmo is a dog") && r[3].contains("a dog is an animal"));
+    assert_eq!(r[3], r[4]);
+    assert!(r[6].contains("mammal") && r[6].contains("bird"));
+    assert!(r[9].contains("enough evidence"));
+    assert!(r[10].contains("volcano") && !r[10].contains("a thing or concept:"));
+    assert_ne!(r[10], r[7]);
+    assert!(r[12].contains("puppy") && r[12].contains("young dog"));
+    assert!(r[13].contains("canine"));
+    assert_eq!(r[14], "We were talking about \"dog\".");
+    assert_eq!(r[15], r[0]);
+}
+
+#[test]
+fn clarification_keeps_readings_separate_and_expires_on_topic_change() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(&lex, &v, &[
+        "What is a bat?",
+        "No, I meant the animal.",
+        "No, I meant the other one.",
+        "Is it an animal?",
+        "Tell me more.",
+        "Repeat that.",
+        "What is a spring?",
+        "The third one.",
+        "The other one.",
+        "2",
+        "Define light.",
+        "The noun.",
+        "What is a dog?",
+        "The other one.",
+    ]);
+    assert!(r[0].contains("animal") && r[0].contains("sports"));
+    assert!(r[1].contains("mammal"));
+    assert!(r[2].contains("baseball"));
+    assert!(r[3].starts_with("No") && r[3].contains("baseball"));
+    assert!(r[4].contains("sports") && !r[4].contains("mammal"));
+    assert_eq!(r[4], r[5]);
+    assert!(r[7].contains("elastic"));
+    assert_eq!(r[6], r[8]);
+    assert!(r[9].contains("water"));
+    assert!(r[10].contains("noun") && r[10].contains("verb"));
+    assert!(r[11].contains("noun sense"));
+    assert!(r[12].starts_with("dog —"));
+    assert!(r[13].contains("Which word"));
+}
+
+#[test]
+fn followups_and_teaching_use_the_selected_graph_node() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(&lex, &v, &[
+        "What is a bat?",
+        "The animal.",
+        "Is it warm-blooded?",
+        "Why?",
+        "The other one.",
+        "What parts does it have?",
+        "Remember that it is varnished.",
+        "Is it varnished?",
+        "The other one.",
+        "Is it varnished?",
+        "What parts does it have?",
+        "What are we talking about?",
+        "Does it have wings?",
+        "The other one.",
+        "Does it have a handle?",
+    ]);
+    assert!(r[2].starts_with("Yes"), "{r:?}");
+    assert!(r[3].contains("mammal") && r[3].contains("warm-blooded"));
+    assert!(r[5].contains("handle") && !r[5].contains("wing"));
+    assert!(r[6].contains("sports bat"), "{r:?}");
+    assert!(r[7].contains("sports bat is varnished"), "{r:?}");
+    assert!(r[9].contains("don't know"), "{r:?}");
+    assert!(r[10].contains("wing") && !r[10].contains("handle"));
+    assert_eq!(r[11], "We were talking about \"bat\".");
+    assert!(r[12].starts_with("Yes") && r[12].contains("wing"));
+    assert!(r[14].starts_with("Yes") && r[14].contains("handle"));
+}
+
+#[test]
+fn can_senses_and_grammatical_roles() {
+    let lex = engine();
+    let v = Validator::new(&lex);
+    let r = conversation(&lex, &v, &[
+        "Define can.",
+        "The fourth one.",
+        "Is it a modal verb?",
+        "Possibility.",
+        "Ability.",
+        "Preservation.",
+        "What is a can?",
+        "Is it a container?",
+        "What does “can” mean in “Can you can a can of peaches?”",
+    ]);
+    for label in ["ability", "permission", "possibility", "container", "preservation"] {
+        assert!(r[0].contains(label), "{r:?}");
+    }
+    assert!(r[1].contains("allowed"));
+    assert!(r[2].starts_with("Yes"));
+    assert!(r[3].contains("Accidents can happen"));
+    assert!(r[4].contains("I can swim"));
+    assert!(r[5].contains("preserve food"));
+    assert!(r[6].contains("metal container"));
+    assert!(r[7].starts_with("Yes"));
+    assert!(r[8].contains("1. modal auxiliary") && r[8].contains("2. verb") && r[8].contains("3. noun"), "{r:?}");
+}
