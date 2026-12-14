@@ -1,12 +1,14 @@
 //! Short narratives about changes of plan and linked events. Keep the evidence in the conversation,
 //! separate from remembered facts and autobiographical events.
 mod comparisons;
+mod locations;
 use super::{Validator, events::Events};
 
 #[derive(Clone, Debug)]
 pub(super) enum Passage {
     Plan(Plan),
     Order(comparisons::Comparisons),
+    Locations(locations::Locations),
     Story(Events),
 }
 
@@ -14,6 +16,9 @@ impl Passage {
     pub fn parse(raw: &str, v: &Validator) -> Option<Self> {
         if raw.len() > 4096 || raw.contains('?') || !raw.trim_end_matches('.').contains('.') {
             return None;
+        }
+        if let Some(scene) = locations::Locations::parse(raw) {
+            return Some(Self::Locations(scene));
         }
         if let Some(order) = comparisons::Comparisons::parse(raw) {
             return Some(Self::Order(order));
@@ -37,6 +42,7 @@ impl Passage {
         match self {
             Self::Plan(p) => Some(p.name.clone()),
             Self::Order(_) => Some("the comparisons".into()),
+            Self::Locations(_) => Some("the story".into()),
             Self::Story(s) => s.topic(),
         }
     }
@@ -45,6 +51,7 @@ impl Passage {
         match self {
             Self::Plan(p) => p.answer(q),
             Self::Order(order) => order.answer(q),
+            Self::Locations(scene) => scene.answer(q),
             Self::Story(s) if s.is_followup(q) => {
                 let reply = s.respond(v, raw, q)?;
                 let evidence = s

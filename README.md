@@ -666,12 +666,20 @@ Why did he take the bus?
 How do you know?
 ```
 
-The reader recognises three narrow formats. A named person can express a plan
+The reader recognises four narrow formats. A named person can express a plan
 and do something else “instead”. Alternatively, a sequence of supported
 past-tense events can describe an object changing hands. Recognised passages
 stay separate from saved events. A new topic ends the reading session.
 Reasons introduced with “because” are explicit. A small set of rain-related
 clues can support a tentative explanation.
+
+For location tracking, try “Nora picked up a key in the kitchen. She walked
+to the hall. Nora gave the key to Omar. Omar went to the garden.” Ask
+“Where is the key?”, “How do you know?” or “Where was the key before the
+garden?” A person carries items until dropping them or handing them over.
+Lexi assumes a handoff occurs at the giver’s location. Use single-word names,
+explicit locations and one action per sentence. If two objects match a
+question, identify one by its description, such as “the blue one”.
 
 For comparisons, enter “Mae is taller than Ben. Zoe is shorter than Ben.
 Leo is taller than Mae.” on one line. Ask “Is Leo taller than Zoe?” and

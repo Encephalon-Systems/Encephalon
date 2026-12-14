@@ -158,3 +158,88 @@ fn comparisons_across_sentences() {
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn tracking_objects_through_a_story() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let mut misses = Vec::new();
+    let mut total = 0;
+    let mut check = |story: &str, questions: &[(&str, &str)]| {
+        let (mut ctx, mut mind) = (Context::new(), Mind::new());
+        let mut ask = |s: &str| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s);
+        ask(story);
+        for &(question, expected) in questions {
+            let reply = ask(question);
+            total += 1;
+            if reply != expected {
+                misses.push(format!("{question} -> {reply}"));
+            }
+        }
+        assert!(mind.memory().is_empty());
+        assert_eq!(mind.memory().event_count(), 0);
+    };
+    check(
+        "Nora picked up a key in the kitchen. She walked to the hall. Nora gave the key to Omar. Omar went to the garden.",
+        &[
+            ("Where is the key?", "The key is in the garden."),
+            (
+                "How do you know?",
+                "Nora picked up a key in the kitchen. She walked to the hall. Nora gave the key to Omar. Omar went to the garden.",
+            ),
+            ("Who has it?", "Omar has the key."),
+            (
+                "Where was the key before the garden?",
+                "The key was in the hall.",
+            ),
+            ("Where is Nora?", "Nora is in the hall."),
+            ("Does Nora have the key?", "No, Omar has the key."),
+        ],
+    );
+    check(
+        "Sam picked up a red ball in the yard. Sam went to the kitchen. He dropped it. Sam went to the bedroom.",
+        &[
+            ("Where is the ball?", "The red ball is in the kitchen."),
+            ("Who has the red ball?", "Nobody is carrying the red ball."),
+            ("Where is Sam?", "Sam is in the bedroom."),
+            (
+                "Where was Sam before the bedroom?",
+                "Sam was in the kitchen.",
+            ),
+            ("Where is the blue ball?", "The passage doesn't say."),
+        ],
+    );
+    check(
+        "Ada picked up a map in the office. Ben picked up a coin in the cellar. Ada moved to the library. Ben walked to the hall.",
+        &[
+            ("Where is the coin?", "The coin is in the hall."),
+            ("Where is the map?", "The map is in the library."),
+            ("Who has the map?", "Ada has the map."),
+            ("What is Ben carrying?", "Ben is carrying the coin."),
+        ],
+    );
+    check(
+        "Jade picked up a blue notebook in the classroom. Ravi picked up a red notebook in the gym. Jade walked to the office.",
+        &[
+            (
+                "Where is the notebook?",
+                "Do you mean the blue notebook or the red notebook?",
+            ),
+            ("The blue one.", "The blue notebook is in the office."),
+            ("Who has it?", "Jade has the blue notebook."),
+            (
+                "Who has the notebook?",
+                "Do you mean the blue notebook or the red notebook?",
+            ),
+            ("Red.", "Ravi has the red notebook."),
+            ("Where is it?", "The red notebook is in the gym."),
+        ],
+    );
+    println!(
+        "{} / {total} location questions passed",
+        total - misses.len()
+    );
+    assert!(misses.is_empty(), "{}", misses.join("\n"));
+}
