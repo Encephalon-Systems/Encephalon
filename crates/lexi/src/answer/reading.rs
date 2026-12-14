@@ -1,0 +1,233 @@
+//! Short narratives about changes of plan and linked events. Keep the evidence in the conversation,
+//! separate from remembered facts and autobiographical events.
+use super::{Validator, events::Events};
+
+#[derive(Clone, Debug)]
+pub(super) enum Passage {
+    Plan(Plan),
+    Story(Events),
+}
+
+impl Passage {
+    pub fn parse(raw: &str, v: &Validator) -> Option<Self> {
+        if raw.len() > 4096 || raw.contains('?') || !raw.trim_end_matches('.').contains('.') {
+            return None;
+        }
+        if let Some(plan) = Plan::parse(raw, v) {
+            return Some(Self::Plan(plan));
+        }
+        // Parse transactionally. Never add story events to the user's saved timeline.
+        let mut story = Events::default();
+        for sentence in raw.split_terminator('.').map(str::trim) {
+            let before = story.records.len();
+            story.respond(v, sentence, &super::normalize(sentence))?;
+            if story.records.len() != before + 1 {
+                return None;
+            }
+        }
+        (story.records.len() >= 2).then_some(Self::Story(story))
+    }
+
+    pub fn topic(&self) -> Option<String> {
+        match self {
+            Self::Plan(p) => Some(p.name.clone()),
+            Self::Story(s) => s.topic(),
+        }
+    }
+
+    pub fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
+        match self {
+            Self::Plan(p) => p.answer(q),
+            Self::Story(s) if s.is_followup(q) => {
+                let reply = s.respond(v, raw, q)?;
+                let evidence = s
+                    .explanation()
+                    .unwrap_or_else(|| "I need to know which event you mean.".into());
+                Some((reply, evidence))
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Plan {
+    name: String,
+    pronoun: String,
+    plan: String,
+    destination: Option<String>,
+    actions: Vec<(String, String)>,
+    reason: Option<String>,
+    rain: bool,
+    evidence: String,
+}
+
+fn content(text: &str) -> Vec<&str> {
+    text.split_whitespace()
+        .filter(|w| !matches!(*w, "a" | "an" | "the" | "her" | "his" | "their" | "instead"))
+        .collect()
+}
+
+fn matches_action(question: &str, base: &str, phrase: &str) -> bool {
+    let terms = content(question);
+    let words = content(phrase);
+    let Some((verb, rest)) = terms.split_first() else {
+        return false;
+    };
+    (*verb == base || (*verb == "take" && base == "grab"))
+        && (rest.is_empty() || words.get(1..).is_some_and(|w| w.starts_with(rest)))
+}
+
+impl Plan {
+    fn parse(raw: &str, v: &Validator) -> Option<Self> {
+        let mut sentences = raw.split_terminator('.').map(str::trim);
+        let (name, first) = sentences.next()?.split_once(' ')?;
+        if !name.starts_with(char::is_uppercase) || !name.chars().all(char::is_alphabetic) {
+            return None;
+        }
+        let first = first.to_lowercase();
+        let plan = ["wanted to ", "planned to ", "intended to ", "hoped to "]
+            .iter()
+            .find_map(|p| first.strip_prefix(p))?;
+        let rest: Vec<_> = sentences.collect();
+        let (last, middle) = rest.split_last()?;
+        // Only resolve a pronoun across a weather observation or a
+        // continuation by the same actor. Another participant can change focus.
+        let last = last.to_lowercase();
+        let (subject, result) = last.split_once(' ')?;
+        if !matches!(subject, "she" | "he" | "they") && subject != name.to_lowercase() {
+            return None;
+        }
+        if middle.iter().any(|s| {
+            let line = s.to_lowercase();
+            !line.starts_with("it was ")
+                && !line.starts_with(&format!("{subject} "))
+                && !line.starts_with(&format!("when {subject} "))
+        }) {
+            return None;
+        }
+        let (result, reason) = result
+            .split_once(" because ")
+            .map_or((result, None), |(a, b)| (a, Some(b.to_string())));
+        let result = result.strip_suffix(" instead")?;
+        let mut actions = Vec::new();
+        for phrase in result.split(" and ") {
+            let first = phrase.split_whitespace().next()?;
+            let details = v.validate(&format!("{name} {phrase}."));
+            let clauses = details.clauses(v.lexicon);
+            let clause = clauses.first()?;
+            if details.is_negative || details.words.get(clause.predicate)? != first {
+                return None;
+            }
+            actions.push((clause.lemma.clone(), phrase.to_owned()));
+        }
+        let rain = middle.iter().map(|s| s.to_lowercase()).any(|s| {
+            (s.starts_with("it was raining") || s.contains(" noticed that it was raining"))
+                && !s.contains("not ")
+                && !s.contains("stopped")
+        });
+        let destination = plan.split_once(' ').and_then(|(_, tail)| {
+            tail.strip_prefix("to ")
+                .or_else(|| tail.split_once(" to ").map(|(_, place)| place))
+        });
+        Some(Self {
+            name: name.to_owned(),
+            pronoun: subject.to_owned(),
+            plan: plan.into(),
+            destination: destination.map(str::to_owned),
+            actions,
+            reason,
+            rain,
+            evidence: raw.into(),
+        })
+    }
+
+    pub fn answer(&self, q: &str) -> Option<(String, String)> {
+        let name = &self.name;
+        let plan = &self.plan;
+        let actor = |s: &str| s.eq_ignore_ascii_case(name) || s == self.pronoun;
+        let (_, actual) = self.actions.last()?;
+        let reply = if matches!(
+            q,
+            "what was the main idea"
+                | "what is the main idea"
+                | "summarize the story"
+                | "summarize the passage"
+        ) {
+            format!("{name} planned to {plan}, but {actual} instead.")
+        } else if let Some(word) = q
+            .strip_prefix("who does ")
+            .and_then(|s| s.strip_suffix(" refer to"))
+        {
+            if word.trim_matches(['“', '”', '"', '\'']) != self.pronoun {
+                return None;
+            }
+            format!("{name}.")
+        } else if let Some(goal) = [
+            "who wanted to ",
+            "who planned to ",
+            "who intended to ",
+            "who hoped to ",
+        ]
+        .iter()
+        .find_map(|p| q.strip_prefix(p))
+        {
+            if !matches_action(goal, plan.split_whitespace().next()?, plan) {
+                return None;
+            }
+            format!("{name}.")
+        } else if let Some(who) = q
+            .strip_prefix("where was ")
+            .and_then(|x| x.strip_suffix(" going"))
+        {
+            if !actor(who) {
+                return None;
+            }
+            format!("{name} was heading to {}.", self.destination.as_ref()?)
+        } else {
+            let (kind, question) = ["why did ", "what did ", "did "]
+                .iter()
+                .find_map(|p| q.strip_prefix(p).map(|x| (*p, x)))?;
+            let (who, action) = question.split_once(' ')?;
+            if !actor(who) {
+                return None;
+            }
+            let done = self
+                .actions
+                .iter()
+                .find(|(base, text)| matches_action(action, base, text));
+            let intended = matches_action(action, plan.split_whitespace().next()?, plan);
+            match (kind, done) {
+                ("what did ", _) if action == "do instead" => format!("{name} {actual}."),
+                ("did ", Some((_, text))) => format!("Yes, {name} {text}."),
+                ("did ", None) if intended => format!("No, {name} {actual} instead."),
+                ("why did ", Some((_, text))) => {
+                    if let Some(reason) = self.reason.as_ref().filter(|_| text == actual) {
+                        format!("{name} {text} because {reason}.")
+                    } else if self.rain && content(text).contains(&"umbrella") {
+                        "Probably to stay dry in the rain. The passage doesn't say so directly."
+                            .into()
+                    } else if self.rain
+                        && text == actual
+                        && (self
+                            .actions
+                            .iter()
+                            .any(|(_, a)| content(a).contains(&"umbrella"))
+                            || matches!(
+                                actual.as_str(),
+                                "stayed inside" | "stayed home" | "went indoors"
+                            ))
+                    {
+                        "Probably because it was raining. The passage doesn't state the reason."
+                            .into()
+                    } else {
+                        "The passage doesn't say why.".into()
+                    }
+                }
+                ("did ", None) | ("why did ", None) => "The passage doesn't say.".into(),
+                _ => return None,
+            }
+        };
+        Some((reply, format!("The passage says “{}”", self.evidence)))
+    }
+}

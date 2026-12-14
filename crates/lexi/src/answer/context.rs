@@ -24,6 +24,7 @@ use super::text;
 /// of these for the session.
 #[derive(Debug, Clone, Default)]
 pub struct Context {
+    passage: Option<super::reading::Passage>,
     pub(super) events: super::events::Events,
     small_talk: super::conversation::SmallTalk,
     /// The last subject successfully looked up ("volcano", "happy", "helium").
@@ -137,18 +138,35 @@ impl Context {
         } else if let Some(reply) = super::inference::analyze(validator, &lower) {
             reply
         } else {
-            if let Some(reply) = self.events.respond(validator, input.trim(), &lower) {
+            if let Some(passage) = super::reading::Passage::parse(input.trim(), validator) {
                 self.small_talk.end_follow_up();
-                if let Some(topic) = self.events.topic() {
+                self.events.end_focus();
+                if let Some(topic) = passage.topic() {
                     self.set_topic(topic);
                 }
-                self.explanation = self.events.explanation();
-                reply
-            } else if let Some(reply) = self.small_talk.respond(input.trim(), &lower) {
-                self.choice = None;
+                self.passage = Some(passage);
+                "I've read the passage. What would you like to know?".into()
+            } else if let Some((reply, evidence)) = self.passage
+                .as_mut()
+                .and_then(|p| p.answer(validator, input.trim(), &lower))
+            {
+                self.explanation = Some(evidence);
                 reply
             } else {
-                respond(self, &lower)
+                self.passage = None;
+                if let Some(reply) = self.events.respond(validator, input.trim(), &lower) {
+                    self.small_talk.end_follow_up();
+                    if let Some(topic) = self.events.topic() {
+                        self.set_topic(topic);
+                    }
+                    self.explanation = self.events.explanation();
+                    reply
+                } else if let Some(reply) = self.small_talk.respond(input.trim(), &lower) {
+                    self.choice = None;
+                    reply
+                } else {
+                    respond(self, &lower)
+                }
             }
         };
         self.previous = if super::is_interrogative(&lower, input.trim()) {

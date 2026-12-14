@@ -654,6 +654,29 @@ in the same sentence or as a follow-up. Lexi asks when the cause is unknown.
 - “Clear this conversation” clears session history, including events and
   casual preferences. Facts in the separate long-term store remain available.
 
+### Reading short passages
+
+Enter a paragraph on one line in Lexi, then ask one question per turn.
+
+```text
+Mateo planned to walk to the library. He took the bus instead because his ankle hurt.
+Where was Mateo going?
+Did he walk?
+Why did he take the bus?
+How do you know?
+```
+
+The reader recognises two narrow formats. A named person can express a plan
+and do something else “instead”. Alternatively, a sequence of supported
+past-tense events can describe an object changing hands. Recognised passages
+stay separate from saved events. A new topic ends the reading session.
+Reasons introduced with “because” are explicit. A small set of rain-related
+clues can support a tentative explanation.
+
+Run `cargo test -p lexi --test reading -- --nocapture` to see the question
+score. These are original development examples scored by expected phrases.
+They do not measure a school reading level or performance on unseen texts.
+
 ### Noun packs in conversation
 
 Lexi uses Lexicon Enkyklios and embedded Scryer Prolog. English question

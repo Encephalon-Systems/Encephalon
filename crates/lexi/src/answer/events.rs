@@ -399,6 +399,18 @@ pub(super) struct Events {
 }
 
 impl Events {
+    pub(super) fn is_followup(&self, q: &str) -> bool {
+        query(q).is_some()
+            || q == "and then"
+            || (self.pending.is_some() && !q.starts_with("forget "))
+    }
+
+    pub(super) fn end_focus(&mut self) {
+        self.focus = None;
+        self.pending = None;
+        self.missing = None;
+    }
+
     pub(super) fn sync(&mut self, records: &[Event]) {
         if self.records != records {
             *self = Self {
