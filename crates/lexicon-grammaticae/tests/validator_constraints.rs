@@ -1177,3 +1177,34 @@ fn british_doubled_l_pasts_are_verbs_and_keep_the_name_a_name() {
     assert!(lexicon.get_types("concealled").is_none());
     assert!(lexicon.get_types("controlled").is_some());
 }
+
+/// An invariant noun (sheep, deer, fish) has one form for both numbers, and
+/// the resolver always took the singular — so EVERY plural use as a subject
+/// rejected: "Sheep are afraid of mice.", "Fish swim in the river.", "The
+/// sheep are white." With no number-marking determiner, the verb it agrees
+/// with is the only number signal. Controls: a singular determiner still wins
+/// ("A sheep are white" rejects), an uncountable is not an invariant ("The
+/// news are good" rejects), and an ambiguous object still validates.
+#[test]
+fn invariant_nouns_take_their_number_from_the_verb() {
+    let lexicon = build();
+    let v = validator(&lexicon);
+    let tag_of = |s: &str, w: &str| {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        tags[words.iter().position(|x| x == w).unwrap()].clone()
+    };
+    for s in ["Sheep are afraid of mice.", "The sheep are white.", "Fish swim in the river."] {
+        let head = s.split(' ').find(|w| matches!(w.to_lowercase().as_str(), "sheep" | "fish")).unwrap().to_lowercase();
+        assert_eq!(tag_of(s, &head), WordType::NounPl, "{s:?}");
+        assert!(v.is_valid(s), "{s:?} should validate");
+    }
+    for s in ["The sheep is white.", "Fish swims in the river."] {
+        assert!(v.is_valid(s), "{s:?} should validate");
+    }
+    for s in ["A sheep are white.", "The news are good.", "A fish swim in the river."] {
+        assert!(!v.is_valid(s), "{s:?} should reject");
+    }
+    // "deer" is genuinely number-ambiguous here (one deer or several); the
+    // sentence must simply survive whichever reading the resolver takes.
+    assert!(v.is_valid("I saw the deer run."));
+}

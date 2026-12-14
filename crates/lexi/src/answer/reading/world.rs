@@ -32,6 +32,7 @@
 use std::collections::BTreeMap;
 
 use lexicon_grammaticae::lexicon::{thesaurus, WordType};
+use lexicon_grammaticae::{get_semantic_field, Lexicon, SemanticField};
 use lexicon_grammaticae::roles::{Argument, Clause};
 use lexicon_grammaticae::utils::split_sentences;
 use lexicon_grammaticae::Validator;
@@ -121,6 +122,17 @@ pub(in crate::answer) struct World {
     gives: Vec<(String, String, String, usize)>,
     /// The most recent actors, for "he"/"she"/"they".
     last: Vec<String>,
+    /// "Winona is a sheep", "Cats are mammals": an individual or a kind ->
+    /// (its kind, step). Kinds are keyed SINGULAR, so the chain can be walked.
+    kinds: BTreeMap<String, (String, usize)>,
+    /// "Bernhard is white", "Swans are white": adjectives stated of an
+    /// individual or a kind.
+    traits: BTreeMap<String, Vec<(String, usize)>>,
+    /// "Sheep are afraid of wolves": (subject, "afraid of", object, step).
+    relations: Vec<(String, String, String, usize)>,
+    /// Surface form -> key ("wolves" -> "wolf"), so a question can name a
+    /// kind in the plural without the answerer needing the lexicon.
+    aliases: BTreeMap<String, String>,
 }
 
 impl World {
@@ -150,6 +162,13 @@ impl World {
         let clauses = d.clauses(v.lexicon);
         let Some(c) = clauses.first() else { return false };
         let (words, tags) = (&d.words, &d.tags);
+        let located = c
+            .obliques
+            .iter()
+            .any(|(p, _)| matches!(words[*p].as_str(), "in" | "at" | "inside"));
+        if c.lemma == "be" && c.complement.is_some() && !located {
+            return self.read_copula(c, words, tags, v.lexicon);
+        }
         let Some(actors) = self.actors(c, words, tags) else { return false };
         let time = time_of(words);
         let step = self.sentences.len();
@@ -302,6 +321,140 @@ impl World {
         (!out.is_empty()).then_some(out)
     }
 
+    /// A copular sentence about an individual or a kind: "X is a Y", "Ys are
+    /// Zs", "X is ADJ", "Ys are ADJ PREP Zs". A negated one is skipped rather
+    /// than recorded backwards — "Winona is not a sheep" is not modelled, and
+    /// reading it as "is a sheep" would be worse than not reading it.
+    fn read_copula(&mut self, c: &Clause, words: &[String], tags: &[WordType], lex: &Lexicon) -> bool {
+        if words.iter().any(|w| w == "not" || w == "never") {
+            return false;
+        }
+        let head = c.subject.head;
+        let subject = match tags[head] {
+            WordType::ProperNoun => {
+                self.names.entry(words[head].clone()).or_insert_with(|| capital(&words[head]));
+                self.people.entry(words[head].clone()).or_default();
+                words[head].clone()
+            }
+            WordType::NounSg | WordType::NounPl => self.kind_key(&words[head], lex),
+            _ => return false,
+        };
+        let Some(comp) = c.complement else { return false };
+        let step = self.sentences.len();
+        match tags[comp] {
+            WordType::NounSg | WordType::NounPl => {
+                let kind = self.kind_key(&words[comp], lex);
+                self.kinds.insert(subject, (kind, step));
+            }
+            WordType::Adjective => match c.obliques.first() {
+                Some((p, object)) => {
+                    let predicate = format!("{} {}", words[comp], words[*p]);
+                    let object = self.kind_key(&words[object.head], lex);
+                    self.relations.push((subject, predicate, object, step));
+                }
+                None => self.traits.entry(subject).or_default().push((words[comp].clone(), step)),
+            },
+            _ => return false,
+        }
+        true
+    }
+
+    /// The singular key of a kind noun, remembering the surface form.
+    fn kind_key(&mut self, word: &str, lex: &Lexicon) -> String {
+        let key = lex.singular_of(word);
+        self.aliases.insert(word.to_string(), key.clone());
+        key
+    }
+
+    fn key_of(&self, phrase: &str) -> String {
+        let p = bare(phrase.trim());
+        self.aliases.get(p).cloned().unwrap_or_else(|| p.to_string())
+    }
+
+    /// `key` and every kind above it, each with the step that says so —
+    /// Emily -> cat -> mammal. Bounded, so a cyclic passage cannot hang it.
+    fn chain(&self, key: &str) -> Vec<(String, Option<usize>)> {
+        let mut out = vec![(key.to_string(), None)];
+        while let Some((kind, step)) = self.kinds.get(&out.last().unwrap().0) {
+            if out.iter().any(|(k, _)| k == kind) || out.len() > 16 {
+                break;
+            }
+            out.push((kind.clone(), Some(*step)));
+        }
+        out
+    }
+
+    /// "What is Emily afraid of?" — the individual's own statement, else
+    /// DEDUCTION down the kind chain: Emily is a cat, cats are afraid of
+    /// wolves. The evidence is every link used.
+    fn answer_relation(&self, who: &str, predicate: &str) -> Option<(String, String)> {
+        let chain = self.chain(&self.key_of(who));
+        for (depth, (subject, _)) in chain.iter().enumerate() {
+            let Some((_, _, object, step)) = self
+                .relations
+                .iter()
+                .rev()
+                .find(|(s, p, _, _)| s == subject && p == predicate)
+            else {
+                continue;
+            };
+            let links = chain[..=depth].iter().filter_map(|(_, s)| *s);
+            return Some((format!("{}.", capital(&with_article(object))), self.proof(links.chain([*step]))));
+        }
+        None
+    }
+
+    /// "What color is Brian?" — an adjective in the asked FIELD (from the
+    /// engine's semantic-field map, so no colour list lives here). Own trait
+    /// first, then DEDUCTION from a kind ("Swans are white"), and only then
+    /// INDUCTION from another member of the same kind, which is reported as
+    /// "probably" and names the member it rests on. Induction is weaker
+    /// evidence, and the reply says so rather than stating it as fact.
+    fn answer_trait(&self, who: &str, field: &SemanticField) -> Option<(String, String)> {
+        let in_field = |key: &str| -> Option<(String, usize)> {
+            self.traits
+                .get(key)?
+                .iter()
+                .rev()
+                .find(|(adj, _)| get_semantic_field(adj) == *field)
+                .cloned()
+        };
+        let chain = self.chain(&self.key_of(who));
+        for (depth, (subject, _)) in chain.iter().enumerate() {
+            if let Some((adj, step)) = in_field(subject) {
+                let links = chain[..=depth].iter().filter_map(|(_, s)| *s);
+                return Some((format!("{}.", capital(&adj)), self.proof(links.chain([step]))));
+            }
+        }
+        // Induction: the most common value among the other members of the
+        // nearest kind (ties go to the latest stated).
+        let (key, kind_step) = match chain.get(1) {
+            Some((kind, Some(step))) => (kind.clone(), *step),
+            _ => return None,
+        };
+        let me = &chain[0].0;
+        let mut votes: BTreeMap<String, (usize, usize, String, usize, usize)> = BTreeMap::new();
+        for (peer, (kind, peer_kind_step)) in &self.kinds {
+            if kind != &key || peer == me {
+                continue;
+            }
+            if let Some((adj, step)) = in_field(peer) {
+                let v = votes.entry(adj).or_insert((0, 0, String::new(), 0, 0));
+                v.0 += 1;
+                if step >= v.1 {
+                    *v = (v.0, step, peer.clone(), *peer_kind_step, step);
+                }
+            }
+        }
+        let (adj, (_, _, peer, peer_kind_step, trait_step)) =
+            votes.into_iter().max_by_key(|(_, (n, latest, ..))| (*n, *latest))?;
+        let peer = self.name(&peer);
+        Some((
+            format!("Probably {adj} — {peer} is also {}, and {peer} is {adj}.", with_article(&key)),
+            self.proof([kind_step, peer_kind_step, trait_step]),
+        ))
+    }
+
     fn is_place(&self, word: &str) -> bool {
         self.people.values().flatten().any(|f| match &f.what {
             Loc::At(p) | Loc::NotAt(p) => p == word,
@@ -428,6 +581,25 @@ impl World {
             eprintln!("WORLD Q {q:?}\n  people {:?}\n  things {:?}\n  holder {:?}", self.people, self.things, self.holder);
         }
 
+        // "what color is Brian" — the noun names a semantic field.
+        if let Some((field_word, who)) = q.strip_prefix("what ").and_then(|r| r.split_once(" is ")) {
+            if let Some(field) = field_named(field_word) {
+                return self.answer_trait(who, &field);
+            }
+        }
+        // "what is Emily afraid of", "what are sheep afraid of" — any
+        // predicate the passage stated.
+        if let Some(rest) = q.strip_prefix("what is ").or_else(|| q.strip_prefix("what are ")) {
+            let predicate = self
+                .relations
+                .iter()
+                .map(|(_, p, _, _)| p)
+                .find(|p| rest.ends_with(&format!(" {p}")));
+            if let Some(p) = predicate {
+                let who = &rest[..rest.len() - p.len() - 1];
+                return self.answer_relation(who, p);
+            }
+        }
         if let Some(rest) = q.strip_prefix("where was ") {
             let (who, place) = rest.split_once(" before ")?;
             let place = bare(place);
@@ -570,6 +742,20 @@ impl World {
         }
         None
     }
+}
+
+/// The semantic field a question's noun asks about ("what COLOR is …").
+fn field_named(word: &str) -> Option<SemanticField> {
+    match word {
+        "color" | "colour" => Some(SemanticField::Color),
+        "shape" => Some(SemanticField::Shape),
+        _ => None,
+    }
+}
+
+fn with_article(noun: &str) -> String {
+    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    format!("{article} {noun}")
 }
 
 fn capital(s: &str) -> String {

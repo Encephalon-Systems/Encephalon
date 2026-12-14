@@ -527,8 +527,10 @@ both were bought with a false number:
 Baseline (2026-12-14): **2/1050 (0.2%)**, 28 blind — `Passage::parse` was
 all-or-nothing over five narrow readers, so a bAbI story was answered as one
 statement. After the tolerant reader below: **652/1050 (62.1%)**, bAbI tasks
-1-3 and 5-14 at 100%, ~10 s. Still 0: tasks 4 and 15-20 (spatial relations,
-deduction, induction, size, paths, motives) and every authored skill.
+1-3 and 5-14 at 100%, ~10 s. After kinds (deduction/induction, below):
+**751/1050 (71.5%)**, 15/30 skills solved; task 15 at 100%, task 16 at 98%.
+Still 0: tasks 4 and 17-20 (spatial relations, size, paths, motives) and
+every authored skill.
 `examples/probe_world.rs` asks one question of one passage; with
 `LEXI_WORLD_TRACE=1` it prints each sentence read or SKIPPED and the world
 model at the question, which is how every miss below was found.
@@ -565,6 +567,35 @@ synonym lists), and British doubled-l pasts (`travelled`, `cancelled`) were
 never registered, so the name rule — which reads the following word's
 REGISTERED types — tagged "BILL travelled" as a verb while "Bill traveled"
 was fine (`verbs::rules::british_doubled_l`).
+
+**Kinds: deduction and induction (tasks 15/16).** Copular sentences are
+recorded as kind links ("Winona is a sheep", "Cats are mammals"), traits
+("Bernhard is white", "Swans are white") and RELATIONS stored generically as
+adjective + preposition ("Sheep are afraid of wolves" -> `afraid of`), so
+"fond of" or "allergic to" need no code. An answer tries the individual's own
+fact, then DEDUCTION up the kind chain (stated as fact, every link in the
+evidence), then — for traits only — INDUCTION from another member of the same
+kind, which is said as "probably" and names the member it rests on. A white
+FROG is never evidence about a swan, and a negated copula ("Winona is not a
+wolf") is skipped rather than recorded backwards; both pinned with controls.
+Which trait a question asks for comes from the engine's semantic-field map
+(`get_semantic_field(adj) == Color`), so no colour list lives in Lexi.
+
+The single task-16 miss is a DISAGREEMENT, not a bug, and was left on
+purpose: two rhinos are white and one green, Lexi says "probably white"
+(majority), bAbI's gold is "green" (the most recent). Do not tune induction
+to recency to win it.
+
+That work found a whole false-reject CLASS in the engine: **every plural use
+of an invariant noun as a subject rejected** — "Sheep are afraid of mice.",
+"Fish swim in the river.", "The sheep are white." — while the singular twins
+passed. Rule 0-pn2b' lets the verb decide when no determiner does. It reads
+`nouns::INVARIANT_NOUNS`, split out of `NO_REGULAR_PLURAL` because the rest
+of that list must NOT pluralise ("The news are good" still rejects). The
+split briefly let "sheeps" be generated again, caught only by a unit test in
+nouns/rules.rs: anything reading the old constant must go through
+`takes_no_regular_plural`. `Lexicon::singular_of` (mice -> mouse) accepts a
+regular stem only if it is a registered noun that pluralises back.
 
 One SCORER fix: "how many" answers are judged on the leading word, like
 yes/no. Lexi's refusal "I can't answer that ONE" was scoring 24 blind passes

@@ -535,6 +535,31 @@ impl Lexicon {
         }
     }
 
+    /// The singular of a plural noun: mice -> mouse, wolves -> wolf,
+    /// sheep -> sheep, cats -> cat. A word that is not a recognisable plural
+    /// comes back unchanged. A regular stem is accepted only when it is a
+    /// registered singular noun AND pluralises back to `word`, so "bus" is
+    /// never read as the plural of "bu".
+    pub fn singular_of(&self, word: &str) -> String {
+        let w = word.to_lowercase();
+        if let Some(sg) = nouns::irregular_singular_of(&w) {
+            return sg.to_string();
+        }
+        if nouns::takes_no_regular_plural(&w) {
+            return w;
+        }
+        let candidates = [
+            w.strip_suffix("ies").map(|s| format!("{s}y")),
+            w.strip_suffix("es").map(str::to_string),
+            w.strip_suffix('s').map(str::to_string),
+        ];
+        candidates
+            .into_iter()
+            .flatten()
+            .find(|sg| self.has_type(sg, &WordType::NounSg) && nouns::make_plural(sg) == w)
+            .unwrap_or(w)
+    }
+
     pub fn get_types(&self, word: &str) -> Option<&Vec<WordType>> {
         self.words.get(word)
     }
@@ -1491,6 +1516,42 @@ impl Lexicon {
                 tags[i] = WordType::NounSg;
             } else if PL_DETS.contains(&det) {
                 tags[i] = WordType::NounPl;
+            }
+        }
+
+        // 0-pn2b'. The same nouns with NO number-marking determiner: the verb
+        //    they agree with is then the only number signal, so a plural verb
+        //    straight after one makes it plural. "Sheep are afraid of mice.",
+        //    "Fish swim in the river." and "The sheep are white." all rejected
+        //    while their singular twins passed — every plural use of an
+        //    invariant noun as a subject. Restricted to TRUE invariants
+        //    (`is_invariant_noun`), not the whole no-regular-plural set: "The
+        //    news are good" must keep rejecting. A singular determiner still
+        //    wins ("A sheep are white" stays an agreement error).
+        for i in 0..words.len().saturating_sub(1) {
+            if tags[i] != WordType::NounSg || !nouns::is_invariant_noun(&words[i]) {
+                continue;
+            }
+            let mut d = i;
+            while d > 0 && matches!(tags[d - 1], WordType::Adjective) {
+                d -= 1;
+            }
+            let singular_det = d > 0 && SG_DETS.contains(&words[d - 1].as_str());
+            // A base-form follower ("Fish SWIM") is the plural present only
+            // when the noun opens the clause as its subject; elsewhere it may
+            // be a bare infinitive ("I saw the deer run").
+            let opens_clause = d == 0 || (d == 1 && tags[0] == WordType::Determiner);
+            let base_as_plural = opens_clause
+                && tags[i + 1] == WordType::VerbBase
+                && self.has_type(&words[i + 1], &WordType::VerbPl);
+            let plural_verb = matches!(words[i + 1].as_str(), "are" | "were")
+                || tags[i + 1] == WordType::VerbPl
+                || base_as_plural;
+            if plural_verb && !singular_det {
+                tags[i] = WordType::NounPl;
+                if base_as_plural {
+                    tags[i + 1] = WordType::VerbPl;
+                }
             }
         }
 

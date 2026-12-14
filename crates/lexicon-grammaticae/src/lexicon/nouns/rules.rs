@@ -99,10 +99,7 @@ pub fn load_irregular_plurals(lexicon: &mut Lexicon) {
 /// The regular rules would otherwise emit artifacts like "sheeps", "savingses",
 /// or "physicses", so these are skipped entirely during plural generation.
 const NO_REGULAR_PLURAL: &[&str] = &[
-    // invariant (singular == plural)
-    "sheep", "deer", "fish", "salmon", "trout", "cod", "bison", "moose",
-    "swine", "offspring", "series", "species", "aircraft", "spacecraft",
-    "hovercraft", "headquarters", "means", "corps", "barracks", "crossroads",
+    // (invariant nouns are listed in INVARIANT_NOUNS below)
     // pluralia tantum (already plural in form)
     "scissors", "pants", "trousers", "jeans", "shorts", "pajamas", "pyjamas",
     "leggings", "tights", "overalls", "glasses", "sunglasses", "goggles",
@@ -141,7 +138,7 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
         IRREGULAR_PLURALS.iter().map(|(_, sg)| *sg).collect();
 
     for sg in &singulars {
-        if NO_REGULAR_PLURAL.contains(&sg.as_str()) || irregular_sg.contains(sg.as_str()) {
+        if takes_no_regular_plural(&sg) || irregular_sg.contains(sg.as_str()) {
             continue;
         }
         let plural = make_plural(sg);
@@ -192,8 +189,24 @@ pub fn is_irregular_plural(word: &str) -> bool {
     irregular_singular_of(word).is_some()
 }
 
+/// Invariant nouns: ONE form that is singular or plural by context — a sheep,
+/// two sheep. Kept apart from the rest of the no-regular-plural set because
+/// only these can be a PLURAL subject in their base form: "Sheep are white"
+/// is English, "The news are good" is not.
+const INVARIANT_NOUNS: &[&str] = &[
+    "sheep", "deer", "fish", "salmon", "trout", "cod", "bison", "moose",
+    "swine", "offspring", "series", "species", "aircraft", "spacecraft",
+    "hovercraft", "headquarters", "means", "corps", "barracks", "crossroads",
+];
+
 pub fn takes_no_regular_plural(word: &str) -> bool {
-    NO_REGULAR_PLURAL.contains(&word.to_lowercase().as_str())
+    let w = word.to_lowercase();
+    NO_REGULAR_PLURAL.contains(&w.as_str()) || INVARIANT_NOUNS.contains(&w.as_str())
+}
+
+/// True for a noun whose one form serves both numbers (see [`INVARIANT_NOUNS`]).
+pub fn is_invariant_noun(word: &str) -> bool {
+    INVARIANT_NOUNS.contains(&word.to_lowercase().as_str())
 }
 
 /// Generate the plural form of a singular noun.
@@ -201,7 +214,7 @@ pub fn make_plural(word: &str) -> String {
     let w = word.to_lowercase();
 
     // Invariant / pluralia-tantum / uncountable nouns have no regular plural.
-    if NO_REGULAR_PLURAL.contains(&w.as_str()) {
+    if takes_no_regular_plural(&w) {
         return w;
     }
 

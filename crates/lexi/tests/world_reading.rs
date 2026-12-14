@@ -21,6 +21,9 @@ fn world_reader() {
         ("time_words_order_events", time_words_order_events),
         ("partial_knowledge_answers_maybe", partial_knowledge_answers_maybe),
         ("pronouns_and_pairs_resolve_to_people", pronouns_and_pairs_resolve_to_people),
+        ("deduction_follows_the_kind_chain", deduction_follows_the_kind_chain),
+        ("induction_is_hedged_and_needs_a_fellow_member", induction_is_hedged_and_needs_a_fellow_member),
+        ("a_negated_kind_is_not_read_as_a_kind", a_negated_kind_is_not_read_as_a_kind),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -124,4 +127,41 @@ fn pronouns_and_pairs_resolve_to_people(lex: &Lexicon) {
     assert!(a[0].contains("office"), "{}", a[0]);
     assert!(a[1].contains("office"), "{}", a[1]);
     assert!(a[2].contains("bedroom"), "{}", a[2]);
+}
+
+/// Deduction: an individual inherits what is stated of its kind, through as
+/// many kinds as the passage chains, and a plural question form ("what are
+/// mice afraid of") reaches the same kind. Kind facts are stated as fact.
+fn deduction_follows_the_kind_chain(lex: &Lexicon) {
+    let story = "Wolves are afraid of mice. Mice are afraid of cats. Winona is a wolf. \
+                 Swans are birds. Birds are white. Lily is a swan.";
+    let (read, a) = ask(
+        lex,
+        story,
+        &["What is Winona afraid of?", "What are mice afraid of?", "What color is Lily?"],
+    );
+    assert!(read_as_passage(&read), "{read}");
+    assert!(a[0].contains("mouse") && !a[0].contains("cat"), "{}", a[0]);
+    assert!(a[1].contains("cat"), "{}", a[1]);
+    assert!(a[2].starts_with("white"), "{}", a[2]);
+}
+
+/// Induction: with nothing stated of Lily or of swans, another swan's colour
+/// is EVIDENCE, not proof — the reply says "probably". The control: a white
+/// FROG says nothing about a swan, so no colour may be claimed.
+fn induction_is_hedged_and_needs_a_fellow_member(lex: &Lexicon) {
+    let (_, a) = ask(lex, "Lily is a swan. Greg is a swan. Greg is white.", &["What color is Lily?"]);
+    assert!(a[0].starts_with("probably white") && a[0].contains("greg"), "{}", a[0]);
+    let (_, a) = ask(lex, "Lily is a swan. Greg is a frog. Greg is white.", &["What color is Lily?"]);
+    assert!(!a[0].contains("white"), "{}", a[0]);
+}
+
+/// "Winona is not a wolf" must not be recorded as "Winona is a wolf". The
+/// control is the same story without the "not".
+fn a_negated_kind_is_not_read_as_a_kind(lex: &Lexicon) {
+    let q = ["What is Winona afraid of?"];
+    let (_, a) = ask(lex, "Wolves are afraid of mice. Winona is a wolf. Jessica is a cat.", &q);
+    assert!(a[0].contains("mouse"), "{}", a[0]);
+    let (_, a) = ask(lex, "Wolves are afraid of mice. Winona is not a wolf. Jessica is a cat.", &q);
+    assert!(!a[0].contains("mouse"), "{}", a[0]);
 }
