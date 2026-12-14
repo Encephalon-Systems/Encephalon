@@ -98,3 +98,63 @@ fn reading_does_not_borrow_evidence_or_overwrite_saved_events() {
     assert_eq!(ask("Who received the book?"), "Bob.");
     assert_eq!(mind.memory().event_count(), 1);
 }
+
+#[test]
+fn comparisons_across_sentences() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let mut failures = Vec::new();
+    let mut total = 0;
+    let mut check = |story: &str, cases: &[(&str, &str)]| {
+        let (mut ctx, mut mind) = (Context::new(), Mind::new());
+        let mut ask = |s: &str| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s);
+        ask(story);
+        for &(question, expected) in cases {
+            total += 1;
+            let reply = ask(question);
+            if !reply.starts_with(expected) {
+                failures.push(format!("{question} -> {reply}"));
+            }
+        }
+        assert!(mind.memory().is_empty());
+        assert_eq!(mind.memory().event_count(), 0);
+    };
+    check(
+        "Mae is taller than Ben. Zoe is shorter than Ben. Leo is taller than Mae.",
+        &[
+            ("Who is the tallest?", "Leo."),
+            ("Who is shortest?", "Zoe."),
+            ("Is Leo taller than Zoe?", "Yes, Leo is taller than Zoe."),
+            (
+                "How do you know?",
+                "Leo is taller than Mae. Mae is taller than Ben. Zoe is shorter than Ben.",
+            ),
+            ("Is Mae shorter than Zoe?", "No, Mae is taller than Zoe."),
+            ("Who is taller, Zoe or Mae?", "Mae."),
+        ],
+    );
+    check(
+        "Emil is older than Jo. Ana is older than Jo. Jo is faster than Ana.",
+        &[
+            ("Who is the oldest?", "The passage doesn't say"),
+            ("Is Emil older than Ana?", "The passage doesn't say"),
+            ("Who is youngest?", "Jo."),
+            ("Is Ana faster than Jo?", "No, Ana is slower than Jo."),
+            ("Is Emil faster than Jo?", "The passage doesn't say"),
+        ],
+    );
+    check(
+        "Rae is heavier than Max. Max is heavier than Kai. Kai is heavier than Rae.",
+        &[
+            ("Who is heaviest?", "The comparisons conflict"),
+            ("Is Rae lighter than Kai?", "The comparisons conflict"),
+        ],
+    );
+    println!(
+        "{} / {total} comparison questions passed",
+        total - failures.len()
+    );
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

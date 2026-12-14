@@ -666,12 +666,19 @@ Why did he take the bus?
 How do you know?
 ```
 
-The reader recognises two narrow formats. A named person can express a plan
+The reader recognises three narrow formats. A named person can express a plan
 and do something else “instead”. Alternatively, a sequence of supported
 past-tense events can describe an object changing hands. Recognised passages
 stay separate from saved events. A new topic ends the reading session.
 Reasons introduced with “because” are explicit. A small set of rain-related
 clues can support a tentative explanation.
+
+For comparisons, enter “Mae is taller than Ben. Zoe is shorter than Ben.
+Leo is taller than Mae.” on one line. Ask “Is Leo taller than Zoe?” and
+“How do you know?” to see the connecting sentences. Lexi handles height,
+age, speed, weight, size and strength separately. Use single-word names
+and one comparison per sentence. When the passage gives no unique answer
+or contains a contradictory ordering, Lexi reports that limitation.
 
 Run `cargo test -p lexi --test reading -- --nocapture` to see the question
 score. These are original development examples scored by expected phrases.
