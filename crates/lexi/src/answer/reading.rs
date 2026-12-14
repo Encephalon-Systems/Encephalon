@@ -3,10 +3,24 @@
 mod comparisons;
 mod locations;
 mod vocabulary;
+mod world;
 use super::{Validator, events::Events};
 
+/// A passage as read: the specialised reader that recognised it, if any, and
+/// the tolerant world model of the same text. The specialised readers are
+/// all-or-nothing and each has a few question frames; the world model reads
+/// what it can of any story about people, places and things. A question goes
+/// to the specialised reader first and falls back to the world model, so a
+/// story claimed by one reader is not unanswerable just because that reader
+/// has no frame for counting, giving or story-time order.
 #[derive(Clone, Debug)]
-pub(super) enum Passage {
+pub(super) struct Passage {
+    reader: Option<Reader>,
+    world: Option<world::World>,
+}
+
+#[derive(Clone, Debug)]
+enum Reader {
     Plan(Plan),
     Order(comparisons::Comparisons),
     Locations(locations::Locations),
@@ -16,9 +30,37 @@ pub(super) enum Passage {
 
 impl Passage {
     pub fn parse(raw: &str, v: &Validator) -> Option<Self> {
-        if raw.len() > 4096 || raw.contains('?') || !raw.trim_end_matches('.').contains('.') {
+        if raw.len() > 16384 || raw.contains('?') || !raw.trim_end_matches('.').contains('.') {
             return None;
         }
+        // The specialised readers are all-or-nothing over the whole text, so
+        // they keep their old 4 KiB cap; only the tolerant reader, which reads
+        // one sentence at a time, takes a longer story.
+        let reader = if raw.len() > 4096 { None } else { Reader::parse(raw, v) };
+        let world = world::World::parse(raw, v);
+        (reader.is_some() || world.is_some()).then_some(Self { reader, world })
+    }
+
+    pub fn topic(&self) -> Option<String> {
+        match &self.reader {
+            Some(Reader::Plan(p)) => Some(p.name.clone()),
+            Some(Reader::Order(_)) => Some("the comparisons".into()),
+            Some(Reader::Story(s)) => s.topic(),
+            Some(Reader::Vocabulary(_)) => Some("the passage".into()),
+            Some(Reader::Locations(_)) | None => Some("the story".into()),
+        }
+    }
+
+    pub fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
+        self.reader
+            .as_mut()
+            .and_then(|r| r.answer(v, raw, q))
+            .or_else(|| self.world.as_mut().and_then(|w| w.answer(q)))
+    }
+}
+
+impl Reader {
+    fn parse(raw: &str, v: &Validator) -> Option<Self> {
         if let Some(scene) = locations::Locations::parse(raw) {
             return Some(Self::Locations(scene));
         }
@@ -43,17 +85,7 @@ impl Passage {
         (story.records.len() >= 2).then_some(Self::Story(story))
     }
 
-    pub fn topic(&self) -> Option<String> {
-        match self {
-            Self::Plan(p) => Some(p.name.clone()),
-            Self::Order(_) => Some("the comparisons".into()),
-            Self::Locations(_) => Some("the story".into()),
-            Self::Story(s) => s.topic(),
-            Self::Vocabulary(_) => Some("the passage".into()),
-        }
-    }
-
-    pub fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
+    fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
         match self {
             Self::Plan(p) => p.answer(q),
             Self::Order(order) => order.answer(q),
@@ -66,7 +98,7 @@ impl Passage {
                     .unwrap_or_else(|| "I need to know which event you mean.".into());
                 Some((reply, evidence))
             }
-            _ => None,
+            Self::Story(_) => None,
         }
     }
 }

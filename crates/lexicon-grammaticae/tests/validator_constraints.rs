@@ -1151,3 +1151,29 @@ fn august_log_resolution_fixes() {
     let (_, np) = resolve_like_validator(&lexicon, "Free men");
     assert_eq!(np[0], WordType::Adjective, "a bare NP keeps its modifier reading");
 }
+
+/// British spelling doubles an unstressed final -l (travel -> travelled), and
+/// the generator only registered the American form. `travelled` still tagged
+/// VerbPast through the dynamic detector, but the name rule reads the
+/// REGISTERED types of the following word, found none, and gave `Bill` its
+/// verb reading — while "Bill traveled…" was fine. The American spelling is
+/// the control; the two must tag alike. Found by bAbI, which spells British.
+#[test]
+fn british_doubled_l_pasts_are_verbs_and_keep_the_name_a_name() {
+    let lexicon = build();
+    for s in ["Bill travelled to the park.", "Bill traveled to the park.", "Bill cancelled the trip."] {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        assert_eq!(tags[0], WordType::ProperNoun, "{s:?}: {words:?} {tags:?}");
+        assert!(
+            matches!(tags[1], WordType::VerbPast),
+            "{s:?}: {words:?} {tags:?}"
+        );
+    }
+    for w in ["travelled", "cancelled", "labelled", "travelling"] {
+        assert!(lexicon.get_types(w).is_some(), "{w} is not registered");
+    }
+    // A vowel digraph does not double in either spelling, and a final-stress
+    // verb already doubled in both: neither may gain a second form.
+    assert!(lexicon.get_types("concealled").is_none());
+    assert!(lexicon.get_types("controlled").is_some());
+}

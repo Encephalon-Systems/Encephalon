@@ -108,9 +108,13 @@ impl Item {
         self.answer.split('|').map(words).filter(|w| !w.is_empty()).collect()
     }
 
-    /// Yes/no/maybe tasks are judged on the reply's LEADING word.
+    /// Judged on the reply's LEADING word: yes/no/maybe questions, and "how
+    /// many" questions, whose answer is a number. Anywhere in the reply is
+    /// too lenient for both — a count of "one" otherwise matches Lexi's
+    /// refusal "I can't answer that one", and did, 24 times in 50.
     fn is_polar(&self) -> bool {
         matches!(self.answer.to_lowercase().as_str(), "yes" | "no" | "maybe")
+            || self.question.to_lowercase().starts_with("how many ")
     }
 }
 
@@ -298,6 +302,17 @@ mod tests {
         let v = vocab(&["yes", "no"]);
         assert!(judge(&item("no", 6), "No, he went to the garden.", &v));
         assert!(!judge(&item("no", 6), "Yes — though no one saw him.", &v));
+    }
+
+    /// A count is judged on its leading word too: a refusal that happens to
+    /// contain the number ("I can't answer that one") is not a count.
+    #[test]
+    fn counts_are_judged_on_the_leading_word() {
+        let v = vocab(&["none", "one", "two"]);
+        let count = |answer: &str| Item { question: "How many objects is Mary carrying?".into(), ..item(answer, 7) };
+        assert!(judge(&count("one"), "One — Mary is carrying the milk.", &v));
+        assert!(!judge(&count("one"), "I can't answer that one.", &v));
+        assert!(!judge(&count("two"), "One — though two were dropped.", &v));
     }
 
     #[test]

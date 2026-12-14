@@ -524,12 +524,52 @@ both were bought with a false number:
   counting scored 24/50 on Lexi's refusal "I can't answer that ONE", and word
   meaning 4/5 on dictionary definitions that never used the context.
 
-Baseline (2026-12-14): **2/1050 (0.2%)**, 28 blind. The cause is upstream of
-reasoning: `reading::Passage::parse` is all-or-nothing over five narrow
-readers, so a bAbI story is not recognised as a passage at all and is answered
-as one statement ("Noted — a valid statement."). Fix that gate first; per-task
-numbers mean little until passages are read. `examples/probe_grade5_cost.rs`
-prints the passage reply and the per-item cost.
+Baseline (2026-12-14): **2/1050 (0.2%)**, 28 blind — `Passage::parse` was
+all-or-nothing over five narrow readers, so a bAbI story was answered as one
+statement. After the tolerant reader below: **652/1050 (62.1%)**, bAbI tasks
+1-3 and 5-14 at 100%, ~10 s. Still 0: tasks 4 and 15-20 (spatial relations,
+deduction, induction, size, paths, motives) and every authored skill.
+`examples/probe_world.rs` asks one question of one passage; with
+`LEXI_WORLD_TRACE=1` it prints each sentence read or SKIPPED and the world
+model at the question, which is how every miss below was found.
+
+### The tolerant reader (crates/lexi/src/answer/reading/world.rs)
+
+A world model — who is where, who holds what, who gave what to whom, in STORY
+time — applied one sentence at a time. Four things about it:
+
+- **An unread sentence is skipped, not fatal.** The passage is claimed only
+  when ≥2 sentences and at least HALF were understood and someone is in it;
+  first-person sentences are never read, so "I went to the store. I bought
+  milk." stays chat. Both directions are pinned in `tests/world_reading.rs`,
+  each verified to fail with its feature stubbed.
+- **Who did what comes from the engine's ROLES (`details.clauses`), not
+  string prefixes**, and verb classes (move/take/drop/give) are seed verbs
+  widened one hop through the thesaurus. The reader repairs the role analysis
+  only where it is known to fall short — a coordinated subject keeps only its
+  last conjunct, a phrasal particle ("picked UP the milk") arrives as a
+  preposition, negation/disjunction are not on the clause, and the double
+  object ("handed Jeff the football") loses the thing. Each is a candidate
+  engine fix; `examples/probe_roles_reading.rs` (lexi) prints the clauses.
+- **`Passage` is a specialised reader PLUS the world model, not one or the
+  other.** The old readers each claim some stories and have a few question
+  frames; a story `Locations` claimed was unanswerable for "how many" or "what
+  did Fred give". A question now goes to the specialised reader first and
+  falls back to the world model.
+- **Answer only what was asked.** "Fred gave the football to Jeff." for "Who
+  gave the football?" names a second person, and the scorer correctly fails
+  it as a hedge. The sentence belongs in the EVIDENCE, not the reply.
+
+Two ENGINE gaps it found, both fixed: `journey` was absent as a verb (only in
+synonym lists), and British doubled-l pasts (`travelled`, `cancelled`) were
+never registered, so the name rule — which reads the following word's
+REGISTERED types — tagged "BILL travelled" as a verb while "Bill traveled"
+was fine (`verbs::rules::british_doubled_l`).
+
+One SCORER fix: "how many" answers are judged on the leading word, like
+yes/no. Lexi's refusal "I can't answer that ONE" was scoring 24 blind passes
+on counting — the same false positive the control was added for, one layer
+further in.
 
 ## crates/lexicon_enkyklios — Prolog knowledge, PULLED not injected
 

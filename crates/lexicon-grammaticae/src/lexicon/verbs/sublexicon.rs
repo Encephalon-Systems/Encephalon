@@ -462,7 +462,7 @@ fn load_j_verbs(lexicon: &mut Lexicon) {
         "jeer", "jell", "jelly", "jeopardize", "jerk", "jest", "jet", "jettison",
         "jib", "jibe", "jig", "jiggle", "jigsaw", "jilt", "jingle", "jink", "jinx", "jitter",
         "job", "jockey", "jog", "joggle", "join", "joint", "joke", "jollify", "jolly", "jolt",
-        "jostle", "jot", "jounce", "joust", "jowl", "jubilate",
+        "jostle", "jot", "jounce", "journey", "joust", "jowl", "jubilate",
         "judge", "jug", "juggle", "juice", "jumble", "jump", "jumpstart", "junk", "junket",
         "junta", "jurisdiction", "justify", "jut", "jute", "juxtapose",
     ];

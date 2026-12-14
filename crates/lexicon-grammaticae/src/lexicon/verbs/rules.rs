@@ -125,6 +125,16 @@ pub fn apply_regular_rules(lexicon: &mut Lexicon) {
             lexicon.add_word(&ed_form, WordType::VerbPast);
             generated += 1;
         }
+
+        // The British twin of an unstressed final -l: travelled, cancelled.
+        if let Some(stem) = british_doubled_l(base) {
+            for (form, kind) in [(format!("{stem}ed"), WordType::VerbPast), (format!("{stem}ing"), WordType::VerbIng)] {
+                if !lexicon.has_type(&form, &kind) {
+                    lexicon.add_word(&form, kind);
+                    generated += 1;
+                }
+            }
+        }
     }
 
     println!("   ✓ Generated {} regular verb forms", generated);
@@ -190,6 +200,28 @@ pub(crate) fn make_ed_form(base: &str) -> String {
     }
     
     format!("{}ed", base)
+}
+
+/// British spelling doubles a final -l after a single vowel even when the
+/// stress is NOT final — travel/travelled, cancel/cancelled, label/labelled —
+/// where American spelling (`make_ed_form`) does not. Returns the doubled stem
+/// ("travell") for a multi-syllable consonant-vowel-l ending that the American
+/// rule leaves single. Without it "Bill travelled to the park." lost its verb:
+/// the dynamic detector still guessed VerbPast, but the name rule reads the
+/// REGISTERED types of the following word and found none, so `Bill` took its
+/// verb reading. A vowel digraph (conceal, appeal) is not doubled in either.
+pub(crate) fn british_doubled_l(base: &str) -> Option<String> {
+    let chars: Vec<char> = base.chars().collect();
+    let n = chars.len();
+    let is_vowel = |c: char| "aeiou".contains(c);
+    let syllables = chars.iter().filter(|c| is_vowel(**c)).count();
+    (n >= 4
+        && chars[n - 1] == 'l'
+        && is_vowel(chars[n - 2])
+        && !is_vowel(chars[n - 3])
+        && syllables >= 2
+        && !should_double_consonant(base))
+    .then(|| format!("{base}l"))
 }
 
 fn should_double_consonant(word: &str) -> bool {
