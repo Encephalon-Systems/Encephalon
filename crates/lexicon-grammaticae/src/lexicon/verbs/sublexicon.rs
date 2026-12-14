@@ -968,7 +968,7 @@ fn load_v_verbs(lexicon: &mut Lexicon) {
         "vamp", "vandalize", "vane", "vanish", "vanquish", "vantage", "vaporize",
         "vary", "vat", "vault", "vaunt", "veer", "vegetate", "vehemence", "vehicle",
         "veil", "veldt", "vellum", "vend", "venerate", "vent", "ventilate", "venture", "venue", "verb", "verbalize", "verdure", "verge",
-        "verify", "verily", "vermin", "versify", "vert", "vertigo", "verve", "vest", "vestige", "vetch", "veto",
+        "verify", "verily", "versify", "vert", "vertigo", "verve", "vest", "vestige", "vetch", "veto",
         "vex", "vibrate", "victim", "victimize", "victual", "video", "vie", "view",
         "vilify", "vindicate", "violate", "virtualize",
         "visage", "viscount", "visibility", "visit", "visor",

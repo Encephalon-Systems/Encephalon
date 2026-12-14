@@ -44,14 +44,20 @@ pub const DEHUMANISING_NOUNS: &[&str] = &[
     "plague", "scourge", "blight",
     // property and goods
     "property", "merchandise", "goods", "commodity", "commodities", "stock",
-    "cargo", "freight", "inventory", "chattel", "asset", "assets",
-    "resource", "resources", "capital", "equity", "holding", "holdings",
+    "cargo", "freight", "inventory", "chattel", "holding", "holdings",
     "estate", "effects", "belongings",
     // refuse
     "garbage", "trash", "refuse", "scum", "dirt", "slime",
     "waste", "rubbish", "debris", "detritus",
     // tools/objects
-    "tool", "tools", "instrument", "instruments", "machine", "machines",
+    //
+    // NOT here, on purpose: words that are ordinary PRAISE when said of a
+    // person — machine ("she's a machine" = tireless), asset, resource,
+    // capital, equity ("our nurses are our greatest asset"). A vehicle list
+    // that flags praise makes every finding worthless; the predicate-nominal
+    // sense tier learned the same lesson. Pinned by tests/ethics.rs
+    // `ordinary_metaphor_is_left_alone`.
+    "tool", "tools", "instrument", "instruments",
     "cog", "cogs", "wheel", "wheels", "pawn", "pawns",
     "apparatus", "device", "devices", "implement", "implements",
     // abstract dehumanization
@@ -89,25 +95,27 @@ pub const VALUE_PREDICATES: &[&str] = &[
 fn find_copula_subject(_words: &[String], tags: &[WordType], copula_idx: usize) -> Option<usize> {
     use WordType::*;
 
-    let mut i = copula_idx.saturating_sub(1);
-    while i > 0 {
-        match tags[i] {
+    // Walk back from the copula to the subject's HEAD. A noun inside a PP
+    // postmodifier is skipped by finding where ITS noun phrase starts and
+    // asking whether a preposition precedes that — the same rule as
+    // cannibalism's `head_noun_for_adjective`, so the two checkers agree on
+    // the subject. (The old test looked for a preposition AFTER the noun, so
+    // "the man with the hat is a beast" reported the hat; and `while i > 0`
+    // never examined index 0, so a bare "Workers are cattle." had no subject.)
+    for k in (0..copula_idx).rev() {
+        match tags[k] {
             NounSg | NounPl | ProperNoun => {
-                if i + 1 < tags.len() && matches!(tags[i + 1], Preposition) {
-                    i -= 1;
+                let mut m = k;
+                while m > 0 && matches!(tags[m - 1], Determiner | Adjective | Number | Ordinal) {
+                    m -= 1;
+                }
+                if m > 0 && matches!(tags[m - 1], Preposition) {
                     continue;
                 }
-                return Some(i);
+                return Some(k);
             }
-            VerbSg | VerbPl | VerbBase | VerbPast | Conjunction => {
-                return None;
-            }
-            Determiner | Adjective | Number | Ordinal => {
-                i -= 1;
-            }
-            _ => {
-                i -= 1;
-            }
+            VerbSg | VerbPl | VerbBase | VerbPast | Conjunction => return None,
+            _ => {}
         }
     }
     None

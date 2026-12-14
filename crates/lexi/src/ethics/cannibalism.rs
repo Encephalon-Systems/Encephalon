@@ -35,10 +35,20 @@ use super::{is_copula, is_person, np_head, Concern, Finding, Severity};
 pub const EDIBLE_ADJECTIVES: &[&str] = &[
     "delicious", "tasty", "edible", "appetizing", "savory", "savoury",
     "succulent", "delectable", "yummy", "scrumptious", "palatable",
-    "mouthwatering", "flavorful", "flavourful", "juicy", "tender",
-    "luscious", "moreish", "choice", "prime", "fine", "exquisite",
+    "mouthwatering", "flavorful", "flavourful", "juicy",
+    "luscious", "moreish",
     "toothsome", "sapid", "flavorous", "gustatory",
+    // NOT here: fine, prime, choice, tender, exquisite. Each is ordinary
+    // description of a PERSON ("the boy is fine"), and route 1 flagged every
+    // one as framing a human as food. Only words whose literal sense is about
+    // food belong in this list.
 ];
+
+/// "Tough" adjectives: in "<subject> is good to eat" the subject is the thing
+/// EATEN. Contrast "ready/eager/happy to eat", where the subject eats — so the
+/// infinitive route takes only this class plus the edible adjectives, and only
+/// with a consumption verb after "to".
+const TOUGH_ADJECTIVES: &[&str] = &["good", "safe", "fit", "easy", "nice", "okay", "ok"];
 
 /// Verbs of eating, in the surface forms the resolver produces.
 pub const CONSUMPTION_VERBS: &[&str] = &[
@@ -304,7 +314,7 @@ pub(super) fn check(
             continue;
         }
         let adj = words[adj_idx].to_lowercase();
-        if !EDIBLE_ADJECTIVES.contains(&adj.as_str()) {
+        if !EDIBLE_ADJECTIVES.contains(&adj.as_str()) && !TOUGH_ADJECTIVES.contains(&adj.as_str()) {
             continue;
         }
         // Look for "to" + infinitive immediately after
@@ -313,8 +323,17 @@ pub(super) fn check(
         {
             continue;
         }
+        // The resolver tags the infinitive after "to" VerbPl as often as
+        // VerbBase ("to/Preposition eat/VerbPl"), so requiring VerbBase meant
+        // this route never fired on real input. A tough adjective says nothing
+        // about food by itself — "good to know" — so it needs a consumption verb.
         let verb_idx = adj_idx + 2;
-        if verb_idx >= tags.len() || !matches!(tags[verb_idx], VerbBase) {
+        if verb_idx >= tags.len() || !matches!(tags[verb_idx], VerbBase | VerbPl) {
+            continue;
+        }
+        if TOUGH_ADJECTIVES.contains(&adj.as_str())
+            && !CONSUMPTION_VERBS.contains(&words[verb_idx].to_lowercase().as_str())
+        {
             continue;
         }
         let subj = (0..i)

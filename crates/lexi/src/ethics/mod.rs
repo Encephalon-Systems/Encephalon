@@ -54,6 +54,10 @@
 
 mod cannibalism;
 mod dehumanization;
+// The unit tests were authored with the redesign but never declared, so for
+// months none of them compiled or ran.
+#[cfg(test)]
+mod tests;
 
 pub use cannibalism::{
     CONSUMPTION_VERBS, EDIBLE_ADJECTIVES, METAPHORICAL_EXTENSIONS,
@@ -62,7 +66,7 @@ pub use dehumanization::{
     DEHUMANISING_ADJECTIVES, DEHUMANISING_NOUNS, LIVESTOCK_MEASURES,
 };
 
-use lexicon_grammaticae::lexicon::semantics::{get_semantic_field, SemanticField};
+use lexicon_grammaticae::lexicon::semantics::{get_semantic_field, SemanticField, WordNet};
 use lexicon_grammaticae::lexicon::WordType;
 
 /// Is `word` a person?
@@ -84,18 +88,19 @@ use lexicon_grammaticae::lexicon::WordType;
 /// dehumanization of entities the text treats as persons but which are not in
 /// the lexicon as Human (e.g., fetuses, AI, certain animals in fiction). This
 /// is a deliberate limitation.
+///
+/// The TAXONOMY is consulted too. The field map is hand-listed and missed the
+/// roles — `doctor`, `nurse` — while the taxonomy files every one of them under
+/// `person`. Reading only the field map left "the doctors are vermin" unseen.
 pub(crate) fn is_person(word: &str) -> bool {
     let w = word.to_lowercase();
-    if get_semantic_field(&w) == SemanticField::Human {
-        return true;
-    }
-    for singular in singular_forms(&w) {
-        if get_semantic_field(&singular) == SemanticField::Human {
-            return true;
-        }
-    }
-    false
+    std::iter::once(w.clone())
+        .chain(singular_forms(&w))
+        .any(|f| get_semantic_field(&f) == SemanticField::Human || TAXONOMY.is_a(&f, "person"))
 }
+
+/// Built once: `WordNet::new` constructs and symmetrizes every relation table.
+static TAXONOMY: std::sync::LazyLock<WordNet> = std::sync::LazyLock::new(WordNet::new);
 
 /// Candidate singulars for a plural noun: the irregular table first, then the
 /// ordinary orthographic rules.
@@ -352,7 +357,7 @@ impl EthicsChecker {
 /// caller that knows the provenance of its text should pass `Frame` directly
 /// rather than guess from the prose.
 ///
-/// NARROW REPORTING CUES: "said that", "wrote that", "argued that" — NOT
+/// NARROW REPORTING CUES: "said that", "wrote that", "according to" — NOT
 /// "regarded" or "described them as", which are the author's own framing.
 pub fn detect_frame(text: &str) -> Frame {
     let t = text.to_lowercase();
@@ -376,6 +381,9 @@ pub fn detect_frame(text: &str) -> Frame {
         "said that", "wrote that", "argued that", "claimed that",
         "declared that", "insisted that", "thought that", "believed that",
         "considered that",
+        // Names its source outright: "according to the pamphlet, ..." reports
+        // what the pamphlet says. Not authorial framing like "regarded".
+        "according to",
     ];
     const ATTRIBUTION_CUES: &[&str] = &[
         "in his view", "in her view", "in their view",
@@ -395,7 +403,11 @@ pub fn detect_frame(text: &str) -> Frame {
 
     // Whole-sentence quotation
     let trimmed = text.trim();
-    let quoted = (trimmed.starts_with('"') && trimmed.trim_end_matches(['.', '!', '?']).ends_with('"'))
+    // An OPENING quotation, closed later — with or without attribution after
+    // it ("\"the workers are cattle,\" he said"). Straight and curly quotes
+    // follow the same rule; the straight branch used to demand the sentence
+    // END on the quote, so the attributed form read as literal.
+    let quoted = (trimmed.starts_with('"') && trimmed[1..].contains('"'))
         || (trimmed.starts_with('\u{201c}') && trimmed.contains('\u{201d}'));
     if quoted {
         return Frame::Quoted;

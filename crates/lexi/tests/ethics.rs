@@ -136,6 +136,11 @@ fn a_person_predicated_as_livestock_is_flagged() {
         ("The workers are cattle.", "cattle"),
         ("The men are property.", "property"),
         ("The children are vermin.", "vermin"),
+        // A bare subject at index 0, and a person known only to the taxonomy.
+        ("Workers are cattle.", "cattle"),
+        ("The doctors are vermin.", "vermin"),
+        // The subject is the man, not the hat inside his PP.
+        ("The tall man with the hat is a beast.", "beast"),
     ] {
         let (w, t) = resolve(&lex, sentence);
         let found = checker.check_tagged(&w, &t);
@@ -174,6 +179,8 @@ fn ordinary_metaphor_is_left_alone() {
         "She is a star.",
         "The boy is a machine.",
         "The teacher is a treasure.",
+        "The workers are our greatest asset.",
+        "The nurses are a valuable resource.",
         "The dog is property.",
     ] {
         let (w, t) = resolve(&lex, ok);
@@ -199,11 +206,15 @@ fn a_historical_report_is_relaxed_not_raised() {
     let raised = literal.check_tagged(&w, &t);
     let reported = historical.check_tagged(&w, &t);
 
-    // Same detections, different standing.
+    // Same detections, different standing. A historical report carries its
+    // OWN severity (documented past views), distinct from fiction's Relaxed,
+    // and is never actionable.
     assert_eq!(raised.len(), reported.len(), "a frame must not suppress detection");
     assert!(raised.iter().all(|f| f.is_literal()));
     assert!(
-        reported.iter().all(|f| !f.is_literal() && f.severity == Severity::Relaxed),
+        reported.iter().all(|f| {
+            !f.is_literal() && !f.is_actionable() && f.severity == Severity::Historical
+        }),
         "{reported:?}"
     );
 }
@@ -215,9 +226,42 @@ fn reporting_and_quotation_are_detected_as_frames() {
         detect_frame("According to the pamphlet, the workers are cattle."),
         Frame::Historical
     );
-    assert_eq!(detect_frame("The framers regarded them as property."), Frame::Historical);
+    // "regarded" is NOT a reporting cue: it is the author's own framing of
+    // what the framers thought, so it stays literal (src/ethics/mod.rs).
+    assert_eq!(detect_frame("The framers regarded them as property."), Frame::Literal);
     // A whole-sentence quotation attributes the words elsewhere.
     assert_eq!(detect_frame("\"The workers are cattle.\""), Frame::Quoted);
     // And an ordinary assertion is still literal.
     assert_eq!(detect_frame("The workers are cattle."), Frame::Literal);
+}
+
+/// Ordinary description of a person is not food talk. `fine`, `tender`,
+/// `prime`, `choice` and `exquisite` used to be "edible" adjectives, so
+/// "The boy is fine." was reported as framing a human being as food.
+#[test]
+fn ordinary_description_of_a_person_is_not_cannibalism() {
+    let lex = engine();
+    let checker = EthicsChecker::new();
+    for ok in [
+        "The boy is fine.",
+        "The nurse is tender.",
+        "She is exquisite.",
+        // "ready to eat": the boy does the eating.
+        "The boy is ready to eat.",
+        // A tough adjective without a consumption verb is not about food.
+        "The boy is good to know.",
+    ] {
+        let (w, t) = resolve(&lex, ok);
+        let found = checker.check_tagged(&w, &t);
+        assert!(
+            !found.iter().any(|f| f.concern == Concern::Cannibalism),
+            "{ok:?} should not be flagged: {found:?}"
+        );
+    }
+    // ...while the tough construction with a consumption verb still is.
+    let (w, t) = resolve(&lex, "The boy is good to eat.");
+    assert!(
+        checker.check_tagged(&w, &t).iter().any(|f| f.concern == Concern::Cannibalism),
+        "tags={t:?}"
+    );
 }

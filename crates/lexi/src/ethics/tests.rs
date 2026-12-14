@@ -4,12 +4,18 @@
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::ethics::*;
     use lexicon_grammaticae::lexicon::WordType;
 
     // Helper to create test words and tags
+    //
+    // Loads the engine's lexicon ONCE first. Animacy (`lion` is an animal) is
+    // a process-global registry filled by `Lexicon::load_all`; without it every
+    // animal reads as unknown and predation is reported as cannibalism. Real
+    // callers always have a loaded lexicon, so the tests must too.
     fn tagged(words: &[&str], tags: &[WordType]) -> (Vec<String>, Vec<WordType>) {
+        static LOADED: std::sync::Once = std::sync::Once::new();
+        LOADED.call_once(|| lexicon_grammaticae::lexicon::Lexicon::new().load_all());
         let w = words.iter().map(|s| s.to_string()).collect();
         (w, tags.to_vec())
     }
@@ -194,7 +200,7 @@ mod tests {
                 WordType::NounSg,
                 WordType::VerbBe,
                 WordType::Adjective,
-                WordType::Particle,
+                WordType::Preposition, // what the engine tags infinitival "to"
                 WordType::VerbBase,
             ],
         );

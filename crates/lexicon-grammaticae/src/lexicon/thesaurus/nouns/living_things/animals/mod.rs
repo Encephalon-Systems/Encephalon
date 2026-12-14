@@ -20,6 +20,12 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("rodent", noun("a gnawing mammal with strong constantly growing incisors",
             &[],
             &[])),
+        // Was only in verbs/sublexicon.rs, so it tagged VerbBase and "The
+        // children are vermin." had no predicate nominal for the ethics
+        // checker to see.
+        ("vermin", noun("small animals or insects regarded as pests",
+            &["pest"],
+            &[])),
         ("marsupial", noun("a mammal whose young develop in a pouch",
             &[],
             &[])),
