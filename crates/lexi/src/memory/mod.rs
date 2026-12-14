@@ -331,3 +331,23 @@ impl LongTermMemory {
         self.dirty = false;
     }
 }
+
+impl lexicon_logos::KnowledgeSource for LongTermMemory {
+    fn has_subject(&self, subject: &str) -> bool {
+        self.index.contains_key(&subject.trim().to_lowercase())
+    }
+
+    fn edges(&self) -> impl Iterator<Item = (&str, lexicon_logos::Edge, &str)> {
+        use lexicon_logos::Edge;
+        self.facts().iter().filter_map(|f| {
+            let edge = match f.relation {
+                Relation::IsA => Edge::IsA,
+                Relation::PartOf => Edge::PartOf,
+                Relation::HasProperty => Edge::HasProperty,
+                Relation::DistinctFrom => Edge::DistinctFrom,
+                _ => return None,
+            };
+            Some((f.subject.as_str(), edge, f.object.as_str()))
+        })
+    }
+}

@@ -27,7 +27,7 @@
 // exists.
 
 use crate::concepts::{ConceptGraph, Edge};
-use crate::memory::LongTermMemory;
+use crate::KnowledgeSource;
 use crate::reasoning::Reasoner;
 
 use super::{state, Action, Plan, PlanError, Planner, State};
@@ -52,14 +52,14 @@ pub fn knows_is_a(subject: &str, category: &str) -> String {
 /// built from these is executable. See the module note.
 pub fn actions_for(
     topic: &str,
-    memory: &LongTermMemory,
+    memory: &impl KnowledgeSource,
     graph: &ConceptGraph,
 ) -> Vec<Action> {
     let topic = topic.trim().to_lowercase();
     let mut actions = Vec::new();
 
     // 1. Recall — only if the store actually holds something about the topic.
-    if !memory.recall(&topic).is_empty() {
+    if memory.has_subject(&topic) {
         actions.push(
             Action::new(&format!("recall what I already know about {topic}"))
                 .establishing(&[&knows(&topic)]),
@@ -95,13 +95,13 @@ pub fn actions_for(
 }
 
 /// What Lexi already has in hand about a topic, as a starting state.
-pub fn initial_state(topic: &str, memory: &LongTermMemory, graph: &ConceptGraph) -> State {
+pub fn initial_state(topic: &str, memory: &impl KnowledgeSource, graph: &ConceptGraph) -> State {
     let topic = topic.trim().to_lowercase();
     // Note what is NOT asserted: being in the taxonomy is not the same as
     // having consulted it, so no "have taxonomy for X" atom is seeded here —
     // the plan should still show the lookup step it depends on.
     let mut atoms: Vec<String> = Vec::new();
-    if memory.recall(&topic).is_empty() && !graph.knows(&topic) {
+    if !memory.has_subject(&topic) && !graph.knows(&topic) {
         atoms.push(format!("nothing known about {topic}"));
     }
     state(atoms)
@@ -114,7 +114,7 @@ pub fn initial_state(topic: &str, memory: &LongTermMemory, graph: &ConceptGraph)
 /// neither applies.
 pub fn plan_to_learn(
     topic: &str,
-    memory: &LongTermMemory,
+    memory: &impl KnowledgeSource,
     graph: &ConceptGraph,
 ) -> Result<Plan, PlanError> {
     let actions = actions_for(topic, memory, graph);
@@ -132,7 +132,7 @@ pub fn plan_to_learn(
 pub fn plan_to_settle(
     subject: &str,
     category: &str,
-    memory: &LongTermMemory,
+    memory: &impl KnowledgeSource,
     graph: &ConceptGraph,
 ) -> Result<Plan, PlanError> {
     let reasoner = Reasoner::new(graph);

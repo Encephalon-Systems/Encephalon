@@ -243,3 +243,85 @@ fn tracking_objects_through_a_story() {
     );
     assert!(misses.is_empty(), "{}", misses.join("\n"));
 }
+
+#[test]
+fn vocabulary_in_context() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let mut misses = Vec::new();
+    let mut total: usize = 0;
+    let mut check = |story: &str, questions: &[(&str, &str)]| {
+        let (mut ctx, mut mind) = (Context::new(), Mind::new());
+        let mut ask = |s: &str| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s);
+        ask(story);
+        for &(q, expected) in questions {
+            total += 1;
+            let reply = ask(q);
+            if reply != expected {
+                misses.push(format!("{q} -> {reply}"));
+            }
+        }
+        assert!(mind.memory().is_empty());
+        assert_eq!(mind.memory().event_count(), 0);
+    };
+    check(
+        "A glippet is a small wooden scoop. Mara used the glippet to move grain. A vorn is a woven basket.",
+        &[
+            (
+                "What is a glippet?",
+                "In this passage, a glippet is a small wooden scoop.",
+            ),
+            (
+                "What is it used for?",
+                "Mara used the glippet to move grain.",
+            ),
+            ("Why did Mara use the glippet?", "To move grain."),
+            ("How do you know?", "Mara used the glippet to move grain."),
+            ("Which word means a woven basket?", "Vorn."),
+            (
+                "What is it used for?",
+                "The passage doesn't say what the vorn is used for.",
+            ),
+            (
+                "What does glippet mean here?",
+                "In this passage, a glippet is a small wooden scoop.",
+            ),
+        ],
+    );
+    check(
+        "The hikers crossed a fenwick, a narrow bridge over water, before sunset. The trail ended at a farm.",
+        &[
+            (
+                "What does “fenwick” mean?",
+                "In this passage, a fenwick is a narrow bridge over water.",
+            ),
+            (
+                "How do you know?",
+                "The hikers crossed a fenwick, a narrow bridge over water, before sunset.",
+            ),
+            ("Which word means a narrow bridge over water?", "Fenwick."),
+        ],
+    );
+    check(
+        "Tom used a pelter to measure rainfall. He wrote down the result.",
+        &[
+            (
+                "What might a pelter be?",
+                "It might be something used to measure rainfall.",
+            ),
+            (
+                "What is the pelter used for?",
+                "Tom used a pelter to measure rainfall.",
+            ),
+            ("Why did Tom use it?", "To measure rainfall."),
+            ("Why did Ava use the pelter?", "The passage doesn't say."),
+        ],
+    );
+    println!(
+        "{} / {total} vocabulary checks passed",
+        total.saturating_sub(misses.len())
+    );
+    assert!(misses.is_empty(), "{}", misses.join("\n"));
+}

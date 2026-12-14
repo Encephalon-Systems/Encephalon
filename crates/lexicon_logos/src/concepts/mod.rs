@@ -30,7 +30,7 @@ pub mod senses;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use lexicon_grammaticae::lexicon::semantics::WordNet;
-use crate::memory::{LongTermMemory, Relation};
+use crate::KnowledgeSource;
 
 /// A typed relation between two concepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -181,20 +181,10 @@ impl ConceptGraph {
     /// are facts ABOUT someone rather than structure BETWEEN concepts, and
     /// treating them as edges would let a traversal wander from any person to
     /// anything they happen to like.
-    pub fn absorb(&mut self, memory: &LongTermMemory) -> usize {
+    pub fn absorb(&mut self, memory: &impl KnowledgeSource) -> usize {
         let mut added = 0;
-        for f in memory.facts() {
-            let edge = match f.relation {
-                Relation::IsA => Edge::IsA,
-                Relation::PartOf => Edge::PartOf,
-                Relation::HasProperty => Edge::HasProperty,
-                // A negative fact. It is structural — it constrains what the
-                // concept can be — so unlike Likes/Dislikes it belongs in the
-                // graph; `neighbors` then keeps it out of traversal.
-                Relation::DistinctFrom => Edge::DistinctFrom,
-                _ => continue,
-            };
-            self.learn(&f.subject, edge, &f.object);
+        for (subject, edge, object) in memory.edges() {
+            self.learn(subject, edge, object);
             added += 1;
         }
         added

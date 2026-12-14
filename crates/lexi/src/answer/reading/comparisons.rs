@@ -1,6 +1,6 @@
 //! Each property has its own strict ordering. Edges run from greater to
 //! lesser, even when the original sentence used the inverse adjective.
-use std::collections::VecDeque;
+use lexicon_logos::rankings::{Ranking, Rankings};
 
 const FORMS: &[[&str; 4]] = &[
     ["taller", "shorter", "tallest", "shortest"],
@@ -21,36 +21,14 @@ fn property(word: &str, superlative: bool) -> Option<(usize, bool)> {
     })
 }
 
-#[derive(Clone, Debug)]
-struct Edge {
-    axis: usize,
-    high: usize,
-    low: usize,
-    source: String,
-}
-
 #[derive(Clone, Debug, Default)]
-pub(in crate::answer) struct Comparisons {
-    names: Vec<String>,
-    edges: Vec<Edge>,
-}
+pub(in crate::answer) struct Comparisons(Rankings);
 
 impl Comparisons {
-    fn index(&self, name: &str) -> Option<usize> {
-        self.names.iter().position(|n| n.eq_ignore_ascii_case(name))
-    }
-
-    fn participant(&mut self, name: &str) -> Option<usize> {
-        if !name.starts_with(char::is_uppercase)
-            || !name.chars().all(char::is_alphabetic)
-            || matches!(name, "He" | "She" | "It" | "They")
-        {
-            return None;
-        }
-        Some(self.index(name).unwrap_or_else(|| {
-            self.names.push(name.into());
-            self.names.len() - 1
-        }))
+    fn participant(name: &str) -> bool {
+        name.starts_with(char::is_uppercase)
+            && name.chars().all(char::is_alphabetic)
+            && !matches!(name, "He" | "She" | "It" | "They")
     }
 
     pub(super) fn parse(raw: &str) -> Option<Self> {
@@ -61,53 +39,13 @@ impl Comparisons {
                 return None;
             };
             let (axis, inverse) = property(word, false)?;
-            let a = graph.participant(a)?;
-            let b = graph.participant(b)?;
+            if !Self::participant(a) || !Self::participant(b) {
+                return None;
+            }
             let (high, low) = if inverse { (b, a) } else { (a, b) };
-            graph.edges.push(Edge {
-                axis,
-                high,
-                low,
-                source: format!("{line}."),
-            });
+            graph.0.record(axis, high, low, format!("{line}."));
         }
         Some(graph)
-    }
-
-    // Return the shortest chain of original sentences. A path back to
-    // the starting point must contain at least one edge to count as a cycle.
-    fn path(&self, axis: usize, start: usize, end: usize) -> Option<Vec<usize>> {
-        let mut queue = VecDeque::from([start]);
-        let mut prev: Vec<Option<usize>> = vec![None; self.names.len()];
-        while let Some(node) = queue.pop_front() {
-            for (i, e) in self.edges.iter().enumerate() {
-                if e.axis != axis || e.high != node || prev[e.low].is_some() {
-                    continue;
-                }
-                prev[e.low] = Some(i);
-                if e.low == end {
-                    let mut proof = vec![i];
-                    let mut from = node;
-                    while from != start {
-                        let step = prev[from]?;
-                        proof.push(step);
-                        from = self.edges[step].high;
-                    }
-                    proof.reverse();
-                    return Some(proof);
-                }
-                queue.push_back(e.low);
-            }
-        }
-        None
-    }
-
-    fn explain(&self, proof: &[usize]) -> String {
-        proof
-            .iter()
-            .map(|&i| self.edges[i].source.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
     }
 
     pub(super) fn answer(&self, q: &str) -> Option<(String, String)> {
@@ -123,66 +61,32 @@ impl Comparisons {
             }
             _ => return None,
         };
-        let unknown = || {
-            Some((
+        match self.0.rank(axis, inverse, pair) {
+            Ranking::Unknown => Some((
                 "The passage doesn't say enough to decide.".into(),
                 "There isn't a chain of comparisons that settles this question.".into(),
-            ))
-        };
-        for i in 0..self.names.len() {
-            if let Some(proof) = self.path(axis, i, i) {
-                return Some((
-                    "The comparisons conflict. Can you check the passage?".into(),
-                    self.explain(&proof),
-                ));
+            )),
+            Ranking::Conflict(proof) => Some((
+                "The comparisons conflict. Can you check the passage?".into(),
+                proof,
+            )),
+            Ranking::Known { winner, evidence } => {
+                if let Some((left, right)) = pair.filter(|_| q.starts_with("is ")) {
+                    let yes = winner.eq_ignore_ascii_case(left);
+                    let adj = FORMS[axis][usize::from(inverse ^ !yes)];
+                    let label = if yes { "Yes" } else { "No" };
+                    return Some((
+                        format!(
+                            "{label}, {} is {adj} than {}.",
+                            self.0.name(left)?,
+                            self.0.name(right)?
+                        ),
+                        evidence,
+                    ));
+                }
+                Some((format!("{winner}."), evidence))
             }
         }
-        if let Some((left, right)) = pair {
-            let (Some(a), Some(b)) = (self.index(left), self.index(right)) else {
-                return unknown();
-            };
-            let (high, low) = if inverse { (b, a) } else { (a, b) };
-            let (yes, proof) = if let Some(p) = self.path(axis, high, low) {
-                (true, p)
-            } else if let Some(p) = self.path(axis, low, high) {
-                (false, p)
-            } else {
-                return unknown();
-            };
-            let reply = if q.starts_with("who ") {
-                format!("{}.", self.names[if yes { a } else { b }])
-            } else {
-                let adj = FORMS[axis][usize::from(inverse ^ !yes)];
-                format!(
-                    "{}, {} is {adj} than {}.",
-                    if yes { "Yes" } else { "No" },
-                    self.names[a],
-                    self.names[b]
-                )
-            };
-            return Some((reply, self.explain(&proof)));
-        }
-        // In a finite acyclic order a unique source (sink) reaches every
-        // other vertex (is reachable from all). Include isolated people.
-        let candidates: Vec<_> = (0..self.names.len())
-            .filter(|&i| {
-                !self
-                    .edges
-                    .iter()
-                    .any(|e| e.axis == axis && (if inverse { e.high } else { e.low }) == i)
-            })
-            .collect();
-        let [winner] = candidates.as_slice() else {
-            return unknown();
-        };
-        let evidence = self
-            .edges
-            .iter()
-            .filter(|e| e.axis == axis)
-            .map(|e| e.source.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        Some((format!("{}.", self.names[*winner]), evidence))
     }
 }
 

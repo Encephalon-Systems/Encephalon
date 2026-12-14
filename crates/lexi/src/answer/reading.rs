@@ -2,6 +2,7 @@
 //! separate from remembered facts and autobiographical events.
 mod comparisons;
 mod locations;
+mod vocabulary;
 use super::{Validator, events::Events};
 
 #[derive(Clone, Debug)]
@@ -10,6 +11,7 @@ pub(super) enum Passage {
     Order(comparisons::Comparisons),
     Locations(locations::Locations),
     Story(Events),
+    Vocabulary(vocabulary::Vocabulary),
 }
 
 impl Passage {
@@ -25,6 +27,9 @@ impl Passage {
         }
         if let Some(plan) = Plan::parse(raw, v) {
             return Some(Self::Plan(plan));
+        }
+        if let Some(words) = vocabulary::Vocabulary::parse(raw) {
+            return Some(Self::Vocabulary(words));
         }
         // Parse transactionally. Never add story events to the user's saved timeline.
         let mut story = Events::default();
@@ -44,6 +49,7 @@ impl Passage {
             Self::Order(_) => Some("the comparisons".into()),
             Self::Locations(_) => Some("the story".into()),
             Self::Story(s) => s.topic(),
+            Self::Vocabulary(_) => Some("the passage".into()),
         }
     }
 
@@ -52,6 +58,7 @@ impl Passage {
             Self::Plan(p) => p.answer(q),
             Self::Order(order) => order.answer(q),
             Self::Locations(scene) => scene.answer(q),
+            Self::Vocabulary(words) => words.answer(q),
             Self::Story(s) if s.is_followup(q) => {
                 let reply = s.respond(v, raw, q)?;
                 let evidence = s

@@ -25,11 +25,10 @@
 //! validation shell is a separate binary, `lg`, in the engine crate.
 
 pub mod answer;
-pub mod concepts;
+// Keep existing Lexi callers source-compatible.
+pub use lexicon_logos::{concepts, planning, reasoning};
 pub mod ethics;
 pub mod memory;
-pub mod planning;
-pub mod reasoning;
 pub mod science;
 
 /// A RON-backed tokenizer — the data of a HuggingFace tokenizer, without the

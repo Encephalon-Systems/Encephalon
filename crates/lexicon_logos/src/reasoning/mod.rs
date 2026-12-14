@@ -71,7 +71,7 @@ pub struct Entailment {
 
 impl Entailment {
     /// Give each premise its own subject when the speaker asks how we know.
-    pub(crate) fn explain_steps(&self) -> String {
+    pub fn explain_steps(&self) -> String {
         if self.because.is_empty() {
             return format!("I have this recorded directly: {}", self.explain());
         }

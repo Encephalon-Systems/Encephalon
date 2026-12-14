@@ -1,0 +1,15 @@
+[package]
+name = "lexicon_logos"
+description = "Lexicon Logos provides symbolic reasoning, concept graphs and planning."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Logos needs the taxonomy only. Omit the shell and audio stack.
+lexicon_grammaticae = { path = "../lexicon-grammaticae", version = "0.3.0", default-features = false }
+once_cell.workspace = true

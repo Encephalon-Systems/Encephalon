@@ -29,6 +29,7 @@ name = "lexi"
 path = "src/main.rs"
 
 [dependencies]
+lexicon_logos.workspace = true
 lexicon_grammaticae.workspace = true
 lexicon_enkyklios.workspace = true
 chrono.workspace = true

@@ -221,27 +221,36 @@ A smaller model can therefore participate in a system where deterministic compon
 
 ## Workspace
 
-The repository contains the primary Lexi/grammar workspace.
+All five crates live in one Cargo workspace.
 
-```text
-.
-├── Cargo.toml
-├── Makefile
-├── Dockerfile
-├── rust-toolchain.toml
-├── .cargo/
-├── .githooks/
-├── .forgejo/
-│
-└── crates/
-    ├── lexicon-grammaticae/
-    │   └── ...
-    │
-    └── lexi/
-        └── ...
+| Crate | Responsibility |
+| --- | --- |
+| `lexicon_grammaticae` | Grammar, lexicon and taxonomy |
+| `lexicon_logos` | Concept graph, inference, comparison proofs and planning |
+| `lexicon_enkyklios` | Prolog knowledge packs |
+| `lexi` | Conversation, English questions and replies, passage tracking and persistent memory |
+| `lexi_test` | Experimental evaluation harness |
+
+### Lexicon Logos
+
+[Lexicon Logos](crates/lexicon_logos/) is a Rust library. Use it directly with
+`cargo test --locked -p lexicon_logos`. It uses the Grammaticae taxonomy with
+the interactive shell disabled. Lexi exposes the same types through its existing
+`lexi::concepts`, `lexi::reasoning` and `lexi::planning` paths.
+
+```rust
+use lexicon_logos::{ConceptGraph, Reasoner};
+
+let graph = ConceptGraph::new();
+let answer = Reasoner::new(&graph).is_a("dog", "animal");
+assert!(answer.is_yes());
+println!("{}", answer.explain());
 ```
 
-Lexicon Enkyklios is intentionally maintained as a separate library and knowledge ecosystem rather than being absorbed into the Lexi crate.
+Applications can implement `KnowledgeSource` to supply structural edges and
+answer whether they have information about a subject. Lexi implements this
+interface on its existing memory store. Personal preferences and event
+histories stay out of graph traversal. The save format is unchanged.
 
 ---
 
@@ -666,12 +675,19 @@ Why did he take the bus?
 How do you know?
 ```
 
-The reader recognises four narrow formats. A named person can express a plan
+The reader recognises five narrow formats. A named person can express a plan
 and do something else “instead”. Alternatively, a sequence of supported
 past-tense events can describe an object changing hands. Recognised passages
 stay separate from saved events. A new topic ends the reading session.
 Reasons introduced with “because” are explicit. A small set of rain-related
 clues can support a tentative explanation.
+
+For vocabulary clues, try “A glippet is a small wooden scoop. Mara used it
+to move grain.” Ask “What does glippet mean here?”, “Why did Mara use the
+glippet?” and “How do you know?” The reader recognises simple definitions,
+comma-delimited explanations and uses of the form “Tom used a pelter to
+measure rainfall.” A use alone supports a tentative answer about purpose.
+These clues stay in the reading session and do not change the dictionary.
 
 For location tracking, try “Nora picked up a key in the kitchen. She walked
 to the hall. Nora gave the key to Omar. Omar went to the garden.” Ask
@@ -729,7 +745,7 @@ The speaker may need to clarify which one they intend. In “They can fish”,
 Lexi defaults to the modal reading because “fish” can be a verb.
 
 These seven words have 18 distinct concepts in
-`crates/lexi/src/concepts/senses.rs`. Each connects to the same graph as
+`crates/lexicon_logos/src/concepts/senses.rs`. Each connects to the same graph as
 the rest of Lexi's vocabulary. A flying bat inherits properties from mammals.
 A sports bat has a handle and belongs to the equipment branch.
 

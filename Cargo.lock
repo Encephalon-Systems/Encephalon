@@ -4044,6 +4044,7 @@ dependencies = [
  "colored 2.2.0",
  "lexicon_enkyklios",
  "lexicon_grammaticae",
+ "lexicon_logos",
  "messagio",
  "once_cell",
  "postcard",
@@ -4166,6 +4167,14 @@ dependencies = [
  "rand 0.8.6",
  "rodio 0.17.3",
  "rustyline",
+]
+
+[[package]]
+name = "lexicon_logos"
+version = "0.3.0"
+dependencies = [
+ "lexicon_grammaticae",
+ "once_cell",
 ]
 
 [[package]]

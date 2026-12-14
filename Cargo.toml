@@ -1,23 +1,8 @@
-# Lexicon Grammaticae — workspace root.
-#
-# Two standalone crates that ship together:
-#
-#   crates/lexicon-grammaticae  the grammar ENGINE (library). Hand-built
-#                               lexicon, ~127k slot patterns, resolver (POS
-#                               tagger) and validator, plus the WordNet-style
-#                               taxonomy under lexicon/semantics. Knows nothing
-#                               about conversation.
-#
-#   crates/lexi                 the AGENT (library + `lexi` binary). Memory,
-#                               concept graph, reasoning, planning and the
-#                               answer/response layer, on top of the engine.
-#
-# The dependency edge runs ONE WAY: lexi -> lexicon_grammaticae. The engine must
-# never reach back into the agent; that is what keeps it usable as a plain
-# grammar library, and `cargo test -p lexicon_grammaticae` proves it still is.
+# Lexi uses Grammaticae for grammar, Logos for reasoning and Enkyklios
+# for Prolog knowledge. The libraries do not depend on the agent.
 [workspace]
 resolver = "3"
-members = ["crates/lexicon-grammaticae", "crates/lexi", "crates/lexi_test", "crates/lexicon_enkyklios"]
+members = ["crates/lexicon_logos", "crates/lexicon-grammaticae", "crates/lexi", "crates/lexi_test", "crates/lexicon_enkyklios"]
 
 [workspace.package]
 version = "0.3.0"
@@ -28,6 +13,7 @@ repository = "https://codeberg.org/VulpesPhantasma/lexicon_grammaticae"
 
 # Single source of truth for shared versions, so the two crates cannot drift.
 [workspace.dependencies]
+lexicon_logos = { path = "crates/lexicon_logos", version = "0.3.0" }
 lexicon_grammaticae = { path = "crates/lexicon-grammaticae", version = "0.3.0" }
 lexi = { path = "crates/lexi", version = "0.3.0" }
 lexicon_enkyklios = { path = "crates/lexicon_enkyklios", version = "0.1.0" }
