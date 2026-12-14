@@ -27,6 +27,8 @@ src.zip
 # without these still builds and tests.
 crates/lexi_test/weights/
 crates/lexi_test/runs/
+# Benchmark data (bAbI) — fetched by `make babi`, licensed separately.
+crates/lexi_test/data/
 crates/lexi/weights/
 *.safetensors
 *.onnx

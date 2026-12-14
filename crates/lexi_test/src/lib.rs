@@ -52,6 +52,7 @@ pub mod models;
 pub mod store;
 pub mod tools;
 pub mod enkyklios;
+pub mod grade5;
 
 /// GPU inference via llama.cpp's Vulkan backend. Behind a feature because it
 /// builds llama.cpp from source and needs a system Vulkan toolchain.

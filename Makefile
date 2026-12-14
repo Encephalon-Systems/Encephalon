@@ -20,7 +20,7 @@ CORPUS  ?= history_files
 MAXVAL  ?= 4000
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-all check test test-fast test-lg test-lexi ratchet \
+.PHONY: help build build-all check test test-fast test-lg test-lexi ratchet babi grade5 \
         corpus corpus-drift probes lg lexi chat ml ml-gpu lint fmt fmt-check \
         hooks docker docker-test audit clean tree engine-only warnings
 
@@ -92,6 +92,26 @@ probes: ## List the diagnostic probes (probe-first is the house style)
 	@ls crates/lexicon-grammaticae/examples | sed -n 's/^\(probe[a-z0-9_]*\)\.rs$$/  \1/p'
 	@echo "Agent probes   — cargo run --release -p lexi --example NAME"
 	@ls crates/lexi/examples | sed -n 's/^\(probe[a-z0-9_]*\)\.rs$$/  \1/p'
+
+## ------------------------------------------------------------- grade 5 ----
+
+# bAbI (Weston et al. 2015), the 1k test split, as JSONL from a Hugging Face
+# mirror pinned to one commit: the original Facebook and author URLs are dead
+# (403 / 404). Downloaded, never committed — same rule as model weights — and
+# checked against a fixed SHA-256 so a changed mirror cannot move the score.
+BABI_REV    := 1da25875bda08552be0dbb0ec4ee1d37c6f31667
+BABI_URL    := https://huggingface.co/datasets/Muennighoff/babi/resolve/$(BABI_REV)/babi_test.jsonl
+BABI_SHA256 := 775f4a74059f24fc0f62750ab12cb80e5a9ecbb63f8f44d6d629b2958d19c84c
+BABI_FILE   := crates/lexi_test/data/babi/babi_test.jsonl
+PER_TASK    ?= 50
+
+babi: ## Fetch the bAbI test split for the grade-5 benchmark (verified)
+	@mkdir -p $(dir $(BABI_FILE))
+	@test -f $(BABI_FILE) || curl -sSfL -o $(BABI_FILE) $(BABI_URL)
+	@echo "$(BABI_SHA256)  $(BABI_FILE)" | sha256sum -c -
+
+grade5: babi ## Score Lexi on bAbI, per task (PER_TASK=50 items each)
+	$(CARGO) run $(REL) -p lexi_test --example grade5 -- $(PER_TASK)
 
 ## ----------------------------------------------------------------- run ----
 

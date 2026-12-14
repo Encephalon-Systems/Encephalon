@@ -500,6 +500,37 @@ Note that `lg` (the grammar shell) has split multi-sentence input all along —
 `validator_cli::validate_input` calls `split_sentences` and prints a per-sentence
 verdict. lexi_test was the odd one out.
 
+### The grade-5 benchmark (src/grade5.rs)
+
+The goal "English and logic comparable to a 5th grader" made measurable. Two
+item sources in ONE JSONL format, one fresh conversation per item (read the
+passage, then ask), scored per SKILL:
+
+- **bAbI** (Weston et al. 2015), 20 tasks, 1k test split — `make babi` fetches
+  it from a Hugging Face mirror pinned to one commit and SHA-256-checked (the
+  original Facebook/author URLs are dead). Gitignored, like weights.
+- **authored items**, `benchmarks/grade5.jsonl` (committed): main idea,
+  sequence, cause, inference, word meaning, pronoun reference, comparison,
+  syllogism, negation/quantity, word problems. `answer` takes `|`-separated
+  alternatives; `distractors` names the wrong answers a hedge would give.
+
+`make grade5` (PER_TASK=50) runs both in ~90 s. Scoring has two guards, and
+both were bought with a false number:
+
+- **A hedge fails.** Containing the gold word is not enough; naming another
+  answer from the task (or an item's distractors) fails the item.
+- **The CONTROL: the same question with NO passage.** A pass that the bare
+  question also earns is reported as `blind`, not passed. Without it, bAbI
+  counting scored 24/50 on Lexi's refusal "I can't answer that ONE", and word
+  meaning 4/5 on dictionary definitions that never used the context.
+
+Baseline (2026-12-14): **2/1050 (0.2%)**, 28 blind. The cause is upstream of
+reasoning: `reading::Passage::parse` is all-or-nothing over five narrow
+readers, so a bAbI story is not recognised as a passage at all and is answered
+as one statement ("Noted — a valid statement."). Fix that gate first; per-task
+numbers mean little until passages are read. `examples/probe_grade5_cost.rs`
+prints the passage reply and the per-item cost.
+
 ## crates/lexicon_enkyklios — Prolog knowledge, PULLED not injected
 
 A FOURTH crate: Scryer Prolog embedded in-process (`Machine`, not a subprocess,
