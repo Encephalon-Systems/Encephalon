@@ -243,6 +243,7 @@ mod clause_expansion;
 mod extended_clause_frames;
 mod clause_frames_extended2;
 mod clause_frames_extended3;
+mod polar_copula;
 mod clause_frames_extended4;
 mod clause_frames_extended5;
 mod clause_frames_extended6;
@@ -528,6 +529,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     // modifier-bearing / plural prepositional phrases, numeral+adjective
     // objects) the eleventh/twelfth waves never enumerated.
     clause_frames_extended3::load(lexicon);
+    polar_copula::load(lexicon);
 
     // Fourteenth wave - predicate-internal and clause-combining shapes:
     // infinitive complements, object complements, coordinated verb phrases,

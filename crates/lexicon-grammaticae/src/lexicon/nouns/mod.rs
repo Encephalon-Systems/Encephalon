@@ -53,7 +53,24 @@ pub fn load_nouns(lexicon: &mut Lexicon) {
 /// its missing noun reading rather than being skipped, since every noun-
 /// thesaurus headword is by definition a noun.
 fn load_thesaurus_gap_nouns(lexicon: &mut Lexicon) {
-    for word in crate::lexicon::thesaurus::noun_headwords() {
+    // `concrete.rs` nouns join only where the lexicon knows the word solely
+    // as a VERB (sphere). Taken whole, that file would also give irregular
+    // plurals a SINGULAR reading (they load later) and the colour words a
+    // noun reading that changes how a red ball is tagged. Restricted
+    // like this it touches seven: sphere, cube, pyramid, octagon, curve,
+    // eclipse, sword.
+    let verb_only = |w: &str| {
+        lexicon.get_types(w).is_some_and(|ts| {
+            !ts.is_empty()
+                && ts.iter().all(|t| matches!(t, WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast | WordType::VerbIng))
+        })
+    };
+    let concrete: Vec<&str> = crate::lexicon::thesaurus::concrete_noun_headwords()
+        .into_iter()
+        .filter(|w| verb_only(w) && !rules::is_irregular_plural(w) && !rules::takes_no_regular_plural(w))
+        .collect();
+    let headwords = crate::lexicon::thesaurus::noun_headwords().into_iter().chain(concrete);
+    for word in headwords {
         if !word.bytes().all(|b| b.is_ascii_lowercase()) {
             continue; // multi-word ("frying pan") or hyphenated → not one token
         }

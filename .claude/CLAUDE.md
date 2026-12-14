@@ -529,8 +529,11 @@ all-or-nothing over five narrow readers, so a bAbI story was answered as one
 statement. After the tolerant reader below: **652/1050 (62.1%)**, bAbI tasks
 1-3 and 5-14 at 100%, ~10 s. After kinds (deduction/induction, below):
 **751/1050 (71.5%)**, 15/30 skills solved; task 15 at 100%, task 16 at 98%.
-Still 0: tasks 4 and 17-20 (spatial relations, size, paths, motives) and
-every authored skill.
+After orderings (below): on the FULL 1000-per-task split (`make grade5
+PER_TASK=1000`, ~70 s) **16977/20050 (84.7%)**, 17/20 bAbI tasks at >=95%.
+Still 0: tasks 4, 19 (compass map), 20 (motives) and every authored skill.
+Task 5's two misses at full scale are dataset ambiguity — Bill gave Mary the
+football AND then the apple; Lexi names the latest, bAbI's gold the earlier.
 `examples/probe_world.rs` asks one question of one passage; with
 `LEXI_WORLD_TRACE=1` it prints each sentence read or SKIPPED and the world
 model at the question, which is how every miss below was found.
@@ -596,6 +599,57 @@ split briefly let "sheeps" be generated again, caught only by a unit test in
 nouns/rules.rs: anything reading the old constant must go through
 `takes_no_regular_plural`. `Lexicon::singular_of` (mice -> mouse) accepts a
 regular stem only if it is a registered noun that pluralises back.
+
+**Orderings (tasks 17/18).** Left/right, above/below, every comparative pair
+in `comparisons::FORMS`, and "fits inside" (the size axis read downwards, so
+it chains with "bigger than") are recorded in `lexicon_logos::rankings` — the
+same transitive, evidence-carrying ranking the comparisons reader uses, not a
+second closure. A No is EARNED from the reverse chain; with no chain either
+way the reply is "I don't know". Read from the WORDS against a closed phrase
+table, not the roles: "to the left of" and "the box of chocolates" span words
+the clause splits across obliques. Gotcha that cost a run: `bare` strips only a
+lowercase article, so the sentence-initial "The triangle" was recorded with
+its article and never met "triangle" in the question.
+
+**The grid reading is an ASSUMPTION and the reply says so.** bAbI 17 treats
+"the red square is below the blue square" as DIRECTLY below (same column), so
+a horizontal fact about one transfers to the other. English does not promise
+that; a child picturing the scene assumes it. Answers resting on an alignment
+end "— assuming the shapes are lined up in a grid"; answers from a direct
+chain never do (pinned both ways). Same column/row answers No to left/right.
+
+The task-17/18 questions exposed engine gaps, all fixed with tests in
+`validator_constraints.rs`:
+
+- **"Is the dog big?" REJECTED** — every inverted copular question with a
+  noun-phrase subject, a PP complement or a predicate nominal had no pattern;
+  only `[VerbBe, PronounSubj, Adjective]` existed. `patterns/polar_copula.rs`
+  composes one `NounPhrase` subject (plain or coordinated) with seven
+  complements. Slot patterns cannot enforce agreement, so
+  `check_inverted_copula_agreement` runs on questions — and it also closed
+  three PRE-EXISTING leaks ("Is they big?", "Are he big?", "Was they
+  happy?"). Silent on invariant nouns, "or", and possessives; "and" is plural.
+- `were` sat in the regular verb list, so "Were the boys happy?" read as an
+  imperative. `left` had no noun sense, so "to the left of" put a past verb
+  after `the`. `sphere` was a noun in `thesaurus/concrete.rs`, but the gap
+  filler read only `thesaurus::nouns`; it now also takes concrete nouns known
+  ONLY as verbs — seven words. Taken whole, that file would have handed
+  irregular plurals a singular reading and colour words a noun one.
+- Rule 2b promoted the subject's own HEAD: "Did the MAN hit the ball?" read
+  `man` as the verb. Promotion now starts after a determiner subject's head —
+  except when nothing follows it ("What does THIS mean?", a regression caught
+  on the way). The main verb after a do-operator is BASE, so invariant pasts
+  (put, fit, hit) are retagged.
+- Giving `left` a noun reading made "Left hands moved quickly." a compound;
+  0-modfr now also accepts a noun-tagged opener that has past AND adjective
+  readings. Found by `august_log_resolution_fixes`, which is why it exists.
+
+Open, pre-existing, verified on HEAD in a worktree: "Did he walked?" VALIDATES
+(it rides `inv_cond_had_*`, the "Had he walked" inversion); "Does it take
+long?" (`long` tagged VerbBase), "Did he put it in the box?" and "Did the old
+man hit the ball?" reject. Gotcha: a worktree built into the SAME target dir
+overwrote the uplifted example binaries, and cargo then ran stale HEAD code
+from the working tree — use a separate CARGO_TARGET_DIR for a worktree.
 
 One SCORER fix: "how many" answers are judged on the leading word, like
 yes/no. Lexi's refusal "I can't answer that ONE" was scoring 24 blind passes

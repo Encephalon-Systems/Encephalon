@@ -4,7 +4,7 @@ mod common;
 pub mod bulk_vocab;
 pub mod multi_def_speech;
 mod names;
-mod nouns;
+pub(crate) mod nouns;
 mod verbs;
 pub(crate) use verbs::base_of_irregular;
 pub mod adverbs;
@@ -1413,8 +1413,19 @@ impl Lexicon {
         //    second head. The determiner twins settle the question — "The freed
         //    slaves built the church" has always tagged `freed` Adjective, and
         //    two sentences differing only by an article must not disagree.
+        //    The opener may also arrive NOUN-tagged when it has a noun reading
+        //    as well — `left` (the side) took NounSg in "Left hands moved
+        //    quickly." once that sense existed, and read as a compound head.
+        //    It still qualifies when it ALSO has past and adjective readings:
+        //    that is exactly when the modifier reading is on offer, so a plain
+        //    noun compound is never touched.
+        let opener_is_past_modifier = !tags.is_empty()
+            && (tags[0] == WordType::VerbPast
+            || (tags[0] == WordType::NounSg
+                && self.has_type(&words[0], &WordType::VerbPast)
+                && self.has_type(&words[0], &WordType::Adjective)));
         if words.len() >= 3
-            && tags[0] == WordType::VerbPast
+            && opener_is_past_modifier
             && matches!(tags[1], WordType::NounSg | WordType::NounPl)
             && tags[2..].iter().any(is_finite)
         {
@@ -2658,9 +2669,42 @@ impl Lexicon {
             };
             if let Some(rel) = tags[(op + 1)..].iter().position(opens_subject) {
                 let subj = op + 1 + rel;
+                // A determiner opens the subject, so its head is a NOUN: "Did
+                // the MAN hit the ball?" read `man` as the verb (to man), saw a
+                // main verb after the subject, and so never promoted `hit` —
+                // two errors blocking each other, which is the shape this file
+                // keeps meeting. Retag the head first; the promotion below
+                // then finds no verb after it and does its job.
+                // The operator carries the tense, so its main verb is BASE:
+                // "Did he PUT it…", "Does the dog FIT in the box?" tagged the
+                // invariant past (put/fit/hit/cut spell both alike), and the
+                // past form after a do-operator is an error by construction.
+                if let Some(v) = (subj + 1..words.len()).find(|&i| is_main_verb_tag(&tags[i])) {
+                    if tags[v] == WordType::VerbPast && self.has_type(&words[v], &WordType::VerbBase) {
+                        tags[v] = WordType::VerbBase;
+                    }
+                }
                 let has_main_verb_after = tags[(subj + 1)..].iter().any(|t| is_main_verb_tag(t));
+                // Promote only AFTER the subject. A determiner opens a phrase
+                // whose head is a noun, so skip its adjectives and that head:
+                // starting at subj + 1 promoted the head itself, and "Did the
+                // MAN hit the ball?" read `man` as the verb (to man) and left
+                // `hit` a noun. A pronoun or name IS the subject, so the
+                // search starts right after it — and so does a demonstrative
+                // standing alone: in "What does THIS mean?" the last word is
+                // the verb, and a do-question cannot end on its subject, so a
+                // head is skipped only when something follows it.
+                let after_subject = if tags[subj] == WordType::Determiner {
+                    let mut h = subj + 1;
+                    while h < words.len() && tags[h] == WordType::Adjective {
+                        h += 1;
+                    }
+                    if h + 1 < words.len() { h + 1 } else { subj + 1 }
+                } else {
+                    subj + 1
+                };
                 if !has_main_verb_after {
-                    for i in (subj + 1)..words.len() {
+                    for i in after_subject..words.len() {
                         // An ADJECTIVE-tagged homograph counts as well as a noun
                         // one. `mean` and `kind` are adjective-primary, so
                         // "What does this mean?" — about as ordinary a question

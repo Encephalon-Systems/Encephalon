@@ -24,6 +24,9 @@ fn world_reader() {
         ("deduction_follows_the_kind_chain", deduction_follows_the_kind_chain),
         ("induction_is_hedged_and_needs_a_fellow_member", induction_is_hedged_and_needs_a_fellow_member),
         ("a_negated_kind_is_not_read_as_a_kind", a_negated_kind_is_not_read_as_a_kind),
+        ("orderings_chain_and_earn_their_no", orderings_chain_and_earn_their_no),
+        ("fitting_inside_is_being_smaller", fitting_inside_is_being_smaller),
+        ("the_grid_reading_is_stated_as_an_assumption", the_grid_reading_is_stated_as_an_assumption),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -164,4 +167,59 @@ fn a_negated_kind_is_not_read_as_a_kind(lex: &Lexicon) {
     assert!(a[0].contains("mouse"), "{}", a[0]);
     let (_, a) = ask(lex, "Wolves are afraid of mice. Winona is not a wolf. Jessica is a cat.", &q);
     assert!(!a[0].contains("mouse"), "{}", a[0]);
+}
+
+/// Orderings chain transitively; a No comes only from the REVERSE chain, and
+/// two things nothing relates get "I don't know" — never a guessed No.
+fn orderings_chain_and_earn_their_no(lex: &Lexicon) {
+    let story = "The pink rectangle is to the left of the triangle. The triangle is to the left of the red square. \
+                 The blue sphere is above the yellow square.";
+    let (read, a) = ask(
+        lex,
+        story,
+        &[
+            "Is the pink rectangle to the left of the red square?",
+            "Is the pink rectangle to the right of the red square?",
+            "Is the pink rectangle to the left of the yellow square?",
+        ],
+    );
+    assert!(read_as_passage(&read), "{read}");
+    assert!(a[0].starts_with("yes") && !a[0].contains("assuming"), "{}", a[0]);
+    assert!(a[1].starts_with("no"), "{}", a[1]);
+    assert!(a[2].starts_with("i don't know"), "{}", a[2]);
+}
+
+/// "Fits inside" is the size axis read downwards, so it chains with "bigger
+/// than": the chocolate fits in the box and the suitcase is bigger than the
+/// box, so the chocolate fits in the suitcase — and not the other way round.
+fn fitting_inside_is_being_smaller(lex: &Lexicon) {
+    let story = "The chocolate fits inside the box. The suitcase is bigger than the box.";
+    let (_, a) = ask(
+        lex,
+        story,
+        &["Does the chocolate fit in the suitcase?", "Is the chocolate bigger than the suitcase?", "Does the suitcase fit in the chocolate?"],
+    );
+    assert!(a[0].starts_with("yes"), "{}", a[0]);
+    assert!(a[1].starts_with("no"), "{}", a[1]);
+    assert!(a[2].starts_with("no"), "{}", a[2]);
+}
+
+/// "The red square is below the blue square" read as DIRECTLY below — the
+/// same column — is bAbI's convention and a child's picture, but it is an
+/// assumption, so an answer that rests on it says so. The control: a direct
+/// chain never mentions it.
+fn the_grid_reading_is_stated_as_an_assumption(lex: &Lexicon) {
+    let story = "The red square is below the blue square. The red square is to the left of the pink rectangle.";
+    let (_, a) = ask(
+        lex,
+        story,
+        &[
+            "Is the blue square to the left of the pink rectangle?",
+            "Is the blue square to the left of the red square?",
+            "Is the red square to the left of the pink rectangle?",
+        ],
+    );
+    assert!(a[0].starts_with("yes") && a[0].contains("assuming"), "{}", a[0]);
+    assert!(a[1].starts_with("no") && a[1].contains("same column"), "{}", a[1]);
+    assert!(a[2].starts_with("yes") && !a[2].contains("assuming"), "{}", a[2]);
 }

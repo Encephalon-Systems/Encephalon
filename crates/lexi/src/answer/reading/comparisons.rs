@@ -2,7 +2,7 @@
 //! lesser, even when the original sentence used the inverse adjective.
 use lexicon_logos::rankings::{Ranking, Rankings};
 
-const FORMS: &[[&str; 4]] = &[
+pub(super) const FORMS: &[[&str; 4]] = &[
     ["taller", "shorter", "tallest", "shortest"],
     ["older", "younger", "oldest", "youngest"],
     ["faster", "slower", "fastest", "slowest"],

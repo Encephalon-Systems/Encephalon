@@ -1208,3 +1208,71 @@ fn invariant_nouns_take_their_number_from_the_verb() {
     // sentence must simply survive whichever reading the resolver takes.
     assert!(v.is_valid("I saw the deer run."));
 }
+
+/// Inverted copular yes/no questions with a noun-phrase subject — "Is the dog
+/// big?", "Is the dog in the box?" — had NO pattern (only a pronoun subject
+/// with a bare adjective did), so ordinary questions a child asks rejected.
+/// `patterns/polar_copula.rs` adds them, and slot patterns cannot enforce
+/// agreement, so `check_inverted_copula_agreement` must reject the mismatches:
+/// both halves are pinned here, since the wave without the check would pass
+/// the first half alone. The pronoun mismatches ("Is they big?") leaked long
+/// before the wave, through `q_is_he_adj`.
+#[test]
+fn inverted_copular_questions_validate_and_agree() {
+    let lexicon = build();
+    let v = validator(&lexicon);
+    for s in [
+        "Is the dog big?", "Is the dog very big?", "Is the dog in the box?", "Is he in the box?",
+        "Is the dog a mammal?", "Is the chocolate bigger than the box?", "Are the dogs big?",
+        "Were the boys happy?", "Is John here?", "Are John and Mary here?", "Is John or Mary here?",
+        "Is the car to the left of the house?", "Are the sheep white?", "Am I late?",
+    ] {
+        assert!(v.is_valid(s), "{s:?} should validate");
+    }
+    for s in [
+        "Is the dogs big?", "Are the dog big?", "Is they big?", "Are he big?", "Was they happy?",
+        "Is I late?", "Is John and Mary here?", "Is the cat and the dog big?", "Were the boy happy?",
+    ] {
+        assert!(!v.is_valid(s), "{s:?} should reject");
+    }
+}
+
+/// Words that tagged as verbs where only the noun can stand. `left` had no
+/// noun sense, so "to the left of" put a past-tense verb after `the`;
+/// `sphere` was a noun in the thesaurus that never became TAGGABLE as one,
+/// because the gap filler read only `thesaurus::nouns`; `were` sat in the
+/// regular verb list, which made "Were the boys…" an imperative. The verb
+/// uses of `left` are the control.
+#[test]
+fn left_sphere_and_were_take_their_real_readings() {
+    let lexicon = build();
+    let tag = |s: &str, w: &str| {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        tags[words.iter().position(|x| x == w).unwrap()].clone()
+    };
+    assert_eq!(tag("The car is to the left of the house.", "left"), WordType::NounSg);
+    assert_eq!(tag("The car is on the left.", "left"), WordType::NounSg);
+    assert_eq!(tag("He left the house.", "left"), WordType::VerbPast);
+    assert_eq!(tag("The red sphere is above the blue square.", "sphere"), WordType::NounSg);
+    assert_eq!(tag("Were the boys happy?", "were"), WordType::VerbBe);
+}
+
+/// A do-operator carries the tense, and its subject's head is a noun. Rule 2b
+/// promoted the first verb-capable word after a determiner — the HEAD itself —
+/// so "Did the man hit the ball?" read `man` as the verb and `hit` as a noun;
+/// and the main verb of "Does the dog fit in the box?" kept its invariant-past
+/// reading. Controls: a lone demonstrative subject ("What does this mean?")
+/// still ends in its verb, and a real past after the operator still rejects.
+#[test]
+fn do_support_reads_the_subject_head_as_a_noun_and_the_verb_as_base() {
+    let lexicon = build();
+    let v = validator(&lexicon);
+    let tags_of = |s: &str| resolve_like_validator(&lexicon, s).1;
+    let t = tags_of("Did the man hit the ball?");
+    assert_eq!((t[2].clone(), t[3].clone()), (WordType::NounSg, WordType::VerbPl), "{t:?}");
+    assert_eq!(tags_of("Does the dog fit in the box?")[3], WordType::VerbBase);
+    for s in ["Did the man hit the ball?", "Does the dog fit in the box?", "What does this mean?", "Did the dog bark?"] {
+        assert!(v.is_valid(s), "{s:?} should validate");
+    }
+    assert!(!v.is_valid("Did he went home?"));
+}

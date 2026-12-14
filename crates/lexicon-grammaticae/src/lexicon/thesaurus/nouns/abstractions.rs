@@ -1646,6 +1646,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("reward", noun("a thing given in recognition of service or merit",
             &["prize", "award", "recompense"],
             &["punishment"])),
+        // The SIDE, as in: on the left, to the left of the house. The word
+        // had adjective and adverb senses only, so after a determiner it fell
+        // back to its verb reading (the past of leave) and every sentence of
+        // the form X is to the left of Y rejected.
+        ("left", noun("the side or direction toward the west when facing north", &[], &[])),
         ("right", noun("a moral or legal entitlement",
             &["entitlement", "privilege", "due"],
             &["wrong"])),

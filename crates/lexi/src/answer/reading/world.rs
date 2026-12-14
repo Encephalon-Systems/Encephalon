@@ -33,6 +33,9 @@ use std::collections::BTreeMap;
 
 use lexicon_grammaticae::lexicon::{thesaurus, WordType};
 use lexicon_grammaticae::{get_semantic_field, Lexicon, SemanticField};
+use lexicon_logos::rankings::{Ranking, Rankings};
+
+use super::comparisons::FORMS;
 use lexicon_grammaticae::roles::{Argument, Clause};
 use lexicon_grammaticae::utils::split_sentences;
 use lexicon_grammaticae::Validator;
@@ -133,6 +136,59 @@ pub(in crate::answer) struct World {
     /// Surface form -> key ("wolves" -> "wolf"), so a question can name a
     /// kind in the plural without the answerer needing the lexicon.
     aliases: BTreeMap<String, String>,
+    /// Strict orderings — left/right, above/below, and every comparative pair
+    /// the comparisons reader knows — kept by Logos, which derives transitive
+    /// answers WITH their chain and earns a No only from the reverse chain.
+    orders: Rankings,
+    ordered: bool,
+    /// Grid alignments: a vertical statement ("A is below B") puts A and B in
+    /// the same COLUMN, a horizontal one in the same ROW. Keyed by the axis
+    /// the alignment helps answer: (axis, a, b, sentence).
+    aligned: Vec<(usize, String, String, String)>,
+}
+
+/// An ordering phrase as the passage states it: (phrase, axis, the subject
+/// ranks HIGH). The comparative pairs come from the comparisons reader's
+/// table, so both readers agree on what "taller" means; "fits inside" is the
+/// size axis read downwards, so it combines with "bigger than". Longest
+/// phrases first, so "fits inside" wins over "fits in".
+fn order_phrases() -> Vec<(String, usize, bool)> {
+    let horizontal = FORMS.len();
+    let vertical = horizontal + 1;
+    let size = FORMS.iter().position(|f| f[0] == "bigger").unwrap_or(0);
+    let mut out: Vec<(String, usize, bool)> = vec![
+        ("to the right of".into(), horizontal, true),
+        ("to the left of".into(), horizontal, false),
+        ("above".into(), vertical, true),
+        ("below".into(), vertical, false),
+        ("larger than".into(), size, true),
+    ];
+    for (axis, forms) in FORMS.iter().enumerate() {
+        out.push((format!("{} than", forms[0]), axis, true));
+        out.push((format!("{} than", forms[1]), axis, false));
+    }
+    for fit in ["fits inside", "fits in", "fit inside", "fit in"] {
+        out.push((fit.into(), size, false));
+    }
+    out.sort_by_key(|(p, ..)| std::cmp::Reverse(p.len()));
+    out
+}
+
+/// A plain noun phrase naming one thing: one to four words, letters only,
+/// not a pronoun. Returns it without its article.
+fn entity(phrase: &str) -> Option<&str> {
+    // Case-insensitive: the subject opens the sentence, so its article is
+    // capitalised ("The triangle"), and `bare` alone would keep it.
+    let t = phrase.trim();
+    let p = ["the ", "a ", "an "]
+        .iter()
+        .find(|a| t.len() > a.len() && t[..a.len()].eq_ignore_ascii_case(a))
+        .map_or(t, |a| &t[a.len()..]);
+    let words: Vec<&str> = p.split_whitespace().collect();
+    ((1..=4).contains(&words.len())
+        && words.iter().all(|w| w.chars().all(char::is_alphabetic))
+        && !matches!(p.to_lowercase().as_str(), "it" | "he" | "she" | "they" | "we" | "i" | "you"))
+    .then_some(p)
 }
 
 impl World {
@@ -153,11 +209,14 @@ impl World {
             }
         }
         let understood = world.sentences.len();
-        (understood >= 2 && understood * 2 >= sentences.len() && !world.people.is_empty())
-            .then_some(world)
+        let about_something = !world.people.is_empty() || world.ordered;
+        (understood >= 2 && understood * 2 >= sentences.len() && about_something).then_some(world)
     }
 
     fn read(&mut self, sentence: &str, v: &Validator) -> bool {
+        if self.read_order(sentence) {
+            return true;
+        }
         let d = v.validate(sentence);
         let clauses = d.clauses(v.lexicon);
         let Some(c) = clauses.first() else { return false };
@@ -357,6 +416,161 @@ impl World {
             _ => return false,
         }
         true
+    }
+
+    /// "The triangle is to the left of the red square.", "The chocolate fits
+    /// inside the box." Read from the WORDS against a closed table of
+    /// ordering phrases rather than from the role analysis, because both the
+    /// phrase ("to the left of") and the entities ("the box of chocolates")
+    /// span several words that the clause splits across obliques.
+    fn read_order(&mut self, sentence: &str) -> bool {
+        let text = sentence.trim().trim_end_matches(['.', '!']);
+        let lower = text.to_lowercase();
+        for (phrase, axis, high) in order_phrases() {
+            let copular = format!(" is {phrase} ");
+            let verbal = format!(" {phrase} ");
+            let at = lower
+                .find(&copular)
+                .map(|i| (i, copular.len()))
+                .or_else(|| phrase.starts_with("fit").then(|| lower.find(&verbal).map(|i| (i, verbal.len()))).flatten());
+            let Some((i, len)) = at else { continue };
+            // Same byte offsets in the original: keep the passage's casing.
+            let (Some(a), Some(b)) = (entity(&text[..i]), entity(&text[i + len..])) else {
+                return false;
+            };
+            let (hi, lo) = if high { (a, b) } else { (b, a) };
+            self.orders.record(axis, hi, lo, format!("{text}."));
+            // A spatial statement on one axis aligns the pair on the other.
+            let horizontal = FORMS.len();
+            if axis == horizontal || axis == horizontal + 1 {
+                let other = if axis == horizontal { horizontal + 1 } else { horizontal };
+                self.aligned.push((other, a.to_lowercase(), b.to_lowercase(), format!("{text}.")));
+            }
+            self.ordered = true;
+            return true;
+        }
+        false
+    }
+
+    /// "Is the pink rectangle to the right of the red square?", "Does the box
+    /// fit in the chocolate?", "Is the chocolate bigger than the box?". Yes
+    /// when a chain says so; No ONLY when the reverse chain does (a strict
+    /// order is asymmetric); otherwise the passage does not say, and the
+    /// reply says that rather than guessing a No.
+    fn answer_order(&self, q: &str) -> Option<(String, String)> {
+        if !self.ordered {
+            return None;
+        }
+        let (rest, verbal) = match q.strip_prefix("is ").or_else(|| q.strip_prefix("are ")) {
+            Some(r) => (r, false),
+            None => (q.strip_prefix("does ").or_else(|| q.strip_prefix("do "))?, true),
+        };
+        for (phrase, axis, high) in order_phrases() {
+            if verbal != phrase.starts_with("fit") {
+                continue;
+            }
+            let Some((a, b)) = rest.split_once(&format!(" {phrase} ")) else { continue };
+            let (a, b) = (entity(a)?, entity(b)?);
+            let show = |x: &str| {
+                let name = self.orders.name(x).unwrap_or(x);
+                if name.starts_with(char::is_uppercase) { name.to_string() } else { format!("the {name}") }
+            };
+            let (sa, sb) = (show(a), show(b));
+            let fit = phrase.split_whitespace().last().unwrap_or("in");
+            return Some(match self.orders.rank(axis, false, Some((a, b))) {
+                Ranking::Known { winner, evidence } => {
+                    let yes = winner.eq_ignore_ascii_case(a) == high;
+                    let said = match (yes, verbal) {
+                        (true, false) => format!("Yes, {sa} is {phrase} {sb}."),
+                        (false, false) => format!("No, {sa} is not {phrase} {sb}."),
+                        (true, true) => format!("Yes, {sa} fits {fit} {sb}."),
+                        (false, true) => format!("No, {sa} does not fit {fit} {sb}."),
+                    };
+                    (capital(&said), evidence)
+                }
+                // Same column (or row) under the grid reading: neither is to
+                // the left of the other.
+                Ranking::Unknown if self.aligned_with(axis, a).iter().skip(1).any(|(m, _)| m.eq_ignore_ascii_case(b)) => {
+                    let path = self
+                        .aligned_with(axis, a)
+                        .into_iter()
+                        .find(|(m, _)| m.eq_ignore_ascii_case(b))
+                        .map(|(_, p)| p.join(" "))
+                        .unwrap_or_default();
+                    let line = if axis == FORMS.len() { "column" } else { "row" };
+                    (
+                        capital(&format!("No, {sa} is not {phrase} {sb} — they are in the same {line}, assuming the shapes are lined up in a grid.")),
+                        path,
+                    )
+                }
+                Ranking::Unknown => match self.via_grid(axis, a, b) {
+                    // The grid reading: bAbI's convention, and a child's
+                    // picture of "the red square is below the blue square" —
+                    // but an ASSUMPTION, so the reply says it is one.
+                    Some((a_high, evidence)) => {
+                        let yes = a_high == high;
+                        let said = if yes {
+                            format!("Yes, {sa} is {phrase} {sb}")
+                        } else {
+                            format!("No, {sa} is not {phrase} {sb}")
+                        };
+                        (format!("{} — assuming the shapes are lined up in a grid.", capital(&said)), evidence)
+                    }
+                    None => (
+                        format!("I don't know — nothing in the passage relates {sa} and {sb} that way."),
+                        "No chain of statements connects them on that dimension.".into(),
+                    ),
+                },
+                Ranking::Conflict(proof) => ("The passage contradicts itself about that.".into(), proof),
+            });
+        }
+        None
+    }
+
+    /// Everything aligned with `x` on `axis` (same column for the horizontal
+    /// axis, same row for the vertical), each with the sentences that align
+    /// it. `x` itself is included with no sentences.
+    fn aligned_with(&self, axis: usize, x: &str) -> Vec<(String, Vec<String>)> {
+        let mut out = vec![(x.to_lowercase(), Vec::new())];
+        let mut i = 0;
+        while i < out.len() {
+            let (here, path) = out[i].clone();
+            for (ax, a, b, sentence) in &self.aligned {
+                let next = if *ax != axis { None } else if *a == here { Some(b) } else if *b == here { Some(a) } else { None };
+                if let Some(n) = next {
+                    if !out.iter().any(|(m, _)| m == n) {
+                        let mut p = path.clone();
+                        p.push(sentence.clone());
+                        out.push((n.clone(), p));
+                    }
+                }
+            }
+            i += 1;
+        }
+        out
+    }
+
+    /// Decide `a` against `b` on a spatial axis by standing in for either
+    /// with something in its column (or row): whether `a` ranks HIGH, and the
+    /// evidence, alignments included.
+    fn via_grid(&self, axis: usize, a: &str, b: &str) -> Option<(bool, String)> {
+        let horizontal = FORMS.len();
+        if axis != horizontal && axis != horizontal + 1 {
+            return None;
+        }
+        for (a2, pa) in self.aligned_with(axis, a) {
+            for (b2, pb) in self.aligned_with(axis, b) {
+                if pa.is_empty() && pb.is_empty() || a2 == b2 {
+                    continue;
+                }
+                if let Ranking::Known { winner, evidence } = self.orders.rank(axis, false, Some((&a2, &b2))) {
+                    let mut all: Vec<String> = pa.iter().chain(&pb).cloned().collect();
+                    all.push(evidence);
+                    return Some((winner.eq_ignore_ascii_case(&a2), all.join(" ")));
+                }
+            }
+        }
+        None
     }
 
     /// The singular key of a kind noun, remembering the surface form.
@@ -581,6 +795,9 @@ impl World {
             eprintln!("WORLD Q {q:?}\n  people {:?}\n  things {:?}\n  holder {:?}", self.people, self.things, self.holder);
         }
 
+        if let Some(found) = self.answer_order(q) {
+            return Some(found);
+        }
         // "what color is Brian" — the noun names a semantic field.
         if let Some((field_word, who)) = q.strip_prefix("what ").and_then(|r| r.split_once(" is ")) {
             if let Some(field) = field_named(field_word) {

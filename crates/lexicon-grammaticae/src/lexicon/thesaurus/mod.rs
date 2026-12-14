@@ -27,6 +27,18 @@ pub(crate) use nouns::{NounCategory, categorized_nouns};
 // Re-exported so the POS noun loader can fill tagging gaps from the dictionary
 // rather than a parallel hand-maintained word list.
 pub(crate) use nouns::headwords as noun_headwords;
+
+/// Noun headwords authored in `concrete.rs` rather than `nouns/`. The gap
+/// filler that makes every thesaurus noun TAGGABLE as a noun read only
+/// `nouns::headwords`, so a noun defined here alone — "sphere" — kept just its
+/// verb reading and "the red sphere" lost its head.
+pub(crate) fn concrete_noun_headwords() -> Vec<&'static str> {
+    concrete::entries()
+        .into_iter()
+        .filter(|(_, sense)| sense.part_of_speech == WordType::NounSg)
+        .map(|(word, _)| word)
+        .collect()
+}
 pub(crate) use nouns::definitions as noun_definitions;
 
 use std::collections::HashMap;

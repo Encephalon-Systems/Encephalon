@@ -992,7 +992,7 @@ fn load_w_verbs(lexicon: &mut Lexicon) {
         "watch", "water", "waterproof", "watershed", "watermark", "waver", "wax", "way", "waylay",
         "weaken", "weal", "wean", "weaponize", "weary", "weasel", "weather", "weave",
         "web", "wed", "wedge", "wee", "weed", "weep", "weigh", "weight", "welcome",
-        "weld", "welfare", "well", "welt", "wen", "wend", "were", "wet",
+        "weld", "welfare", "well", "welt", "wen", "wend", "wet",
         "whack", "whale", "wham", "whap", "wheedle", "wheel", "wheeze",
         "whelp", "whet", "whey", "whiff", "while", "whimper", "whine", "whinny", "whip",
         "whippet", "whirl", "whisk", "whisper", "whistle", "whiten", "whittle", "whiz",
