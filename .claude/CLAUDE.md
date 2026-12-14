@@ -570,12 +570,22 @@ the reader cannot check.
 actually asked, and `lookup` merges senses, so "fast" also drags in the fasting
 verb. Capped at `MAX_SYNONYMS`.
 
-Battery currently 8/9. The miss is "what does a lion eat": the thesaurus has no
-edge from `eat` to `diet`, so `diet_type`/`diet_item` are unreachable. That is a
-KNOWLEDGE-GRAPH gap, not a bridge bug — and matching on the definition text
-("the food and drink habitually consumed") was rejected as the fix, because a
-definition-text matcher fires on common words and buys back exactly the wrong
-facts the substring band was removed for.
+Battery 9/9. The last miss was "what does a lion eat": nothing led from `eat`
+to `diet`, so `diet_type`/`diet_item` were unreachable. Fixed in the engine's
+thesaurus with `thesaurus::noun_forms` — a ONE-WAY verb -> noun edge (`eat` ->
+diet, `weigh` -> weight, mass), tried BEFORE synonyms by `synonyms_for`. It is
+deliberately not a synonym: `lookup`'s synonym lists are what Lexi reports as
+synonyms, and "diet" does not mean "eat" (same reason hypernyms stay out of
+`syn()`). Only list nouns that answer the verb's question — `eat` does not
+list `food`, which reaches `daily_food_kg`, a quantity. Matching on definition
+text was rejected as the fix: it fires on common words and buys back exactly
+the wrong facts the substring band was removed for.
+
+**A relation answer reports EVERY value.** `diet_item(lion, _)` holds six
+times and `habitat_type(ball_python, _)` three; the bridge used to report the
+first solution, which tells the model a lion eats only zebra. Values are now
+deduplicated and joined in solution order. Pinned, with both changes
+verified load-bearing by stubbing, in `crates/lexi_test/tests/knowledge_answers.rs`.
 
 Gotcha: `KnowledgeBase` is `!Send`/`!Sync` (Scryer's `Machine` holds thread-
 unsafe state) — one owning thread or a channel, never `Arc<Mutex<_>>`. And
@@ -667,10 +677,10 @@ direct pass finds nothing — with `long_bone` out of the way "long" rephrases t
 "lengthy" and reaches `length_cm`. The thesaurus route already worked and was
 simply never reached.
 
-Battery 13/14. The miss is "How much does a heart weigh?", and its paired
-control is what makes the diagnosis honest: "What is the weight of a heart?"
-answers `mass_g = 300`, because `weight` has `mass` in its synonym set and
-`weigh` does not. Same knowledge-graph gap as `eat`→`diet`, not a bridge bug.
+Battery 14/14. The last miss was "How much does a heart weigh?"; its paired
+control "What is the weight of a heart?" answered `mass_g = 300` because
+`weight` has `mass` in its synonym set and `weigh` did not. Closed by the same
+`noun_forms` edge as `eat` -> `diet` above, not by a bridge change.
 
 ### A knowledge pack contains more than knowledge
 

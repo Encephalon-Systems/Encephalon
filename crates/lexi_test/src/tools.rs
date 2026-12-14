@@ -487,18 +487,22 @@ fn normalize(s: &str) -> String {
 /// Deliberately the engine's own lexicon rather than a table of zoology words
 /// compiled into Rust: the pack can gain a domain without this file changing.
 /// Multi-word relations are left alone — their words are already specific.
+///
+/// A verb's NOUN FORMS come first ("weigh" -> weight, mass; "eat" -> diet):
+/// predicates are named by nouns, and the noun a verb is asked about is
+/// stronger evidence than a synonym, which `lookup` merges across senses.
 fn synonyms_for(relation_words: &[String]) -> Vec<String> {
+    use lexicon_grammaticae::lexicon::thesaurus;
     let [word] = relation_words else {
         return Vec::new();
     };
-    let Some(entry) = lexicon_grammaticae::lexicon::thesaurus::lookup(word) else {
-        return Vec::new();
-    };
+    let noun_forms = thesaurus::noun_forms(word);
+    let entry = thesaurus::lookup(word);
+    let synonyms = entry.iter().flat_map(|e| e.senses.iter()).flat_map(|s| s.synonyms.iter());
     let mut seen = std::collections::HashSet::new();
-    let mut out: Vec<String> = entry
-        .senses
+    let mut out: Vec<String> = noun_forms
         .iter()
-        .flat_map(|s| s.synonyms.iter())
+        .chain(synonyms)
         // A synonym with a space cannot name a predicate part.
         .filter(|s| !s.contains(char::is_whitespace))
         .map(|s| s.to_lowercase())
@@ -563,8 +567,21 @@ fn answer_from_predicates(
         {
             if predicate.arity == 2 {
                 if let Ok(bindings) = kb.query_all(&format!("{}({}, V).", predicate.name, atom)) {
-                    if let Some(binding) = bindings.first().and_then(|b| b.get("V")) {
-                        let value = lexicon_enkyklios::term_to_display(binding);
+                    // EVERY value, not the first: `diet_item(lion, _)` holds six
+                    // times, and reporting zebra alone tells the model a lion
+                    // eats only zebra — the same false implication that keeps
+                    // multi-valued predicates out of `describe_subject`. Here
+                    // the question named the relation, so the whole set is
+                    // the answer. Deduplicated, solution order preserved.
+                    let mut seen = std::collections::HashSet::new();
+                    let values: Vec<String> = bindings
+                        .iter()
+                        .filter_map(|b| b.get("V"))
+                        .map(lexicon_enkyklios::term_to_display)
+                        .filter(|v| seen.insert(v.clone()))
+                        .collect();
+                    if !values.is_empty() {
+                        let value = values.join(", ");
                         return Some(Consulted {
                             kind: Kind::LookedUp,
                             source: Source::Knowledge,

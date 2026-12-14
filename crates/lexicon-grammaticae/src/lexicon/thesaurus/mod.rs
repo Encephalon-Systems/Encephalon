@@ -224,6 +224,36 @@ pub fn lookup(word: &str) -> Option<LexicalEntry> {
     if entry.is_empty() { None } else { Some(entry) }
 }
 
+/// Verb -> the nouns that NAME what the verb is about: its measure (`weigh` is
+/// asked about as a weight or mass) or its habitual object (what an animal
+/// eats is its diet).
+///
+/// Deliberately NOT synonyms. A noun cannot stand in for a verb, and `lookup`'s
+/// synonym lists are what Lexi reports when asked for a synonym — so putting
+/// `diet` there would teach it that "diet" means "eat". The same reasoning
+/// keeps hypernyms out of `syn()` in the WordNet tables. This is a separate,
+/// one-way edge, for callers that need to rephrase a VERB as the NOUN a
+/// property or predicate would be named by.
+///
+/// Each list is ordered by preference and must name only nouns that answer the
+/// question the verb asks. `eat` lists `diet` and not `food`: "how much food"
+/// is a quantity, which is a different question from "what does it eat".
+const NOUN_FORMS: &[(&str, &[&str])] = &[
+    ("eat", &["diet"]),
+    ("weigh", &["weight", "mass"]),
+];
+
+/// The nouns that name what `verb` is about (see `NOUN_FORMS`), most preferred
+/// first. Empty when none are recorded.
+pub fn noun_forms(verb: &str) -> Vec<String> {
+    let key = verb.to_lowercase();
+    NOUN_FORMS
+        .iter()
+        .find(|(v, _)| *v == key)
+        .map(|(_, nouns)| nouns.iter().map(|n| n.to_string()).collect())
+        .unwrap_or_default()
+}
+
 /// Synonyms for a word, flattened across senses. Empty when unknown.
 pub fn synonyms(word: &str) -> Vec<String> {
     lookup(word).map(|e| e.synonyms()).unwrap_or_default()
@@ -393,6 +423,17 @@ mod tests {
         assert!(entry.synonyms().iter().any(|s| s == "joyful"));
         assert!(entry.antonyms().iter().any(|s| s == "sad"));
         assert!(!entry.definitions().is_empty());
+    }
+
+    /// A noun form is a separate one-way edge, never a synonym: Lexi answers
+    /// "a synonym for eat?" from `synonyms`, and "diet" is not one.
+    #[test]
+    fn noun_forms_are_not_synonyms() {
+        assert_eq!(noun_forms("eat"), vec!["diet"]);
+        assert_eq!(noun_forms("Weigh"), vec!["weight", "mass"]);
+        assert!(noun_forms("diet").is_empty(), "the edge is one-way");
+        assert!(!synonyms("eat").iter().any(|s| s == "diet"));
+        assert!(!synonyms("weigh").iter().any(|s| s == "mass"));
     }
 
     #[test]
