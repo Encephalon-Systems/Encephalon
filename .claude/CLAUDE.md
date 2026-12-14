@@ -531,7 +531,10 @@ statement. After the tolerant reader below: **652/1050 (62.1%)**, bAbI tasks
 **751/1050 (71.5%)**, 15/30 skills solved; task 15 at 100%, task 16 at 98%.
 After orderings (below): on the FULL 1000-per-task split (`make grade5
 PER_TASK=1000`, ~70 s) **16977/20050 (84.7%)**, 17/20 bAbI tasks at >=95%.
-Still 0: tasks 4, 19 (compass map), 20 (motives) and every authored skill.
+After the compass map (below): **18977/20050 (94.6%)**, 19/20 bAbI tasks at
+>=95% — every task but 20 (motives); tasks 4 and 19 at 100%. Every authored
+skill is still at 0, and those are the next frontier: they are prose, not
+templates, and nothing in the world reader is built for prose.
 Task 5's two misses at full scale are dataset ambiguity — Bill gave Mary the
 football AND then the apple; Lexi names the latest, bAbI's gold the earlier.
 `examples/probe_world.rs` asks one question of one passage; with
@@ -650,6 +653,26 @@ long?" (`long` tagged VerbBase), "Did he put it in the box?" and "Did the old
 man hit the ball?" reject. Gotcha: a worktree built into the SAME target dir
 overwrote the uplifted example binaries, and cargo then ran stale HEAD code
 from the working tree — use a separate CARGO_TARGET_DIR for a worktree.
+
+**The compass map (tasks 4/19) is ADJACENCY, not an ordering**, and is kept
+apart from `orders` for that reason: "the hallway is west of the bedroom; the
+bedroom is west of the kitchen" makes the BEDROOM what is west of the
+kitchen, where a transitive order would also say hallway. Each edge is
+walkable both ways; a route is a breadth-first SHORTEST path, replied in
+walking order ("Go north, then east."). The scorer compares answer words as a
+SET, so "east north" would pass for "north east" — `routes_are_walked_in_order`
+is what holds the order. A polar "Is A north of B?" is Yes on the stated edge,
+No when B's north side holds something else (one neighbour per side), and
+otherwise "I don't know".
+
+Engine, for the same questions: `0-compass` reads north/south/east/west before
+"of" as the predicate adjective unless a determiner precedes it ("the north of
+England"); `patterns/compass_questions.rs` adds the wh-subject, stranded-
+preposition and two-PP how-question frames; `wh_be_np` closed "Where are the
+dogs?" (only the singular wh-be-NP shapes existed). The fronted-operator
+agreement check now reads an operator AFTER a wh-word and do/does as well —
+the new frames let "How does you go…" and "What are the bathroom east of?"
+through until it did.
 
 One SCORER fix: "how many" answers are judged on the leading word, like
 yes/no. Lexi's refusal "I can't answer that ONE" was scoring 24 blind passes

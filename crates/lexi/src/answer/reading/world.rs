@@ -145,6 +145,17 @@ pub(in crate::answer) struct World {
     /// the same COLUMN, a horizontal one in the same ROW. Keyed by the axis
     /// the alignment helps answer: (axis, a, b, sentence).
     aligned: Vec<(usize, String, String, String)>,
+    /// A compass MAP: (a, direction, b, sentence) for "a is <direction> of b".
+    /// Adjacency, not an ordering — "the hallway is west of the bedroom" and
+    /// "the bedroom is west of the kitchen" do NOT make the hallway the thing
+    /// west of the kitchen — so it is kept apart from `orders`.
+    map: Vec<(String, &'static str, String, String)>,
+}
+
+const COMPASS: [(&str, &str); 4] = [("north", "south"), ("south", "north"), ("east", "west"), ("west", "east")];
+
+fn opposite(direction: &str) -> Option<&'static str> {
+    COMPASS.iter().find(|(d, _)| *d == direction).map(|(_, o)| *o)
 }
 
 /// An ordering phrase as the passage states it: (phrase, axis, the subject
@@ -209,12 +220,12 @@ impl World {
             }
         }
         let understood = world.sentences.len();
-        let about_something = !world.people.is_empty() || world.ordered;
+        let about_something = !world.people.is_empty() || world.ordered || !world.map.is_empty();
         (understood >= 2 && understood * 2 >= sentences.len() && about_something).then_some(world)
     }
 
     fn read(&mut self, sentence: &str, v: &Validator) -> bool {
-        if self.read_order(sentence) {
+        if self.read_order(sentence) || self.read_map(sentence) {
             return true;
         }
         let d = v.validate(sentence);
@@ -450,6 +461,116 @@ impl World {
             return true;
         }
         false
+    }
+
+    /// "The hallway is east of the bathroom." — one map edge.
+    fn read_map(&mut self, sentence: &str) -> bool {
+        let text = sentence.trim().trim_end_matches(['.', '!']);
+        let lower = text.to_lowercase();
+        for (direction, _) in COMPASS {
+            let Some(i) = lower.find(&format!(" is {direction} of ")) else { continue };
+            let len = direction.len() + 8;
+            let (Some(a), Some(b)) = (entity(&text[..i]), entity(&text[i + len..])) else {
+                return false;
+            };
+            self.map.push((a.to_lowercase(), direction, b.to_lowercase(), format!("{text}.")));
+            return true;
+        }
+        false
+    }
+
+    /// Every step out of `place`: (direction you walk, where you arrive,
+    /// the sentence that says so). "A is east of B" lets you walk east from B
+    /// to A, and west from A to B.
+    fn exits(&self, place: &str) -> Vec<(&'static str, String, String)> {
+        let mut out = Vec::new();
+        for (a, direction, b, sentence) in &self.map {
+            if b == place {
+                out.push((*direction, a.clone(), sentence.clone()));
+            }
+            if a == place {
+                if let Some(back) = opposite(direction) {
+                    out.push((back, b.clone(), sentence.clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Task 4: "What is west of the kitchen?" / "What is the bathroom east
+    /// of?" — one hop. Task 19: "How do you go from the bathroom to the
+    /// hallway?" — the SHORTEST route, its directions in walking order.
+    /// And "Is the kitchen north of the garden?", which only a stated edge can
+    /// answer: the map is adjacency, so no chain makes it true or false.
+    fn answer_map(&self, q: &str) -> Option<(String, String)> {
+        if self.map.is_empty() {
+            return None;
+        }
+        let place = |p: &str| entity(p).map(str::to_lowercase);
+        let named = |p: &str| format!("The {p}.");
+        if let Some(rest) = q.strip_prefix("how do you go from ").or_else(|| q.strip_prefix("how do you get from ")) {
+            let (from, to) = rest.split_once(" to ")?;
+            let (from, to) = (place(from)?, place(to)?);
+            let mut seen = vec![from.clone()];
+            let mut queue = std::collections::VecDeque::from([(from, Vec::<(&str, String)>::new())]);
+            while let Some((here, route)) = queue.pop_front() {
+                if here == to {
+                    if route.is_empty() {
+                        return Some(("You are already there.".into(), String::new()));
+                    }
+                    let steps: Vec<&str> = route.iter().map(|(d, _)| *d).collect();
+                    let evidence: Vec<String> = route.iter().map(|(_, s)| s.clone()).collect();
+                    return Some((format!("Go {}.", steps.join(", then ")), evidence.join(" ")));
+                }
+                for (direction, next, sentence) in self.exits(&here) {
+                    if !seen.contains(&next) {
+                        seen.push(next.clone());
+                        let mut r = route.clone();
+                        r.push((direction, sentence));
+                        queue.push_back((next, r));
+                    }
+                }
+            }
+            return Some(("I don't know a way there from the passage.".into(), String::new()));
+        }
+        if let Some(rest) = q.strip_prefix("is ") {
+            for (direction, _) in COMPASS {
+                let Some((a, b)) = rest.split_once(&format!(" {direction} of ")) else { continue };
+                let (a, b) = (place(a)?, place(b)?);
+                // Walking `direction` from b reaches a: yes. Walking it from b
+                // reaches somewhere ELSE, or a lies the other way: no — a map
+                // cell has one neighbour per side. Nothing stated: unknown.
+                let exits = self.exits(&b);
+                let reply = match exits.iter().find(|(d, ..)| *d == direction) {
+                    Some((_, n, s)) if *n == a => (format!("Yes, the {a} is {direction} of the {b}."), s.clone()),
+                    Some((_, n, s)) => (format!("No, the {n} is {direction} of the {b}."), s.clone()),
+                    None => match exits.iter().find(|(_, n, _)| *n == a) {
+                        Some((d, _, s)) => (format!("No, the {a} is {d} of the {b}."), s.clone()),
+                        None => ("I don't know — the passage doesn't place them side by side.".into(), String::new()),
+                    },
+                };
+                return Some(reply);
+            }
+            return None;
+        }
+        let rest = q.strip_prefix("what is ")?;
+        for (direction, _) in COMPASS {
+            // "what is west of the kitchen": the place whose WEST neighbour…
+            if let Some(b) = rest.strip_prefix(&format!("{direction} of ")) {
+                let b = place(b)?;
+                let (_, found, s) = self.exits(&b).into_iter().find(|(d, ..)| *d == direction)?;
+                return Some((named(&found), s));
+            }
+            // "what is the bathroom east of": the place it is east OF, i.e.
+            // walking the opposite way from it.
+            if let Some(a) = rest.strip_suffix(&format!(" {direction} of")) {
+                let a = place(a)?;
+                let opp = opposite(direction)?;
+                let (_, found, s) = self.exits(&a).into_iter().find(|(d, ..)| *d == opp)?;
+                return Some((named(&found), s));
+            }
+        }
+        None
     }
 
     /// "Is the pink rectangle to the right of the red square?", "Does the box
@@ -795,7 +916,7 @@ impl World {
             eprintln!("WORLD Q {q:?}\n  people {:?}\n  things {:?}\n  holder {:?}", self.people, self.things, self.holder);
         }
 
-        if let Some(found) = self.answer_order(q) {
+        if let Some(found) = self.answer_order(q).or_else(|| self.answer_map(q)) {
             return Some(found);
         }
         // "what color is Brian" — the noun names a semantic field.

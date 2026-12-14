@@ -1530,6 +1530,22 @@ impl Lexicon {
             }
         }
 
+        // 0-compass. A compass word directly before "of" names a RELATION —
+        //    "the kitchen is NORTH of the garden" — and reads as the predicate
+        //    adjective it already is after a copula. After a noun ("Is the
+        //    kitchen north of the garden?") it took its noun reading and read
+        //    as a compound head, so the question had no complement. With a
+        //    determiner before it, it IS the noun ("the north of England").
+        for i in 0..words.len().saturating_sub(1) {
+            if matches!(words[i].as_str(), "north" | "south" | "east" | "west")
+                && words[i + 1] == "of"
+                && (i == 0 || tags[i - 1] != WordType::Determiner)
+                && self.has_type(&words[i], &WordType::Adjective)
+            {
+                tags[i] = WordType::Adjective;
+            }
+        }
+
         // 0-pn2b'. The same nouns with NO number-marking determiner: the verb
         //    they agree with is then the only number signal, so a plural verb
         //    straight after one makes it plural. "Sheep are afraid of mice.",

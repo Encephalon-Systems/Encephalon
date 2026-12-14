@@ -27,6 +27,8 @@ fn world_reader() {
         ("orderings_chain_and_earn_their_no", orderings_chain_and_earn_their_no),
         ("fitting_inside_is_being_smaller", fitting_inside_is_being_smaller),
         ("the_grid_reading_is_stated_as_an_assumption", the_grid_reading_is_stated_as_an_assumption),
+        ("a_map_is_adjacency_not_an_ordering", a_map_is_adjacency_not_an_ordering),
+        ("routes_are_walked_in_order", routes_are_walked_in_order),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -222,4 +224,41 @@ fn the_grid_reading_is_stated_as_an_assumption(lex: &Lexicon) {
     assert!(a[0].starts_with("yes") && a[0].contains("assuming"), "{}", a[0]);
     assert!(a[1].starts_with("no") && a[1].contains("same column"), "{}", a[1]);
     assert!(a[2].starts_with("yes") && !a[2].contains("assuming"), "{}", a[2]);
+}
+
+/// "West of" on a map is the NEIGHBOUR, not anything further along: the
+/// hallway is west of the bedroom, which is west of the kitchen, so what is
+/// west of the kitchen is the bedroom. An ordering would answer hallway too;
+/// that is why the map is not kept in `orders`. Both question directions,
+/// and a polar No that a stated edge earns (a cell has one neighbour per
+/// side), against a side of the kitchen the passage never mentions.
+fn a_map_is_adjacency_not_an_ordering(lex: &Lexicon) {
+    let story = "The bedroom is west of the kitchen. The hallway is west of the bedroom. The garden is north of the office.";
+    let (read, a) = ask(
+        lex,
+        story,
+        &[
+            "What is west of the kitchen?",
+            "What is the bedroom west of?",
+            "Is the hallway west of the kitchen?",
+            "Is the bedroom west of the kitchen?",
+            "Is the garden north of the kitchen?",
+        ],
+    );
+    assert!(read_as_passage(&read), "{read}");
+    assert!(a[0].contains("bedroom") && !a[0].contains("hallway"), "{}", a[0]);
+    assert!(a[1].contains("kitchen"), "{}", a[1]);
+    assert!(a[2].starts_with("no") && a[2].contains("bedroom"), "{}", a[2]);
+    assert!(a[3].starts_with("yes"), "{}", a[3]);
+    assert!(a[4].starts_with("i don't know"), "{}", a[4]);
+}
+
+/// A route is the shortest one, its steps in WALKING order — north then
+/// east is not east then north. The scorer only sees the set of words, so
+/// this is the test that holds the order.
+fn routes_are_walked_in_order(lex: &Lexicon) {
+    let story = "The garden is north of the bathroom. The hallway is east of the garden. The office is south of the hallway.";
+    let (_, a) = ask(lex, story, &["How do you go from the bathroom to the hallway?", "How do you go from the office to the garden?"]);
+    assert_eq!(a[0], "go north, then east.");
+    assert_eq!(a[1], "go north, then west.");
 }

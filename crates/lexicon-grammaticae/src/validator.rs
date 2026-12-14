@@ -3161,38 +3161,49 @@ impl<'a> Validator<'a> {
     /// staff?"), and the subjunctive "were" is left alone throughout.
     ///
     /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
-    /// Agreement between a FRONTED be-form and the subject after it: "Is the
-    /// dogs big?", "Are the dog big?", "Is they big?". Same `!is_question`
-    /// gap as the wh case, and slot patterns cannot say "these two must
-    /// agree" — the pronoun cases leaked through `q_is_he_adj` for as long as
-    /// it existed, and the noun-phrase cases arrived with
-    /// `patterns/polar_copula.rs`, whose negative probe caught them.
+    /// Agreement between a FRONTED operator and the subject after it: "Is the
+    /// dogs big?", "Are the dog big?", "Is they big?", "How does you go…",
+    /// "What are the bathroom east of?". Same `!is_question` gap as the wh
+    /// case, and slot patterns cannot say "these two must agree" — the
+    /// pronoun cases leaked through `q_is_he_adj` for as long as it existed,
+    /// and the noun-phrase cases arrived with `patterns/polar_copula.rs` and
+    /// `patterns/compass_questions.rs`, whose negative probes caught them.
     ///
-    /// The subject is the be-form's right neighbour: a subject pronoun, or the
-    /// LAST noun of the first noun run after any determiners, adjectives and
-    /// numerals. Silent wherever number cannot be read, because a false reject
-    /// of "Are the sheep white?" would be worse than the leak:
-    /// invariant nouns (sheep, fish), an "or" coordination ("Is John or Mary
-    /// here?"), and a possessive ("Is the dogs' food good?"). An "and"
-    /// coordination is plural ("Are John and Mary here?", not "Is").
+    /// The operator opens the sentence or follows one wh-word; it is a
+    /// be-form or do/does ("did" carries no agreement). The subject is its
+    /// right neighbour: a subject pronoun, or the LAST noun of the first noun
+    /// run after any determiners, adjectives and numerals. Silent wherever
+    /// number cannot be read, because a false reject of "Are the sheep
+    /// white?" would be worse than the leak: invariant nouns (sheep, fish),
+    /// an "or" coordination ("Is John or Mary here?"), and a possessive ("Is
+    /// the dogs' food good?"). An "and" coordination is plural ("Are John and
+    /// Mary here?", not "Is"). A wh-SUBJECT question ("What is west of the
+    /// kitchen?") has no noun run after the operator, so it is never judged.
     fn check_inverted_copula_agreement(
         words: &[String],
         tags: &[WordType],
     ) -> Option<(String, Option<String>)> {
         use WordType::*;
-        if words.len() < 3 || tags[0] != VerbBe {
+        let op = usize::from(tags.first() == Some(&QuestionWord));
+        if words.len() < op + 3 {
             return None;
         }
-        let be = words[0].to_lowercase();
-        let plural = match tags[1] {
-            PronounSubj | PronounSg3 => match words[1].to_lowercase().as_str() {
-                "i" => return (be != "am" && be != "was").then(|| Self::be_fix(words, &be, "i", "am")),
-                "he" | "she" | "it" => false,
-                "we" | "they" | "you" => true,
+        let verb = words[op].to_lowercase();
+        let is_do = matches!(verb.as_str(), "do" | "does");
+        if tags[op] != VerbBe && !is_do {
+            return None;
+        }
+        let s = op + 1;
+        // (plural, first person singular)
+        let (plural, first) = match tags[s] {
+            PronounSubj | PronounSg3 => match words[s].to_lowercase().as_str() {
+                "i" => (false, true),
+                "he" | "she" | "it" => (false, false),
+                "we" | "they" | "you" => (true, false),
                 _ => return None,
             },
             _ => {
-                let mut i = 1;
+                let mut i = s;
                 while i < words.len() && matches!(tags[i], Determiner | Adjective | Number | Ordinal) {
                     i += 1;
                 }
@@ -3207,30 +3218,35 @@ impl<'a> Validator<'a> {
                 let next = words.get(i).map(|w| w.to_lowercase());
                 if next.as_deref() == Some("and") {
                     // "John AND Mary" is plural whatever its conjuncts are.
-                    true
+                    (true, false)
                 } else if crate::lexicon::nouns::is_invariant_noun(head)
                     || matches!(next.as_deref(), Some("or" | "nor"))
                     || tags.get(i) == Some(&Apostrophe)
                 {
                     return None;
                 } else {
-                    tags[i - 1] == NounPl
+                    (tags[i - 1] == NounPl, false)
                 }
             }
         };
-        let subject = words[1].to_lowercase();
-        match (plural, be.as_str()) {
-            (true, "is" | "am") => Some(Self::be_fix(words, &be, &subject, "are")),
-            (true, "was") => Some(Self::be_fix(words, &be, &subject, "were")),
-            (false, "are" | "am") => Some(Self::be_fix(words, &be, &subject, "is")),
-            (false, "were") => Some(Self::be_fix(words, &be, &subject, "was")),
-            _ => None,
-        }
+        let subject = words[s].to_lowercase();
+        let corrected = match (is_do, plural, first, verb.as_str()) {
+            (true, false, false, "do") => "does",
+            (true, true, _, "does") | (true, _, true, "does") => "do",
+            (false, _, true, "is" | "are") => "am",
+            (false, _, true, "were") => "was",
+            (false, true, _, "is" | "am") => "are",
+            (false, true, _, "was") => "were",
+            (false, false, false, "are" | "am") => "is",
+            (false, false, false, "were") => "was",
+            _ => return None,
+        };
+        Some(Self::be_fix(words, op, &verb, &subject, corrected))
     }
 
-    fn be_fix(words: &[String], be: &str, subject: &str, corrected: &str) -> (String, Option<String>) {
+    fn be_fix(words: &[String], at: usize, be: &str, subject: &str, corrected: &str) -> (String, Option<String>) {
         let mut fixed = words.to_vec();
-        fixed[0] = corrected.to_string();
+        fixed[at] = corrected.to_string();
         (
             format!("subject '{subject}' disagrees with '{be}' — use '{corrected}'"),
             Some(Self::recapitalize(&fixed)),

@@ -50,4 +50,14 @@ pub fn load(lexicon: &mut Lexicon) {
             n += 1;
         }
     }
+    // The wh-fronted twin with nothing after the subject: "Where are the
+    // dogs?", "What are your names?". Only the SINGULAR determiner shapes
+    // existed, so every plural one rejected while "Where was the dog?"
+    // passed. Agreement is `check_inverted_copula_agreement`'s, which reads
+    // the operator after a wh-word.
+    lexicon.add_pattern_with_purpose(
+        "wh_be_np",
+        vec![r(QuestionWord), r(VerbBe), np()],
+        PatternPurpose::Question,
+    );
 }

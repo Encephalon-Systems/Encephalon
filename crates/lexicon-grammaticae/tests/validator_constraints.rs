@@ -1276,3 +1276,36 @@ fn do_support_reads_the_subject_head_as_a_noun_and_the_verb_as_base() {
     }
     assert!(!v.is_valid("Did he went home?"));
 }
+
+/// Map questions (bAbI 4 and 19, and ordinary English): a wh-subject copular
+/// question with an adjective + PP, a stranded preposition, and a how-question
+/// with two PPs all rejected; and a compass word after a noun ("Is the kitchen
+/// NORTH of the garden?") took its noun reading. The fronted-operator
+/// agreement check now also reads an operator AFTER a wh-word and do/does,
+/// so the mismatches below reject — each of them validated the moment the
+/// patterns went in. The determiner twin keeps the noun ("The north of
+/// England is cold.").
+#[test]
+fn compass_questions_validate_and_their_operators_agree() {
+    let lexicon = build();
+    let v = validator(&lexicon);
+    for s in [
+        "What is west of the kitchen?", "What is the bathroom east of?",
+        "How do you go from the bathroom to the hallway?", "How does she go from the bathroom to the hallway?",
+        "Is the kitchen north of the garden?", "The north of England is cold.", "He lives north of the river.",
+        "Where are the dogs?", "Where were the dogs?", "What are your names?", "Where was the dog?",
+    ] {
+        assert!(v.is_valid(s), "{s:?} should validate");
+    }
+    for s in [
+        "How does you go from the bathroom to the hallway?", "How do she go from the bathroom to the hallway?",
+        "What are the bathroom east of?", "What is the bathrooms east of?", "Why does they cry?",
+        "What does I need?", "Where is the dogs?", "Where are the dog?", "Who is they?",
+    ] {
+        assert!(!v.is_valid(s), "{s:?} should reject");
+    }
+    let (words, tags) = resolve_like_validator(&lexicon, "Is the kitchen north of the garden?");
+    assert_eq!(tags[words.iter().position(|w| w == "north").unwrap()], WordType::Adjective);
+    let (words, tags) = resolve_like_validator(&lexicon, "The north of England is cold.");
+    assert_eq!(tags[words.iter().position(|w| w == "north").unwrap()], WordType::NounSg);
+}
