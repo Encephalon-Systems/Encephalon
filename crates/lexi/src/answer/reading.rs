@@ -29,11 +29,15 @@ use super::{Validator, events::Events};
 #[derive(Clone, Debug)]
 pub(super) struct Passage {
     reader: Option<Reader>,
+    movements: Option<Events>,
     world: Option<world::World>,
     prose: Option<prose::Prose>,
     logic: Option<logic::Logic>,
     quantities: Option<quantities::Quantities>,
 }
+
+mod continuity;
+pub(super) use continuity::{premises, grouped_count};
 
 /// Answer a question about text no reader claimed as a passage — the last
 /// statement turn — with the prose reader alone.
@@ -70,12 +74,13 @@ impl Passage {
         // they keep their old 4 KiB cap; only the tolerant reader, which reads
         // one sentence at a time, takes a longer story.
         let reader = if raw.len() > 4096 { None } else { Reader::parse(raw, v) };
+        let movements = Events::movements(raw);
         let world = world::World::parse(raw, v);
         let logic = logic::Logic::parse(raw, v);
         // A set of premises can be a passage even without movement or events.
-        (reader.is_some() || world.is_some() || logic.as_ref().is_some_and(logic::Logic::is_passage))
+        (movements.is_some() || reader.is_some() || world.is_some() || logic.as_ref().is_some_and(logic::Logic::is_passage))
             .then(|| Self {
-                reader, world, logic,
+                reader, movements, world, logic,
                 prose: prose::Prose::parse(raw, v),
                 quantities: quantities::Quantities::parse(raw, v),
             })
@@ -92,6 +97,9 @@ impl Passage {
     }
 
     pub fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
+        if let Some(answer) = self.movements.as_mut().and_then(|events| events.position(q)) {
+            return Some(answer);
+        }
         self.reader
             .as_mut()
             .and_then(|r| r.answer(v, raw, q))

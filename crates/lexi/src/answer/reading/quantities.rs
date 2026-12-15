@@ -40,7 +40,7 @@ const STATE: &[&str] = &["have", "own", "hold", "contain", "carry", "keep"];
 /// fill 18 of its seats.
 const OCCUPY: &[&str] = &["sit", "stand", "ride", "sleep", "park", "stay"];
 
-fn number(w: &str) -> Option<i64> {
+pub(super) fn number(w: &str) -> Option<i64> {
     w.parse().ok().or_else(|| SMALL.iter().position(|s| *s == w).map(|n| n as i64))
 }
 

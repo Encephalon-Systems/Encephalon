@@ -287,9 +287,12 @@ impl Logic {
         useful.then_some(Self { claims })
     }
 
-    pub(super) fn is_passage(&self) -> bool {
+    pub(super) fn quantified(&self) -> bool {
         self.claims.iter().any(|(c, _)| matches!(c, Claim::Rule { .. } | Claim::Some { .. } | Claim::NotAll { .. }))
-            && self.claims.iter().any(|(_, text)| text != &self.claims[0].1)
+    }
+
+    pub(super) fn is_passage(&self) -> bool {
+        self.quantified() && self.claims.iter().any(|(_, text)| text != &self.claims[0].1)
     }
 
     fn same(a: &Pred, b: &Pred) -> bool {
@@ -449,7 +452,7 @@ impl Logic {
                         }
                     }
                 }
-                return None;
+                // A broader class may still follow through several inclusions.
             }
         }
         // Look at both sides before committing to an answer. Do not let
@@ -465,7 +468,11 @@ impl Logic {
                         members.push((kind.as_str(), id));
                     }
                     Claim::Rule { kind, pred } => {
-                        if Self::same(pred, &asked) {
+                        let nominal = pred.verb == "be" && asked.verb == "be"
+                            && pred.rest.len() == 1 && asked.rest.len() == 1
+                            && v.lexicon.has_type(&pred.rest[0], &WordType::NounPl)
+                            && kind_key(v, &pred.rest) == kind_key(v, &asked.rest);
+                        if nominal || Self::same(pred, &asked) {
                             rules.conclude(kind, pred.positive == asked.positive, id);
                         }
                         // Only nominal complements can introduce another class.

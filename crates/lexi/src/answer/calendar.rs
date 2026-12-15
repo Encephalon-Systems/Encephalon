@@ -141,8 +141,16 @@ pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> O
             return Some("That date isn't valid. Could you use YYYY-MM-DD?".into());
         }
     }
-    let (title, date) = if let Some(rest) = s.strip_prefix("my ").and_then(|s| s.split_once(" is "))
-    {
+    let movement = s.strip_prefix("move my ").and_then(|rest| {
+        agenda.plans().iter().find_map(|plan| {
+            let change = rest.strip_prefix(&plan.title)?.strip_prefix(' ')?;
+            let date = lexicon_chronos::shift(plan.date()?, change)?;
+            Some((plan.title.clone(), date))
+        })
+    });
+    let (title, date) = if let Some(moved) = movement {
+        moved
+    } else if let Some(rest) = s.strip_prefix("my ").and_then(|s| s.split_once(" is ")) {
         split_date(&format!("{} {}", rest.0, rest.1), today).map(|(n, d)| (n.to_string(), d))?
     } else {
         let rest = super::after(

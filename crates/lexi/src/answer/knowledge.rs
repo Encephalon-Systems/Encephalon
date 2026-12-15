@@ -45,6 +45,7 @@ const QUESTIONS: &[Pattern] = &[
     ("what is an example of ", "", "property_example", "Example"),
     ("what can ", " cause", "weather_effect", "Possible effect"),
     ("where does ", " work", "workplace", "Typical workplace"),
+    ("which continent is ", " in", "continent", "Continent"),
     ("what continent is ", " in", "continent", "Continent"),
     ("who is ", "", "kinship", "Relationship"),
     ("what does ", " study", "studies", "Subject"),

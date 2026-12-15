@@ -24,6 +24,7 @@ use super::text;
 /// of these for the session.
 #[derive(Debug, Clone, Default)]
 pub struct Context {
+    premises: String,
     passage: Option<super::reading::Passage>,
     /// The last statement turn no reader claimed as a passage, kept so a
     /// question can ask about what was just said ("Carlos gave Mia a book
@@ -165,7 +166,14 @@ impl Context {
         validator: &super::Validator,
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
-        let mut lower = super::normalize(input);
+        let mut lower = super::normalize(input).replace('’', "'");
+        if !input.contains('?') {
+            if let Some(rest) = lower.strip_prefix("actually, ").or_else(|| lower.strip_prefix("no, ")) {
+                if rest.starts_with("my name is ") || rest.starts_with("call me ") {
+                    lower = rest.to_owned();
+                }
+            }
+        }
         if matches!(
             lower.as_str(),
             "what was my name again"
@@ -248,6 +256,11 @@ impl Context {
             self.last_reply = Some(reply.clone());
             return reply;
         }
+        let extended = if super::is_interrogative(&lower, input) || input.contains('?') {
+            None
+        } else {
+            super::reading::premises(&mut self.premises, input, validator)
+        };
         let mut reply = if matches!(
             lower.as_str(),
             "the other one" | "i meant the other one" | "no, i meant the other one"
@@ -258,6 +271,9 @@ impl Context {
             "why" | "why is that" | "how do you know" | "explain that"
         ) {
             reason.unwrap_or_else(|| "Which claim would you like me to explain?".into())
+        } else if let Some((reply, evidence)) = super::reading::grouped_count(validator, &lower) {
+            self.explanation = Some(evidence);
+            reply
         } else if let Some(reply) = super::inference::analyze(validator, &lower) {
             reply
         } else {
@@ -275,7 +291,7 @@ impl Context {
                 let question=goal.question();
                 self.checkpoint.goal=Some(goal);
                 question
-            }else if let Some(passage) = super::reading::Passage::parse(input.trim(), validator) {
+            }else if let Some(passage) = extended.or_else(|| super::reading::Passage::parse(input.trim(), validator)) {
                 self.checkpoint.small_talk.end_follow_up();
                 self.events.end_focus();
                 if let Some(topic) = passage.topic() {

@@ -713,6 +713,9 @@ calendar changes. On shared machines use separate memory files.
 An unqualified weekday includes today. “Next Thursday” means the first
 Thursday strictly after today. Dates use the machine's local calendar.
 You can use YYYY-MM-DD or a duration like “in 3 days” or “in 2 weeks”.
+You can also say “My lesson is in four days” and then “Move my lesson
+one day earlier.” Relative changes use the scheduled date. Day and week
+counts accept digits or number words from zero through fourteen.
 The agenda holds up to 32 distinct titles. Reusing a title changes its date.
 
 ### Everyday situations and learning
@@ -725,6 +728,22 @@ The agenda holds up to 32 distinct titles. Reusing a title changes its date.
   “It's a musical instrument.” and confirm or decline the definition.
   The purchase is an event separate from the proposed category.
 - Try “I feel overwhelmed.” then “Just listen.” or “Give me advice.”
+
+### Following a conversation
+
+- Say “I enjoy rowing.” Then try “I meant drawing, not rowing.” and
+  “What do I enjoy?” A correction replaces a matching interest.
+- Say “Nia handed Eli a key.” Then “Eli returned it.” Ask “Who has the key?”
+  Lexi tracks possession based on reported events. A return requires a
+  matching recipient. “Lia put a hat on the table.” and “Lia placed it in
+  the closet.” update the location of the same object.
+- Give three consecutive statements, “All whales are mammals.”, “All
+  mammals are animals.” and “Finn is a whale.” Ask “Is Finn an animal?”
+  and “How do you know?” The premise history is local to this conversation
+  and limited to 8 KiB. An unrelated ordinary statement starts a new topic.
+
+Run `cargo test --locked -p lexi --test continuity` to check these examples
+and related cases, including corrections that should leave memory alone.
 
 ### Native Lingua
 

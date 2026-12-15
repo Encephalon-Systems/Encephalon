@@ -165,3 +165,11 @@ differed in wording. No final answer changed its pass status. These
 targeted examples measure specific behaviors and do not estimate overall
 English proficiency. They also show why the earlier 36 development cases
 alone overstate how well the system handles new wording.
+
+After the changes to corrections, phrasing, event tracking, reasoning and
+Chronos, [both builds met 30 of 30 final reply goals](continuity_results.tsv)
+on manual review. The 36 earlier English replies also matched the prior
+hybrid run. These cases informed the changes, so use them for regression
+testing. They cannot establish performance on unseen conversations.
+The [continuity tests](../../crates/lexi/tests/continuity.rs) cover additional
+examples and controls.

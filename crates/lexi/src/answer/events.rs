@@ -1,5 +1,6 @@
 //! Bounded, saveable event recall. Each question selects a whole record
 //! before reading a field, so details from different transfers cannot mix.
+mod tracking;
 use super::Validator;
 use lexicon_grammaticae::{WordType, roles::Role};
 
@@ -574,8 +575,50 @@ impl Events {
         format!("Which event do you mean? {}", options.join(" or "))
     }
 
+    // A self-contained passage has its own temporary event history.
+    pub(super) fn movements(raw: &str) -> Option<Self> {
+        let mut story = Self::default();
+        for sentence in raw.split(". ") {
+            let event = Event::movement(sentence, story.records.last())?;
+            story.record(event);
+        }
+        (story.records.len() > 1).then_some(story)
+    }
+
+    pub(super) fn position(&mut self, q: &str) -> Option<(String, String)> {
+        let reply = self.whereabouts(q)?;
+        Some((reply, self.explanation()?))
+    }
+
+    fn record(&mut self, e: Event) -> String {
+        let summary = e.summary();
+        if let Some(i) = self
+            .records
+            .iter()
+            .rposition(|other| other.summary() == summary)
+            .filter(|&i| {
+                i + 1 == self.records.len() || !matches!(e.base.as_str(), "put" | "give" | "lend")
+            })
+        {
+            self.focus = Some(i);
+            if e.reason.is_some() {
+                self.records[i].reason = e.reason;
+            }
+            return format!("I remember. {summary}.");
+        }
+        if self.records.len() == 32 {
+            self.records.remove(0);
+        }
+        self.records.push(e);
+        self.focus = Some(self.records.len() - 1);
+        format!("Got it. {summary}.")
+    }
+
     pub fn respond(&mut self, v: &Validator, raw: &str, s: &str) -> Option<String> {
         let missing = self.missing.take();
+        if let Some(reply) = self.whereabouts(s) {
+            return Some(reply);
+        }
         if let Some((field, ids)) = self.pending.take() {
             let key = s.trim_start_matches("the ").trim_end_matches(" one");
             let n = match key {
@@ -617,30 +660,16 @@ impl Events {
             ),
             None => (s, raw),
         };
-        if let Some(mut e) = self
-            .focus
-            .and_then(|i| self.records[i].continuation(v, statement))
-            .or_else(|| Event::parse(v, statement, action))
+        if let Some(mut e) =
+            Event::movement(statement, self.focus.and_then(|i| self.records.get(i)))
+                .or_else(|| {
+                    self.focus
+                        .and_then(|i| self.records[i].continuation(v, statement))
+                })
+                .or_else(|| Event::parse(v, statement, action))
         {
             e.reason = cause.map(|(_, r)| super::conversation::swap_person(r));
-            let summary = e.summary();
-            if let Some(i) = self
-                .records
-                .iter()
-                .position(|other| other.summary() == summary)
-            {
-                self.focus = Some(i);
-                if e.reason.is_some() {
-                    self.records[i].reason = e.reason;
-                }
-                return Some(format!("I remember. {summary}."));
-            }
-            if self.records.len() == 32 {
-                self.records.remove(0);
-            }
-            self.records.push(e);
-            self.focus = Some(self.records.len() - 1);
-            return Some(format!("Got it. {summary}."));
+            return Some(self.record(e));
         }
         if self.records.is_empty() {
             return (s == "forget that event").then(|| "There isn't an event in focus.".into());

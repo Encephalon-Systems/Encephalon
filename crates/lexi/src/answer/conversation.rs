@@ -436,7 +436,7 @@ impl SmallTalk {
             return Some(question);
         }
         if let Some(FollowUp::Outing(person, item)) = &awaiting {
-            match lower {
+            match lower.replace(',', "").as_str() {
                 "yes" | "yes we did" | "we did" | "it was great" => {
                     return Some(format!("What was the best part of {item} with {person}?"));
                 }
@@ -664,6 +664,36 @@ impl SmallTalk {
         }
         let statement = lower.strip_prefix("actually, ").unwrap_or(lower);
         if !raw.contains('?') {
+            // Validate the entire correction before removing any old interest.
+            let correction = statement
+                .strip_prefix("i meant ")
+                .and_then(|s| s.split_once(", not ").map(|(new, old)| (old, new)))
+                .or_else(|| {
+                    let change = super::after(
+                        statement,
+                        &["i don't like ", "i no longer enjoy ", "i don't enjoy "],
+                    )?;
+                    let (old, new) = change.split_once(" but ")?;
+                    let old = old.trim_end_matches(',');
+                    Some((
+                        old.strip_suffix(" anymore").unwrap_or(old),
+                        super::after(new, &["i like ", "i enjoy ", "i love "])?,
+                    ))
+                });
+            if let Some((old, new)) = correction {
+                let index = self.index(old)?;
+                if new.is_empty()
+                    || new.len() > 120
+                    || new
+                        .split_whitespace()
+                        .any(|w| matches!(w, "not" | "if" | "unless" | "but" | "or" | "and"))
+                {
+                    return None;
+                }
+                let previous = self.interests.remove(index).item;
+                let follow = self.remember_interest(new, None);
+                return Some(format!("I'll replace {previous} with {new}. {follow}"));
+            }
             if let Some(item) = [
                 "i don't like ",
                 "i no longer like ",
@@ -706,6 +736,10 @@ impl SmallTalk {
         if !raw.contains('?') {
             if let Some(item) = lower
                 .strip_suffix(" is my favorite pastime")
+                .or_else(|| lower.strip_suffix(" is something i love"))
+                .or_else(|| lower.strip_suffix(" is something i enjoy"))
+                .or_else(|| lower.strip_prefix("i spend my free time "))
+                .or_else(|| lower.strip_prefix("in my spare time i enjoy "))
                 .or_else(|| lower.strip_suffix(" is my favourite pastime"))
                 .filter(|s| super::social::activity(s))
             {

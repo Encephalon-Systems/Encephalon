@@ -28,6 +28,35 @@ pub fn weekday(date: Date, name: &str, future: bool) -> Option<Date> {
     }
 }
 
+fn interval(phrase: &str) -> Option<Days> {
+    let (count, unit) = phrase.split_once(' ')?;
+    let names = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen",
+    ];
+    let n = match count {
+        "a" => 1,
+        _ => count
+            .parse::<u64>()
+            .ok()
+            .or_else(|| names.iter().position(|&w| w == count).map(|i| i as u64))?,
+    };
+    Some(Days::new(match unit {
+        "day" | "days" => n,
+        "week" | "weeks" => n.checked_mul(7)?,
+        _ => return None,
+    }))
+}
+
+/// Interpret a relative change against the existing appointment.
+pub fn shift(date: Date, change: &str) -> Option<Date> {
+    if let Some(span) = change.strip_suffix(" earlier") {
+        date.checked_sub_days(interval(span)?)
+    } else {
+        date.checked_add_days(interval(change.strip_suffix(" later")?)?)
+    }
+}
+
 pub fn resolve(today: Date, phrase: &str) -> Option<Date> {
     let phrase = phrase.strip_prefix("on ").unwrap_or(phrase);
     let days = match phrase {
@@ -37,13 +66,7 @@ pub fn resolve(today: Date, phrase: &str) -> Option<Date> {
         "next week" => 7,
         _ if phrase.starts_with("next ") => return weekday(today.succ_opt()?, &phrase[5..], true),
         _ if phrase.starts_with("in ") => {
-            let (n, unit) = phrase[3..].split_once(' ')?;
-            let n: u64 = n.parse().ok()?;
-            match unit {
-                "day" | "days" => n,
-                "week" | "weeks" => n.checked_mul(7)?,
-                _ => return None,
-            }
+            return today.checked_add_days(interval(&phrase[3..])?);
         }
         _ => {
             return weekday(today, phrase, true)
@@ -120,6 +143,19 @@ impl Agenda {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn appointment_shifts() {
+        let day = Date::from_ymd_opt(2028, 3, 1).unwrap();
+        assert_eq!(
+            shift(day, "one day earlier"),
+            Date::from_ymd_opt(2028, 2, 29)
+        );
+        assert_eq!(shift(day, "two weeks later"), resolve(day, "in 14 days"));
+        assert_eq!(shift(day, "18446744073709551615 weeks later"), None);
+        assert_eq!(shift(Date::MIN, "a day earlier"), None);
+        assert_eq!(shift(day, "a few days later"), None);
+    }
+
     #[test]
     fn calendar_boundaries() {
         let wed = Date::from_ymd_opt(2024, 2, 28).unwrap();
