@@ -58,6 +58,19 @@ impl Locations {
     pub(super) fn parse(raw: &str) -> Option<Self> {
         let mut scene = Self::default();
         for line in raw.split_terminator('.').map(str::trim) {
+            // This reader follows mention order. The world reader handles
+            // explicit story time, which must not become part of a place name.
+            if [
+                " yesterday",
+                " this morning",
+                " this afternoon",
+                " this evening",
+            ]
+            .iter()
+            .any(|suffix| line.ends_with(suffix))
+            {
+                return None;
+            }
             scene.apply(line)?;
             scene.sentences.push(format!("{line}."));
         }

@@ -1,9 +1,6 @@
 //! Goal-directed conversation. The same need and location facts support
 //! tentative predictions about characters and interactive first-person plans.
-use super::{
-    knowledge::properties,
-    realize::{Mode, clause},
-};
+use super::knowledge::properties;
 use lexicon_logos::planning::{Action, Planner, state};
 
 fn need(word: &str) -> Option<&'static str> {
@@ -235,10 +232,7 @@ impl Motives {
             }
             Some((format!("Probably because {name} was {mood}."), evidence))
         } else {
-            Some((
-                clause(name, "go", &format!("to the {place}"), Mode::Prediction),
-                evidence,
-            ))
+            Some((format!("Probably to the {place}."), evidence))
         }
     }
 }

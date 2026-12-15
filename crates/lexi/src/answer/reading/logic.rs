@@ -253,6 +253,20 @@ impl Logic {
                 claims.push((c, s.clone()));
             }
         }
+        // For an unfamiliar noun, accept its regular plural only when
+        // the passage itself supplies the singular in a membership claim.
+        let local: std::collections::HashMap<_, _> = claims.iter().filter_map(|(c, _)| {
+            let Claim::Member { kind, .. } = c else { return None };
+            if kind.contains(' ') || kind.is_empty() { return None; }
+            Some((lexicon_grammaticae::lexicon::plural_form(kind), kind.clone()))
+        }).collect();
+        for (claim, _) in &mut claims {
+            if let Claim::Rule { kind, .. } = claim {
+                if let Some(singular) = local.get(kind) {
+                    *kind = singular.clone();
+                }
+            }
+        }
         // Claimed when there is a quantified or membership claim, or a NEGATED
         // fact ("Jake did not go to the park") — a plain positive fact alone
         // is ordinary narrative and belongs to the other readers.
@@ -266,6 +280,11 @@ impl Logic {
             }
         }
         useful.then_some(Self { claims })
+    }
+
+    pub(super) fn is_passage(&self) -> bool {
+        self.claims.iter().any(|(c, _)| matches!(c, Claim::Rule { .. } | Claim::Some { .. } | Claim::NotAll { .. }))
+            && self.claims.iter().any(|(_, text)| text != &self.claims[0].1)
     }
 
     fn same(a: &Pred, b: &Pred) -> bool {
@@ -428,17 +447,66 @@ impl Logic {
                 return None;
             }
         }
-        // "does a robin have feathers": a rule about a kind the individual
-        // belongs to.
+        // Look at both sides before committing to an answer. Do not let
+        // a general rule hide a conflicting fact about this individual.
+        let mut known_member = false;
         for (who, asked) in self.individual_question(v, q)? {
-            for (kind, ms) in self.kinds_of(&who) {
-                for (rule, rs) in self.rules_for(&kind) {
-                    if Self::same(rule, &asked) {
-                        return Some(Self::yes_no(rule.positive == asked.positive, &[rs, &ms]));
+            let mut rules = lexicon_logos::implications::Implications::default();
+            let mut members = Vec::new();
+            let mut direct = None;
+            for (id, (claim, _)) in self.claims.iter().enumerate() {
+                match claim {
+                    Claim::Member { who: name, kind } if *name == who => {
+                        members.push((kind.as_str(), id));
                     }
+                    Claim::Rule { kind, pred } => {
+                        if Self::same(pred, &asked) {
+                            rules.conclude(kind, pred.positive == asked.positive, id);
+                        }
+                        // Only nominal complements can introduce another class.
+                        if pred.positive && pred.verb == "be" && pred.rest.len() == 1 {
+                            let noun = &pred.rest[0];
+                            if v.lexicon.has_type(noun, &WordType::NounPl)
+                                || words(&self.claims[id].1).windows(2).any(|pair| {
+                                    pair[0] == "is" && matches!(pair[1].as_str(), "a" | "an")
+                                })
+                            {
+                                rules.include(kind, kind_key(v, &pred.rest), id);
+                            }
+                        }
+                    }
+                    Claim::Fact { who: name, pred } if *name == who && Self::same(pred, &asked) => {
+                        direct = Some((pred.positive == asked.positive, id));
+                    }
+                    _ => {}
                 }
             }
+            if members.is_empty() {
+                continue;
+            }
+            known_member = true;
+            let mut proof = rules.infer(members);
+            if let Some((supports, id)) = direct {
+                proof.record(supports, vec![id]);
+            }
+            let sources = |ids: &[usize]| ids.iter().map(|&id| &self.claims[id].1).collect::<Vec<_>>();
+            match (proof.support, proof.opposition) {
+                (Some(yes), Some(no)) => {
+                    let mut ids = yes;
+                    for id in no {
+                        if !ids.contains(&id) { ids.push(id); }
+                    }
+                    let evidence = ids.iter().map(|&id| self.claims[id].1.as_str()).collect::<Vec<_>>().join(" ");
+                    return Some((format!("The statements conflict. {evidence}"), evidence));
+                }
+                (Some(ids), None) => return Some(Self::yes_no(true, &sources(&ids))),
+                (None, Some(ids)) => return Some(Self::yes_no(false, &sources(&ids))),
+                _ => {}
+            }
         }
-        None
+        (known_member && self.claims.iter().any(|(c, _)| matches!(c, Claim::Rule {..} | Claim::Some {..}))).then(|| (
+            "The passage doesn't say enough to decide.".into(),
+            "No stated fact or applicable rule settles this for that individual.".into(),
+        ))
     }
 }

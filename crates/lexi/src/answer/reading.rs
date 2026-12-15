@@ -71,8 +71,12 @@ impl Passage {
         // one sentence at a time, takes a longer story.
         let reader = if raw.len() > 4096 { None } else { Reader::parse(raw, v) };
         let world = world::World::parse(raw, v);
-        (reader.is_some() || world.is_some())
-            .then(|| Self { reader, world, prose: prose::Prose::parse(raw, v), logic: logic::Logic::parse(raw, v),
+        let logic = logic::Logic::parse(raw, v);
+        // A set of premises can be a passage even without movement or events.
+        (reader.is_some() || world.is_some() || logic.as_ref().is_some_and(logic::Logic::is_passage))
+            .then(|| Self {
+                reader, world, logic,
+                prose: prose::Prose::parse(raw, v),
                 quantities: quantities::Quantities::parse(raw, v),
             })
     }

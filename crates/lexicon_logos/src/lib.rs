@@ -15,3 +15,4 @@ pub trait KnowledgeSource {
     fn edges(&self) -> impl Iterator<Item = (&str, Edge, &str)>;
 }
 pub mod situation;
+pub mod implications;

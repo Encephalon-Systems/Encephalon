@@ -689,6 +689,28 @@ in the same sentence or as a follow-up. Lexi asks when the cause is unknown.
 - “Clear this conversation” clears session history, including events and
   casual preferences. Facts in the separate long-term store remain available.
 
+### Measuring dialogue and passage reasoning
+
+Run the [dialogue benchmark](crates/lexi/tests/dialogue_cases.tsv) from the repository root.
+
+```sh
+cargo test --locked -p lexi --test dialogue_benchmark -- --nocapture
+```
+
+Each tab-separated row starts with a category and an expected result,
+followed by one or more turns. Each row starts with a fresh memory and
+scores only the final reply, in lowercase. Use `=` for an exact reply,
+`^` for a prefix, `&` for required fragments and `|` for alternatives.
+A plain phrase matches anywhere. These are development regression checks.
+They do not measure a school grade level or performance on unseen stories.
+
+Try “All sparrows are birds. All birds have wings. Finn is a sparrow.”
+Then ask “Does Finn have wings?” and “How do you know?” Lexi can follow
+positive class links to a property or its negation, report evidence on
+both sides of a conflict and leave unsupported conclusions open. The
+rules apply within the passage. An observation about some members does
+not establish a property of a particular member.
+
 ### Reading short passages
 
 Enter a paragraph on one line in Lexi, then ask one question per turn.

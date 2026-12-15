@@ -1,0 +1,27 @@
+# category  expected  setup turns ...  final turn (tab separated)
+reading	^yes	All rabbits have ears. Ruby is a rabbit.	Does Ruby have ears?
+reading	^no	No rabbits have wings. Ruby is a rabbit.	Does Ruby have wings?
+reading	^yes	Every rabbit is a mammal. All mammals have fur. Ruby is a rabbit.	Does Ruby have fur?
+reasoning	^yes	All robins are birds. All birds have feathers. Pip is a robin.	Does Pip have feathers?
+reasoning	^no	No birds have teeth. All robins are birds. Pip is a robin.	Does Pip have teeth?
+reasoning	^yes	All terriers are dogs. All dogs are mammals. All mammals have lungs. Max is a terrier.	Does Max have lungs?
+reasoning	robins are birds&birds have feathers&pip is a robin	All robins are birds. All birds have feathers. Pip is a robin.	Does Pip have feathers?	How do you know?
+conflict	conflict|contradict	All dogs have tails. No dogs have tails. Rex is a dog.	Does Rex have tails?
+conflict	conflict|contradict	No cats have wings. All cats have wings. Luna is a cat.	Does Luna have wings?
+conflict	conflict|contradict	All birds have feathers. Pip is a bird. Pip does not have feathers.	Does Pip have feathers?
+unknown	doesn't say|not enough|don't know|cannot tell|can't tell	Some robins have tags. Pip is a robin.	Does Pip have tags?
+unknown	doesn't say|not enough|don't know|cannot tell|can't tell	All robins are birds. All robins have tags. Pip is a bird.	Does Pip have tags?
+unknown	doesn't say|not enough|don't know|cannot tell|can't tell	All dogs have collars. Rex is a dog.	Does Rex have wings?
+pronouns	=bob.	Alice gave Bob a book yesterday.	Who received it?
+pronouns	=yesterday.	Alice gave Bob a book yesterday.	When did she give it to him?
+continuity	helps you relax	I like hiking.	It helps me relax.	I also enjoy swimming.	Why do I like hiking?
+continuity	kitchen	I'm thirsty.	No, I left my bottle at home.
+memory	=you're sam.	I'm Sam.	What was my name again?
+memory	=you said you like reading.	I like hiking.	I also like reading.	Forget about hiking.	What do I like?
+unknown	doesn't say	Every student in the choir wears a hat. Dana is a student.	Does Dana wear a hat?
+reasoning	^yes	All cats are mammals. All mammals are animals. All animals have cells. Mimi is a cat.	Does Mimi have cells?
+conflict	conflict	All birds have wings. No robins have wings. All robins are birds. Dot is a robin.	Does Dot have wings?
+reading	school	Bill travelled to the park this morning. Bill went to the school yesterday. Bill went back to the kitchen this afternoon.	Where was Bill before the park?
+reading	^i've read the passage	All dancers wear shoes. No dancers wear shoes. Ana is a dancer.
+conflict	all dancers wear shoes&no dancers wear shoes	All dancers wear shoes. No dancers wear shoes. Ana is a dancer.	Does Ana wear shoes?	How do you know?
+unknown	doesn't say	Some players wear hats. Nico is a player.	Does Nico wear a hat?	Does Nico wear shoes?
