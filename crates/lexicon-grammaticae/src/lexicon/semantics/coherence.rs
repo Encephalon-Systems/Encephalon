@@ -306,6 +306,24 @@ impl CoherenceChecker {
                                 object, base, sel.label
                             ));
                             score = score.min(SOFT_FLOOR);
+                        } else if obj_field == SemanticField::Sound
+                            && sel.allowed.iter().all(|f| matches!(f,
+                                SemanticField::Food | SemanticField::Liquid | SemanticField::Plant
+                                | SemanticField::Animal | SemanticField::Body
+                                | SemanticField::Clothing | SemanticField::Vehicle))
+                        {
+                            // "My dog drank the music." A sound is not matter,
+                            // so a verb that consumes or handles MATTER finds it
+                            // odd — but only those: "compose music" and "write a
+                            // song" select Text and are canonical, which is why
+                            // the gate is the selection's fields, not the verb.
+                            // Not called abstract: it is a sensation, and saying
+                            // otherwise would be the "'pill' is abstract" error.
+                            notes.push(format!(
+                                "'{}' is a sound; '{}' usually takes something {}",
+                                object, base, sel.label
+                            ));
+                            score = score.min(SOFT_FLOOR);
                         }
                     }
                 }

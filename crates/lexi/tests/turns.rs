@@ -16,6 +16,13 @@ fn turns() {
         ("is_called_names_a_possession", is_called_names_a_possession),
         ("a_names_gender_yields_to_the_pronoun", a_names_gender_yields_to_the_pronoun),
         ("a_reject_says_why", a_reject_says_why),
+        ("an_introduction_and_an_occupation", an_introduction_and_an_occupation),
+        ("a_taught_name_answers_who", a_taught_name_answers_who),
+        ("an_exclamation_is_not_a_question", an_exclamation_is_not_a_question),
+        ("reminders_are_scheduled_and_recalled", reminders_are_scheduled_and_recalled),
+        ("prose_objects_and_order", prose_objects_and_order),
+        ("arithmetic_in_words", arithmetic_in_words),
+        ("some_does_not_settle_all", some_does_not_settle_all),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -91,4 +98,69 @@ fn a_reject_says_why(lex: &Lexicon) {
     assert!(r[0].contains("him went to the store") && r[0].contains("object pronoun"), "{}", r[0]);
     let r = talk(lex, &["Colorless green ideas sleep furiously."]);
     assert!(!r[0].contains("unfamiliar"), "{}", r[0]);
+}
+
+fn an_introduction_and_an_occupation(lex: &Lexicon) {
+    let r = talk(lex, &["Hi there! I'm Priya and I work as a nurse.", "What is my name?", "What do I do for work?"]);
+    assert!(r[0].contains("priya") && r[0].contains("nurse"), "{}", r[0]);
+    assert_eq!(r[1], "you're priya.");
+    assert_eq!(r[2], "you're a nurse.");
+    // Control: an interest after the name is still answered as one move.
+    let r = talk(lex, &["I'm Priya and I like painting."]);
+    assert!(r[0].contains("painting"), "{}", r[0]);
+    // Control: not every "I am a …" is an occupation.
+    let r = talk(lex, &["I am a bit tired.", "What do I do?"]);
+    assert!(!r[1].starts_with("you're a"), "{}", r[1]);
+}
+
+fn a_taught_name_answers_who(lex: &Lexicon) {
+    let r = talk(lex, &["My brother is called Arjun.", "Who is Arjun?"]);
+    assert_eq!(r[1], "arjun is your brother.");
+    // An untaught name is admitted, never defined by a placeholder gloss.
+    let r = talk(lex, &["Who is Arjun?"]);
+    assert!(!r[0].contains("thing or concept"), "{}", r[0]);
+}
+
+fn an_exclamation_is_not_a_question(lex: &Lexicon) {
+    let r = talk(lex, &["What a beautiful day it is!"]);
+    assert_eq!(r[0], "it does sound like a beautiful day!");
+    // Control: a real what-question still asks.
+    let r = talk(lex, &["What is a day?"]);
+    assert!(r[0].contains("time"), "{}", r[0]);
+}
+
+fn reminders_are_scheduled_and_recalled(lex: &Lexicon) {
+    let r = talk(lex, &["Remind me to call John tomorrow.", "What do I need to do tomorrow?"]);
+    assert!(r[0].starts_with("i'll remind you to call john"), "{}", r[0]);
+    assert!(r[1].contains("call john"), "{}", r[1]);
+    let r = talk(lex, &["Remind me to call my mom tomorrow."]);
+    assert!(r[0].contains("call your mom"), "{}", r[0]);
+}
+
+fn prose_objects_and_order(lex: &Lexicon) {
+    let story = "Lily planted seeds in the spring. She watered them every day. By summer, tall sunflowers grew in her garden.";
+    let r = talk(lex, &[story, "What did Lily plant?", "What happened first?"]);
+    assert_eq!(r[1], "seeds.");
+    assert!(r[2].contains("planted seeds"), "{}", r[2]);
+}
+
+fn arithmetic_in_words(lex: &Lexicon) {
+    let r = talk(lex, &["Ben has 3 red balls and 4 blue balls. How many balls does Ben have?"]);
+    assert!(r[0].ends_with("7."), "{}", r[0]);
+    let r = talk(lex, &["Ben has 3 red balls and 4 blue balls. How many blue balls does Ben have?"]);
+    assert!(r[0].ends_with("4."), "{}", r[0]);
+    // Controls: the benchmark shapes are unchanged.
+    let r = talk(lex, &["Sara had 12 stickers. She gave 5 stickers to her friend. How many stickers does Sara have now?"]);
+    assert_eq!(r[0], "7.");
+    let r = talk(lex, &["What is 15% of 80?"]);
+    assert!(r[0].ends_with("= 12"), "{}", r[0]);
+    let r = talk(lex, &["If x + 5 = 12, what is x?"]);
+    assert_eq!(r[0], "x = 7");
+}
+
+fn some_does_not_settle_all(lex: &Lexicon) {
+    let r = talk(lex, &["Some students are tall. Are all students tall?"]);
+    assert!(r[0].contains("can't tell"), "{}", r[0]);
+    let r = talk(lex, &["All students are tall. Are all students tall?"]);
+    assert!(r[0].starts_with("yes"), "{}", r[0]);
 }

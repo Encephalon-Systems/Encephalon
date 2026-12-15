@@ -23,6 +23,7 @@ use std::collections::HashMap;
 
 use lexicon_grammaticae::utils::split_sentences;
 use lexicon_grammaticae::Validator;
+use lexicon_grammaticae::lexicon::WordType;
 
 use super::logic::Logic;
 
@@ -68,6 +69,9 @@ pub(super) struct Quantities {
     /// unit -> how many are occupying something ("18 people are sitting").
     occupants: Vec<(String, i64)>,
     sentences: Vec<String>,
+    /// The last clause read STATED a holding ("Ben has 3 red balls"), so a
+    /// verbless count after it ("and 4 blue balls") is another holding.
+    last_state: bool,
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -77,6 +81,55 @@ fn words(s: &str) -> Vec<String> {
 impl Quantities {
     fn unit(v: &Validator, w: &str) -> String {
         v.lexicon.singular_of(w)
+    }
+
+    /// The unit starting at `ws[i]`, WITH its modifiers: "red balls" -> "red
+    /// ball". The head is the first plural noun within three words; with none,
+    /// the single word at `i`, exactly as `unit` reads it. Keeping the modifier
+    /// is what lets "3 red balls and 4 blue balls" be two counts, and "how many
+    /// balls" add them up (see `answer`).
+    fn unit_phrase(v: &Validator, ws: &[String], i: usize) -> Option<String> {
+        let first = ws.get(i)?;
+        let head = (i..(i + 3).min(ws.len())).find(|&j| {
+            let w = &ws[j];
+            number(w).is_none()
+                && (v.lexicon.has_type(w, &WordType::NounPl) || v.lexicon.singular_of(w) != *w)
+        });
+        Some(match head {
+            // Every modifier must be an ADJECTIVE: "how many stickers DOES
+            // Sara have" otherwise found `does` (the plural of doe) as a head
+            // and asked about "stickers doe".
+            Some(h) if h > i && ws[i..h].iter().all(|m| v.lexicon.has_type(m, &WordType::Adjective)) => {
+                let mut parts: Vec<String> = ws[i..h].to_vec();
+                parts.push(Self::unit(v, &ws[h]));
+                parts.join(" ")
+            }
+            _ => Self::unit(v, first),
+        })
+    }
+
+    /// The count of `unit` held by `owner`; when no count names the unit
+    /// exactly and the question gave no modifier, the SUM of the counts
+    /// sharing its head ("balls" = red balls + blue balls).
+    fn total(&self, owner: &str, unit: &str) -> Option<(i64, String)> {
+        if let Some(found) = self.value(&(owner.to_string(), unit.to_string()), 0) {
+            return Some(found);
+        }
+        if unit.contains(' ') {
+            return None;
+        }
+        let parts: Vec<(i64, String)> = self
+            .ledger
+            .keys()
+            .filter(|(o, u)| o == owner && u.rsplit(' ').next() == Some(unit) && u.contains(' '))
+            .filter_map(|k| self.value(k, 0))
+            .collect();
+        if parts.len() < 2 {
+            return None;
+        }
+        let n = parts.iter().map(|(n, _)| n).sum();
+        let work = parts.iter().map(|(_, w)| w.clone()).collect::<Vec<_>>().join(" + ");
+        Some((n, work))
     }
 
     fn set(&mut self, owner: &str, unit: &str, base: Base) {
@@ -128,6 +181,17 @@ impl Quantities {
                 self.occupants.push((Self::unit(v, &ws[1]), n));
                 return true;
             }
+            // "…has 3 red balls AND 4 blue balls": the second count arrives as
+            // its own clause with no verb. It belongs to the owner of a STATE
+            // clause just read — never to an eat/give clause, where it would
+            // be read as a holding rather than a change.
+            let verbless = !ws.iter().skip(1).any(|w| Logic::verb_at(v, w).is_some());
+            if verbless && self.last_state && !last_owner.is_empty() {
+                if let Some(unit) = Self::unit_phrase(v, ws, 1) {
+                    self.set(&last_owner.clone(), &unit, Base::Num(n));
+                    return true;
+                }
+            }
             return false;
         }
         // "A pizza is cut into 8 slices." — a pool of slices.
@@ -158,8 +222,19 @@ impl Quantities {
         }
         let Some(u) = ws.get(ni + 1) else { return false };
         let unit = Self::unit(v, u);
+        self.last_state = STATE.contains(&lemma.as_str());
         if STATE.contains(&lemma.as_str()) {
-            self.set(&owner, &unit, Base::Num(n));
+            // "Ben has 3 red balls and 4 blue balls": each count is its own
+            // unit, modifiers kept, so neither overwrites the other.
+            let first = Self::unit_phrase(v, ws, ni + 1).unwrap_or(unit);
+            self.set(&owner, &first, Base::Num(n));
+            for k in ni + 1..ws.len().saturating_sub(2) {
+                if ws[k] == "and" {
+                    if let (Some(m), Some(more)) = (number(&ws[k + 1]), Self::unit_phrase(v, ws, k + 2)) {
+                        self.set(&owner, &more, Base::Num(m));
+                    }
+                }
+            }
             true
         } else if TAKE_AWAY.contains(&lemma.as_str()) {
             let done = self.change(&owner, &unit, -n);
@@ -231,7 +306,7 @@ impl Quantities {
         if ws.len() < 3 || ws[0] != "how" || ws[1] != "many" {
             return None;
         }
-        let unit = Self::unit(v, &ws[2]);
+        let unit = Self::unit_phrase(v, &ws, 2).unwrap_or_else(|| Self::unit(v, &ws[2]));
         let (n, work) = if ws.contains(&"empty".to_string()) || ws.contains(&"free".to_string()) {
             // Capacity minus whatever occupies it, one each.
             let (cap, w) = self.ledger.iter().filter(|((_, u), _)| *u == unit).find_map(|(k, _)| self.value(k, 0))?;
@@ -244,11 +319,11 @@ impl Quantities {
             // "how many marbles does Max have"
             let end = (d + 1..ws.len()).find(|&i| Logic::verb_at(v, &ws[i]).is_some())?;
             let owner = ws[d + 1..end].iter().filter(|w| !matches!(w.as_str(), "the" | "a")).cloned().collect::<Vec<_>>().join(" ");
-            self.value(&(owner, unit.clone()), 0)?
+            self.total(&owner, &unit)?
         } else {
             // "how many slices are left", "how many crayons are there in all":
             // the pool.
-            self.value(&(String::new(), unit.clone()), 0)?
+            self.total("", &unit)?
         };
         let evidence = format!("{} So {work} = {n}.", self.sentences.join(" "));
         Some((format!("{n}."), evidence))

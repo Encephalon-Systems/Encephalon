@@ -404,6 +404,7 @@ impl Logic {
             _ => ("", 1),
         };
         if !quant.is_empty() {
+            let mut undecided: Option<String> = None;
             // Where the kind ends and the predicate begins is not trusted to
             // the tags ("are all fruits SWEET" — sweet is also a noun), so
             // every split is tried against what the passage claims.
@@ -422,6 +423,15 @@ impl Logic {
                             match (quant, not_all, pred.positive == asked.positive) {
                                 ("all", true, true) | ("all", false, false) => Some(false),
                                 ("any", false, true) => Some(true),
+                                // "Some are tall" does not settle "are ALL tall?"
+                                // either way — say so, with the claim that
+                                // falls short, rather than go silent.
+                                ("all", false, true) => {
+                                    // Kept as a FALLBACK: a later "the rest are
+                                    // fine" (a NotAll) still settles it as No.
+                                    undecided.get_or_insert_with(|| s.to_string());
+                                    None
+                                }
                                 _ => None,
                             }
                         }
@@ -432,7 +442,9 @@ impl Logic {
                     }
                 }
             }
-            return None;
+            // "Some are tall" does not settle "are ALL tall?" either way — say
+            // so, with the claim that falls short, rather than go silent.
+            return undecided.map(|s| ("I can't tell — that some are doesn't mean all of them are.".to_string(), s));
         }
         // "is this shape a square" — membership, by modus tollens.
         if matches!(first, "is" | "are") {

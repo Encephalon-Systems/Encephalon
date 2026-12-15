@@ -31,7 +31,10 @@ pub fn reply_to_turn(
     validator: &Validator,
     input: &str,
 ) -> String {
-    let parts = split_sentences(input);
+    let parts: Vec<String> = split_sentences(input)
+        .into_iter()
+        .flat_map(|p| split_introduction(&p))
+        .collect();
     if parts.len() < 2 {
         return reply_with_mind(ctx, mind, lexicon, validator, input);
     }
@@ -45,6 +48,12 @@ pub fn reply_to_turn(
     while rest.len() > 1 && is_social(&rest[0]) {
         let reply = reply_with_mind(ctx, mind, lexicon, validator, &rest[0]);
         replies.push(first_sentence(&reply).to_string());
+        rest = &rest[1..];
+    }
+    // An introduction is a move of its own as well: "I'm Priya. I work as a
+    // nurse." must not be read as a two-sentence passage about Priya.
+    while rest.len() > 1 && is_introduction(&rest[0]) {
+        replies.push(reply_with_mind(ctx, mind, lexicon, validator, &rest[0]));
         rest = &rest[1..];
     }
 
@@ -62,6 +71,38 @@ pub fn reply_to_turn(
         _ => replies.push(reply_with_mind(ctx, mind, lexicon, validator, &rest.join(" "))),
     }
     replies.join("\n")
+}
+
+/// "I'm Priya and I work as a nurse." is two moves: an introduction, and a
+/// statement about the user. The introduction handler reads only a few
+/// follow-ups after the name (an interest, "how are you"), and gave up on the
+/// whole turn for any other. Split it into "I'm Priya." + "I work as a
+/// nurse.", unless the second clause is an interest ("and I like painting"),
+/// which the introduction already answers as one.
+fn split_introduction(sentence: &str) -> Vec<String> {
+    let keep = || vec![sentence.to_string()];
+    let Some((intro, rest)) = sentence.split_once(" and I ") else { return keep() };
+    let name = ["I'm ", "I’m ", "I am "].iter().find_map(|p| intro.strip_prefix(p));
+    let Some(name) = name.filter(|n| {
+        n.starts_with(char::is_uppercase) && n.chars().all(char::is_alphabetic)
+    }) else {
+        return keep();
+    };
+    let verb = rest.split_whitespace().next().unwrap_or("");
+    if matches!(verb, "like" | "enjoy" | "love") {
+        return keep();
+    }
+    let end = if rest.ends_with(['.', '!', '?']) { "" } else { "." };
+    vec![format!("I'm {name}."), format!("I {rest}{end}")]
+}
+
+/// "I'm Priya." / "My name is Sam." / "Call me Jo." — one capitalised name.
+fn is_introduction(sentence: &str) -> bool {
+    let body = sentence.trim().trim_end_matches(['.', '!']);
+    ["I'm ", "I’m ", "I am ", "My name is ", "my name is ", "Call me "]
+        .iter()
+        .find_map(|p| body.strip_prefix(p))
+        .is_some_and(|n| n.starts_with(char::is_uppercase) && n.chars().all(char::is_alphabetic))
 }
 
 /// A short social formula: what `conversation::respond` recognises, capped at a

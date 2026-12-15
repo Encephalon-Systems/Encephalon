@@ -607,6 +607,13 @@ fn is_interrogative(lower: &str, raw: &str) -> bool {
     if raw.trim_end().ends_with('?') {
         return true;
     }
+    // An EXCLAMATIVE opens on a wh-word too: "What a beautiful day it is!",
+    // "How kind of you!". It was answered as an unanswerable question about
+    // whatever the last topic was. "What a/an" never asks anything; any other
+    // wh-opener ending in "!" is exclaiming, not asking.
+    if lower.starts_with("what a ") || lower.starts_with("what an ") || raw.trim_end().ends_with('!') {
+        return false;
+    }
     const OPENERS: &[&str] = &[
         "who", "what", "when", "where", "why", "how", "which", "whose", "whom",
         "is", "are", "was", "were", "am", "do", "does", "did", "can", "could",

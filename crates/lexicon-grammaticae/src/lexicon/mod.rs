@@ -1909,7 +1909,15 @@ impl Lexicon {
                 ts.iter().any(|t| matches!(t,
                     WordType::VerbPl | WordType::VerbBase | WordType::VerbSg))
             });
+            // OBJECT CONTROL also licenses it: "remind me to call John",
+            // "asked him to leave", "told Ann to wait". Gated to the control
+            // verbs, because a plain verb + object + "to" is usually a
+            // destination ("sent him to school", school being a verb too).
+            let object_control = i >= 2
+                && matches!(tags[i - 1], WordType::PronounObj | WordType::ProperNoun)
+                && is_object_control_verb(&words[i - 2]);
             let licensed = i == 0
+                || object_control
                 || matches!(tags[i - 1],
                     WordType::VerbPl | WordType::VerbSg | WordType::VerbBase
                     | WordType::VerbPast | WordType::VerbIng | WordType::Auxiliary
@@ -4999,4 +5007,23 @@ pub struct DiagResult {
     pub unknown: Vec<String>,
     pub best_pattern: Option<String>,
     pub best_fail: Option<FailDetail>,
+}
+/// Verbs that take an object and then a to-infinitive about THAT object
+/// ("remind me to call", "asked him to leave"), in any inflection. Used only
+/// to license an infinitival "to" after the object; see rule 0-inf.
+fn is_object_control_verb(word: &str) -> bool {
+    const STEMS: &[&str] = &[
+        "remind", "ask", "tell", "teach", "allow", "help", "force", "encourage",
+        "persuade", "invite", "urge", "expect", "warn", "order", "advise", "beg",
+        "convince", "want", "need", "require", "permit", "instruct", "train",
+        "enable", "challenge", "dare", "inspire", "pressure", "push", "get",
+    ];
+    const IRREGULAR: &[&str] = &["told", "taught", "got", "gotten", "bade"];
+    let w = word.to_lowercase();
+    IRREGULAR.contains(&w.as_str())
+        || STEMS.iter().any(|stem| {
+            w.strip_prefix(stem).is_some_and(|rest| {
+                matches!(rest, "" | "s" | "es" | "ed" | "d" | "ing" | "ged" | "ging")
+            })
+        })
 }

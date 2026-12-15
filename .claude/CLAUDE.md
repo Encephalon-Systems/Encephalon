@@ -1414,6 +1414,47 @@ against a fresh mind); pinned in `crates/lexi/tests/turns.rs` and
   agrees strictly, a CAPITALISED name's gender yields (prose.rs `agrees_as`);
   a lexical gender ("the man") never does.
 
+A second ~55-turn session (2026-12-15) found thirteen more, all FIXED, in
+the same battery and test files:
+
+- **Every coordinated PRONOUN subject rejected** ("He and I went to the
+  park.", "You and I are friends.") — the NP-subject collapse to "they"
+  admitted only nouns, and the be-agreement check then judged the LAST
+  conjunct as the subject. Meanwhile "Me and him went…" VALIDATED as an
+  np_fragment. `check_coordinated_object_pronoun_subject` names the case
+  error and moves "I" last in its suggestion; it runs even when no pattern
+  matched, since that is exactly when the old diagnosis was silent.
+- **Imperatives had no to-infinitive and no object + PP**: "Remind me to call
+  John tomorrow.", "Ask him to leave.", "Give it to me." all rejected
+  (`patterns/imperative_infinitive.rs`, Fragment purpose). It/you resolve as
+  PronounSubj, so the frames admit them and the CASE is judged by
+  `check_imperative_subject_pronoun_object` ("Ask he to leave" — which older
+  patterns had been waving through). Rule 0-inf licenses the infinitive after
+  an object-control verb (`is_object_control_verb`).
+- **Agreement holes**: "Each of the students have" (`check_partitive_
+  agreement`, clause-initial each/one of), "The informations are wrong"
+  (`check_uncountable_plural` — the word is UNKNOWN, so the check must run
+  with unknowns present), and `data` is invariant, so both "data is" and
+  "data are" stand; Lexi's echo keeps the number the user typed.
+- `mom`, `mum`, `dad`, `sis`, `bro` were missing from the thesaurus.
+- Lexi: "I'm Priya and I work as a nurse" is split and both halves kept
+  (occupation stored as `IsA` only when the role is a kind of PERSON in the
+  taxonomy, so "I am a bit tired" is not one); "Who is Arjun?" answers from a
+  taught name, else admits it — never a placeholder gloss; "What a beautiful
+  day it is!" is an exclamation, not a question; "Remind me to X tomorrow"
+  schedules on the agenda and "What do I need to do tomorrow?" lists it.
+- Reading: "What did Lily plant?" returns the OBJECT, "What happened first?"
+  the first event; "3 red balls and 4 blue balls" are two ledger units (the
+  modifiers must be ADJECTIVES — "stickers DOES" would otherwise read `does`
+  as the head), and "how many balls" sums units sharing the head only when no
+  unit matches exactly; "15% of 80" is a calc rewrite; "If x + 5 = 12, what is
+  x?" mirrors the "what is x if" split; "Some are tall. Are all tall?" says it
+  cannot tell rather than nothing.
+- **"My dog drank the music." drew no note**: Sound is neither concrete nor
+  abstract. It now notes "'music' is a sound" — gated on the selection's
+  fields being MATERIAL, so "composed the music" stays silent — and per the
+  rule above it is never called abstract.
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words. Still generic: agreement errors

@@ -417,10 +417,13 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             // sibling pattern — note "it" re-tags PronounSubj here and reads as an
             // invalid post-verbal subject), or a postposed/tag subject that needs a
             // nominative pronoun. Seed 0 tries "them"; repair seeds rotate through
-            // nominatives "they"/"he" for the tag-subject case.
+            // nominatives "they"/"he" for the tag-subject case, and finally the
+            // case-neutral "it", the only pronoun that TAGS PronounSubj in the
+            // object position: "Believe it or not" — "believe they or not" is
+            // rightly refused by the imperative object-case check.
             PronounSubj => {
                 if prev_is_verb(types, i) && !heads_own_clause(types, i) {
-                    pick(&["them", "they", "he"], i)
+                    pick(&["them", "they", "he", "it"], i)
                 } else {
                     // Agree with the pronoun's OWN next finite verb, not the
                     // clause number: an embedded relative subject ("the day THEY

@@ -99,7 +99,15 @@ pub(super) fn store_and_report_tagged(
     // animal?" ever meeting what was taught. Casing is a presentation concern,
     // recovered from what the user actually typed.
     let said = restore_caps(&fact.subject, original, proper);
-    let echo = phrase_fact_as(&fact, &said);
+    let mut echo = phrase_fact_as(&fact, &said);
+    // An invariant noun's number is the user's: "The data are inconclusive"
+    // must not come back as "data is inconclusive".
+    let typed_plural = original.to_lowercase().contains(&format!("{} are ", fact.subject));
+    if typed_plural && fact.subject != USER {
+        if let Some(i) = echo.find(" is ") {
+            echo.replace_range(i..i + 4, " are ");
+        }
+    }
     match memory.remember(fact.clone()) {
         Learned::AlreadyKnown => format!("I already knew that {echo}."),
         Learned::Updated(old) => match clash {
@@ -450,7 +458,75 @@ pub fn respond_with_original(
         }
     }
 
+    // "I am a nurse." / "I work as a nurse." — an occupation is a kind of
+    // person, filed as user IS-A nurse. The taxonomy is the gate: "I am a bit
+    // tired" and "I am a fan of jazz"... are not occupations unless the noun
+    // is a PERSON, and an adjective complement ("I am happy") never reaches
+    // here at all (no article).
+    if let Some(role) = after(s, &["i am a ", "i am an ", "i'm a ", "i'm an ", "i work as a ", "i work as an "]) {
+        if is_person_role(role) {
+            let fact = Fact::new(USER, Relation::IsA, role);
+            let known = memory.recall(USER).iter().any(|f| f.relation == Relation::IsA && f.object == role);
+            memory.remember(fact);
+            return Some(if known {
+                format!("Yes — you told me you're {} {role}.", article(role))
+            } else {
+                format!("Got it — you're {} {role}. I'll remember that.", article(role))
+            });
+        }
+    }
+
     // ---- query ------------------------------------------------------------
+
+    // "what do I do for work?" — the user's occupation, if one was taught.
+    if matches!(
+        s,
+        "what do i do" | "what do i do for work" | "what do i do for a living"
+            | "what is my job" | "what's my job" | "what is my occupation"
+            | "what's my occupation" | "what is my profession" | "what do i work as"
+    ) {
+        let roles: Vec<String> = memory
+            .recall(USER)
+            .iter()
+            .filter(|f| f.relation == Relation::IsA && is_person_role(&f.object))
+            .map(|f| format!("{} {}", article(&f.object), f.object))
+            .collect();
+        return Some(match roles.as_slice() {
+            [] => "I don't know what you do yet — tell me and I'll remember.".to_string(),
+            some => format!("You're {}.", some.join(" and ")),
+        });
+    }
+
+    // "who is Arjun?" — a NAME taught for something ("my brother is called
+    // Arjun") answers before the dictionary, whose bulk import lists many
+    // given names as placeholder common nouns ("a thing or concept: an arjun").
+    if let Some(name) = after(s, &["who is ", "who's "]) {
+        let name = name.trim();
+        if !name.is_empty() && !name.contains(' ') {
+            let holders: Vec<&Fact> = memory
+                .facts()
+                .iter()
+                .filter(|f| f.relation == Relation::HasName && f.object.eq_ignore_ascii_case(name))
+                .collect();
+            if let Some(f) = holders.first() {
+                let display = f.object.clone();
+                return Some(if f.subject == USER {
+                    format!("You are — you told me your name is {display}.")
+                } else {
+                    format!("{display} is {}.", speak_of(&f.subject))
+                });
+            }
+            // A capitalised name nobody taught: say so plainly, rather than
+            // let the dictionary define the word.
+            let typed = original
+                .to_lowercase()
+                .find(name)
+                .map(|i| &original[i..i + name.len()]);
+            if typed.is_some_and(|t| t.starts_with(char::is_uppercase)) {
+                return Some(format!("I don't know who {} is — you haven't told me about them.", typed.unwrap()));
+            }
+        }
+    }
     if let Some(subject) = after(
         s,
         &[
@@ -563,4 +639,17 @@ mod name_clause_tests {
         assert_eq!(split_name_clause("sam"), ("sam", None));
         assert_eq!(split_name_clause("mary jane watson"), ("mary jane watson", None));
     }
+}
+
+/// A noun the taxonomy files under PERSON: an occupation or role ("nurse",
+/// "teacher"), never a measure word ("bit") or an object.
+fn is_person_role(role: &str) -> bool {
+    let role = role.trim();
+    !role.is_empty()
+        && role.split_whitespace().count() <= 2
+        && role.split_whitespace().last().is_some_and(|head| super::needs::wordnet().is_a(head, "person"))
+}
+
+fn article(word: &str) -> &'static str {
+    if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }
 }

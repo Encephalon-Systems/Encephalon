@@ -16,6 +16,10 @@ fn main() {
     for line in s.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let d = validator.validate(line);
         println!("{:?} | {line}", d.result);
+        if std::env::var_os("SHOW_MATCH").is_some() {
+            println!("    tags: {:?}", d.tags);
+            println!("    matched: {:?}", d.matched_patterns);
+        }
         for issue in &d.grammar_issues {
             println!("    issue: {issue}");
         }

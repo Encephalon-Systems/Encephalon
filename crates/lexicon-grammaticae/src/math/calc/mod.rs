@@ -361,6 +361,21 @@ fn as_english_call(input: &str) -> Option<String> {
         ("natural log of ", "ln"),
     ];
     let lower = input.to_lowercase();
+    // "15% of 80" / "50 percent of 30" — a percentage OF something is a
+    // product with the rate over a hundred. The rate must be a plain number,
+    // so "x% of y" and prose are left for the parser to refuse.
+    for marker in ["% of ", " percent of ", " per cent of "] {
+        if let Some((rate, rest)) = lower.split_once(marker) {
+            let rate = rate.trim();
+            let rest = rest.trim();
+            if !rest.is_empty()
+                && !rate.is_empty()
+                && rate.chars().all(|c| c.is_ascii_digit() || c == '.')
+            {
+                return Some(format!("({rate}/100)*({rest})"));
+            }
+        }
+    }
     for (phrase, func) in NAMED {
         if let Some(rest) = lower.strip_prefix(phrase) {
             let rest = rest.trim();

@@ -50,7 +50,13 @@ pub fn try_definition(lexicon: &Lexicon, target: &str) -> Option<String> {
     push_relation(&mut relations, "Broader", &entry.hypernyms);
     push_relation(&mut relations, "Narrower", &entry.hyponyms);
 
-    let defs = entry.definitions();
+    // A bulk-import PLACEHOLDER ("a thing or concept: an arjun") is not a
+    // meaning, and presenting it as one answered "Who is Arjun?" with junk.
+    let defs: Vec<_> = entry
+        .definitions()
+        .into_iter()
+        .filter(|(_, def)| !lexicon_grammaticae::lexicon::thesaurus::is_placeholder_gloss(word, def))
+        .collect();
     if defs.is_empty() {
         // No gloss, but if we know how the word relates to others (e.g. "animal"
         // has many narrower terms), still answer with those rather than bail.

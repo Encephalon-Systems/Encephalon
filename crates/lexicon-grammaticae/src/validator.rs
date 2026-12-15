@@ -330,11 +330,21 @@ impl<'a> Validator<'a> {
                     | WordType::Ordinal | WordType::Conjunction | WordType::Preposition
                     | WordType::PronounObj);
                 let run = &tags[..f];
+                // Subject pronouns are conjuncts too: "He and I went home",
+                // "John and I", "You and I are friends" all used to reject,
+                // because a pronoun was neither NP material nor a head. A run
+                // with a subject pronoun must hold no OBJECT pronoun, so "Me and
+                // he went" (mixed case) is not collapsed into "they went".
+                let has_subj_pron = run.iter().any(|t| matches!(t, WordType::PronounSubj));
+                let conjunct = |t: &WordType| np_const(t)
+                    || (has_subj_pron && matches!(t, WordType::PronounSubj));
                 if f >= 3
-                    && run.iter().all(np_const)
+                    && run.iter().all(conjunct)
+                    && !(has_subj_pron && run.iter().any(|t| matches!(t, WordType::PronounObj)))
                     && run.iter().any(|t| matches!(t, WordType::Conjunction))
                     && matches!(tags[f - 1],
-                        WordType::NounSg | WordType::NounPl | WordType::ProperNoun)
+                        WordType::NounSg | WordType::NounPl | WordType::ProperNoun
+                        | WordType::PronounSubj)
                 {
                     let mut probe = vec!["they".to_string()];
                     probe.extend_from_slice(&words[f..]);
@@ -2118,7 +2128,13 @@ impl<'a> Validator<'a> {
             // "…transformed a phone or the").
             let ends_in_head = matches!(tagged.last(),
                 Some(NounSg | NounPl | ProperNoun | PronounObj | Number | Ordinal));
-            if np_only && has_head && has_connector && ends_in_head {
+            // A heading never OPENS on an object pronoun, and an object pronoun
+            // directly before a past form is a clause with the wrong case on its
+            // subject: "Me and him went to the park" was accepted as a "title"
+            // because `went` tags VerbPast, which captions use for participles.
+            let pronoun_clause = matches!(tagged.first(), Some(PronounObj))
+                || tagged.windows(2).any(|w| w[0] == PronounObj && w[1] == VerbPast);
+            if np_only && has_head && has_connector && ends_in_head && !pronoun_clause {
                 pattern_matches.push("np_fragment".to_string());
                 has_match = true;
             }
@@ -2419,7 +2435,10 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
-        let object_pronoun_subject_issue = if has_match && !is_question && !has_unknowns {
+        // Runs on a NON-match too: there it cannot change the verdict (the
+        // sentence is already rejected), only say why — "Me and him went to
+        // the park" matches no pattern once the fragment route stops taking it.
+        let object_pronoun_subject_issue = if !is_question && !has_unknowns {
             Self::check_object_pronoun_subject(&words, &tagged)
         } else {
             None
@@ -2434,6 +2453,14 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let partitive_issue = if has_match && !is_question && !has_unknowns {
+            Self::check_partitive_agreement(&words, &tagged)
+                .or_else(|| Self::check_imperative_subject_pronoun_object(&words, &tagged))
+        } else {
+            None
+        };
+        // Runs WITH unknowns on purpose: the non-word plural IS the unknown.
+        let uncountable_issue = self.check_uncountable_plural(&words, &tagged);
 
         // Collect grammar issues
         let mut grammar_issues = Vec::new();
@@ -2474,6 +2501,8 @@ impl<'a> Validator<'a> {
             &object_pronoun_subject_issue,
             &pronoun_verb_issue,
             &relative_agreement_issue,
+            &partitive_issue,
+            &uncountable_issue,
         ] {
             if let Some((issue, suggestion)) = opt {
                 grammar_issues.push(issue.clone());
@@ -2486,7 +2515,11 @@ impl<'a> Validator<'a> {
         // Determine the grammar verdict first. The semantic "sense" stage is
         // gated behind it: only a grammatically valid sentence is worth judging
         // for meaning, and semantic findings never bleed into grammar_issues.
-        let grammar_result = if !has_unknowns && has_match {
+        let grammar_result = if uncountable_issue.is_some() {
+            // An uncountable noun's -s plural is a known ERROR, not an
+            // unfamiliar word: say so rather than "I don't know the word".
+            ValidationResult::Error
+        } else if !has_unknowns && has_match {
             if vocative_bad_clause
                 || !article_errors.is_empty()
                 || intransitive_issue.is_some()
@@ -2512,6 +2545,7 @@ impl<'a> Validator<'a> {
                 || object_pronoun_subject_issue.is_some()
                 || pronoun_verb_issue.is_some()
                 || relative_agreement_issue.is_some()
+                || partitive_issue.is_some()
             {
                 ValidationResult::Error
             } else {
@@ -3124,6 +3158,12 @@ impl<'a> Validator<'a> {
                 }
             }
             if governed {
+                continue;
+            }
+            // The LAST conjunct of a coordinated subject is not the subject:
+            // "You and I are friends" agrees with "you and I", which is plural,
+            // and reading `I` alone demanded "You and i am friends".
+            if s > 0 && matches!(words[s - 1].to_lowercase().as_str(), "and" | "or" | "nor") {
                 continue;
             }
 
@@ -4131,6 +4171,9 @@ impl<'a> Validator<'a> {
         if words.len() < 2 {
             return None;
         }
+        if let Some(found) = Self::check_coordinated_object_pronoun_subject(words, tags) {
+            return Some(found);
+        }
         let corrected = match words[0].to_lowercase().as_str() {
             "me" => "I",
             "him" => "he",
@@ -4154,6 +4197,170 @@ impl<'a> Validator<'a> {
             format!(
                 "'{}' is an object pronoun used as the subject — use '{corrected}'",
                 words[0].to_lowercase()
+            ),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// "Each of the students have a book" — after "each of" / "one of" the
+    /// verb agrees with EACH / ONE, which is singular, not with the plural noun
+    /// beside it. Fires only when the partitive opens a clause and nothing but
+    /// noun-phrase material sits before the verb, so a new clause ("He told
+    /// each of the boys they were late") or a relative ("one of the students
+    /// who have …") is never read as its predicate.
+    fn check_partitive_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 0..words.len().saturating_sub(3) {
+            let q = words[i].to_lowercase();
+            if !matches!(q.as_str(), "each" | "one") || words[i + 1].to_lowercase() != "of" {
+                continue;
+            }
+            if i > 0 && !matches!(tags[i - 1], Conjunction | Adverb) {
+                continue;
+            }
+            let mut j = i + 2;
+            while j < tags.len()
+                && matches!(tags[j], Determiner | Adjective | NounSg | NounPl | ProperNoun
+                    | Number | Ordinal | PronounObj | Apostrophe)
+            {
+                j += 1;
+            }
+            if j == i + 2 || j >= tags.len() {
+                continue;
+            }
+            let verb = words[j].to_lowercase();
+            let corrected = match verb.as_str() {
+                "have" => "has",
+                "are" => "is",
+                "were" => "was",
+                "do" => "does",
+                _ if tags[j] == VerbPl => "",
+                _ => continue,
+            };
+            let suggestion = (!corrected.is_empty()).then(|| {
+                let mut fixed = words.to_vec();
+                fixed[j] = corrected.to_string();
+                Self::recapitalize(&fixed)
+            });
+            return Some((
+                format!("'{q} of …' takes a singular verb — '{verb}' agrees with the plural noun instead"),
+                suggestion,
+            ));
+        }
+        None
+    }
+
+    /// "Ask he to leave." / "Tell she to wait." / "Ask he." — an imperative's
+    /// object is in object case. Older patterns ("Suffice it to say",
+    /// `error_are_i`) waved these through on shape. An operator opening the
+    /// sentence is an INVERSION ("Do they know", "Have we met"), never an
+    /// imperative, so auxiliaries and do/be/have are skipped.
+    fn check_imperative_subject_pronoun_object(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        if words.len() < 2 || !matches!(tags[0], VerbPl | VerbBase) {
+            return None;
+        }
+        if matches!(words[0].to_lowercase().as_str(),
+            "do" | "does" | "did" | "have" | "has" | "had" | "be" | "let" | "suffice")
+        {
+            return None;
+        }
+        let corrected = match words[1].to_lowercase().as_str() {
+            "he" => "him",
+            "she" => "her",
+            "we" => "us",
+            "they" => "them",
+            "i" => "me",
+            _ => return None,
+        };
+        // A verb right after the pronoun makes it a clause subject ("Say they
+        // came"); the object reading needs "to", a noun phrase, or the end.
+        if words.len() > 2 && matches!(tags[2], VerbPast | VerbSg | VerbPl | VerbBe | Auxiliary) {
+            return None;
+        }
+        let mut fixed = words.to_vec();
+        fixed[1] = corrected.to_string();
+        Some((
+            format!("'{}' is a subject pronoun used as the object — use '{corrected}'", words[1].to_lowercase()),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// "The informations are wrong." — an uncountable noun has no plural, so
+    /// its -s form is a known mistake, not an unfamiliar word. Only a token the
+    /// lexicon could not tag otherwise (a real verb form like "researches"
+    /// keeps its reading and never reaches here).
+    fn check_uncountable_plural(&self, words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        for (i, w) in words.iter().enumerate() {
+            if tags[i] != WordType::Unknown {
+                continue;
+            }
+            let Some(sg) = crate::lexicon::nouns::uncountable_singular_of(w) else { continue };
+            if !self.lexicon.has_type(sg, &WordType::NounSg) {
+                continue;
+            }
+            let mut fixed = words.to_vec();
+            fixed[i] = sg.to_string();
+            // The verb agreed with the plural; the singular needs its own.
+            if let Some(next) = fixed.get_mut(i + 1) {
+                let sg_verb = match next.as_str() { "are" => "is", "were" => "was", "have" => "has", _ => "" };
+                if !sg_verb.is_empty() {
+                    *next = sg_verb.to_string();
+                }
+            }
+            return Some((
+                format!("'{sg}' is uncountable and has no plural — use '{sg}'"),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// The coordinated twin: "Me and him went to the park", "Him and I left",
+    /// "Her and John arrived". Both conjuncts are the subject, so an object
+    /// pronoun in either is the wrong case. In coordination `her` qualifies
+    /// too — it cannot be a possessive with no noun after it. The suggestion
+    /// corrects each pronoun and puts "I" last ("He and I went …").
+    fn check_coordinated_object_pronoun_subject(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        if words.len() < 4 || !matches!(words[1].to_lowercase().as_str(), "and" | "or") {
+            return None;
+        }
+        if !matches!(tags[3], VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary) {
+            return None;
+        }
+        let subject_case = |w: &str| match w {
+            "me" => Some("I"),
+            "him" => Some("he"),
+            "her" => Some("she"),
+            "us" => Some("we"),
+            "them" => Some("they"),
+            _ => None,
+        };
+        let (a, b) = (words[0].to_lowercase(), words[2].to_lowercase());
+        let wrong = [&a, &b].into_iter().find(|w| subject_case(w).is_some())?.clone();
+        // The other conjunct must be a subject itself: a name, a noun, or a
+        // pronoun in either case.
+        let fix = |w: &str, i: usize| -> String {
+            match subject_case(w) {
+                Some(s) => s.to_string(),
+                None if w == "i" => "I".to_string(),
+                None => words[i].clone(),
+            }
+        };
+        let (mut first, mut second) = (fix(&a, 0), fix(&b, 2));
+        if first == "I" {
+            std::mem::swap(&mut first, &mut second);
+        }
+        let mut fixed = vec![first, words[1].to_lowercase(), second];
+        fixed.extend_from_slice(&words[3..]);
+        Some((
+            format!(
+                "'{wrong}' is an object pronoun used as part of the subject — use '{}'",
+                subject_case(&wrong).unwrap_or("the subject form")
             ),
             Some(Self::recapitalize(&fixed)),
         ))

@@ -115,8 +115,53 @@ pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> O
             label(date)
         ));
     }
+    // "What do I need to do tomorrow?" — one day's plans and reminders.
+    if let Some(day) = super::after(
+        s,
+        &[
+            "what do i need to do ",
+            "what do i have to do ",
+            "what do i have planned for ",
+            "what are my plans for ",
+            "what do i have ",
+            "what's on ",
+            "what is on ",
+        ],
+    )
+    .and_then(|d| resolve(today, d))
+    {
+        let due: Vec<String> = agenda
+            .plans()
+            .iter()
+            .filter(|p| p.date() == Some(day))
+            .map(|p| p.title.clone())
+            .collect();
+        return Some(if due.is_empty() {
+            format!("I don't have anything noted for {}.", label(day))
+        } else {
+            format!("On {}: {}.", label(day), due.join("; "))
+        });
+    }
     if raw.contains('?') {
         return None;
+    }
+    // "Remind me to call John tomorrow." — a reminder is a plan whose title
+    // is the task. The title keeps the user's capitals ("call John"), so it
+    // is recovered from the raw turn rather than the lowercased one.
+    if let Some(rest) = super::after(s, &["remind me to ", "please remind me to ", "can you remind me to "]) {
+        let (task, date) = split_date(rest, today)?;
+        if date < today {
+            return Some("That date has already passed. Which future date did you mean?".into());
+        }
+        let shown = raw
+            .to_lowercase()
+            .find(task)
+            .map(|i| raw[i..i + task.len()].to_string())
+            .unwrap_or_else(|| task.to_string());
+        if !agenda.schedule(&shown, date) {
+            return Some("I couldn't add that reminder. Try removing an older plan first.".into());
+        }
+        return Some(format!("I'll remind you to {} on {}.", super::conversation::swap_person(&shown), label(date)));
     }
     if let Some(title) = super::after(s, &["cancel my ", "i cancelled my ", "i canceled my "]) {
         return Some(if agenda.remove(|t| t == title) {

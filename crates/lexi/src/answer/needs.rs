@@ -54,7 +54,7 @@ pub(super) const NEEDS: &[Need] = &[
            place: "garden", because: "the garden is a place to play" },
 ];
 
-fn wordnet() -> &'static WordNet {
+pub(super) fn wordnet() -> &'static WordNet {
     static WN: OnceLock<WordNet> = OnceLock::new();
     WN.get_or_init(WordNet::new)
 }

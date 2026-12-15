@@ -11,6 +11,14 @@ use super::text::strip_prefix_any;
 /// bare symbolic ("2^10", "sqrt(144)"), equality claims ("2 + 2 = 4"), and
 /// equations to solve ("a + 2 = 4").
 pub fn try_math(lower: &str) -> Option<String> {
+    // "If x + 5 = 12, what is x?" — the condition FIRST, the mirror of the
+    // "what is x if …" split in `try_equation`.
+    if let Some(rest) = lower.strip_prefix("if ") {
+        let split = rest.split_once(", what is ").or_else(|| rest.split_once(" what is "));
+        if let Some((cond, _asked)) = split.filter(|(c, _)| c.contains('=')) {
+            return try_equation(cond.trim());
+        }
+    }
     let candidate = strip_prefix_any(
         lower,
         &[

@@ -1529,3 +1529,70 @@ fn ly_adverbs_are_derived_from_registered_adjectives() {
     assert_eq!(tag_in(&lex, "The ugly dog barked.", "ugly"), WordType::Adjective);
     assert_eq!(tag_in(&lex, "The jelly melted.", "jelly"), WordType::NounSg);
 }
+
+/// Found in the second conversation with Lexi: every coordinated PRONOUN
+/// subject rejected ("He and I went to the park.", "You and I are friends.")
+/// while the wrong-case "Me and him went to the park." was accepted as a
+/// noun-phrase "title".
+#[test]
+fn coordinated_pronoun_subjects_take_subject_case() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "He and I went to the park.",
+        "She and he went home.",
+        "John and I went home.",
+        "The boy and I went home.",
+        "You and I are friends.",
+        "He and I are friends.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["Me and him went to the park.", "Him and I went home.", "John and her arrived.", "He and I is friends.", "I are late."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+    // The reject says why, and the correction puts "I" last.
+    let d = v.validate("Me and him went to the park.");
+    assert!(d.grammar_issues.iter().any(|i| i.contains("He and I went to the park")), "{:?}", d.grammar_issues);
+}
+
+/// "Each of the students have a book." and "The informations are wrong."
+/// validated; "The data are inconclusive." rejected.
+#[test]
+fn partitives_uncountables_and_data_agree() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in ["Each of the students has a book.", "One of my friends is here.", "The information is wrong.",
+              "The data are inconclusive.", "The data is inconclusive.", "She researches history.",
+              "He told each of the boys they were late."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["Each of the students have a book.", "One of my friends are here.", "The informations are wrong.", "He gave me some advices."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+    let d = v.validate("The informations are wrong.");
+    assert!(d.grammar_issues.iter().any(|i| i.contains("uncountable")), "{:?}", d.grammar_issues);
+}
+
+/// Imperatives had no to-infinitive at all: "Remind me to call John
+/// tomorrow.", "Ask him to leave.", "Try to leave." all rejected. And "Ask he
+/// to leave." validated through older patterns.
+#[test]
+fn imperatives_take_a_to_infinitive_and_an_object_case_object() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "Remind me to call John tomorrow.", "call"), WordType::VerbPl);
+    for s in ["Remind me to call John tomorrow.", "Remind me to call my mom tomorrow.", "Ask him to leave.",
+              "Ask him to leave the room.", "Try to leave.", "Remember to call.", "Tell the boys to wait."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["Ask he to leave.", "Tell she to wait.", "Remind me to calls John."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+    // Controls: a destination is not an infinitive, and inversion is not an imperative.
+    assert!(v.is_valid("Give it to me."));
+    assert!(v.is_valid("Let us go."));
+    // mom and dad are words.
+    assert!(v.is_valid("My mom is a teacher."));
+    assert!(v.is_valid("My dad is here."));
+}

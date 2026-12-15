@@ -159,6 +159,7 @@ mod aspectual_phasal_noun;
 mod adjective_that_clause;
 mod let_us_imperative;
 mod imperative_coordination;
+mod imperative_infinitive;
 mod degree_inversion;
 mod comparative_the_the;
 mod reciprocal_resultative;
@@ -439,6 +440,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     adjective_that_clause::load(lexicon);
     let_us_imperative::load(lexicon);
     imperative_coordination::load(lexicon);
+    imperative_infinitive::load(lexicon);
     degree_inversion::load(lexicon);
     comparative_the_the::load(lexicon);
     reciprocal_resultative::load(lexicon);

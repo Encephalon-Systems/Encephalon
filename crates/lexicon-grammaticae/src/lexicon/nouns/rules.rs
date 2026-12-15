@@ -197,11 +197,24 @@ const INVARIANT_NOUNS: &[&str] = &[
     "sheep", "deer", "fish", "salmon", "trout", "cod", "bison", "moose",
     "swine", "offspring", "series", "species", "aircraft", "spacecraft",
     "hovercraft", "headquarters", "means", "corps", "barracks", "crossroads",
+    // Latin plural used as both numbers: "the data are/is inconclusive".
+    "data",
 ];
 
 pub fn takes_no_regular_plural(word: &str) -> bool {
     let w = word.to_lowercase();
     NO_REGULAR_PLURAL.contains(&w.as_str()) || INVARIANT_NOUNS.contains(&w.as_str())
+}
+
+/// The uncountable noun `word` is a non-word plural of ("informations" ->
+/// "information"), or None. Only the regular -s/-es surface is recognised, so
+/// a real verb form sharing the spelling is the caller's to rule out.
+pub fn uncountable_singular_of(word: &str) -> Option<&'static str> {
+    let w = word.to_lowercase();
+    NO_REGULAR_PLURAL
+        .iter()
+        .copied()
+        .find(|sg| !sg.ends_with('s') && (w == format!("{sg}s") || w == format!("{sg}es")))
 }
 
 /// True for a noun whose one form serves both numbers (see [`INVARIANT_NOUNS`]).
@@ -290,6 +303,12 @@ pub fn detect_noun_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
         candidates.push(word_lower[..word_lower.len() - 1].to_string());
     }
     for sg in &candidates {
+        // An uncountable noun has no -s plural: "informations", "advices" and
+        // "furnitures" are not words, and stripping them back to a registered
+        // singular made "The informations are wrong." a valid statement.
+        if NO_REGULAR_PLURAL.contains(&sg.as_str()) {
+            continue;
+        }
         // A native mutation plural ("child" -> "children") makes the regular
         // "-s" form a non-word: don't let "childs"/"womans"/"foots" strip back
         // to their registered singular and pass as a plural.

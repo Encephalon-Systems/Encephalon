@@ -492,6 +492,15 @@ impl Prose {
         if q.contains("mostly about") || q.contains("main idea") || q == "what is the story about" || q == "what is the passage about" {
             return self.main_idea();
         }
+        // "What happened first?" — the telling order IS story order here.
+        if matches!(q.as_str(), "what happened first" | "what happened at the beginning" | "what happened at the start") {
+            let i = (0..self.events.len()).next()?;
+            return Some((format!("{}.", self.told(i)), self.sentence_of(i)));
+        }
+        if matches!(q.as_str(), "what happened last" | "what happened at the end" | "how did it end") {
+            let i = self.events.len().checked_sub(1)?;
+            return Some((format!("{}.", self.told(i)), self.sentence_of(i)));
+        }
         if let Some(rest) = q.strip_prefix("who ") {
             return self.who(v, rest);
         }
@@ -590,7 +599,15 @@ impl Prose {
         let order = match *last {
             "first" => true,
             "last" => false,
-            _ => return None,
+            // "what did lily plant" — the object of the event itself.
+            _ => {
+                let (_, _, j) = self.do_question(v, rest)?;
+                let e = &self.events[j];
+                let object = phrases(&e.words, &e.tags, e.verb + 1, e.words.len())
+                    .first()
+                    .map(|&(s, h)| e.words[s..=h].join(" "))?;
+                return Some((format!("{}.", capital(&object)), self.sentence_of(j)));
+            }
         };
         let (subject, _, found) = self.do_question(v, &body.join(" "))?;
         let lemma = self.events[found].lemma.clone();

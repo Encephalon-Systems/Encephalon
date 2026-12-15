@@ -165,6 +165,19 @@ pub fn respond(lower: &str) -> Option<String> {
 /// Callers should only invoke this once the statement has validated, so the
 /// reflection is built on a well-formed clause.
 pub fn reflect(lower: &str) -> Option<String> {
+    // "What a beautiful day it is!" — an exclamative shares the feeling.
+    for (lead, article) in [("what a ", "a"), ("what an ", "an")] {
+        if let Some(rest) = lower.strip_prefix(lead) {
+            let phrase = [" it is", " this is", " that is", " it was", " that was"]
+                .iter()
+                .find_map(|tail| rest.strip_suffix(tail))
+                .unwrap_or(rest)
+                .trim();
+            if !phrase.is_empty() {
+                return Some(format!("It does sound like {article} {phrase}!"));
+            }
+        }
+    }
     // "I am happy" -> "Why are you happy?"
     for lead in ["i am ", "i'm "] {
         if let Some(rest) = lower.strip_prefix(lead) {
