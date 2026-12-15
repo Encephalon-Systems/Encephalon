@@ -62,6 +62,9 @@ mod convo;
 /// together, and named for the format so it is obvious what the file is.
 const DEFAULT_STORE: &str = "crates/lexi/memories/lexi_memory.postcard";
 
+#[cfg(feature = "lingua")]
+mod lingua;
+
 fn main() {
     let store = std::env::args().nth(1).unwrap_or_else(|| DEFAULT_STORE.to_string());
 
@@ -79,6 +82,8 @@ fn main() {
         }
     };
     let mut ctx = Context::new();
+    #[cfg(feature = "lingua")]
+    let lingua = std::cell::OnceCell::new();
 
     // Missing or unreadable weights are not fatal either: the REPL falls back to
     // the pure rule-based path, which is what the default build runs anyway.
@@ -107,7 +112,7 @@ fn main() {
     ).dimmed());
 
     println!();
-    println!("Conversation details are saved locally on :save or exit. Say “Clear this conversation” to remove them.");
+    println!("Conversation details and plans are saved locally on :save or exit. Say “Clear this conversation” to remove them.");
     if mind.memory().has_conversation() {
         println!("Welcome back! Type :resume or ask “Where did we leave off?”");
     }
@@ -133,6 +138,25 @@ fn main() {
             Err(_) => break,
         }
         let input = line.trim();
+        #[cfg(feature = "lingua")]
+        if let Some(prompt) = input.strip_prefix(":lingua ") {
+            let model = lingua.get_or_init(|| {
+                lingua::Model::load(std::path::Path::new(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../experiments/lingua/dialogue4.q4"
+                )))
+            });
+            match model {
+                Some(m) => print_reply(
+                    &m.reply(prompt)
+                        .unwrap_or_else(|| "Could you say that another way?".into()),
+                ),
+                None => print_reply(
+                    "Run python3 experiments/lingua/export_native.py first, then restart Lexi.",
+                ),
+            }
+            continue;
+        }
         if input.is_empty() {
             continue;
         }
@@ -559,6 +583,9 @@ fn print_help() {
         ("how would you find out about a gizmo?", "I'll plan a route"),
         ("what do you know about gizmo?", "I'll recall"),
         ("forget about gizmo", "I'll drop it, and stop inferring from it"),
+        (":plans", "list upcoming plans by date"),
+        ("I have an interview tomorrow", "add a dated plan to local memory"),
+        ("cancel my interview", "remove a plan from my notes"),
         (":resume", "pick up an unfinished conversation"),
         ("clear this conversation", "clear conversation details and events, keeping taught facts"),
         ("my name is Joey", "I'll remember you"),

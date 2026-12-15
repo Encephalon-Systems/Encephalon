@@ -1,0 +1,258 @@
+//! Date and appointment language. Chronos owns dates and plan state.
+use lexicon_chronos::{Agenda, Date, resolve};
+
+fn label(day: Date) -> String {
+    day.format("%A, %Y-%m-%d").to_string()
+}
+
+fn split_date<'a>(s: &'a str, today: Date) -> Option<(&'a str, Date)> {
+    s.match_indices(' ').find_map(|(i, _)| {
+        let day = resolve(today, &s[i + 1..])?;
+        let title = s[..i].trim_end_matches(" for");
+        if title.is_empty()
+            || title.len() > 100
+            || !title
+                .chars()
+                .all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\''))
+            || title.split_whitespace().any(|w| {
+                matches!(
+                    w,
+                    "if" | "maybe"
+                        | "not"
+                        | "no"
+                        | "or"
+                        | "and"
+                        | "unless"
+                        | "on"
+                        | "would"
+                        | "might"
+                        | "could"
+                        | "probably"
+                        | "is"
+                        | "was"
+                        | "cancelled"
+                        | "canceled"
+                )
+            })
+        {
+            return None;
+        }
+        Some((title, day))
+    })
+}
+
+pub(super) fn check_in(agenda: &mut Agenda, today: Date) -> Option<(String, String)> {
+    let plan = agenda.follow_up(today)?;
+    let date = plan.date()?;
+    let when = if date.succ_opt() == Some(today) {
+        "yesterday".into()
+    } else {
+        format!("on {}", label(date))
+    };
+    Some((
+        plan.title.clone(),
+        format!(
+            "You mentioned your {} was planned for {when}. How did it go?",
+            plan.title
+        ),
+    ))
+}
+
+pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> Option<String> {
+    if matches!(
+        s,
+        "what day is it" | "what's today's date" | "what is today's date" | "what day is it today"
+    ) {
+        return Some(format!("Today is {}.", label(today)));
+    }
+    if let Some(day) = s
+        .strip_prefix("what day is ")
+        .or_else(|| s.strip_prefix("what date is "))
+        .and_then(|d| resolve(today, d))
+    {
+        return Some(format!("{}.", label(day)));
+    }
+    if matches!(
+        s,
+        "what are my plans" | "what's coming up" | "what do i have planned" | ":plans"
+    ) {
+        let entries: Vec<_> = agenda
+            .plans()
+            .iter()
+            .filter_map(|p| {
+                let day = p.date()?;
+                (day >= today).then(|| format!("{} on {}", p.title, label(day)))
+            })
+            .collect();
+        return Some(if entries.is_empty() {
+            "I have no upcoming plans recorded for you.".into()
+        } else {
+            format!("Your upcoming plans include {}.", entries.join(", "))
+        });
+    }
+    if let Some(title) = super::after(
+        s,
+        &[
+            "when is my ",
+            "when's my ",
+            "how many days until my ",
+            "how long until my ",
+        ],
+    ) {
+        let plan = agenda.plans().iter().find(|p| p.title == title)?;
+        let date = plan.date()?;
+        let n = (date - today).num_days();
+        let when = match n {
+            -1 => "yesterday".into(),
+            0 => "today".into(),
+            1 => "tomorrow".into(),
+            n if n < 0 => format!("{} days ago", -n),
+            n => format!("in {n} days"),
+        };
+        let tense = if n < 0 { "was" } else { "is" };
+        return Some(format!(
+            "Your {title} {tense} scheduled for {} ({when}).",
+            label(date)
+        ));
+    }
+    if raw.contains('?') {
+        return None;
+    }
+    if let Some(title) = super::after(s, &["cancel my ", "i cancelled my ", "i canceled my "]) {
+        return Some(if agenda.remove(|t| t == title) {
+            format!("I removed your {title} from my notes.")
+        } else {
+            format!("I don't have a {title} in my notes.")
+        });
+    }
+    if s.starts_with("my name is ") {
+        return None;
+    }
+    if s.starts_with("i have ")
+        || s.starts_with("my ")
+        || s.starts_with("schedule my ")
+        || s.starts_with("move my ")
+    {
+        let last = s.split_whitespace().last()?;
+        if last.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+            && last.matches('-').count() == 2
+            && resolve(today, last).is_none()
+        {
+            return Some("That date isn't valid. Could you use YYYY-MM-DD?".into());
+        }
+    }
+    let (title, date) = if let Some(rest) = s.strip_prefix("my ").and_then(|s| s.split_once(" is "))
+    {
+        split_date(&format!("{} {}", rest.0, rest.1), today).map(|(n, d)| (n.to_string(), d))?
+    } else {
+        let rest = super::after(
+            s,
+            &[
+                "i have a ",
+                "i have an ",
+                "i've got a ",
+                "i've got an ",
+                "i'm taking my ",
+                "i am taking my ",
+                "schedule my ",
+                "move my ",
+            ],
+        )?;
+        let (title, date) = split_date(rest, today)?;
+        (title.trim_end_matches(" to").to_string(), date)
+    };
+    if s.starts_with("move my ") && !agenda.plans().iter().any(|p| p.title == title) {
+        return Some(format!("I don't have a {title} to move."));
+    }
+    if date < today {
+        return Some("That date has already passed. Which future date did you mean?".into());
+    }
+    if !agenda.schedule(&title, date) {
+        return Some("I couldn't add that plan. Try removing an older one first.".into());
+    }
+    Some(format!("I'll remember your {title} on {}.", label(date)))
+}
+
+impl super::Context {
+    pub(super) fn calendar_turn(
+        &mut self,
+        input: &str,
+        lower: &str,
+        today: Date,
+    ) -> Option<String> {
+        if matches!(
+            lower,
+            "hello"
+                | "hi"
+                | "hey"
+                | "hello lexi"
+                | "hello, lexi"
+                | ":resume"
+                | "where did we leave off"
+        ) {
+            if let Some((title, question)) = super::calendar::check_in(&mut self.agenda, today) {
+                self.check_in = Some(title);
+                return Some(question);
+            }
+        }
+        if let Some(title) = self.check_in.take() {
+            let reply=match lower{
+                "it went well"|"great"|"i passed"|"it was great"=>Some(format!("I'm glad to hear that! What went well with your {title}?")),
+                "i failed"|"it went badly"|"not well"=>Some("I'm sorry it was difficult. Would you like to talk about it or plan a next step?".into()),
+                "it was cancelled"|"it was canceled"=>Some("Thanks for letting me know. I'll remove it from my notes.".into()),
+                _=>None,
+            };
+            if let Some(reply) = reply {
+                self.agenda.remove(|t| t == title);
+                return Some(reply);
+            }
+        }
+        if let Some(reply) = super::calendar::respond(&mut self.agenda, today, input.trim(), lower)
+        {
+            if lower.contains("interview") && lower.starts_with("i have ") {
+                if let Some(prompt) = self.checkpoint.small_talk.respond(input.trim(), lower) {
+                    return Some(format!("{reply} {prompt}"));
+                }
+            }
+            return Some(reply);
+        }
+
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::answer::Context;
+    #[test]
+    fn follow_up_after_restart() {
+        let monday = Date::from_ymd_opt(2026, 1, 5).unwrap();
+        let friday = resolve(monday, "friday").unwrap();
+        let mut ctx = Context::new();
+        let plan = "i'm taking my driving test on thursday";
+        assert!(
+            ctx.calendar_turn(plan, plan, monday)
+                .unwrap()
+                .contains("2026-01-08")
+        );
+        let mut ctx = Context::new_with_agenda_for_test(&ctx.agenda);
+        let q = ctx.calendar_turn("Hello!", "hello", friday).unwrap();
+        assert!(q.contains("driving test") && q.contains("yesterday"));
+        let mut restarted = Context::new_with_agenda_for_test(&ctx.agenda);
+        assert!(restarted.calendar_turn("Hello", "hello", friday).is_none());
+        assert!(
+            ctx.calendar_turn("I passed!", "i passed", friday)
+                .unwrap()
+                .contains("glad")
+        );
+        assert!(ctx.agenda.plans().is_empty());
+    }
+    impl Context {
+        fn new_with_agenda_for_test(agenda: &Agenda) -> Self {
+            let mut ctx = Self::new();
+            ctx.agenda = postcard::from_bytes(&postcard::to_allocvec(agenda).unwrap()).unwrap();
+            ctx
+        }
+    }
+}

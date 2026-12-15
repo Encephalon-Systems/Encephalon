@@ -1,0 +1,176 @@
+//! Local calendar dates, independent of a particular dialogue engine.
+//! Pass a reference date explicitly so rollovers are deterministic in tests.
+pub use chrono::NaiveDate as Date;
+use chrono::{Datelike, Days, Local};
+use serde::{Deserialize, Serialize};
+
+pub fn today() -> Date {
+    Local::now().date_naive()
+}
+
+pub const WEEK: [&str; 7] = [
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+];
+
+pub fn weekday(date: Date, name: &str, future: bool) -> Option<Date> {
+    let target = WEEK.iter().position(|&w| w == name)? as i64;
+    let delta = target - date.weekday().num_days_from_monday() as i64;
+    if future {
+        date.checked_add_days(Days::new(delta.rem_euclid(7) as u64))
+    } else {
+        date.checked_sub_days(Days::new((-delta).rem_euclid(7) as u64))
+    }
+}
+
+pub fn resolve(today: Date, phrase: &str) -> Option<Date> {
+    let phrase = phrase.strip_prefix("on ").unwrap_or(phrase);
+    let days = match phrase {
+        "today" | "tonight" => 0,
+        "tomorrow" => 1,
+        "the day after tomorrow" => 2,
+        "next week" => 7,
+        _ if phrase.starts_with("next ") => return weekday(today.succ_opt()?, &phrase[5..], true),
+        _ if phrase.starts_with("in ") => {
+            let (n, unit) = phrase[3..].split_once(' ')?;
+            let n: u64 = n.parse().ok()?;
+            match unit {
+                "day" | "days" => n,
+                "week" | "weeks" => n.checked_mul(7)?,
+                _ => return None,
+            }
+        }
+        _ => {
+            return weekday(today, phrase, true)
+                .or_else(|| Date::parse_from_str(phrase, "%Y-%m-%d").ok());
+        }
+    };
+    today.checked_add_days(Days::new(days))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Plan {
+    pub title: String,
+    day: i32,
+    asked: bool,
+}
+
+impl Plan {
+    pub fn date(&self) -> Option<Date> {
+        Date::from_num_days_from_ce_opt(self.day)
+    }
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Agenda(Vec<Plan>);
+
+impl Agenda {
+    pub fn plans(&self) -> &[Plan] {
+        &self.0
+    }
+
+    pub fn valid(&self) -> bool {
+        self.0.len() <= 32
+            && self
+                .0
+                .iter()
+                .all(|p| p.date().is_some() && !p.title.is_empty() && p.title.len() <= 100)
+    }
+
+    pub fn schedule(&mut self, title: &str, date: Date) -> bool {
+        if title.is_empty()
+            || title.len() > 100
+            || (self.0.len() >= 32 && !self.0.iter().any(|p| p.title == title))
+        {
+            return false;
+        }
+        self.0.retain(|p| p.title != title);
+        self.0.push(Plan {
+            title: title.into(),
+            day: date.num_days_from_ce(),
+            asked: false,
+        });
+        self.0.sort_by_key(|p| p.day);
+        true
+    }
+
+    pub fn remove(&mut self, matches: impl Fn(&str) -> bool) -> bool {
+        let n = self.0.len();
+        self.0.retain(|p| !matches(&p.title));
+        self.0.len() != n
+    }
+
+    /// Follow up once, after the planned day. Never infer that it happened.
+    pub fn follow_up(&mut self, now: Date) -> Option<&Plan> {
+        let plan = self
+            .0
+            .iter_mut()
+            .rev()
+            .find(|p| !p.asked && p.day < now.num_days_from_ce())?;
+        plan.asked = true;
+        Some(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn calendar_boundaries() {
+        let wed = Date::from_ymd_opt(2024, 2, 28).unwrap();
+        assert_eq!(
+            resolve(wed, "on thursday").unwrap().to_string(),
+            "2024-02-29"
+        );
+        assert_eq!(resolve(wed, "wednesday"), Some(wed));
+        assert_eq!(resolve(wed, "next wednesday"), resolve(wed, "in 7 days"));
+        assert_eq!(
+            weekday(wed, "sunday", false).unwrap().to_string(),
+            "2024-02-25"
+        );
+        assert_eq!(resolve(wed, "2025-02-29"), None);
+        assert_eq!(resolve(wed, "in 18446744073709551615 weeks"), None);
+    }
+    #[test]
+    fn one_prompt_per_plan() {
+        let day = Date::from_ymd_opt(2025, 12, 31).unwrap();
+        let mut agenda = Agenda::default();
+        agenda.schedule("exam", day);
+        assert!(agenda.follow_up(day).is_none());
+        let next = day.succ_opt().unwrap();
+        assert_eq!(agenda.follow_up(next).unwrap().title, "exam");
+        assert!(agenda.follow_up(next).is_none());
+        agenda.schedule("exam", next);
+        assert_eq!(agenda.plans().len(), 1);
+        assert!(agenda.remove(|s| s == "exam"));
+        assert!(agenda.follow_up(next.succ_opt().unwrap()).is_none());
+    }
+}
+
+#[cfg(test)]
+mod calendar_sweep {
+    use super::*;
+
+    #[test]
+    fn a_thousand_calendar_dates_across_months_and_leap_years() {
+        let start = Date::from_ymd_opt(2023, 1, 1).unwrap();
+        for today in start.iter_days().take(1000) {
+            for name in WEEK {
+                let next = resolve(today, name).unwrap();
+                let previous = weekday(today, name, false).unwrap();
+                assert_eq!(next.format("%A").to_string().to_lowercase(), name);
+                assert_eq!(previous.format("%A").to_string().to_lowercase(), name);
+                assert!((0..7).contains(&(next - today).num_days()));
+                assert!((0..7).contains(&(today - previous).num_days()));
+                let strict = resolve(today, &format!("next {name}")).unwrap();
+                assert_eq!(strict.format("%A").to_string().to_lowercase(), name);
+                assert!((1..=7).contains(&(strict - today).num_days()));
+            }
+        }
+    }
+}

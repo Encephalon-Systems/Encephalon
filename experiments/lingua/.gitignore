@@ -2,3 +2,4 @@ __pycache__/
 *.npz
 !model4.npz
 !dialogue4.npz
+*.q4

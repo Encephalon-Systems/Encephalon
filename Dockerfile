@@ -36,10 +36,11 @@ COPY Cargo.toml ./
 COPY crates/lexicon-grammaticae/Cargo.toml crates/lexicon-grammaticae/
 COPY crates/lexi/Cargo.toml crates/lexi/
 COPY crates/lexicon_logos/Cargo.toml crates/lexicon_logos/
+COPY crates/lexicon_chronos/Cargo.toml crates/lexicon_chronos/
 COPY crates/lexicon_enkyklios/Cargo.toml crates/lexicon_enkyklios/
 COPY crates/lexi_test/Cargo.toml crates/lexi_test/
-RUN mkdir -p crates/lexicon-grammaticae/src crates/lexi/src crates/lexicon_logos/src crates/lexicon_enkyklios/src crates/lexi_test/src \
-    && touch crates/lexicon_logos/src/lib.rs crates/lexicon_enkyklios/src/lib.rs crates/lexi_test/src/lib.rs \
+RUN mkdir -p crates/lexicon_chronos/src crates/lexicon-grammaticae/src crates/lexi/src crates/lexicon_logos/src crates/lexicon_enkyklios/src crates/lexi_test/src \
+    && touch crates/lexicon_chronos/src/lib.rs crates/lexicon_logos/src/lib.rs crates/lexicon_enkyklios/src/lib.rs crates/lexi_test/src/lib.rs \
     && echo "fn main() {}" > crates/lexi_test/src/main.rs \
     && echo "" > crates/lexicon-grammaticae/src/lib.rs \
     && echo "" > crates/lexi/src/lib.rs \

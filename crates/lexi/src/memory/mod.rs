@@ -184,6 +184,7 @@ pub enum Learned {
 /// A disk-backed set of facts, indexed by subject.
 #[derive(Debug, Clone, Default)]
 pub struct LongTermMemory {
+    pub(crate) agenda: lexicon_chronos::Agenda,
     pub(crate) checkpoint: crate::answer::Checkpoint,
     pub(crate) episodes: Vec<crate::answer::events::Event>,
     facts: Vec<Fact>,
@@ -195,10 +196,19 @@ pub struct LongTermMemory {
 
 impl LongTermMemory {
     pub fn has_conversation(&self) -> bool {
-        self.checkpoint != Default::default()
+        self.checkpoint != Default::default() || !self.agenda.plans().is_empty()
     }
 
-    pub(crate) fn set_conversation(&mut self, records: &[crate::answer::events::Event], checkpoint: &crate::answer::Checkpoint) {
+    pub(crate) fn set_conversation(
+        &mut self,
+        records: &[crate::answer::events::Event],
+        checkpoint: &crate::answer::Checkpoint,
+        agenda: &lexicon_chronos::Agenda,
+    ) {
+        if &self.agenda != agenda {
+            self.agenda = agenda.clone();
+            self.dirty = true;
+        }
         if &self.checkpoint != checkpoint {
             self.checkpoint = checkpoint.clone();
             self.dirty = true;

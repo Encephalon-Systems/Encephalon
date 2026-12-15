@@ -15,6 +15,9 @@
 pub(crate) mod events;
 mod knowledge;
 mod goals;
+mod calendar;
+mod learning;
+mod scenarios;
 mod realize;
 mod reading;
 mod needs;
@@ -125,6 +128,14 @@ pub fn reply_with_mind(
     input: &str,
 ) -> String {
     ctx.restore(mind.memory());
+    if let Some((reply, next)) = ctx
+        .learning
+        .take()
+        .and_then(|pending| pending.respond(input, mind))
+    {
+        ctx.learning = next;
+        return reply;
+    }
     let reply = ctx.turn(input, validator, |ctx, lower| {
         if let Some(reply) = knowledge::respond(ctx, lower) { return reply; }
         if let Some(reply) = ctx.about_user(lower,mind.memory()) {return reply;}
@@ -178,7 +189,21 @@ pub fn reply_with_mind(
 
         answer_turn(ctx, lexicon, validator, input, lower, Some(mind.memory()), Some(mind.graph()))
     });
-    mind.memory_mut().set_conversation(&ctx.events.records, &ctx.checkpoint);
+    mind.memory_mut()
+        .set_conversation(&ctx.events.records, &ctx.checkpoint, &ctx.agenda);
+    if let Some(noun) = after(&normalize(input), &["i bought a ", "i bought an "]) {
+        if ctx.events.topic().as_deref() == Some(noun)
+            && !input.contains('?')
+            && noun.len() <= 40
+            && noun.chars().all(char::is_alphabetic)
+            && lexicon.get_types(noun).is_none()
+            && !mind.graph().knows(noun)
+            && knowledge::properties("noun_kind", noun).is_empty()
+        {
+            ctx.learning = Some(learning::Clarification::Unknown(noun.into()));
+            return format!("{reply} I'm not familiar with “{noun}”. What kind of thing is it?");
+        }
+    }
     reply
 }
 
@@ -312,7 +337,7 @@ pub fn reply_with_memory(
         }
         answer_turn(ctx, lexicon, validator, input, lower, Some(memory), None)
     });
-    memory.set_conversation(&ctx.events.records, &ctx.checkpoint);
+    memory.set_conversation(&ctx.events.records, &ctx.checkpoint, &ctx.agenda);
     reply
 }
 

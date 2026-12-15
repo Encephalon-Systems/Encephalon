@@ -30,6 +30,7 @@ path = "src/main.rs"
 
 [dependencies]
 lexicon_logos.workspace = true
+lexicon_chronos.workspace = true
 lexicon_grammaticae.workspace = true
 lexicon_enkyklios.workspace = true
 chrono.workspace = true
@@ -58,6 +59,7 @@ optional = true
 workspace = true
 
 [features]
+lingua = []
 # ON by default: `:read` is a shipped REPL command, and before the split
 # main.rs declared `mod markdown;` unconditionally. The engine still gates the
 # reader out of ITS default build (`cargo test -p lexicon_grammaticae` never

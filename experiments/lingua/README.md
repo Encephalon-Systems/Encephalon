@@ -69,3 +69,33 @@ handles "I also like", "I also love", and "I also enjoy". The unchanged
 checkpoint with this step matches 13/16 evaluation prompts. "See you!"
 informed the change, so this is a regression result and no longer a blind
 test of unseen wording.
+
+## Native Lexi command
+
+From the repository root, with Python and NumPy available for the one-time export, run
+
+```sh
+python3 experiments/lingua/export_native.py
+cargo run --locked --release -p lexi --bin lexi --features lingua
+```
+
+Then type `:lingua I'm Priya. I like sailing.` in Lexi. The command runs
+the small dialogue network in Rust. Regular turns use the symbolic route.
+Model prompts and replies bypass memory. The command has no conversation
+history. It may ask for clarification or give a poor answer outside the
+training patterns.
+
+The exporter converts the included dialogue4.npz into dialogue4.q4 in
+the same directory, widening scales to float32. This local 5.69 MB file
+is ignored by Git. Keep the checkout in place when running the executable.
+Re-export and restart after retraining. The model expands to approximately
+40.5 MB of float32 weights on first use. Python is unnecessary for inference.
+
+To compare native responses with the Python reference after building,
+pass the actual binary path, for example
+
+```sh
+python3 experiments/lingua/check_native.py target/release/lexi
+```
+
+This checks implementation agreement on 69 prompts, not language quality.

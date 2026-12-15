@@ -71,6 +71,8 @@ The dependency direction is intentional:
 ```text
 Lexi
  ├── Lexicon Grammaticae
+ ├── Lexicon Logos
+ ├── Lexicon Chronos
  └── Lexicon Enkyklios
 
 Lexicon Grammaticae
@@ -674,7 +676,7 @@ Ask “What do you remember about me?” to review personal details.
 removes the conversation and events while keeping separately taught facts.
 Use `:save` after changes to update the file immediately.
 
-This build reads v1 and v2 Postcard files and writes v3. Back up the old
+This build reads v1 through v3 Postcard files and writes v4. Back up the old
 file before upgrading if you plan to use an older build again.
 
 Lexi recognises simple past-tense actions such as giving, sending, buying
@@ -688,6 +690,46 @@ in the same sentence or as a follow-up. Lexi asks when the cause is unknown.
 - “Forget that event” removes just that event.
 - “Clear this conversation” clears session history, including events and
   casual preferences. Facts in the separate long-term store remain available.
+
+### Lexicon Chronos
+
+Chronos handles calendar arithmetic and a local agenda. Try these turns
+in the default CLI from the repository root.
+
+```text
+I'm taking my driving test on Thursday.
+How many days until my driving test?
+Move my driving test to tomorrow.
+:plans
+:save
+```
+
+Restart Lexi with the same memory file. Say “Hello” or use `:resume`
+after the date has passed. Lexi can ask how the plan went once.
+“Cancel my driving test” removes the local entry. “Clear this conversation”
+also clears the agenda. There are no background notifications or external
+calendar changes. On shared machines use separate memory files.
+
+An unqualified weekday includes today. “Next Thursday” means the first
+Thursday strictly after today. Dates use the machine's local calendar.
+You can use YYYY-MM-DD or a duration like “in 3 days” or “in 2 weeks”.
+The agenda holds up to 32 distinct titles. Reusing a title changes its date.
+
+### Everyday situations and learning
+
+- Try “What if I dropped a vase on concrete?”, “What if it landed on a
+  pillow instead?” and “What if I hadn't dropped it?” The drop scenario
+  stays in the session. Typical materials and surfaces come from the noun
+  packs, and Logos treats consequences as possibilities.
+- Try “I bought a flinder.” If Lexi asks about an unfamiliar noun, supply
+  “It's a musical instrument.” and confirm or decline the definition.
+  The purchase is an event separate from the proposed category.
+- Try “I feel overwhelmed.” then “Just listen.” or “Give me advice.”
+
+### Optional native Lingua
+
+See the [Lingua instructions](experiments/lingua/README.md#native-lexi-command)
+to enable `:lingua`. Ordinary turns still use the symbolic engine.
 
 ### Measuring dialogue and passage reasoning
 
@@ -768,6 +810,9 @@ and their properties live in the Prolog packs under
 - “What is an apple?” → “Where does it grow?” → “What kind of fruit is it?”
 - “What do lions eat?” → “Where do they live?” → “How do you know?”
 - “What is the function of the heart?”
+- “What is a ukulele?” → “What family does it belong to?”
+- “What continent is Ghana in?” → “Where does a librarian work?”
+- “What is a vase made of?” → “What property does ceramic have?”
 
 For dialogue, Enkyklios collects single-line binary noun facts from the
 trusted packs and starts Scryer on the first matching lookup. Use a lowercase

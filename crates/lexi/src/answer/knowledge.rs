@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 thread_local! {
     static KB: RefCell<lexicon_enkyklios::Result<NounFacts>> =
-        RefCell::new(NounFacts::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")), &QUESTIONS.iter().map(|q| q.2).chain(["usual_place","useful_item","possible_trace","trace_action"]).collect::<Vec<_>>()));
+        RefCell::new(NounFacts::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")), &QUESTIONS.iter().map(|q| q.2).chain(["usual_place","useful_item","possible_trace","trace_action","surface_type"]).collect::<Vec<_>>()));
 }
 
 pub(super) fn properties(predicate: &str, noun: &str) -> Vec<String> {
@@ -25,8 +25,36 @@ pub(super) fn properties(predicate: &str, noun: &str) -> Vec<String> {
     })
 }
 
+fn cap(word: &str) -> String {
+    let mut chars = word.chars();
+    chars
+        .next()
+        .map(|c| format!("{}{}", c.to_uppercase(), chars.as_str()))
+        .unwrap_or_default()
+}
+
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    ("what is ", " made of", "made_of", "Typical material"),
+    (
+        "what property does ",
+        " have",
+        "material_property",
+        "Typical property",
+    ),
+    ("what is an example of ", "", "property_example", "Example"),
+    ("what can ", " cause", "weather_effect", "Possible effect"),
+    ("where does ", " work", "workplace", "Typical workplace"),
+    ("what continent is ", " in", "continent", "Continent"),
+    ("who is ", "", "kinship", "Relationship"),
+    ("what does ", " study", "studies", "Subject"),
+    ("how long is ", "", "duration", "Duration"),
+    (
+        "what family does ",
+        " belong to",
+        "instrument_family",
+        "Instrument family",
+    ),
     ("what is ", " used for", "everyday_use", "Use"),
     (
         "what does ",
@@ -157,7 +185,10 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
     ctx.explanation = Some(format!(
         "I looked up {noun} in Lexicon Enkyklios using Scryer Prolog ({predicate}/2)."
     ));
-    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) && !noun.starts_with("uni") {
+    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u'])
+        && !noun.starts_with("uni")
+        && noun != "ukulele"
+    {
         "an"
     } else {
         "a"
@@ -171,6 +202,18 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
         format!("{} and {last}", values.join(", "))
     };
     Some(match predicate {
+        "made_of" => format!("{subject} {noun} can be made of {list}."),
+        "workplace" => format!("{subject} {noun} often works in a {list}."),
+        "duration" => format!("{subject} {noun} lasts {list}."),
+        "continent" => format!(
+            "{} is in {}.",
+            cap(&noun),
+            list.split_whitespace()
+                .map(cap)
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        "instrument_family" => format!("{subject} {noun} belongs to the {list} family."),
         "everyday_use" => format!("{subject} {noun} is commonly used for {list}."),
         "usual_contents" => format!("{subject} {noun} usually contains {list}."),
         "noun_kind" if list.ends_with("sport") => {

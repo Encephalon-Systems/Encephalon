@@ -25,3 +25,25 @@ reading	school	Bill travelled to the park this morning. Bill went to the school 
 reading	^i've read the passage	All dancers wear shoes. No dancers wear shoes. Ana is a dancer.
 conflict	all dancers wear shoes&no dancers wear shoes	All dancers wear shoes. No dancers wear shoes. Ana is a dancer.	Does Ana wear shoes?	How do you know?
 unknown	doesn't say	Some players wear hats. Nico is a player.	Does Nico wear a hat?	Does Nico wear shoes?
+materials	brittle	What property does ceramic have?
+properties	cotton	What is an example of absorbency?
+weather	wet surfaces	What can rain cause?
+household	porcelain	What is a plate made of?
+occupations	hospital	Where does a nurse work?
+geography	africa	What continent is Kenya in?
+relationships	parent of a parent	Who is a grandparent?
+education	living things	What does biology study?
+time	60 minutes	How long is an hour?
+music	string	What is a ukulele?	What family does it belong to?
+hypothetical	might break	What would happen if I dropped a vase on concrete?
+hypothetical	cushion	What if I dropped a mug on the floor?	What if it landed on a bed instead?
+hypothetical	avoided	What if I dropped a glass on the floor?	What if I hadn't dropped it?
+hypothetical	might bounce	What if I dropped an eraser on concrete?
+initiative	did the glass break	I dropped a glass on the kitchen floor.
+plans	tomorrow	I have a piano lesson tomorrow.	When is my piano lesson?
+plans	no upcoming	I have a meeting tomorrow.	Forget about my meeting.	What are my plans?
+hypothetical	might bounce	What if I dropped a glass on concrete?	What if it was made of rubber instead?
+hypothetical	might break	What if I dropped a figurine on the floor?	It's made of ceramic.
+support	listening	I feel disappointed.	Just listen.
+support	pressing problem	I'm overwhelmed.	Give me advice.
+support	weighing on you	I just need to vent.	I'm frustrated.

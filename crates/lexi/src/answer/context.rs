@@ -30,6 +30,11 @@ pub struct Context {
     /// because she liked to read." — "Who liked to read?"). One sentence is
     /// never a passage, but it is still something the user said.
     said: Option<String>,
+    pub(super) agenda: lexicon_chronos::Agenda,
+    pub(super) learning: Option<super::learning::Clarification>,
+    pub(super) check_in: Option<String>,
+    scenario: Option<super::scenarios::DropScenario>,
+    support: Option<Support>,
     pub(super) checkpoint: Checkpoint,
     pub(super) events: super::events::Events,
 
@@ -46,6 +51,9 @@ pub struct Context {
     related_index: usize,
     choice: Option<super::clarify::Choice>,
 }
+
+#[derive(Clone, Debug, PartialEq)]
+enum Support { Choosing, Listening }
 
 /// Pronouns and pro-forms that can stand in for the current topic.
 const PRO_FORMS: &[&str] = &[
@@ -69,7 +77,7 @@ const ELABORATIONS: &[&str] = &[
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Checkpoint {
     goal: Option<super::goals::Dialogue>,
-    small_talk: super::conversation::SmallTalk,
+    pub(super) small_talk: super::conversation::SmallTalk,
     event: Option<super::events::Bookmark>,
 }
 
@@ -82,6 +90,10 @@ impl Checkpoint {
 impl Context {
     pub(super) fn restore(&mut self, memory: &crate::memory::LongTermMemory) {
         self.events.sync(&memory.episodes);
+        if self.agenda != memory.agenda {
+            self.agenda = memory.agenda.clone();
+            self.check_in = None;
+        }
         if self.checkpoint != memory.checkpoint {
             self.checkpoint = memory.checkpoint.clone();
         }
@@ -94,7 +106,15 @@ impl Context {
         if let Some(bookmark) = self.checkpoint.event {
             return self.events.resume(bookmark);
         }
-        self.checkpoint.small_talk.resume()
+        self.checkpoint.small_talk.resume().or_else(|| {
+            super::calendar::respond(
+                &mut self.agenda,
+                lexicon_chronos::today(),
+                ":plans",
+                ":plans",
+            )
+            .filter(|_| !self.agenda.plans().is_empty())
+        })
     }
 
     pub fn new() -> Self {
@@ -146,8 +166,61 @@ impl Context {
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
         let mut lower = super::normalize(input);
-        if matches!(lower.as_str(), "what was my name again" | "what was my name" | "what is my name again" | "what's my name again") {
+        if matches!(
+            lower.as_str(),
+            "what was my name again"
+                | "what was my name"
+                | "what is my name again"
+                | "what's my name again"
+        ) {
             lower = "what is my name".into();
+        }
+        let listening = self.support.take();
+        if listening.is_some()
+            && matches!(
+                lower.as_str(),
+                "help me" | "help me think" | "advice" | "give me advice" | "a next step"
+            )
+        {
+            return "Let's start with one thing you can change. What's the most pressing problem?"
+                .into();
+        }
+        if (listening.is_some() && matches!(lower.as_str(), "listen" | "just listen"))
+            || matches!(
+                lower.as_str(),
+                "i just need to vent"
+                    | "i just want to vent"
+                    | "please just listen"
+                    | "i just need someone to listen"
+            )
+        {
+            self.support = Some(Support::Listening);
+            return "I'm listening. What's been happening?".into();
+        }
+        if !input.contains('?') {
+            if let Some(feeling) = super::after(&lower, &["i feel ", "i'm feeling ", "i'm "]) {
+                if matches!(
+                    feeling.split_whitespace().next(),
+                    Some("frustrated" | "disappointed" | "overwhelmed" | "discouraged" | "lonely")
+                ) {
+                    return if listening == Some(Support::Listening) {
+                        "That sounds hard. What part has been weighing on you most?".into()
+                    } else {
+                        self.support = Some(Support::Choosing);
+                        "That sounds hard. Would you like me to listen or help you think through a next step?".into()
+                    };
+                }
+            }
+        }
+        if let Some((reply, reason)) = super::scenarios::respond(&mut self.scenario, &lower) {
+            self.explanation = Some(reason);
+            return reply;
+        }
+        if !matches!(lower.as_str(), "why" | "how do you know" | "why is that") {
+            self.scenario = None;
+        }
+        if let Some(reply) = self.calendar_turn(input, &lower, lexicon_chronos::today()) {
+            return reply;
         }
         if lower == "clear this conversation" {
             self.clear();
@@ -264,7 +337,7 @@ impl Context {
                 self.clear();
             } else {
                 self.checkpoint.event = None;
-                let removed = self.events.forget(subject) | self.checkpoint.small_talk.forget(subject);
+                let removed = self.agenda.remove(|t|super::mentions(t,subject.strip_prefix("my ").unwrap_or(subject))) | self.events.forget(subject) | self.checkpoint.small_talk.forget(subject);
                 self.choice = None;
                 self.explanation = None;
                 self.previous.clear();

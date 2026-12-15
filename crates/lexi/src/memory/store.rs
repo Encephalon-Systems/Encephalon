@@ -48,7 +48,7 @@ struct SaveFile {
 }
 
 const MAGIC: &str = "lexi-memory";
-const SAVE_VERSION: u32 = 3;
+const SAVE_VERSION: u32 = 4;
 
 /// The most a single save file may occupy.
 ///
@@ -268,7 +268,7 @@ fn encode(facts: &[Fact], memory: &LongTermMemory) -> Result<Vec<u8>, StoreError
         facts: facts.to_vec(),
     };
     // Keep the v1 prefix readable so we can check the version before decoding events.
-    postcard::to_allocvec(&(save, &memory.episodes, &memory.checkpoint))
+    postcard::to_allocvec(&(save, &memory.episodes, &memory.checkpoint, &memory.agenda))
         .map_err(|e| StoreError::Format(format!("could not encode: {e}")))
 }
 
@@ -351,9 +351,17 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
                 let (events, rest) = postcard::take_from_bytes(tail)
                     .map_err(|e| StoreError::Format(format!("invalid events: {e}")))?;
                 memory.episodes = events;
-                if save.version == 3 {
-                    memory.checkpoint = postcard::from_bytes(rest)
+                if save.version >= 3 {
+                    let (checkpoint, tail) = postcard::take_from_bytes(rest)
                         .map_err(|e| StoreError::Format(format!("invalid conversation: {e}")))?;
+                    memory.checkpoint = checkpoint;
+                    if save.version == 4 {
+                        memory.agenda = postcard::from_bytes(tail)
+                            .map_err(|e| StoreError::Format(format!("invalid agenda: {e}")))?;
+                        if !memory.agenda.valid() {
+                            return Err(StoreError::Format("invalid plan".into()));
+                        }
+                    }
                     if !memory.checkpoint.valid(memory.event_count()) {
                         return Err(StoreError::Format("invalid conversation reference".into()));
                     }

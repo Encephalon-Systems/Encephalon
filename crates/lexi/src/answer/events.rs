@@ -61,16 +61,17 @@ pub(crate) struct Event {
     reason: Option<String>,
 }
 
-use chrono::{Datelike, Local, NaiveDate};
+use chrono::{Datelike, NaiveDate};
 
 fn day(time: &str) -> Option<i32> {
-    let today = Local::now().date_naive();
+    let today = lexicon_chronos::today();
     let ago = match time.to_lowercase().as_str() {
         "today" | "tonight" | "this morning" | "this afternoon" | "this evening" => 0,
         "yesterday" | "last night" => 1,
         t => {
-            let weekday = TIMES[8..].iter().position(|&name| name == t)? as i32;
-            (today.weekday().num_days_from_monday() as i32 - weekday).rem_euclid(7)
+            return Some(
+                lexicon_chronos::weekday(today, t.strip_prefix("on ")?, false)?.num_days_from_ce(),
+            );
         }
     };
     Some(today.num_days_from_ce() - ago)
