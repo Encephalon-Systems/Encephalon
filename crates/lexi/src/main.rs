@@ -148,7 +148,11 @@ fn main() {
             continue;
         }
         if matches!(input.to_lowercase().as_str(), "quit" | "exit" | ":quit" | ":q") {
-            print_reply("Goodbye — I'll remember this next time.");
+            print_reply(if ctx.in_story() {
+                "Goodbye. The temporary story will be discarded."
+            } else {
+                "Goodbye — I'll remember this next time."
+            });
             break;
         }
 
@@ -216,6 +220,9 @@ fn main() {
                 continue;
             }
             ":save" => {
+                if ctx.in_story() {
+                    print_reply("Only your regular profile will be saved. The story stays temporary.");
+                }
                 report_save(&mind, &store);
                 continue;
             }

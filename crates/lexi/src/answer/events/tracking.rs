@@ -28,6 +28,31 @@ impl Event {
         let actor = words[0];
         if let [
             _,
+            verb @ ("handed" | "gave" | "passed"),
+            "it",
+            "to",
+            recipient,
+        ] = words.as_slice()
+        {
+            if !person(recipient) {
+                return None;
+            }
+            let prior = last?;
+            return Some(Self {
+                actor: actor.into(),
+                verb: (*verb).into(),
+                base: "give".into(),
+                recipient: Some((*recipient).into()),
+                item: prior.item.clone(),
+                modifiers: prior.modifiers.clone(),
+                day: None,
+                time: None,
+                place: None,
+                reason: None,
+            });
+        }
+        if let [
+            _,
             verb @ ("put" | "placed" | "left" | "moved"),
             "it",
             prep @ ("in" | "on" | "inside" | "under" | "at" | "to"),
@@ -154,6 +179,14 @@ impl Events {
         } else {
             &last.actor
         };
+        // Preserve the recipient's spelling in “She gave it to Sam”.
+        let action = raw
+            .trim()
+            .strip_prefix("Then ")
+            .or_else(|| raw.trim().strip_prefix("then "))
+            .unwrap_or(raw.trim())
+            .split_once(' ')?
+            .1;
         let event = Event::movement(&format!("{actor} {action}"), Some(last))?;
         if !returning {
             if let Some(other) = last.recipient.as_ref().filter(|r| *r != actor) {
@@ -164,12 +197,7 @@ impl Events {
         Some(self.record(event))
     }
 
-    pub(super) fn whereabouts(&mut self, q: &str) -> Option<String> {
-        let q = q.strip_suffix(" now").unwrap_or(q);
-        let (holder, item) = q
-            .strip_prefix("who has ")
-            .map(|s| (true, s))
-            .or_else(|| q.strip_prefix("where is ").map(|s| (false, s)))?;
+    fn history(&self, item: &str) -> Option<Vec<usize>> {
         let item = item.strip_prefix("the ").unwrap_or(item);
         let key = if item == "it" {
             self.records.get(self.focus?)?.object()
@@ -189,13 +217,81 @@ impl Events {
             .map(|(i, _)| i)
             .collect();
         self.chronological(&mut ids);
+        Some(ids)
+    }
+
+    // Historical questions should not move the active pronoun back in time.
+    pub(in crate::answer) fn previous_position(&mut self, q: &str) -> Option<(String, String)> {
+        let question = q.strip_suffix(" before that")?;
+        let (holder, item) = question
+            .strip_prefix("who had ")
+            .map(|s| (true, s))
+            .or_else(|| question.strip_prefix("where was ").map(|s| (false, s)))?;
+        let ids = self.history(item)?;
+        let (&latest, earlier) = ids.split_last()?;
+        let current = &self.records[latest];
+        if earlier
+            .iter()
+            .any(|&i| self.records[i].object() != current.object())
+        {
+            return Some((
+                format!("Which {} do you mean?", current.item),
+                "Several objects match.".into(),
+            ));
+        }
+        self.focus = Some(latest);
+        let object = current.object();
+        let current_step = current.summary();
+        // An explicit handoff identifies the immediately preceding holder.
+        if holder && matches!(current.base.as_str(), "give" | "lend") {
+            return Some((
+                format!("{} had the {object} before that.", current.actor),
+                format!("{current_step}."),
+            ));
+        }
+        let previous = earlier.last().map(|&i| &self.records[i]);
+        let answer = previous.and_then(|e| match (holder, e.base.as_str()) {
+            (false, "put") => Some(format!(
+                "The {object} was {} before that.",
+                e.place.as_ref()?
+            )),
+            (true, "give" | "lend") => Some(format!(
+                "{} had the {object} before that.",
+                e.recipient.as_ref()?
+            )),
+            (true, "hold" | "find" | "pick") => {
+                Some(format!("{} had the {object} before that.", e.actor))
+            }
+            _ => None,
+        });
+        match (answer, previous) {
+            (Some(reply), Some(event)) => {
+                Some((reply, format!("{}. Then {current_step}.", event.summary())))
+            }
+            _ => Some((
+                format!(
+                    "I don't know the earlier {} of the {object}.",
+                    if holder { "holder" } else { "location" }
+                ),
+                format!("I only know this step: {current_step}."),
+            )),
+        }
+    }
+
+    pub(super) fn whereabouts(&mut self, q: &str) -> Option<String> {
+        let q = q.strip_suffix(" now").unwrap_or(q);
+        let (holder, item) = q
+            .strip_prefix("who has ")
+            .map(|s| (true, s))
+            .or_else(|| q.strip_prefix("where is ").map(|s| (false, s)))?;
+        let ids = self.history(item)?;
         let i = *ids.last()?;
         let event = &self.records[i];
         if ids
             .iter()
             .any(|&j| self.records[j].object() != event.object())
         {
-            return Some(format!("Which {key} do you mean?"));
+            return Some(format!("Which {} do you mean?", event.item));
         }
         let reply = match (holder, event.base.as_str()) {
             (true, "give" | "lend") => {

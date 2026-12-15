@@ -588,9 +588,47 @@ impl Events {
         (!story.records.is_empty()).then_some(story)
     }
 
+    // Apply a group of actions together so a failed sentence cannot leave a
+    // half-written sequence. The event list is bounded to 32 entries.
+    pub(super) fn story_turn(&mut self, raw: &str) -> Option<(String, String)> {
+        if raw.len() > 4096 {
+            return None;
+        }
+        let mut sentences = raw.split(". ").peekable();
+        let mut trial = self.clone();
+        let mut result = None;
+        while let Some(sentence) = sentences.next() {
+            let q = super::normalize(sentence);
+            let answer = trial.continue_story(sentence, &q)?;
+            if trial.pending_actor.is_some() && sentences.peek().is_some() {
+                return None;
+            }
+            result = Some(answer);
+        }
+        *self = trial;
+        result
+    }
+
+    fn continue_story(&mut self, raw: &str, q: &str) -> Option<(String, String)> {
+        if let Some(event) = Event::movement(raw, self.focus.and_then(|i| self.records.get(i))) {
+            let evidence = format!("In the story, {}.", event.summary());
+            self.record(event);
+            return Some((evidence.clone(), evidence));
+        }
+        self.position(raw, q)
+    }
+
     pub(super) fn position(&mut self, raw: &str, q: &str) -> Option<(String, String)> {
-        let reply = self.pronoun_action(raw, q).or_else(|| self.whereabouts(q))?;
-        let evidence = format!("In the story, {}.", self.records.get(self.focus?)?.summary());
+        if let Some(answer) = self.previous_position(q) {
+            return Some(answer);
+        }
+        let reply = self
+            .pronoun_action(raw, q)
+            .or_else(|| self.whereabouts(q))?;
+        let evidence = format!(
+            "In the story, {}.",
+            self.records.get(self.focus?)?.summary()
+        );
         Some((reply, evidence))
     }
 

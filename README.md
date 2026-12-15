@@ -751,12 +751,27 @@ Try “Alice gave Beth a ball.” followed by “She put it in the box.”
 Lexi asks which person you meant. Answer “Beth.” and ask “Where is the ball?”
 For a return, the previous recipient can give the object back.
 
-Start a temporary example with “Suppose”, “Imagine”, “Assume” or “For this story,”.
-For example, say “Suppose Pip is a bird.”, “All birds have feathers.” and
-“Does it have feathers?” The answer cites the premises. Explicit assumptions
-are local to the session. Use the prefix again for a new hypothetical example.
-This covers simple membership rules and object movements. It does not put
-all later statements into a private mode.
+Start a temporary story with “Suppose”, “Imagine”, “Assume” or “For this story,”.
+Try these turns in order.
+
+1. “Mia put a key in the drawer.”
+2. “Imagine Mia put a key in the box. She gave it to Ian.”
+3. “Ian handed it to Zoe. Who has it now?”
+4. “Who had it before that?” followed by “How do you know?”
+5. “End story.” followed by “Where is it?” Lexi returns to the drawer.
+
+A recognized opening starts a separate session for simple movements, transfers
+and reasoning. Another recognized opening replaces the story. Try “Suppose
+Pip is a bird.”, “All birds have feathers.” and “Does it have feathers?”
+Say “End story” or “Back to reality” to resume ordinary chat. Unsupported
+story turns stay out of saved memory. Quitting discards the story and
+`:save` saves only your regular profile. CLI commands still operate on that
+profile. “Clear this conversation” also clears your regular conversation.
+
+“Where was it before that?” asks about the preceding recorded location.
+Lexi uses dated events in chronological order when all matching events have
+dates and otherwise uses the order you mentioned them. Asking about the
+previous state keeps the latest event in focus for subsequent pronouns.
 
 Run `cargo test --locked -p lexi --test dialogue_transfer -- --nocapture`.
 Each row checks the final reply and the expected counts of saved facts and events.

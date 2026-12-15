@@ -12,16 +12,6 @@ pub(in crate::answer) fn premises(
     let lower = text.to_lowercase();
     if assumed {
         history.clear();
-        if let Some(movements) = super::Events::movements(raw) {
-            return Some(Passage {
-                movements: Some(movements),
-                reader: None,
-                world: None,
-                logic: None,
-                prose: None,
-                quantities: None,
-            });
-        }
     }
     let rule = [
         "each ", "none of ", "all ", "no ", "some ", "every ", "not all ",

@@ -95,3 +95,52 @@ What do I have tomorrow?",
         "{next}"
     );
 }
+
+#[test]
+fn a_story_never_replaces_the_real_event_or_schedules_a_reminder() {
+    let dir = std::env::temp_dir().join(format!("lexi-story-cli-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let file = dir.join("test.postcard");
+    let first = chat(
+        &file,
+        "Mia put a key in the drawer.
+Imagine Mia put a key in the box.
+Mia gave the key to Ian.
+Ian handed it to Zoe.
+Who has it?
+Who had it before that?
+How do you know?
+She returned it.
+Who has it now?
+Back to reality.
+Where is it?
+Suppose Mia put the key in the garage.
+Mia gave Ian the key.
+Remind me to call Ian tomorrow.
+My name is Zora.
+:save",
+    );
+    let reopened = chat(
+        &file,
+        "Where is the key?
+What do I have tomorrow?
+What's my name?",
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+    let replies: Vec<_> = first
+        .lines()
+        .filter_map(|line| line.split_once("lexi > ").map(|(_, s)| s))
+        .collect();
+    assert_eq!(replies[4], "Zoe has the key.", "{first}");
+    assert_eq!(replies[5], "Ian had the key before that.", "{first}");
+    assert!(replies[6].contains("Ian handed Zoe"), "{first}");
+    assert_eq!(replies[8], "Ian has the key.", "{first}");
+    assert_eq!(replies[10], "The key is in the drawer.", "{first}");
+    assert!(
+        reopened.contains("The key is in the drawer.")
+            && reopened.contains("don't have anything noted")
+            && !reopened.contains("Zora")
+            && reopened.contains("saved 0 facts and 1 events"),
+        "{reopened}"
+    );
+}

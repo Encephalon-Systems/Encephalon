@@ -88,3 +88,41 @@ fn clarification_and_session_boundaries() {
     );
     assert!(answer.contains("box"), "{answer}");
 }
+
+#[test]
+fn history_and_clarification_follow_the_object() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    ask("Rita placed a ring on the desk.");
+    assert!(ask("Where was it before that?").contains("don't know"));
+    ask("Rita put a map in the drawer.");
+    ask("Rita placed the ring in the bag.");
+    assert!(ask("Where was the ring before that?").contains("desk"));
+    let proof = ask("How do you know?");
+    assert!(
+        proof.contains("desk") && proof.contains("bag") && !proof.contains("map"),
+        "{proof}"
+    );
+    assert!(ask("Where is it?").contains("bag"));
+    ask("For this story, Dana handed Bea a coin.");
+    let clarify = ask("She gave it to Kai.");
+    assert!(clarify.contains("Dana or Bea"), "{clarify}");
+    ask("Bea.");
+    assert!(ask("Who has it?").contains("Kai"));
+    assert!(ask("Who had it before that?").contains("Bea"));
+    ask("End story.");
+    assert!(ask("Where is it?").contains("bag"));
+    let answer =
+        ask("Imagine Eve placed a coin on the desk. She gave it to Mark. Who has the coin?");
+    assert!(answer.contains("Mark has the coin."), "{answer}");
+    let answer = ask("He returned it. Who has it now?");
+    assert!(answer.contains("Eve has the coin."), "{answer}");
+    ask("Eve put the coin in the box. This sentence is unrelated.");
+    assert!(ask("Who has it?").contains("Eve"));
+    ask("End story.");
+    assert_eq!(mind.memory().event_count(), 3);
+}

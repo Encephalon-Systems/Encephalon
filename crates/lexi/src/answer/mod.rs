@@ -33,6 +33,7 @@ mod science;
 mod text;
 
 pub use context::Context;
+mod story;
 mod turns;
 pub use turns::reply_to_turn;
 pub(crate) use context::Checkpoint;
@@ -131,6 +132,10 @@ pub fn reply_with_mind(
     input: &str,
 ) -> String {
     ctx.restore(mind.memory());
+    // Story turns must also bypass pending learning and post-turn teaching.
+    if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
+        return reply;
+    }
     if let Some((reply, next)) = ctx
         .learning
         .take()
@@ -328,6 +333,9 @@ pub fn reply_with_memory(
     input: &str,
 ) -> String {
     ctx.restore(memory);
+    if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
+        return reply;
+    }
     let reply = ctx.turn(input, validator, |ctx, lower| {
         if let Some(reply) = ctx.sense_follow_up(lower, None) {
             return reply;
@@ -350,6 +358,9 @@ pub fn reply_in_context(
     validator: &Validator,
     input: &str,
 ) -> String {
+    if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
+        return reply;
+    }
     ctx.turn(input, validator, |ctx, lower| {
         ctx.sense_follow_up(lower, None)
             .unwrap_or_else(|| answer_turn(ctx, lexicon, validator, input, lower, None, None))

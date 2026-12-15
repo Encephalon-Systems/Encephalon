@@ -25,6 +25,7 @@ use super::text;
 #[derive(Debug, Clone, Default)]
 pub struct Context {
     premises: String,
+    pub(super) story: Option<Box<super::story::Story>>,
     passage: Option<super::reading::Passage>,
     /// The last statement turn no reader claimed as a passage, kept so a
     /// question can ask about what was just said ("Carlos gave Mia a book
@@ -145,6 +146,11 @@ impl Context {
         Some(answer)
     }
 
+    /// The current hypothetical conversation is excluded from saved memory.
+    pub fn in_story(&self) -> bool {
+        self.story.is_some()
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -193,26 +199,6 @@ impl Context {
         validator: &super::Validator,
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
-        // Explicit exercises stay local, including unsupported statements.
-        // Never pass their text to the fact, event or agenda writers.
-        let trimmed = input.trim();
-        let prefixes = ["suppose ", "imagine ", "assume ", "for this story, "];
-        if let Some(body) = prefixes.iter().find_map(|prefix| {
-            trimmed.get(..prefix.len())?.eq_ignore_ascii_case(prefix)
-                .then(|| trimmed[prefix.len()..].trim())
-        }) {
-            let body = body.strip_prefix("that ").unwrap_or(body);
-            self.said = None;
-            self.explanation = None;
-            self.events.end_focus();
-            self.checkpoint.small_talk.end_follow_up();
-            self.passage = super::reading::premises(&mut self.premises, body, validator, true);
-            return if self.passage.is_some() {
-                "I'll use that assumption for this conversation.".into()
-            } else {
-                "I couldn't interpret that assumption. Could you rephrase it?".into()
-            };
-        }
         let mut lower = super::normalize(input).replace('’', "'");
         if !input.contains('?') {
             if let Some(rest) = lower.strip_prefix("actually, ").or_else(|| lower.strip_prefix("no, ")) {
@@ -361,7 +347,10 @@ impl Context {
                 reply
             } else {
                 self.passage = None;
-                if let Some(reply) = self.events.respond(validator, input.trim(), &lower) {
+                if let Some((reply, evidence)) = self.events.previous_position(&lower) {
+                    self.explanation = Some(evidence);
+                    reply
+                } else if let Some(reply) = self.events.respond(validator, input.trim(), &lower) {
                     self.checkpoint.small_talk.end_follow_up();
                     if let Some(topic) = self.events.topic() {
                         self.set_topic(topic);
