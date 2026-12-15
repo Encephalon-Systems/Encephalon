@@ -104,7 +104,10 @@ impl Passage {
     }
 
     pub fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
-        if let Some(answer) = self.movements.as_mut().and_then(|events| events.position(q)) {
+        if let Some(answer) = self.logic.as_mut().and_then(|l| l.pronoun_question(v, q)) {
+            return Some(answer);
+        }
+        if let Some(answer) = self.movements.as_mut().and_then(|events| events.position(raw, q)) {
             return Some(answer);
         }
         self.reader

@@ -193,6 +193,26 @@ impl Context {
         validator: &super::Validator,
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
+        // Explicit exercises stay local, including unsupported statements.
+        // Never pass their text to the fact, event or agenda writers.
+        let trimmed = input.trim();
+        let prefixes = ["suppose ", "imagine ", "assume ", "for this story, "];
+        if let Some(body) = prefixes.iter().find_map(|prefix| {
+            trimmed.get(..prefix.len())?.eq_ignore_ascii_case(prefix)
+                .then(|| trimmed[prefix.len()..].trim())
+        }) {
+            let body = body.strip_prefix("that ").unwrap_or(body);
+            self.said = None;
+            self.explanation = None;
+            self.events.end_focus();
+            self.checkpoint.small_talk.end_follow_up();
+            self.passage = super::reading::premises(&mut self.premises, body, validator, true);
+            return if self.passage.is_some() {
+                "I'll use that assumption for this conversation.".into()
+            } else {
+                "I couldn't interpret that assumption. Could you rephrase it?".into()
+            };
+        }
         let mut lower = super::normalize(input).replace('’', "'");
         if !input.contains('?') {
             if let Some(rest) = lower.strip_prefix("actually, ").or_else(|| lower.strip_prefix("no, ")) {
@@ -286,7 +306,7 @@ impl Context {
         let extended = if super::is_interrogative(&lower, input) || input.contains('?') {
             None
         } else {
-            super::reading::premises(&mut self.premises, input, validator)
+            super::reading::premises(&mut self.premises, input, validator, false)
         };
         let mut reply = if matches!(
             lower.as_str(),

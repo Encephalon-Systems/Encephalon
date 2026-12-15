@@ -1,0 +1,13 @@
+# id|answer fragments|facts,events|one or more turns
+move|closet|0,2|Alice put a hat on the bed.|She moved it to the closet.|Where is the hat?
+place|shelf|0,2|Tom placed a book on the desk.|He put it on the shelf.|Where is it?
+back|alice has|0,2|Alice gave Bob a key.|He gave it back.|Who has the key?
+ambiguous|alice&beth&?|0,1|Alice gave Beth a ball.|She put it in the box.
+logic|^yes&pip|0,0|All birds have feathers.|Pip is a bird.|Does it have feathers?
+chain|^yes&mia|0,0|All doctors are workers.|All workers wear hats.|Mia is a doctor.|Does she wear a hat?
+negative|^no&liam|0,0|No students have keys.|Liam is a student.|Does he have a key?
+uncertain|enough|0,0|Some dogs are black.|Fido is a dog.|Is it black?
+ambiguous-rule|ava&mia&?|0,0|All nurses wear hats.|Ava is a nurse.|Mia is a nurse.|Does she wear a hat?
+temporary|^yes&pip|0,0|Suppose Pip is a bird.|All birds have feathers.|Does Pip have feathers?
+temporary-event|shelf|0,0|Imagine Tom placed a book on the shelf.|Where is the book?
+normal|shelf|0,1|Tom placed a book on the shelf.|Where is the book?

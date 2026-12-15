@@ -415,6 +415,8 @@ pub(super) struct Events {
     focus: Option<usize>,
     missing: Option<Field>,
     pending: Option<(Field, Vec<usize>)>,
+    // An unresolved action is never included in the saved records.
+    pending_actor: Option<(String, String, String)>,
 }
 
 impl Events {
@@ -446,6 +448,7 @@ impl Events {
 
     pub(super) fn end_focus(&mut self) {
         self.focus = None;
+        self.pending_actor = None;
         self.pending = None;
         self.missing = None;
     }
@@ -582,12 +585,13 @@ impl Events {
             let event = Event::movement(sentence, story.records.last())?;
             story.record(event);
         }
-        (story.records.len() > 1).then_some(story)
+        (!story.records.is_empty()).then_some(story)
     }
 
-    pub(super) fn position(&mut self, q: &str) -> Option<(String, String)> {
-        let reply = self.whereabouts(q)?;
-        Some((reply, self.explanation()?))
+    pub(super) fn position(&mut self, raw: &str, q: &str) -> Option<(String, String)> {
+        let reply = self.pronoun_action(raw, q).or_else(|| self.whereabouts(q))?;
+        let evidence = format!("In the story, {}.", self.records.get(self.focus?)?.summary());
+        Some((reply, evidence))
     }
 
     fn record(&mut self, e: Event) -> String {
@@ -616,6 +620,9 @@ impl Events {
 
     pub fn respond(&mut self, v: &Validator, raw: &str, s: &str) -> Option<String> {
         let missing = self.missing.take();
+        if let Some(reply) = self.pronoun_action(raw, s) {
+            return Some(reply);
+        }
         if let Some(reply) = self.whereabouts(s) {
             return Some(reply);
         }
@@ -814,9 +821,7 @@ impl Events {
     }
 
     pub fn forget(&mut self, subject: &str) -> bool {
-        self.focus = None;
-        self.pending = None;
-        self.missing = None;
+        self.end_focus();
         let count = self.records.len();
         self.records.retain(|e| {
             !super::mentions(&e.summary(), subject)

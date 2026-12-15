@@ -6,13 +6,30 @@ pub(in crate::answer) fn premises(
     history: &mut String,
     raw: &str,
     v: &Validator,
+    assumed: bool,
 ) -> Option<Passage> {
     let text = raw.trim().trim_end_matches('.');
     let lower = text.to_lowercase();
-    let rule = ["all ", "no ", "some ", "every ", "not all "]
-        .iter()
-        .any(|p| lower.starts_with(p));
-    let member = !history.is_empty() && (lower.contains(" is a ") || lower.contains(" is an "));
+    if assumed {
+        history.clear();
+        if let Some(movements) = super::Events::movements(raw) {
+            return Some(Passage {
+                movements: Some(movements),
+                reader: None,
+                world: None,
+                logic: None,
+                prose: None,
+                quantities: None,
+            });
+        }
+    }
+    let rule = [
+        "each ", "none of ", "all ", "no ", "some ", "every ", "not all ",
+    ]
+    .iter()
+    .any(|p| lower.starts_with(p));
+    let member =
+        (assumed || !history.is_empty()) && (lower.contains(" is a ") || lower.contains(" is an "));
     if (!rule && !member) || text.len() > 4096 || raw.contains('?') {
         history.clear();
         return None;

@@ -28,15 +28,15 @@ impl Event {
         let actor = words[0];
         if let [
             _,
-            verb @ ("put" | "placed" | "left"),
+            verb @ ("put" | "placed" | "left" | "moved"),
             "it",
-            prep @ ("in" | "on" | "inside" | "under" | "at"),
+            prep @ ("in" | "on" | "inside" | "under" | "at" | "to"),
             "the",
             location,
         ] = words.as_slice()
         {
             let prior = last?;
-            if !location.chars().all(char::is_alphabetic) {
+            if (*prep == "to" && *verb != "moved") || !location.chars().all(char::is_alphabetic) {
                 return None;
             }
             return Some(Self {
@@ -48,7 +48,10 @@ impl Event {
                 modifiers: prior.modifiers.clone(),
                 day: None,
                 time: None,
-                place: Some(format!("{prep} the {location}")),
+                place: Some(format!(
+                    "{} the {location}",
+                    if *prep == "to" { "at" } else { prep }
+                )),
                 reason: None,
             });
         }
@@ -124,6 +127,43 @@ impl Event {
 }
 
 impl Events {
+    // Resolve a return by role. Other actions with two possible actors need
+    // clarification, even if the names suggest different genders.
+    pub(super) fn pronoun_action(&mut self, raw: &str, s: &str) -> Option<String> {
+        let pending = self.pending_actor.take();
+        if raw.contains('?') {
+            return None;
+        }
+        let last = self.records.get(self.focus?)?;
+        if let Some((a, b, action)) = pending {
+            if let Some(actor) = [a, b].into_iter().find(|name| name.to_lowercase() == s) {
+                let event = Event::movement(&format!("{actor} {action}"), Some(last))?;
+                return Some(self.record(event));
+            }
+        }
+        let (subject, action) = s.trim_start_matches("then ").split_once(' ')?;
+        if !matches!(subject, "he" | "she" | "they") {
+            return None;
+        }
+        let returning = matches!(
+            action,
+            "gave it back" | "handed it back" | "passed it back" | "returned it"
+        );
+        let actor = if returning {
+            last.recipient.as_ref()?
+        } else {
+            &last.actor
+        };
+        let event = Event::movement(&format!("{actor} {action}"), Some(last))?;
+        if !returning {
+            if let Some(other) = last.recipient.as_ref().filter(|r| *r != actor) {
+                self.pending_actor = Some((actor.clone(), other.clone(), action.to_string()));
+                return Some(format!("Do you mean {actor} or {other}?"));
+            }
+        }
+        Some(self.record(event))
+    }
+
     pub(super) fn whereabouts(&mut self, q: &str) -> Option<String> {
         let q = q.strip_suffix(" now").unwrap_or(q);
         let (holder, item) = q

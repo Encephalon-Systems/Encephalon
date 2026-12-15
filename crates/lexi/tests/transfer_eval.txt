@@ -1,0 +1,13 @@
+# First evaluation. Frozen before changing the implementation.
+p1|drawer|0,2|Iris placed a coin in the jar.|Then she put it in the drawer.|Where is the coin now?
+p2|leah has|0,2|Leah handed Oscar a map.|He returned it.|Who has it now?
+p3|ryan&leo&?|0,1|Ryan gave Leo a toy.|He left it under the chair.
+p4|bench|0,2|Evan put a bag in the car.|He moved it to the bench.|Where is the bag?
+r1|^yes&nora|0,0|All pilots are people.|All people need food.|Nora is a pilot.|Does she need food?
+r2|^no&luna|0,0|No cats have wings.|Luna is a cat.|Does it have wings?
+r3|enough|0,0|Some teachers wear glasses.|Sam is a teacher.|Does he wear glasses?
+r4|^yes&otto|0,0|Every owl is a bird.|All birds have feathers.|Otto is an owl.|Does it have feathers?
+m1|^yes&zoe|0,0|Imagine Zoe is a runner.|All runners wear shoes.|Does she wear shoes?
+m2|garage|0,0|Suppose Eli put a bike in the garage.|Where is it?
+m3|desk|0,1|Kim placed a pen on the desk.|Imagine Kim put a pen in the bag.|Clear this conversation.|Kim placed a pen on the desk.|Where is the pen?
+m4|garden|0,0|For this story, Mia put a ball in the garden.|Where is the ball?

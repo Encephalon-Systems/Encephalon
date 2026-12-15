@@ -745,6 +745,28 @@ The agenda holds up to 32 distinct titles. Reusing a title changes its date.
 Run `cargo test --locked -p lexi --test continuity` to check these examples
 and related cases, including corrections that should leave memory alone.
 
+### Pronouns and temporary stories
+
+Try “Alice gave Beth a ball.” followed by “She put it in the box.”
+Lexi asks which person you meant. Answer “Beth.” and ask “Where is the ball?”
+For a return, the previous recipient can give the object back.
+
+Start a temporary example with “Suppose”, “Imagine”, “Assume” or “For this story,”.
+For example, say “Suppose Pip is a bird.”, “All birds have feathers.” and
+“Does it have feathers?” The answer cites the premises. Explicit assumptions
+are local to the session. Use the prefix again for a new hypothetical example.
+This covers simple membership rules and object movements. It does not put
+all later statements into a private mode.
+
+Run `cargo test --locked -p lexi --test dialogue_transfer -- --nocapture`.
+Each row checks the final reply and the expected counts of saved facts and events.
+The [development cases](crates/lexi/tests/transfer_dev.txt) and
+[separate evaluation](crates/lexi/tests/transfer_eval.txt) each went from
+1/12 at `4b59918` to 12/12 in the first run after implementation. Both are
+now regression fixtures. The evaluation uses similar sentence patterns and
+measures these particular skills. A separate test saves and reloads a profile
+to check that an imagined move leaves the real location intact.
+
 ### Native Lingua
 
 Lexi uses [Lingua](experiments/lingua/README.md#native-lexi-command) by default

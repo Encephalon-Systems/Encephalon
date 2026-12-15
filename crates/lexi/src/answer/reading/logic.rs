@@ -47,6 +47,7 @@ enum Claim {
 #[derive(Clone, Debug)]
 pub(super) struct Logic {
     claims: Vec<(Claim, String)>,
+    pending_question: Option<(String, String)>,
 }
 
 const NUMBERS: &[&str] = &["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -284,7 +285,7 @@ impl Logic {
                 eprintln!("LOGIC {c:?}  <- {s}");
             }
         }
-        useful.then_some(Self { claims })
+        useful.then_some(Self { claims, pending_question: None })
     }
 
     pub(super) fn quantified(&self) -> bool {
@@ -335,6 +336,38 @@ impl Logic {
         let label = if yes { "Yes" } else { "No" };
         let why: Vec<&str> = because.iter().map(|s| s.as_str()).collect();
         (format!("{label} — {}", why.join(" ")), why.join(" "))
+    }
+
+    /// Resolve only subjects of yes/no questions within the active passage.
+    pub(super) fn pronoun_question(&mut self, v: &Validator, q: &str) -> Option<(String, String)> {
+        let pending = self.pending_question.take();
+        let mut parts = q.splitn(3, ' ');
+        let verb = parts.next()?;
+        if pending.is_none() && !matches!(verb, "is" | "does" | "did" | "was" | "can") {
+            return None;
+        }
+        let names: std::collections::BTreeSet<_> = self.claims.iter().filter_map(|(claim, _)| {
+            match claim {
+                Claim::Member { who, .. } if !matches!(who.as_str(), "it" | "he" | "she" | "they") => Some(who.as_str()),
+                _ => None,
+            }
+        }).collect();
+        if let Some((aux, predicate)) = pending {
+            if names.contains(q) {
+                return self.answer(v, &format!("{aux} {q} {predicate}"));
+            }
+        }
+        if !matches!(verb, "is" | "does" | "did" | "was" | "can")
+            || !matches!(parts.next()?, "he" | "she" | "it") {
+            return None;
+        }
+        let predicate = parts.next()?;
+        if names.len() > 1 {
+            self.pending_question = Some((verb.into(), predicate.into()));
+            let options = names.into_iter().map(super::cap).collect::<Vec<_>>().join(" or ");
+            return Some((format!("Do you mean {options}?"), "More than one subject fits that pronoun.".into()));
+        }
+        self.answer(v, &format!("{verb} {} {predicate}", names.first()?))
     }
 
     /// Both halves: what the passage's generalisations settle, then what it
