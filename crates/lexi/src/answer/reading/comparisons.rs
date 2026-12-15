@@ -9,6 +9,11 @@ pub(super) const FORMS: &[[&str; 4]] = &[
     ["heavier", "lighter", "heaviest", "lightest"],
     ["bigger", "smaller", "biggest", "smallest"],
     ["stronger", "weaker", "strongest", "weakest"],
+    ["higher", "lower", "highest", "lowest"],
+    ["hotter", "colder", "hottest", "coldest"],
+    ["louder", "quieter", "loudest", "quietest"],
+    ["deeper", "shallower", "deepest", "shallowest"],
+    ["wider", "narrower", "widest", "narrowest"],
 ];
 
 fn property(word: &str, superlative: bool) -> Option<(usize, bool)> {

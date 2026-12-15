@@ -2,7 +2,9 @@
 //! separate from remembered facts and autobiographical events.
 mod comparisons;
 mod locations;
+mod logic;
 mod prose;
+mod quantities;
 mod vocabulary;
 mod world;
 use super::{Validator, events::Events};
@@ -19,12 +21,17 @@ pub(super) struct Passage {
     reader: Option<Reader>,
     world: Option<world::World>,
     prose: Option<prose::Prose>,
+    logic: Option<logic::Logic>,
+    quantities: Option<quantities::Quantities>,
 }
 
 /// Answer a question about text no reader claimed as a passage — the last
 /// statement turn — with the prose reader alone.
 pub(super) fn read_prose(raw: &str, v: &Validator, q: &str) -> Option<(String, String)> {
-    prose::Prose::parse(raw, v)?.answer(v, q)
+    quantities::Quantities::parse(raw, v)
+        .and_then(|n| n.answer(v, q))
+        .or_else(|| logic::Logic::parse(raw, v)?.answer(v, q))
+        .or_else(|| prose::Prose::parse(raw, v)?.answer(v, q))
 }
 
 #[derive(Clone, Debug)]
@@ -46,7 +53,10 @@ impl Passage {
         // one sentence at a time, takes a longer story.
         let reader = if raw.len() > 4096 { None } else { Reader::parse(raw, v) };
         let world = world::World::parse(raw, v);
-        (reader.is_some() || world.is_some()).then(|| Self { reader, world, prose: prose::Prose::parse(raw, v) })
+        (reader.is_some() || world.is_some())
+            .then(|| Self { reader, world, prose: prose::Prose::parse(raw, v), logic: logic::Logic::parse(raw, v),
+                quantities: quantities::Quantities::parse(raw, v),
+            })
     }
 
     pub fn topic(&self) -> Option<String> {
@@ -63,7 +73,14 @@ impl Passage {
         self.reader
             .as_mut()
             .and_then(|r| r.answer(v, raw, q))
+            // Counting with numerals is the ledger's; bAbI's counting has
+            // none, so the two never compete.
+            .or_else(|| self.quantities.as_ref().and_then(|n| n.answer(v, q)))
+            // The world model before logic: it reads story TIME ("Mary is in
+            // the hallway. Mary journeyed to the kitchen."), where the logic
+            // reader's facts are timeless.
             .or_else(|| self.world.as_mut().and_then(|w| w.answer(q)))
+            .or_else(|| self.logic.as_ref().and_then(|l| l.answer(v, q)))
             .or_else(|| self.prose.as_ref().and_then(|p| p.answer(v, q)))
     }
 }

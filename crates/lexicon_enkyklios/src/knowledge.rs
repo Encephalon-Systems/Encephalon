@@ -608,19 +608,27 @@ fn discover_prolog_files(dir: &Path) -> Result<Vec<PathBuf>> {
 /// restoring the previous one on drop (including on early return via
 /// `?` during consulting).
 ///
-/// Caveat: `std::env::current_dir`/`set_current_dir` are process-wide,
-/// not per-thread. If anything else in the process reads or writes
-/// relative paths concurrently while this guard is alive, you have a
-/// race. Given `Machine` is already `!Send`/`!Sync` and needs to live
-/// on one dedicated thread/task (see the note in prolog.rs), that's
-/// usually fine in practice — just don't spawn other filesystem work
-/// on other threads during `KnowledgeBase::from_directory`/`reload`.
+/// The working directory is process-wide, not per-thread, so two loads
+/// on two threads would move it under each other: one pack's `use_module`
+/// would resolve against the other's directory. That is not hypothetical —
+/// it is what made lexi_test's unit tests, which each load the pack, fail
+/// one at a time and at random. `CWD_LOCK` serialises every guard, so
+/// loads in one process take turns. It cannot protect code that does
+/// relative-path I/O WITHOUT a guard; don't do that during a load.
+static CWD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct CwdGuard {
     previous: PathBuf,
+    // Declared after `previous` and released only after `Drop::drop` has
+    // put the directory back, so the next load starts from the right place.
+    _turn: std::sync::MutexGuard<'static, ()>,
 }
 
 impl CwdGuard {
     fn change_to(dir: &Path) -> Result<Self> {
+        // A panic in another load poisons the lock but leaves nothing to
+        // repair: the guard that panicked restored the directory on unwind.
+        let turn = CWD_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         let previous = std::env::current_dir().map_err(|e| Error::PrologLoad {
             path: dir.to_path_buf(),
             source: Box::new(e),
@@ -629,7 +637,7 @@ impl CwdGuard {
             path: dir.to_path_buf(),
             source: Box::new(e),
         })?;
-        Ok(Self { previous })
+        Ok(Self { previous, _turn: turn })
     }
 }
 

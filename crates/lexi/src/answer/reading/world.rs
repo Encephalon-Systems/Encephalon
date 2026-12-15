@@ -583,6 +583,28 @@ impl World {
         if !self.ordered {
             return None;
         }
+        // Superlatives: "who is the tallest", "which box is the lightest",
+        // "which mountain is highest". The ranking's top, in either
+        // direction, with the chain that puts it there; a tie or a gap in the
+        // chain is "I don't know", as for a pair.
+        let words: Vec<&str> = q.split_whitespace().collect();
+        if matches!(words.first(), Some(&"who" | &"which" | &"what")) && words.contains(&"is") {
+            if let Some((axis, inverse)) = words.last().and_then(|w| {
+                FORMS.iter().enumerate().find_map(|(axis, f)| {
+                    [f[2], f[3]].iter().position(|x| x == w).map(|i| (axis, i == 1))
+                })
+            }) {
+                return Some(match self.orders.rank(axis, inverse, None) {
+                    Ranking::Known { winner, evidence } => {
+                        let name = self.orders.name(winner).unwrap_or(winner);
+                        let shown = if name.starts_with(char::is_uppercase) { name.to_string() } else { format!("the {name}") };
+                        (format!("{}.", capital(&shown)), evidence)
+                    }
+                    Ranking::Conflict(proof) => ("The passage contradicts itself about that.".into(), proof),
+                    Ranking::Unknown => ("I don't know — the comparisons don't single one out.".into(), String::new()),
+                });
+            }
+        }
         let (rest, verbal) = match q.strip_prefix("is ").or_else(|| q.strip_prefix("are ")) {
             Some(r) => (r, false),
             None => (q.strip_prefix("does ").or_else(|| q.strip_prefix("do "))?, true),

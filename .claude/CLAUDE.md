@@ -535,8 +535,10 @@ After the compass map (below): **18977/20050 (94.6%)**, 19/20 bAbI tasks at
 >=95%. After motives (below): **19977/20050 (99.6%)** — ALL 20 bAbI tasks at
 >=95%, 18 of them at 100%. After the prose reader (below): **20001/20050
 (99.8%)**, 24/30 skills solved — reading cause, inference, main idea and
-sequence 5/5, pronoun reference 4/5. Still 0: word meaning (see below) and
-the four authored LOGIC skills (comparison 3/5), the next frontier.
+sequence 5/5, pronoun reference 4/5. After the logic readers (below):
+**20018/20050 (99.8%), 28/30 skills** — comparison, syllogism, negation and
+quantity, and word problems all 5/5. The two left are deliberate: word
+meaning (see below) and the one ambiguous pronoun.
 
 **Word meaning in context cannot be earned as scored.** Lexi's dictionary
 already holds every gold word, so the answer passes WITHOUT the passage and
@@ -790,6 +792,53 @@ Engine work it needed, with tag tests in `validator_constraints.rs`:
 - Open, found on the way, pre-existing: "Sports cars race." and "The dog food
   smells." reject; "The bee visit flowers." validates through the compound.
 
+### The logic readers (reading/logic.rs, reading/quantities.rs)
+
+**Quantifiers and syllogisms.** Each sentence becomes a claim about a
+PREDICATE (verb lemma + complement): a RULE (all/every/each, or no/none as a
+negative rule), SOME, NOT ALL, MEMBERSHIP ("a robin is a bird"), or a FACT
+about one individual. Answers follow the square of opposition, and a No is
+earned as everywhere: a negative rule, a counterexample, a negated fact, or
+modus tollens against a fact that CONTRADICTS the rule ("three sides" vs
+"four sides" — a count is one value). Pinned controls: a non-member gets no
+answer from the rule; "this shape has three sides" does NOT make it a square
+(affirming the consequent); "some are burnt" does NOT answer "are all burnt?"
+— only "the rest are fine" or "not all" does.
+
+- **Predicates are normalised so two phrasings meet**: has/have/had fold to
+  one lemma; possession verbs (have, wear, carry, hold) and "with" are one
+  predicate, so "was wearing a hat" and "without a hat" are each other's
+  negation. An -ing form is traced back to its base, because the lexicon
+  derives participles on the fly and does not register them.
+- **A word right after a determiner or preposition is never the verb**
+  ("every player on the TEAM wears", "this SHAPE has"): noun/verb homographs
+  are everywhere, and the first verb-capable word is wrong for any
+  subject with a PP. A question's kind/predicate split is not trusted to the
+  tags at all — every split is tried against the claims ("are all fruits
+  SWEET": sweet is also a noun).
+- **Logic answers AFTER the world model**, which reads story time: bAbI 9
+  fell 100% -> 90% with logic first, because "Mary is in the hallway. Mary
+  journeyed to the kitchen." is two facts to a timeless reader.
+
+**Word problems** keep a LEDGER of counts per (owner, unit), the owner ""
+being a pool nobody holds ("There are 4 boxes", "cut into 8 slices"). Verbs
+act on it through a small table (give/eat/lose take away, get/buy/find add,
+have/hold state, sit/stand/ride occupy — commonsense like `needs`), a count
+may be RELATIVE ("3 more marbles than Lee") or a PRODUCT ("each box holds
+6"), resolved when asked. Two rules:
+
+- **The reply is the bare number** and the working goes to "why?"
+  ("12 - 5 = 7"). The passage's own numbers are the wrong answers a careless
+  reader gives, and the scorer fails a reply naming them as a hedge.
+- **An unstated count is not zero.** "Ann gave 3 cards to Bo" changes Bo's
+  count only if Bo's count was given; otherwise Bo is unanswerable, not 3.
+
+Both readers also answer the `said` fallback, so a ONE-sentence statement
+("None of the students were absent.") is still asked about.
+`LEXI_LOGIC_TRACE=1` / `LEXI_QUANTITY_TRACE=1` print the claims and ledger.
+Held-out battery with controls: `tests/logic_reading.rs`, each mechanism
+stub-verified.
+
 One SCORER fix: "how many" answers are judged on the leading word, like
 yes/no. Lexi's refusal "I can't answer that ONE" was scoring 24 blind passes
 on counting — the same false positive the control was added for, one layer
@@ -885,7 +934,11 @@ verified load-bearing by stubbing, in `crates/lexi_test/tests/knowledge_answers.
 Gotcha: `KnowledgeBase` is `!Send`/`!Sync` (Scryer's `Machine` holds thread-
 unsafe state) — one owning thread or a channel, never `Arc<Mutex<_>>`. And
 `from_directory` moves the PROCESS working directory, so no other thread may do
-relative-path I/O while it loads.
+relative-path I/O while it loads. Loads among THEMSELVES are serialised by
+`CWD_LOCK` (held by `CwdGuard`): before it, two loads on two threads moved the
+directory under each other, which surfaced as lexi_test's unit tests — each
+loads the pack — failing one at a time, at random, a different test each run.
+`tests/concurrent_loads.rs` fails 3/3 with the lock stubbed out.
 
 ### The SECOND pack (knowledge/anatomy) — the pack boundary is not a namespace
 
