@@ -153,6 +153,11 @@ impl Logic {
         } else if POSSESS.contains(&verb.as_str()) {
             verb = "with".into();
         }
+        // Singular and bare plural objects can describe the same property.
+        // Never discard numbers or modifiers in counted noun phrases.
+        if verb == "with" && rest.len() == 1 {
+            rest[0] = v.lexicon.singular_of(&rest[0]);
+        }
         Some(Pred { verb, rest, positive })
     }
 

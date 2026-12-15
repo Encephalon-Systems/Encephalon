@@ -341,6 +341,7 @@ enum FollowUp {
     Interest(usize),
     Mood(String),
     Interview,
+    Outing(String, String),
 }
 
 impl SmallTalk {
@@ -358,6 +359,7 @@ impl SmallTalk {
                 "You mentioned feeling {}. How are you feeling now?",
                 mood.strip_prefix("feeling ").unwrap_or(mood)
             ),
+            Some(FollowUp::Outing(person, item)) => super::social::outing_question(person, item),
             Some(FollowUp::Interview) => {
                 "We were talking about an interview. Would you like a tip for preparing?".into()
             }
@@ -425,6 +427,27 @@ impl SmallTalk {
 
     pub fn respond(&mut self, raw: &str, lower: &str) -> Option<String> {
         let awaiting = self.awaiting.take();
+        if let Some(answer) = super::social::reading(raw) {
+            return Some(answer);
+        }
+        if let Some((person, item)) = super::social::outing(raw) {
+            let question = super::social::outing_question(&person, &item);
+            self.awaiting = Some(FollowUp::Outing(person, item));
+            return Some(question);
+        }
+        if let Some(FollowUp::Outing(person, item)) = &awaiting {
+            match lower {
+                "yes" | "yes we did" | "we did" | "it was great" => {
+                    return Some(format!("What was the best part of {item} with {person}?"));
+                }
+                "no" | "no we didn't" | "we didn't" => {
+                    return Some(format!(
+                        "What went wrong when you went {item} with {person}?"
+                    ));
+                }
+                _ => {}
+            }
+        }
         if matches!(awaiting, Some(FollowUp::Interview))
             && matches!(
                 lower,
@@ -474,9 +497,15 @@ impl SmallTalk {
                 return Some(format!("You're {name}."));
             }
         }
-        let (intro, follow_up) = raw.split_once(". ").unwrap_or((raw, ""));
+        let (intro, follow_up) = raw
+            .split_once(". ")
+            .or_else(|| {
+                raw.split_once(" and I ")
+                    .map(|(a, _)| (a, &raw[a.len() + 5..]))
+            })
+            .unwrap_or((raw, ""));
         let intro = intro.trim_end_matches(['.', '!']).trim();
-        if let Some(name) = ["I'm ", "I’m ", "I am "]
+        if let Some(name) = ["I'm ", "I’m ", "I am ", "You can call me "]
             .iter()
             .find_map(|p| intro.strip_prefix(p))
             .or_else(|| intro.strip_suffix(" is my name"))
@@ -501,6 +530,20 @@ impl SmallTalk {
                         | "okay"
                 )
             {
+                let rest = super::normalize(follow_up);
+                if !raw.contains('?') {
+                    if let Some(item) = super::after(&rest, &["i like ", "i enjoy ", "i love "])
+                        .filter(|s| super::social::activity(s))
+                    {
+                        self.introduction = Some(name.into());
+                        let question = self.remember_interest(item, None);
+                        return Some(if question.contains(&format!(", {name}?")) {
+                            question
+                        } else {
+                            format!("Nice to meet you, {name}. {question}")
+                        });
+                    }
+                }
                 let extra = if follow_up.is_empty() {
                     String::new()
                 } else if matches!(
@@ -624,6 +667,10 @@ impl SmallTalk {
             if let Some(item) = [
                 "i don't like ",
                 "i no longer like ",
+                "i no longer enjoy ",
+                "i dislike ",
+                "i do not enjoy ",
+                "i'm not fond of ",
                 "i don't enjoy ",
                 "i do not like ",
             ]
@@ -631,19 +678,46 @@ impl SmallTalk {
             .find_map(|prefix| statement.strip_prefix(prefix))
             {
                 let item = item.strip_suffix(" anymore").unwrap_or(item);
+                if item.is_empty()
+                    || item.len() > 120
+                    || item
+                        .split_whitespace()
+                        .any(|w| matches!(w, "but" | "if" | "unless"))
+                {
+                    return None;
+                }
                 if let Some(index) = self.index(item) {
                     let previous = self.interests.remove(index).item;
                     return Some(format!(
                         "Okay, I'll stop saying you like {previous}. What do you enjoy now?"
                     ));
                 }
+                if statement.ends_with(" anymore") || statement.starts_with("i no longer ") {
+                    return Some(format!(
+                        "You no longer enjoy {item}. What do you enjoy now?"
+                    ));
+                }
+                if !matches!(item, "it" | "that") {
+                    return Some(super::social::alternative(item));
+                }
             }
         }
         let lower = if raw.contains('?') { lower } else { statement };
+        if !raw.contains('?') {
+            if let Some(item) = lower
+                .strip_suffix(" is my favorite pastime")
+                .or_else(|| lower.strip_suffix(" is my favourite pastime"))
+                .filter(|s| super::social::activity(s))
+            {
+                return Some(self.remember_interest(item, None));
+            }
+        }
         if let Some(item) = super::after(
             lower,
             &[
                 "i like ",
+                "i'm into ",
+                "i am into ",
                 "i enjoy ",
                 "i love ",
                 "i also like ",
@@ -662,21 +736,10 @@ impl SmallTalk {
             if matches!(item, "it" | "that") || item == "you" || item.starts_with("you ") {
                 return None;
             }
-            let previous = self
-                .index(item)
-                .and_then(|i| self.interests.remove(i).reason);
-            if self.interests.len() >= 16 {
-                self.interests.remove(0);
+            if raw.contains('?') {
+                return None;
             }
-            self.interests.push(Interest {
-                item: item.into(),
-                reason: reason.or(previous),
-            });
-            if self.interests.last()?.reason.is_some() {
-                return Some(format!("What else do you enjoy besides {item}?"));
-            }
-            self.awaiting = Some(FollowUp::Interest(self.interests.len() - 1));
-            return Some(format!("What do you like about {item}?"));
+            return Some(self.remember_interest(item, reason));
         }
         if let Some(mood) = lower
             .strip_prefix("i am ")
@@ -695,5 +758,22 @@ impl SmallTalk {
             }
         }
         None
+    }
+    fn remember_interest(&mut self, item: &str, reason: Option<String>) -> String {
+        let previous = self
+            .index(item)
+            .and_then(|i| self.interests.remove(i).reason);
+        if self.interests.len() >= 16 {
+            self.interests.remove(0);
+        }
+        self.interests.push(Interest {
+            item: item.into(),
+            reason: reason.or(previous),
+        });
+        if self.interests.last().is_some_and(|i| i.reason.is_some()) {
+            return format!("What else do you enjoy besides {item}?");
+        }
+        self.awaiting = Some(FollowUp::Interest(self.interests.len() - 1));
+        super::social::interest(item, self.introduction.as_deref())
     }
 }

@@ -29,6 +29,7 @@ name = "lexi"
 path = "src/main.rs"
 
 [dependencies]
+zip = { version = "0.6.6", default-features = false, optional = true }
 lexicon_logos.workspace = true
 lexicon_chronos.workspace = true
 lexicon_grammaticae.workspace = true
@@ -59,13 +60,13 @@ optional = true
 workspace = true
 
 [features]
-lingua = []
+lingua = ["dep:zip"]
 # ON by default: `:read` is a shipped REPL command, and before the split
 # main.rs declared `mod markdown;` unconditionally. The engine still gates the
 # reader out of ITS default build (`cargo test -p lexicon_grammaticae` never
 # compiles it) — the flag lives there to keep the engine lean, not to make the
 # REPL lose a feature.
-default = ["markdown"]
+default = ["markdown", "lingua"]
 markdown = ["lexicon_grammaticae/markdown"]
 ml = ["dep:burn"]
 ml-vulkan = ["ml", "burn/vulkan"]

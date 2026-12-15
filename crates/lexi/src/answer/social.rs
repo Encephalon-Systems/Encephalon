@@ -1,0 +1,122 @@
+//! Lexi decides the dialogue act and owns all state. Lingua receives only
+//! the relevant slots. Reject changes to participants, polarity or question.
+pub(super) fn activity(word: &str) -> bool {
+    include_str!("../../../../experiments/lingua/activities.txt")
+        .split_whitespace()
+        .any(|w| w == word)
+}
+
+fn generate(_prompt: &str) -> Option<String> {
+    #[cfg(feature = "lingua")]
+    {
+        crate::lingua::model()?.reply(_prompt)
+    }
+    #[cfg(not(feature = "lingua"))]
+    {
+        None
+    }
+}
+
+pub(super) fn interest(item: &str, name: Option<&str>) -> String {
+    let plain = format!("What do you like about {item}?");
+    if !activity(item) {
+        return plain;
+    }
+    let prompt = match name {
+        Some(n) => format!("I'm {n}. I like {item}."),
+        None => format!("I like {item}."),
+    };
+    let Some(candidate) = generate(&prompt) else {
+        return plain;
+    };
+    let Some(body) = candidate
+        .strip_prefix("What do you ")
+        .and_then(|s| s.strip_suffix('?'))
+    else {
+        return plain;
+    };
+    let Some(object) = super::after(body, &["enjoy about ", "like about "]) else {
+        return plain;
+    };
+    if object == item || name.is_some_and(|n| object == format!("{item}, {n}")) {
+        candidate
+    } else {
+        plain
+    }
+}
+
+pub(super) fn alternative(item: &str) -> String {
+    if activity(item) {
+        if let Some(reply) = generate(&format!("I dislike {item}.")) {
+            if matches!(
+                reply.as_str(),
+                "What would you rather do?" | "What do you prefer?"
+            ) {
+                return reply;
+            }
+        }
+    }
+    format!("What would you prefer instead of {item}?")
+}
+
+fn name(s: &str) -> bool {
+    s.starts_with(char::is_uppercase)
+        && s.len() <= 40
+        && s.chars().all(char::is_alphabetic)
+        && !matches!(s, "We" | "He" | "She" | "It" | "They" | "You" | "I")
+}
+
+pub(super) fn outing(raw: &str) -> Option<(String, String)> {
+    let text = raw.trim_end_matches(['.', '!']);
+    let (verb, person) = text
+        .strip_prefix("I went ")
+        .and_then(|s| s.split_once(" with "))
+        .or_else(|| text.split_once(" and I went ").map(|(p, v)| (v, p)))?;
+    if !name(person) || !activity(verb) {
+        return None;
+    }
+    Some((person.into(), verb.into()))
+}
+
+pub(super) fn outing_question(person: &str, verb: &str) -> String {
+    let fallback = format!("How was {verb} with {person}?");
+    let Some(reply) = generate(&format!("I went {verb} with {person}.")) else {
+        return fallback;
+    };
+    if reply == format!("Did you and {person} enjoy {verb}?") {
+        reply
+    } else {
+        fallback
+    }
+}
+
+// A self-contained reading question never changes the speaker's interests.
+pub(super) fn reading(raw: &str) -> Option<String> {
+    let (fact, question) = raw.split_once(". ")?;
+    let (person, item) = fact.split_once(" likes ").or_else(|| {
+        let (item, owner) = fact.split_once(" is ")?;
+        Some((
+            owner
+                .strip_suffix("'s favorite sport")
+                .or_else(|| owner.strip_suffix("'s favourite sport"))?,
+            item,
+        ))
+    })?;
+    let item = item.to_lowercase();
+    if !name(person) || !activity(&item) {
+        return None;
+    }
+    let q = super::normalize(question);
+    if q != "who likes it"
+        && q != format!("who likes {item}")
+        && q != format!("what does {} like", person.to_lowercase())
+    {
+        return None;
+    }
+    let expected = format!("{person} likes {item}.");
+    Some(
+        generate(&format!("{expected} Who likes it?"))
+            .filter(|r| r == &expected)
+            .unwrap_or_else(|| format!("According to the passage, {expected}")),
+    )
+}

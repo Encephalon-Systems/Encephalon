@@ -26,6 +26,7 @@ mod clarify;
 mod inference;
 mod context;
 mod conversation;
+mod social;
 pub mod dictionary;
 mod math;
 mod science;

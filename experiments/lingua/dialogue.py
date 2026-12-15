@@ -55,7 +55,7 @@ def corpus():
             yield prompt == prompts[-1], prompt, answer
 
 
-ACTIVITIES = set(lm.TOPICS + "rowing climbing surfing knitting drawing skiing baking sailing".split())
+ACTIVITIES = set((lm.ROOT / "activities.txt").read_text().split())
 CLARIFY = "Could you say that another way?"
 
 

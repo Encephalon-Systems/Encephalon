@@ -1,75 +1,144 @@
-//! Opt-in inference for the exported fixed-window dialogue network.
-//! Prompts issued to this command are isolated from the memory engine.
-use std::{fs, path::Path};
+//! CPU inference from the shipped NumPy archive. Keep weights packed between
+//! turns and expand only the current 64-value block during multiplication.
+use std::{fs::File, io::Read, path::Path, sync::OnceLock};
+
+pub fn model() -> Option<&'static Model> {
+    static MODEL: OnceLock<Option<Model>> = OnceLock::new();
+    MODEL
+        .get_or_init(|| {
+            Model::load(Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../experiments/lingua/dialogue4.npz"
+            )))
+        })
+        .as_ref()
+}
+
+struct Matrix {
+    packed: Vec<u8>,
+    scales: Vec<f32>,
+}
+
+impl Matrix {
+    fn accumulate(&self, start: usize, x: f32, output: &mut [f32]) {
+        // The final layer has 73 columns, so a row can start halfway
+        // through a byte. Scales always belong to the flattened matrix.
+        let mut pos = start;
+        let mut rest = output;
+        while !rest.is_empty() {
+            let count = rest.len().min(64 - pos % 64);
+            let scale = self.scales[pos / 64];
+            let (chunk, next) = rest.split_at_mut(count);
+            for (j, out) in chunk.iter_mut().enumerate() {
+                let index = pos + j;
+                let byte = self.packed[index / 2];
+                let code = if index % 2 == 0 { byte & 15 } else { byte >> 4 };
+                *out += x * ((code as f32 - 7.0) * scale);
+            }
+            pos += count;
+            rest = next;
+        }
+    }
+}
 
 pub struct Model {
     vocab: Vec<String>,
-    activities: Vec<String>,
-    weights: Vec<Vec<f32>>,
+    weights: Vec<Matrix>,
+}
+
+// Read only the little-endian, row-major NPY v1 layout emitted by pack().
+// Bound each member before reading it, and let zip verify its checksum.
+fn array(zip: &mut zip::ZipArchive<File>, name: &str, dtype: &str, size: usize) -> Option<Vec<u8>> {
+    let mut file = zip.by_name(&format!("{name}.npy")).ok()?;
+    if file.size() > size as u64 + 4096 {
+        return None;
+    }
+    let mut prefix = [0; 10];
+    file.read_exact(&mut prefix).ok()?;
+    if &prefix[..8] != b"\x93NUMPY\x01\x00" {
+        return None;
+    }
+    let len = u16::from_le_bytes([prefix[8], prefix[9]]) as usize;
+    if len > 4086 || file.size() as usize != 10 + len + size {
+        return None;
+    }
+    let mut header = vec![0; len];
+    file.read_exact(&mut header).ok()?;
+    let header = std::str::from_utf8(&header).ok()?;
+    if !header.contains(&format!("'descr': '{dtype}'"))
+        || !header.contains("'fortran_order': False")
+    {
+        return None;
+    }
+    let mut data = Vec::with_capacity(size);
+    file.take(size as u64 + 1).read_to_end(&mut data).ok()?;
+    (data.len() == size).then_some(data)
+}
+
+// Positive, finite binary16 quantization scales only.
+fn scale(bytes: &[u8]) -> Option<f32> {
+    let h = u16::from_le_bytes([bytes[0], bytes[1]]) as u32;
+    if h == 0 || h >= 0x7c00 {
+        return None;
+    }
+    Some(if h < 1024 {
+        h as f32 / 16777216.0
+    } else {
+        f32::from_bits((h << 13) + (112 << 23))
+    })
 }
 
 impl Model {
     pub fn load(path: &Path) -> Option<Self> {
-        if fs::metadata(path).ok()?.len() > 8_000_000 {
-            return None;
-        }
-        let bytes = fs::read(path).ok()?;
-        let mut lines = bytes.splitn(4, |b| *b == b'\n');
-        if lines.next()? != b"LINGUA1" {
-            return None;
-        }
-        let words = |b: &[u8]| -> Option<Vec<String>> {
-            let line = std::str::from_utf8(b).ok()?;
-            if line.len() > 4096 || line.chars().any(char::is_control) {
-                return None;
-            }
-            Some(line.split_whitespace().map(str::to_string).collect())
-        };
-        let vocab = words(lines.next()?)?;
-        let activities = words(lines.next()?)?;
-        let n = vocab.len();
-        if !(4..=256).contains(&n) || vocab[..4] != ["<pad>", "<unk>", "<reply>", "<end>"] {
-            return None;
-        }
-        let mut data = lines.next()?;
-        let mut weights = Vec::new();
-        for size in [n * 64, 768 * 2048, 2048 * 2048, 2048 * 2048, 2048 * n] {
-            let (packed, rest) = data.split_at_checked(size / 2)?;
-            let (scales, rest) = rest.split_at_checked(size / 16)?;
-            data = rest;
-            let mut w = Vec::with_capacity(size);
-            for (block, s) in packed.chunks_exact(32).zip(scales.chunks_exact(4)) {
-                let scale = f32::from_le_bytes(s.try_into().ok()?);
-                if !scale.is_finite() || scale <= 0.0 {
+        let mut zip = zip::ZipArchive::new(File::open(path).ok()?).ok()?;
+        const N: usize = 73;
+        let mut vocab = Vec::new();
+        for row in array(&mut zip, "vocab", "<U8", N * 32)?.chunks_exact(32) {
+            let mut word = String::new();
+            for c in row.chunks_exact(4) {
+                let ch = char::from_u32(u32::from_le_bytes(c.try_into().ok()?))?;
+                if ch == '\0' {
+                    break;
+                }
+                if !ch.is_ascii_graphic() {
                     return None;
                 }
-                for byte in block {
-                    w.push(((byte & 15) as f32 - 7.0) * scale);
-                    w.push(((byte >> 4) as f32 - 7.0) * scale);
-                }
+                word.push(ch);
             }
-            weights.push(w);
+            if word.is_empty() {
+                return None;
+            }
+            vocab.push(word);
         }
-        data.is_empty().then_some(Self {
-            vocab,
-            activities,
-            weights,
-        })
+        if vocab[..4] != ["<pad>", "<unk>", "<reply>", "<end>"] {
+            return None;
+        }
+        let mut weights = Vec::new();
+        for (i, size) in [N * 64, 768 * 2048, 2048 * 2048, 2048 * 2048, 2048 * N]
+            .into_iter()
+            .enumerate()
+        {
+            let packed = array(&mut zip, &format!("q{i}"), "|u1", size / 2)?;
+            let scales = array(&mut zip, &format!("s{i}"), "<f2", size / 32)?
+                .chunks_exact(2)
+                .map(scale)
+                .collect::<Option<Vec<_>>>()?;
+            weights.push(Matrix { packed, scales });
+        }
+        Some(Self { vocab, weights })
     }
 
     fn next(&self, context: &[usize]) -> Option<usize> {
-        let mut input = Vec::with_capacity(768);
-        for id in context {
-            input.extend_from_slice(&self.weights[0][id * 64..id * 64 + 64]);
+        let mut input = vec![0.0; 768];
+        for (id, row) in context.iter().zip(input.chunks_exact_mut(64)) {
+            self.weights[0].accumulate(id * 64, 1.0, row);
         }
         for (i, weights) in self.weights[1..].iter().enumerate() {
-            let width = weights.len() / input.len();
+            let width = weights.packed.len() * 2 / input.len();
             let mut output = vec![0f32; width];
-            for (x, row) in input.iter().zip(weights.chunks_exact(width)) {
+            for (row, x) in input.iter().enumerate() {
                 if *x != 0.0 {
-                    for (out, w) in output.iter_mut().zip(row) {
-                        *out += x * w;
-                    }
+                    weights.accumulate(row * width, *x, &mut output);
                 }
             }
             if i < 3 {
@@ -129,7 +198,10 @@ impl Model {
             if matches!(token, "don't" | "dislike") {
                 negative = true;
             }
-            if self.activities.contains(&lower) {
+            if include_str!("../../../experiments/lingua/activities.txt")
+                .split_whitespace()
+                .any(|w| w == token)
+            {
                 if hobby.replace(word).is_some_and(|h| h != word) {
                     return None;
                 }
@@ -188,5 +260,29 @@ impl Model {
             context[11] = id;
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod packed_tests {
+    use super::*;
+    #[test]
+    fn shipped_weights_stay_packed() {
+        let weights = &model().expect("shipped checkpoint").weights;
+        let bytes: usize = weights
+            .iter()
+            .map(|m| m.packed.len() + 4 * m.scales.len())
+            .sum();
+        assert_eq!(bytes, 5_690_052);
+    }
+    #[test]
+    fn odd_offset_across_scale_boundary() {
+        let m = Matrix {
+            packed: vec![0x98; 33],
+            scales: vec![1., 3.],
+        };
+        let mut out = [0.; 3];
+        m.accumulate(63, 2., &mut out);
+        assert_eq!(out, [4., 6., 12.]);
     }
 }

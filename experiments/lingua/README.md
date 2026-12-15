@@ -1,7 +1,7 @@
 # Lexicon Lingua experiment
 
 Standalone CPU word predictor for testing short replies. Requires Python 3 and NumPy
-(tested with NumPy 2.3.5). Lexi's Rust runtime does not load these files.
+(tested with NumPy 2.3.5). Lexi reads the packed dialogue checkpoint directly. Python is used for training and reference tests.
 
 Run from this directory. Training overwrites both local checkpoints.
 
@@ -72,24 +72,28 @@ test of unseen wording.
 
 ## Native Lexi command
 
-From the repository root, with Python and NumPy available for the one-time export, run
+From the repository root, run
 
 ```sh
-python3 experiments/lingua/export_native.py
-cargo run --locked --release -p lexi --bin lexi --features lingua
+cargo run --locked --release -p lexi --bin lexi
 ```
 
-Then type `:lingua I'm Priya. I like sailing.` in Lexi. The command runs
-the small dialogue network in Rust. Regular turns use the symbolic route.
-Model prompts and replies bypass memory. The command has no conversation
-history. It may ask for clarification or give a poor answer outside the
-training patterns.
+Try “I like skating.” followed by “I enjoy baking.” and “Because it helps me relax.”
+Ask “Why do I like baking?” after quitting and reopening the same profile.
+Ordinary input and the legacy `:lingua` prefix share Lexi's conversation memory.
+Only `:raw-lingua` runs isolated inference for diagnostics.
 
-The exporter converts the included dialogue4.npz into dialogue4.q4 in
-the same directory, widening scales to float32. This local 5.69 MB file
-is ignored by Git. Keep the checkout in place when running the executable.
-Re-export and restart after retraining. The model expands to approximately
-40.5 MB of float32 weights on first use. Python is unnecessary for inference.
+Rust identifies supported interests, dislikes, shared outings and short
+reading questions. It passes the relevant names and activities to Lingua
+and checks candidate replies against the expected meaning. The engines
+retain control of memory, reasoning, times and facts. Unsupported activities,
+missing weights and rejected replies use the symbolic path.
+
+The default build reads dialogue4.npz directly from the checkout on first use.
+Keep that archive in place. No export or Python runtime is needed for chat.
+The 10,115,648 parameters stay packed at four bits. Weights and float32
+scales occupy 5,690,052 bytes, excluding activations and the rest of Lexi.
+For a symbolic build add `--no-default-features --features markdown`.
 
 To compare native responses with the Python reference after building,
 pass the actual binary path, for example
@@ -99,3 +103,65 @@ python3 experiments/lingua/check_native.py target/release/lexi
 ```
 
 This checks implementation agreement on 69 prompts, not language quality.
+
+## Paired English probe
+
+After building with the lingua feature, run from the repository root
+
+```sh
+python3 experiments/lingua/check_english.py target/release/lexi > /tmp/english.tsv
+```
+
+[Cases](english_cases.tsv) specify the intended meaning before testing.
+[Reviewed replies](english_results.tsv) show the native CLI at 3c46444.
+Each route used a separate temporary profile, with conversation state
+cleared between rows. Only the last reply was scored. These prompts
+exercise specific abilities and include familiar training patterns.
+This is a manual diagnostic, not an independent proficiency exam.
+
+A pass requires the requested meaning with correct roles and polarity.
+Generic acknowledgements and requests for rephrasing get no credit.
+An appropriate question about a dislike counts. Asking Kofi what
+“you and Kofi” like counts as an identity error. The six reasoning
+items include a singular/plural contrast. Lexi recognized the conflicting
+rules when asked “Does Ella wear hats?” but missed “Does Ella wear a hat?”
+
+In a separate mixed-route check, after “I like skating.” and “Why do
+I like skating?”, the command “:lingua I enjoy baking.” asked about
+baking. The regular answer “Because it gives me time to think.” was
+attributed to skating. This happened on the baseline build. The hybrid regression test checks that the pending baking question survives a restart.
+
+The [hybrid rerun](hybrid_results.tsv) met all 36 goals on manual review.
+The original symbolic path met 22 and isolated Lingua met 9. Several Rust
+rules were developed against these cases. This comparison measures the
+combined changes and cannot isolate the effect of neural phrasing.
+
+## Fresh conversation comparison
+
+The [30 additional cases](conversation_cases.tsv) compare two builds with
+identical Rust rules. Each goal was written before reviewing either reply.
+Run from the repository root with a temporary directory for the two binaries.
+
+```sh
+profiles=$(mktemp -d)
+cargo build --locked --release -p lexi --bin lexi --no-default-features --features markdown
+cp target/release/lexi "$profiles/symbolic"
+cargo build --locked --release -p lexi --bin lexi
+python3 experiments/lingua/check_conversations.py target/release/lexi "$profiles/symbolic" > "$profiles/replies.tsv"
+```
+
+The runner checks model availability in both builds. Ordinary cases issue
+“Clear this conversation.” between rows, which retains taught facts.
+Each restart case uses its own temporary profile and two CLI processes.
+The transcript separates turns with ` / ` and marks a restart with `@restart`.
+Calendar dates depend on the test date. Score the last reply for meaning,
+including the correct speaker, activity and polarity. Review intermediate
+turns separately for misleading replies.
+
+In the [reviewed transcripts](conversation_results.tsv), each build met
+15 of 30 goals. Both scored 2/5 on phrasing, 1/5 on corrections, 1/5 on
+context, 3/5 on logic, 2/4 on time and 6/6 on restarts. Ten transcripts
+differed in wording. No final answer changed its pass status. These
+targeted examples measure specific behaviors and do not estimate overall
+English proficiency. They also show why the earlier 36 development cases
+alone overstate how well the system handles new wording.

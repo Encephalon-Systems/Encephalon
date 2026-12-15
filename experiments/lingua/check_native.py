@@ -15,7 +15,7 @@ def check(binary):
     with tempfile.TemporaryDirectory() as directory:
         result = subprocess.run(
             [str(binary.resolve()), str(Path(directory) / "test.postcard")],
-            input="".join(f":lingua {q}\n" for q in prompts),
+            input="".join(f":raw-lingua {q}\n" for q in prompts),
             text=True, capture_output=True, check=True,
         )
     replies = [line.split("lexi > ", 1)[1] for line in result.stdout.splitlines()

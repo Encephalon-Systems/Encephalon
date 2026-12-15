@@ -726,10 +726,11 @@ The agenda holds up to 32 distinct titles. Reusing a title changes its date.
   The purchase is an event separate from the proposed category.
 - Try “I feel overwhelmed.” then “Just listen.” or “Give me advice.”
 
-### Optional native Lingua
+### Native Lingua
 
-See the [Lingua instructions](experiments/lingua/README.md#native-lexi-command)
-to enable `:lingua`. Ordinary turns still use the symbolic engine.
+Lexi uses [Lingua](experiments/lingua/README.md#native-lexi-command) by default
+for selected conversational replies. The symbolic engines handle memory,
+reasoning and factual answers. The included four-bit model loads on demand.
 
 ### Measuring dialogue and passage reasoning
 

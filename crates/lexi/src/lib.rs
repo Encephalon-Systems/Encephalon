@@ -46,3 +46,6 @@ pub use memory::{Fact, LongTermMemory, Relation};
 
 /// Crate version, surfaced in the REPL banner.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(feature = "lingua")]
+pub mod lingua;

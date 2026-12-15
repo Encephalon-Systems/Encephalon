@@ -10,8 +10,8 @@
 //! `cargo run`.
 //!
 //! Under `--features ml` the quarantined dialogue-act model (`src/convo/`) is
-//! compiled in and gets a look at every turn — see `Understander` below. The
-//! default build is byte-for-byte the behaviour it always had.
+//! compiled in and gets a look at every turn — see `Understander` below. Lingua runs
+//! separately on supported conversation turns by default.
 //!
 //! This was `examples/lexi_chat.rs` until it was promoted: the shipped binary
 //! used to be a grammar validation shell, while the entry point that actually
@@ -62,9 +62,6 @@ mod convo;
 /// together, and named for the format so it is obvious what the file is.
 const DEFAULT_STORE: &str = "crates/lexi/memories/lexi_memory.postcard";
 
-#[cfg(feature = "lingua")]
-mod lingua;
-
 fn main() {
     let store = std::env::args().nth(1).unwrap_or_else(|| DEFAULT_STORE.to_string());
 
@@ -82,11 +79,8 @@ fn main() {
         }
     };
     let mut ctx = Context::new();
-    #[cfg(feature = "lingua")]
-    let lingua = std::cell::OnceCell::new();
-
     // Missing or unreadable weights are not fatal either: the REPL falls back to
-    // the pure rule-based path, which is what the default build runs anyway.
+    // the ordinary dialogue pipeline.
     #[cfg(feature = "ml")]
     let understander = match Understander::load(&lexicon, &validator) {
         Some(u) => {
@@ -138,23 +132,16 @@ fn main() {
             Err(_) => break,
         }
         let input = line.trim();
-        #[cfg(feature = "lingua")]
-        if let Some(prompt) = input.strip_prefix(":lingua ") {
-            let model = lingua.get_or_init(|| {
-                lingua::Model::load(std::path::Path::new(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../../experiments/lingua/dialogue4.q4"
-                )))
-            });
-            match model {
-                Some(m) => print_reply(
-                    &m.reply(prompt)
-                        .unwrap_or_else(|| "Could you say that another way?".into()),
+        if let Some(_prompt) = input.strip_prefix(":raw-lingua ") {
+            #[cfg(feature = "lingua")]
+            match lexi::lingua::model() {
+                Some(model) => print_reply(
+                    model.reply(_prompt).as_deref().unwrap_or("Could you say that another way?"),
                 ),
-                None => print_reply(
-                    "Run python3 experiments/lingua/export_native.py first, then restart Lexi.",
-                ),
+                None => print_reply("Lingua unavailable."),
             }
+            #[cfg(not(feature = "lingua"))]
+            print_reply("Lingua unavailable.");
             continue;
         }
         if input.is_empty() {
@@ -259,6 +246,7 @@ fn main() {
             _ => {}
         }
 
+        let input = input.strip_prefix(":lingua ").unwrap_or(input);
         // The net reads the turn, but the rule-based pipeline still answers it
         // first — see `Understander` for why the neural verdict may only replace
         // a last-resort reply.
