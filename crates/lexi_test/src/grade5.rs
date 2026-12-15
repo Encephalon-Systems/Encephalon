@@ -374,4 +374,21 @@ mod tests {
         let s = &scores[&item("one", 7).label()];
         assert_eq!((s.passed, s.blind, s.failures.len()), (0, 1, 0));
     }
+
+    /// A word-meaning item measures CONTEXT only if no shortcut passes it.
+    /// Echoing the passage must fail — so its distractors are words of its
+    /// own passage — and the plain answer must pass. The third shortcut,
+    /// the dictionary, is what the blind control catches at run time.
+    #[test]
+    fn word_meaning_items_cannot_be_passed_by_echoing_the_passage() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks/grade5.jsonl");
+        let items: Vec<Item> = load(&path).unwrap().into_iter().filter(|i| i.skill.contains("word meaning")).collect();
+        assert!(items.len() >= 10, "too few to trust: {}", items.len());
+        let none = BTreeSet::new();
+        for it in &items {
+            assert!(!judge(it, &it.passage, &none), "the passage alone passes: {}", it.question);
+            let plain = format!("It means {}.", it.answer.split('|').next().unwrap());
+            assert!(judge(it, &plain, &none), "the gold answer fails: {}", it.question);
+        }
+    }
 }

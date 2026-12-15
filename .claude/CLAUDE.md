@@ -537,14 +537,24 @@ After the compass map (below): **18977/20050 (94.6%)**, 19/20 bAbI tasks at
 (99.8%)**, 24/30 skills solved — reading cause, inference, main idea and
 sequence 5/5, pronoun reference 4/5. After the logic readers (below):
 **20018/20050 (99.8%), 28/30 skills** — comparison, syllogism, negation and
-quantity, and word problems all 5/5. The two left are deliberate: word
-meaning (see below) and the one ambiguous pronoun.
+quantity, and word problems all 5/5. Left: word meaning, re-authored as 12
+items on unknown words (0/12, see below), and the one ambiguous pronoun.
 
-**Word meaning in context cannot be earned as scored.** Lexi's dictionary
-already holds every gold word, so the answer passes WITHOUT the passage and
-the control marks it blind (4/5 blind). A context-derived answer would have to
-beat a dictionary that is already right; the honest fix is items whose word
-the dictionary does not know, not a reader.
+**Word meaning uses words the dictionary does NOT know.** The first five
+items (famished, fragile, …) were unearnable: the dictionary already held
+every gold word, so the bare question passed and the control marked them
+blind. They were replaced by twelve items whose word Lexi cannot define —
+found with `examples/probe_unknown_words.rs`, which asks the blind question
+for a word list. Of 159 grade-level and rarer words, only 16 had no entry
+(petrichor, knackered, chuffed, gobsmacked, …): the 100k import covers
+ordinary vocabulary. About 15 more are PLACEHOLDER entries ("kerfuffle — a
+thing or concept: a kerfuffle", "gormless — having the quality of being
+gormless") — an entry with no meaning, which is a dictionary-quality defect
+in its own right and still unearnable blind. The items mix definition,
+synonym, contrast and consequence clues; each item's distractors are words
+of ITS OWN passage, so echoing the passage fails.
+`grade5::tests::word_meaning_items_cannot_be_passed_by_echoing_the_passage`
+pins that for every item. Baseline: 0/12, 0 blind — measurable, unsolved.
 Task 5's two misses at full scale are dataset ambiguity — Bill gave Mary the
 football AND then the apple; Lexi names the latest, bAbI's gold the earlier.
 `examples/probe_world.rs` asks one question of one passage; with
