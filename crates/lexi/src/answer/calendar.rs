@@ -7,14 +7,14 @@ fn label(day: Date) -> String {
 
 fn split_date<'a>(s: &'a str, today: Date) -> Option<(&'a str, Date)> {
     s.match_indices(' ').find_map(|(i, _)| {
-        let day = resolve(today, &s[i + 1..])?;
-        let title = s[..i].trim_end_matches(" for");
+        let day = resolve(today, &s[i + 1..].to_lowercase())?;
+        let title = s[..i].trim_end_matches(" for").trim();
         if title.is_empty()
             || title.len() > 100
             || !title
                 .chars()
                 .all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\''))
-            || title.split_whitespace().any(|w| {
+            || title.to_lowercase().split_whitespace().any(|w| {
                 matches!(
                     w,
                     "if" | "maybe"
@@ -99,7 +99,8 @@ pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> O
             "how long until my ",
         ],
     ) {
-        let plan = agenda.plans().iter().find(|p| p.title == title)?;
+        let plan = agenda.plans().iter().find(|p| p.matches_title(title))?;
+        let title = &plan.title;
         let date = plan.date()?;
         let n = (date - today).num_days();
         let when = match n {
@@ -142,29 +143,52 @@ pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> O
             format!("On {}: {}.", label(day), due.join("; "))
         });
     }
-    if raw.contains('?') {
-        return None;
-    }
     // "Remind me to call John tomorrow." — a reminder is a plan whose title
     // is the task. The title keeps the user's capitals ("call John"), so it
     // is recovered from the raw turn rather than the lowercased one.
-    if let Some(rest) = super::after(s, &["remind me to ", "please remind me to ", "can you remind me to "]) {
-        let (task, date) = split_date(rest, today)?;
+    let requests = [
+        "remind me to ",
+        "please remind me to ",
+        "can you remind me to ",
+    ];
+    if let Some(prefix) = requests.iter().find(|p| s.starts_with(**p)) {
+        if raw.contains('?') && (!prefix.starts_with("can you ") || !raw.trim_end().ends_with('?'))
+        {
+            return None;
+        }
+        // Slice the original text before lowercasing. Unicode case conversion
+        // can change byte lengths, and the task may repeat part of the prefix.
+        let rest = raw
+            .trim()
+            .get(prefix.len()..)?
+            .trim_end_matches(['.', '!', '?', ' ']);
+        let (shown, date) = split_date(rest, today)?;
         if date < today {
             return Some("That date has already passed. Which future date did you mean?".into());
         }
-        let shown = raw
-            .to_lowercase()
-            .find(task)
-            .map(|i| raw[i..i + task.len()].to_string())
-            .unwrap_or_else(|| task.to_string());
-        if !agenda.schedule(&shown, date) {
+        if !agenda.schedule(shown, date) {
             return Some("I couldn't add that reminder. Try removing an older plan first.".into());
         }
-        return Some(format!("I'll remind you to {} on {}.", super::conversation::swap_person(&shown), label(date)));
+        return Some(format!(
+            "I'll remind you to {} on {}.",
+            super::conversation::swap_person(shown),
+            label(date)
+        ));
     }
-    if let Some(title) = super::after(s, &["cancel my ", "i cancelled my ", "i canceled my "]) {
-        return Some(if agenda.remove(|t| t == title) {
+    if raw.contains('?') {
+        return None;
+    }
+    if let Some(title) = super::after(
+        s,
+        &[
+            "cancel my reminder to ",
+            "cancel the reminder to ",
+            "cancel my ",
+            "i cancelled my ",
+            "i canceled my ",
+        ],
+    ) {
+        return Some(if agenda.remove(|t| t.to_lowercase() == title) {
             format!("I removed your {title} from my notes.")
         } else {
             format!("I don't have a {title} in my notes.")
@@ -188,7 +212,9 @@ pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> O
     }
     let movement = s.strip_prefix("move my ").and_then(|rest| {
         agenda.plans().iter().find_map(|plan| {
-            let change = rest.strip_prefix(&plan.title)?.strip_prefix(' ')?;
+            let change = rest
+                .strip_prefix(&plan.title.to_lowercase())?
+                .strip_prefix(' ')?;
             let date = lexicon_chronos::shift(plan.date()?, change)?;
             Some((plan.title.clone(), date))
         })
@@ -214,9 +240,14 @@ pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> O
         let (title, date) = split_date(rest, today)?;
         (title.trim_end_matches(" to").to_string(), date)
     };
-    if s.starts_with("move my ") && !agenda.plans().iter().any(|p| p.title == title) {
-        return Some(format!("I don't have a {title} to move."));
-    }
+    let title = if s.starts_with("move my ") {
+        let Some(plan) = agenda.plans().iter().find(|p| p.matches_title(&title)) else {
+            return Some(format!("I don't have a {title} to move."));
+        };
+        plan.title.clone()
+    } else {
+        title
+    };
     if date < today {
         return Some("That date has already passed. Which future date did you mean?".into());
     }

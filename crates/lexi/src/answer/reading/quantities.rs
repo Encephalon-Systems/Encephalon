@@ -84,7 +84,7 @@ impl Quantities {
     }
 
     /// The unit starting at `ws[i]`, WITH its modifiers: "red balls" -> "red
-    /// ball". The head is the first plural noun within three words; with none,
+    /// ball". Accept a plural head or a singular head after adjectives. With none,
     /// the single word at `i`, exactly as `unit` reads it. Keeping the modifier
     /// is what lets "3 red balls and 4 blue balls" be two counts, and "how many
     /// balls" add them up (see `answer`).
@@ -92,8 +92,13 @@ impl Quantities {
         let first = ws.get(i)?;
         let head = (i..(i + 3).min(ws.len())).find(|&j| {
             let w = &ws[j];
+            if j > i && matches!(w.as_str(), "does" | "do" | "did") {
+                return false;
+            }
             number(w).is_none()
-                && (v.lexicon.has_type(w, &WordType::NounPl) || v.lexicon.singular_of(w) != *w)
+                && (v.lexicon.has_type(w, &WordType::NounPl) || v.lexicon.singular_of(w) != *w
+                    || (j > i && v.lexicon.has_type(w, &WordType::NounSg)
+                        && !v.lexicon.has_type(w, &WordType::Adjective)))
         });
         Some(match head {
             // Every modifier must be an ADJECTIVE: "how many stickers DOES
@@ -124,7 +129,7 @@ impl Quantities {
             .filter(|(o, u)| o == owner && u.rsplit(' ').next() == Some(unit) && u.contains(' '))
             .filter_map(|k| self.value(k, 0))
             .collect();
-        if parts.len() < 2 {
+        if parts.is_empty() {
             return None;
         }
         let n = parts.iter().map(|(n, _)| n).sum();
@@ -220,14 +225,13 @@ impl Quantities {
             self.set(&owner, &Self::unit(v, u), Base::Relative { other, by });
             return true;
         }
-        let Some(u) = ws.get(ni + 1) else { return false };
-        let unit = Self::unit(v, u);
+        // Holdings, additions and transfers must use the same ledger key.
+        let Some(unit) = Self::unit_phrase(v, ws, ni + 1) else { return false };
         self.last_state = STATE.contains(&lemma.as_str());
         if STATE.contains(&lemma.as_str()) {
             // "Ben has 3 red balls and 4 blue balls": each count is its own
             // unit, modifiers kept, so neither overwrites the other.
-            let first = Self::unit_phrase(v, ws, ni + 1).unwrap_or(unit);
-            self.set(&owner, &first, Base::Num(n));
+            self.set(&owner, &unit, Base::Num(n));
             for k in ni + 1..ws.len().saturating_sub(2) {
                 if ws[k] == "and" {
                     if let (Some(m), Some(more)) = (number(&ws[k + 1]), Self::unit_phrase(v, ws, k + 2)) {

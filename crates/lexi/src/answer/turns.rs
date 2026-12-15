@@ -62,7 +62,17 @@ pub fn reply_to_turn(
         Some((question, passage))
             if !passage.is_empty() && asks(question) && !passage.iter().any(asks) =>
         {
-            let read = reply_with_mind(ctx, mind, lexicon, validator, &passage.join(" "));
+            let setup = passage.join(" ");
+            // Resolve self-contained questions before the statement handler can
+            // save an exercise as a personal fact or a transfer as a real event.
+            let whole = format!("{setup} {question}");
+            if super::reading::count_question(&setup, &normalize(question))
+                || super::social::reading_slots(&whole).is_some()
+            {
+                replies.push(reply_with_mind(ctx, mind, lexicon, validator, &whole));
+                return replies.join("\n");
+            }
+            let read = reply_with_mind(ctx, mind, lexicon, validator, &setup);
             if !is_acknowledgement(&read) {
                 replies.push(read);
             }

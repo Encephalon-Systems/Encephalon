@@ -15,6 +15,13 @@ mod locations;
 mod logic;
 mod prose;
 mod quantities;
+
+pub(super) fn count_question(text: &str, question: &str) -> bool {
+    question.starts_with("how many ")
+        && !question.starts_with("how many days until ")
+        && text.split(|c: char| !c.is_alphanumeric())
+            .any(|word| quantities::number(&word.to_lowercase()).is_some())
+}
 mod vocabulary;
 mod world;
 use super::{Validator, events::Events};

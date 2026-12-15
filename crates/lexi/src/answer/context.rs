@@ -118,6 +118,33 @@ impl Context {
         })
     }
 
+    // Keep a word problem available for follow-up questions only in this session.
+    fn read_problem(&mut self, validator: &super::Validator, input: &str) -> Option<String> {
+        let (setup, question) = match input.rsplit_once(". ") {
+            Some(pair) => pair,
+            None if self.passage.is_none() => (self.said.as_deref()?.trim_end_matches('.'), input),
+            None => return None,
+        };
+        let q = super::normalize(question);
+        if !super::reading::count_question(setup, &q) {
+            return None;
+        }
+        let problem = format!("{}. {q}", super::normalize(setup));
+        let (answer, evidence) = super::reading::grouped_count(validator, &problem)
+            .or_else(|| super::reading::read_prose(setup, validator, &q))
+            .unwrap_or_else(|| (
+                "The passage doesn't say enough to decide.".into(),
+                "I couldn't establish the requested count from those statements.".into(),
+            ));
+        self.premises.clear();
+        self.passage = None;
+        self.said = Some(setup.to_owned());
+        self.explanation = Some(evidence);
+        self.events.end_focus();
+        self.checkpoint.small_talk.end_follow_up();
+        Some(answer)
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -271,8 +298,7 @@ impl Context {
             "why" | "why is that" | "how do you know" | "explain that"
         ) {
             reason.unwrap_or_else(|| "Which claim would you like me to explain?".into())
-        } else if let Some((reply, evidence)) = super::reading::grouped_count(validator, &lower) {
-            self.explanation = Some(evidence);
+        } else if let Some(reply) = self.read_problem(validator, input) {
             reply
         } else if let Some(reply) = super::inference::analyze(validator, &lower) {
             reply

@@ -87,6 +87,10 @@ impl Plan {
     pub fn date(&self) -> Option<Date> {
         Date::from_num_days_from_ce_opt(self.day)
     }
+
+    pub fn matches_title(&self, title: &str) -> bool {
+        self.title.to_lowercase() == title.to_lowercase()
+    }
 }
 
 #[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -108,11 +112,11 @@ impl Agenda {
     pub fn schedule(&mut self, title: &str, date: Date) -> bool {
         if title.is_empty()
             || title.len() > 100
-            || (self.0.len() >= 32 && !self.0.iter().any(|p| p.title == title))
+            || (self.0.len() >= 32 && !self.0.iter().any(|p| p.matches_title(title)))
         {
             return false;
         }
-        self.0.retain(|p| p.title != title);
+        self.0.retain(|p| !p.matches_title(title));
         self.0.push(Plan {
             title: title.into(),
             day: date.num_days_from_ce(),

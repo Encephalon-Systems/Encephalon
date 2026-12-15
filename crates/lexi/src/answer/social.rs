@@ -91,7 +91,7 @@ pub(super) fn outing_question(person: &str, verb: &str) -> String {
 }
 
 // A self-contained reading question never changes the speaker's interests.
-pub(super) fn reading(raw: &str) -> Option<String> {
+pub(super) fn reading_slots(raw: &str) -> Option<(&str, String)> {
     let (fact, question) = raw.split_once(". ")?;
     let (person, item) = fact.split_once(" likes ").or_else(|| {
         let (item, owner) = fact.split_once(" is ")?;
@@ -113,6 +113,11 @@ pub(super) fn reading(raw: &str) -> Option<String> {
     {
         return None;
     }
+    Some((person, item))
+}
+
+pub(super) fn reading(raw: &str) -> Option<String> {
+    let (person, item) = reading_slots(raw)?;
     let expected = format!("{person} likes {item}.");
     Some(
         generate(&format!("{expected} Who likes it?"))
