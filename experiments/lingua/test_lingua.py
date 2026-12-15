@@ -46,3 +46,23 @@ class ModelTests(unittest.TestCase):
         with patch.object(lm, "forward", side_effect=lambda *_: (None, probs.copy())):
             self.assertEqual(lm.generate([], vocab, ["Mira"], True)[0][0], vocab["mira"])
             self.assertEqual(lm.generate([], vocab, ["Mira"])[0][0], vocab["jack"])
+
+
+class DialogueTests(unittest.TestCase):
+    def test_unseen_phrasing_is_separate(self):
+        import dialogue
+        train = {q for held, q, _ in dialogue.corpus() if not held}
+        test = {q for held, q, _ in dialogue.corpus() if held}
+        self.assertEqual((len(train), len(test)), (48, 16))
+        self.assertFalse(train & test)
+
+    def test_copy_and_reject(self):
+        import dialogue
+        model = lm.load(dialogue.MODEL)
+        self.assertEqual(dialogue.reply(*model, "I'm Priya. I like sailing."),
+                         "What do you like about sailing, Priya?")
+        self.assertEqual(dialogue.reply(*model, "I dislike baking."),
+                         "What would you rather do?")
+        for prompt in ("", "I like sailing and baking.", "I like hobby.",
+                       "I like dancing?", "I like xxxxx."):
+            self.assertEqual(dialogue.reply(*model, prompt), dialogue.CLARIFY)

@@ -35,9 +35,9 @@ def encode(vocab, s):
     return [vocab.get(w, 1) for w in words(s)]
 
 
-def dataset(vocab, held):
+def dataset(vocab, held, corpus=examples):
     rows = []
-    for split, prompt, answer in examples():
+    for split, prompt, answer in corpus():
         if split != held:
             continue
         ids = [0] * WINDOW + encode(vocab, prompt) + [2]
@@ -88,12 +88,12 @@ def score(weights, data):
     print(f"held-out loss {loss:.4f}, token accuracy {(p.argmax(1)==y).mean():.2%}", flush=True)
 
 
-def train(steps):
+def train(steps, corpus=examples, path=ROOT/"model.npz"):
     rng = np.random.default_rng(42)
-    tokens = sorted({w for held, q, a in examples() if not held for w in words(q)+words(a)})
+    tokens = sorted({w for held, q, a in corpus() if not held for w in words(q)+words(a)})
     vocab = {w:i for i,w in enumerate(["<pad>", "<unk>", "<reply>", "<end>"] + tokens)}
-    x, y = dataset(vocab, False)
-    test = dataset(vocab, True)
+    x, y = dataset(vocab, False, corpus)
+    test = dataset(vocab, True, corpus)
     weights = initialize(rng, len(vocab))
     weights[0][0] = 0
     velocity = [np.zeros_like(w) for w in weights]
@@ -110,11 +110,13 @@ def train(steps):
         if step % 50 == 0 or step == steps:
             print(step, end=" ")
             score(weights, test)
-    np.savez(ROOT/"model.npz", *weights, vocab=list(vocab))
+    np.savez(path, *weights, vocab=list(vocab))
     return weights, vocab
 
 
-def pack(weights, vocab):
+def pack(weights, vocab, path=None):
+    if path is None:
+        path = ROOT / "model4.npz"
     # One FP16 scale per 64 weights, with two signed values per byte.
     arrays = {"vocab": list(vocab)}
     for i, w in enumerate(weights):
@@ -124,7 +126,7 @@ def pack(weights, vocab):
         arrays[f"q{i}"] = q[:, ::2] | (q[:, 1::2] << 4)
         arrays[f"s{i}"] = scale
         arrays[f"shape{i}"] = w.shape
-    np.savez(ROOT/"model4.npz", **arrays)
+    np.savez(path, **arrays)
 
 
 def load(path):
@@ -172,7 +174,7 @@ def render(seq, vocab):
         if i == 3:
             break
         token = names.get(tokens[i], tokens[i])
-        if not out or out.endswith("."):
+        if not out or out.endswith((".", "!", "?")):
             token = token.capitalize()
         if out and token not in ".,?!":
             out += " "

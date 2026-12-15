@@ -38,3 +38,28 @@ The optional constraint masks all 12 known names and 12 activities absent
 from the prompt. This is especially helpful because each example has only
 one of each. These results cannot predict open conversation quality. New
 wording can elicit irrelevant answers and unfamiliar words share one token.
+
+## Copying names and activities
+
+Run the separate second experiment with the same NumPy dependency.
+
+```sh
+python3 dialogue.py --ask "I'm Priya. I like sailing."
+python3 dialogue.py
+python3 dialogue.py --train
+```
+
+The last command retrains for 220 steps and replaces only the dialogue
+checkpoints. This model uses 10,115,648 parameters and a 5,380,198-byte
+four-bit archive. Each of 16 reply types has three training prompts and
+one withheld phrasing. The model sees placeholders. Code copies one
+capitalized name and one of 20 recognized activities into the result.
+The checker can ask for clarification on unknown words, conflicting
+slots, or a mismatch between a dislike and the proposed response.
+
+With Ada and rowing substituted where applicable, the four-bit pipeline
+matched 48/48 training prompts and 12/16 withheld prompts. Three withheld
+prompts got clarification requests and "See you!" got "You're welcome!".
+The original 145-prompt evaluation measures a different task. Neither
+experiment measures general conversational ability. This is a single-turn
+prototype and has no connection to Lexi's personal memory.

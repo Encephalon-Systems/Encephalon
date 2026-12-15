@@ -163,3 +163,26 @@ fn followups_after_a_bike_ride() {
     assert_eq!(ask("When did Alice give it to him?"), "Last week.");
     assert!(!ask("Should I ask for it back?").contains("Alex"));
 }
+
+#[test]
+fn corrections_update_preferences_and_plans() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |s: &str| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s);
+    ask("I really enjoy cycling.");
+    ask("It helps me relax.");
+    ask("I like cycling.");
+    assert!(ask("Why do I enjoy it?").contains("helps you relax"));
+    ask("Actually, I don't like cycling anymore.");
+    assert!(ask("What do I like?").contains("don't know"));
+    assert!(!ask("What do you remember about me?").contains("relax"));
+    ask("I'm thirsty.");
+    assert!(ask("I don't have water.").contains("kitchen"));
+    assert!(ask("I'm outside.").contains("fountain"));
+    ask("I'm thirsty.");
+    ask("No.");
+    assert_eq!(ask("I found water."), "You could drink the water.");
+}

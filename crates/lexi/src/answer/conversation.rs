@@ -506,12 +506,20 @@ impl SmallTalk {
             lower,
             "what do i like" | "what do i enjoy" | "what did i say i like"
         ) {
-            return self
-                .like
-                .as_ref()
-                .map(|item| format!("You said you like {item}."));
+            return Some(match &self.like {
+                Some(item) => format!("You said you like {item}."),
+                None => "I don't know yet. What do you enjoy?".into(),
+            });
         }
-        if let Some(item) = lower.strip_prefix("why do i like ") {
+        if let Some(item) = lower
+            .strip_prefix("why do i like ")
+            .or_else(|| lower.strip_prefix("why do i enjoy "))
+        {
+            let item = if matches!(item, "it" | "that") {
+                self.like.as_deref()?
+            } else {
+                item
+            };
             if self.like.as_deref() == Some(item) {
                 return Some(self.reason.as_ref().map_or_else(
                     || {
@@ -529,8 +537,34 @@ impl SmallTalk {
                 format!("I don't have personal preferences. What do you think of {item}?")
             });
         }
+        let statement = lower.strip_prefix("actually, ").unwrap_or(lower);
+        if !raw.contains('?') {
+            if let Some(item) = [
+                "i don't like ",
+                "i no longer like ",
+                "i don't enjoy ",
+                "i do not like ",
+            ]
+            .iter()
+            .find_map(|prefix| statement.strip_prefix(prefix))
+            {
+                let item = item.strip_suffix(" anymore").unwrap_or(item);
+                if let Some(previous) = &self.like {
+                    if item == previous || matches!(item, "it" | "that") {
+                        let previous = self.like.take()?;
+                        self.reason = None;
+                        return Some(format!(
+                            "Okay, I'll stop saying you like {previous}. What do you enjoy now?"
+                        ));
+                    }
+                }
+            }
+        }
+        let lower = if raw.contains('?') { lower } else { statement };
         if let Some(item) = lower
             .strip_prefix("i like ")
+            .or_else(|| lower.strip_prefix("i really like "))
+            .or_else(|| lower.strip_prefix("i really enjoy "))
             .or_else(|| lower.strip_prefix("i enjoy "))
         {
             if item.is_empty() || item.len() > 120 {
@@ -539,6 +573,9 @@ impl SmallTalk {
             let (item, reason) = item
                 .split_once(" because ")
                 .map_or((item, None), |(i, r)| (i, Some(swap_person(r))));
+            if self.like.as_deref() == Some(item) && reason.is_none() && self.reason.is_some() {
+                return Some(format!("What else do you enjoy besides {item}?"));
+            }
             self.like = Some(item.to_owned());
             self.reason = reason;
             if self.reason.is_some() {

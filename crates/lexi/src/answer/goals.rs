@@ -68,22 +68,45 @@ impl Dialogue {
             Some((answer, detail)) if !detail.contains('?') => answer.trim(),
             _ => q,
         };
+        let item = item_phrase(&self.item);
+        let place = format!("in the {}", self.place);
+        let location = ["i'm ", "i am "].iter().find_map(|p| q.strip_prefix(p));
+        let outside = matches!(
+            location,
+            Some("outside" | "still outside" | "away from home" | "not home" | "not at home")
+        );
+        let found = [
+            "i have ",
+            "i found ",
+            "i already have ",
+            "actually, i have ",
+        ]
+        .iter()
+        .any(|p| q.strip_prefix(p) == Some(&item));
         let yes = match answer {
+            _ if found => {
+                self.equipped = true;
+                true
+            }
+            _ if self.asked_item && outside && self.goal == "drink" => false,
+            _ if self.asked_item && location == Some(&place) => true,
+            _ if !self.asked_item && q == format!("i don't have {item}") => false,
             "yes" | "yes please" | "yes i do" | "yes i am" | "i do" | "i am" => true,
             "no" | "nope" | "no i don't" | "no i'm not" => false,
             _ => return None,
         };
         if !yes
             && self.goal == "drink"
-            && [
-                "i'm outside",
-                "i'm still outside",
-                "i'm away from home",
-                "i'm not home",
-                "i'm not at home",
-            ]
-            .iter()
-            .any(|detail| q.ends_with(detail))
+            && (outside
+                || [
+                    "i'm outside",
+                    "i'm still outside",
+                    "i'm away from home",
+                    "i'm not home",
+                    "i'm not at home",
+                ]
+                .iter()
+                .any(|detail| q.ends_with(detail)))
         {
             return Some((
                 "You could look for a drinking fountain or get water at a nearby shop.".into(),
