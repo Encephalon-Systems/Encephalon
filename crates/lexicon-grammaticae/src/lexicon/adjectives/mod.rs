@@ -41,8 +41,49 @@ pub fn load_adjectives(lexicon: &mut Lexicon) {
     total += relational::load(lexicon);
     total += literary::load(lexicon);
     total += load_bulk(lexicon);
+    let gaps = load_thesaurus_gap_adjectives(lexicon);
 
-    println!("   ✓ Loaded {} adjectives", total);
+    println!("   ✓ Loaded {} adjectives (+{} from the thesaurus)", total, gaps);
+}
+
+/// The adjective twin of the noun gap-filler: every adjective the thesaurus
+/// DEFINES gains an Adjective reading if no list registered one. Without it
+/// "She was so cranky." read cranky as a noun — the dictionary called it an
+/// adjective and the tagger had never heard so. Added as an EXTRA reading
+/// (never the primary), so a word's existing readings still compete and
+/// context decides; single lowercase tokens only.
+///
+/// Participles and adverbs are NOT filled (troubled, overwhelming,
+/// overnight): the participle rules already read "a troubled man", and a
+/// competing adjective reading on ~340 verb forms would change verb
+/// analysis far beyond the gap this closes. What is filled is the noun-only
+/// (cranky, pallid), the base-verb (cozy) and the wholly unknown (vulgar,
+/// unpopular — which counted as UNKNOWN words and blocked validation).
+fn load_thesaurus_gap_adjectives(lexicon: &mut Lexicon) -> usize {
+    let mut added = 0;
+    for word in crate::lexicon::thesaurus::adjective_headwords() {
+        if !word.bytes().all(|b| b.is_ascii_lowercase()) || lexicon.has_type(word, &WordType::Adjective) {
+            continue;
+        }
+        // Regular -ed/-ing forms and -ly adverbs are recognised DYNAMICALLY,
+        // never registered, so an unregistered word must be asked of the
+        // detector too: "learned" has no stored reading, and filling it made
+        // "She learned the song." an adjective with no verb at all.
+        let is_participle_or_adverb = |t: &WordType| matches!(t, WordType::VerbPast | WordType::VerbIng | WordType::Adverb);
+        let participle_or_adverb = match lexicon.get_types(word) {
+            Some(ts) => ts.iter().any(is_participle_or_adverb),
+            None => is_participle_or_adverb(&lexicon.get_type_dynamic(word)),
+        };
+        if participle_or_adverb {
+            continue;
+        }
+        if std::env::var_os("LEXI_ADJ_GAPS").is_some() {
+            eprintln!("ADJ-GAP {word} {:?}", lexicon.get_types(word));
+        }
+        lexicon.add_word(word, WordType::Adjective);
+        added += 1;
+    }
+    added
 }
 
 /// Dynamic -er/-est inflection detection: an unregistered word like "fastest"

@@ -1,5 +1,6 @@
 //! Short narratives about changes of plan and linked events. Keep the evidence in the conversation,
 //! separate from remembered facts and autobiographical events.
+mod clues;
 mod comparisons;
 mod locations;
 mod logic;
@@ -28,10 +29,14 @@ pub(super) struct Passage {
 /// Answer a question about text no reader claimed as a passage — the last
 /// statement turn — with the prose reader alone.
 pub(super) fn read_prose(raw: &str, v: &Validator, q: &str) -> Option<(String, String)> {
-    quantities::Quantities::parse(raw, v)
-        .and_then(|n| n.answer(v, q))
+    clues::answer(v, &sentences(raw), q)
+        .or_else(|| quantities::Quantities::parse(raw, v)?.answer(v, q))
         .or_else(|| logic::Logic::parse(raw, v)?.answer(v, q))
         .or_else(|| prose::Prose::parse(raw, v)?.answer(v, q))
+}
+
+fn sentences(raw: &str) -> Vec<String> {
+    lexicon_grammaticae::utils::split_sentences(raw).into_iter().map(|s| s.trim().to_string()).collect()
 }
 
 #[derive(Clone, Debug)]
@@ -73,6 +78,8 @@ impl Passage {
         self.reader
             .as_mut()
             .and_then(|r| r.answer(v, raw, q))
+            // An unknown word asked about: what the passage around it says.
+            .or_else(|| clues::answer(v, &sentences(raw), q))
             // Counting with numerals is the ledger's; bAbI's counting has
             // none, so the two never compete.
             .or_else(|| self.quantities.as_ref().and_then(|n| n.answer(v, q)))

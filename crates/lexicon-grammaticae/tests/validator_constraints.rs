@@ -1420,3 +1420,34 @@ fn an_animate_subject_is_not_a_compound_modifier() {
         assert_eq!(tags[words.iter().position(|w| w == word).unwrap()], tag, "{s}: {word}");
     }
 }
+
+/// 0-link: a linking verb's complement is a predicate adjective. Verbs load
+/// first, so warm, clean, calm and cozy are verb-primary, and "They felt
+/// cozy." read cozy as a verb (calm as a noun); "She seemed calm." worked
+/// only because seemed has no object reading. Controls: an object after the
+/// verb, and the same words as verbs.
+#[test]
+fn a_linking_verb_or_degree_adverb_takes_a_predicate_adjective() {
+    let lexicon = build();
+    for (s, word, tag) in [
+        ("They felt cozy together.", "cozy", WordType::Adjective),
+        ("They felt calm.", "calm", WordType::Adjective),
+        ("The soup tasted sour.", "sour", WordType::Adjective),
+        ("She felt warm.", "warm", WordType::Adjective),
+        ("The room was cosy.", "cosy", WordType::Adjective),
+        // A degree adverb settles it even after a plain copula, for a word
+        // the dictionary defines as an adjective but no list registered:
+        // the thesaurus gap-filler supplies the reading.
+        ("She was so cranky.", "cranky", WordType::Adjective),
+        ("She was very grumpy.", "grumpy", WordType::Adjective),
+        ("He is unpopular.", "unpopular", WordType::Adjective),
+        ("It rained, so people stayed home.", "people", WordType::NounPl),
+        ("She felt the cloth.", "cloth", WordType::NounSg),
+        ("She felt pain.", "pain", WordType::NounSg),
+        ("They warm their hands.", "warm", WordType::VerbBase),
+        ("Clean the room.", "clean", WordType::VerbBase),
+    ] {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        assert_eq!(tags[words.iter().position(|w| w == word).unwrap()], tag, "{s}: {word}");
+    }
+}

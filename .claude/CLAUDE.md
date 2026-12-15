@@ -554,7 +554,55 @@ in its own right and still unearnable blind. The items mix definition,
 synonym, contrast and consequence clues; each item's distractors are words
 of ITS OWN passage, so echoing the passage fails.
 `grade5::tests::word_meaning_items_cannot_be_passed_by_echoing_the_passage`
-pins that for every item. Baseline: 0/12, 0 blind — measurable, unsolved.
+pins that for every item. Baseline: 0/12, 0 blind. After the context-clue
+reader (below): 11/12, 0 blind; whippersnapper needs a NAMING clue ("called
+her grandson a young X") that no clue kind covers, and stays unanswered.
+
+### The context-clue reader (reading/clues.rs)
+
+What an unknown word means, from the passage — five kinds, most explicit
+first: DEFINITION (appositive "the petrichor, the fresh, earthy smell that…",
+brackets, "which means"), SYNONYM ("tuckered out, or very tired"; a
+participle restating it), RESTATEMENT (a short "S was X." whose next
+sentence says it again), CONSEQUENCE (a sign of a state from `signs.rs`:
+"so knackered that he fell asleep"), CONTRAST (the thesaurus antonym of the
+word set against it with "but"). Stated is plain ("It means …"), inferred is
+"Probably …". Pinned on INVENTED words in `tests/word_clues.rs`, every kind
+and guard stub-verified. Rules worth keeping:
+
+- **The dictionary outranks the context.** It answers only when
+  `Lexicon::has_meaning` is false — no entry, or only a bulk PLACEHOLDER
+  gloss. `thesaurus::is_placeholder_gloss` compares against the generators
+  themselves; the two older checks in lexi tested a noun prefix only and
+  missed every adjective placeholder.
+- **A noun is described by what FOLLOWS it.** "Grandma laughed and called
+  her grandson a whippersnapper": the laugh is Grandma's, and reading it
+  made the word "happiness". A state word's subject is the sentence's, so
+  for an adjective the whole sentence counts.
+- **The longest matched sign wins**: "cannot buy a snack" is no money
+  ("cannot buy") before it is hunger ("snack").
+- **The reply is the meaning only**; the clue and the passage's words go in
+  the evidence ("why?"), because they are the wrong answers.
+
+Engine work it needed, tag-tested in `validator_constraints.rs`:
+- **0-link**: a linking verb's complement is a predicate adjective. "They
+  felt cozy/calm/warm", "tasted sour" took verb or noun readings (verbs load
+  first); "seemed calm" worked only because seemed has no object reading.
+  Not when an object follows ("felt the cloth"), and not for a plain
+  noun/adjective with no verb reading ("felt silk") — UNLESS a degree adverb
+  intervenes ("was so cranky"), which rules an object out; with one, the
+  copula counts too.
+- **The thesaurus adjective gap-filler** (`adjectives::
+  load_thesaurus_gap_adjectives`), the twin of the noun one: 1,436 thesaurus
+  adjectives had no Adjective reading — 680 tagged noun-only (cranky,
+  pallid), 336 not in the lexicon AT ALL (vulgar, unpopular: unknown words,
+  which block validation). 1,072 gain an EXTRA reading; participles and
+  adverbs (troubled, overnight) are deliberately not filled — asked of the
+  DYNAMIC detector too, since regular -ed/-ing forms are never registered
+  and filling "learned" made "She learned the song." verbless — since the
+  participle rules already read them and a competing reading on ~340 verb
+  forms would move verb analysis far beyond this gap. `LEXI_ADJ_GAPS=1`
+  lists them. The corpus could not be re-measured here — measure it.
 Task 5's two misses at full scale are dataset ambiguity — Bill gave Mary the
 football AND then the apple; Lexi names the latest, bAbI's gold the earlier.
 `examples/probe_world.rs` asks one question of one passage; with

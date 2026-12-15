@@ -92,7 +92,7 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "rural", "sallow", "snug", "somber", "sore", "stark", "suave", "sultry",
         "sunny", "swift", "taut", "toxic", "vagrant", "vague", "vapid",
         "vernacular", "vertical", "volatile", "wary", "wild", "wry", "lenient",
-        "oral", "royal",
+        "oral", "royal", "cozy", "cosy",
     ]) + add(lexicon, &[
         // Descriptive everyday adjectives mirrored from the thesaurus expansion
         // (thesaurus/adjectives/). Texture, terrain, build, weather, and temper

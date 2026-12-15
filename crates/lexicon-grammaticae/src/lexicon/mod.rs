@@ -588,6 +588,13 @@ impl Lexicon {
         thesaurus::define(word)
     }
 
+    /// Does the dictionary know what `word` MEANS? False for a word with no
+    /// entry and for one whose only glosses are bulk-import placeholders
+    /// ("gormless — having the quality of being gormless").
+    pub fn has_meaning(&self, word: &str) -> bool {
+        self.define(word).iter().any(|(_, g)| !thesaurus::is_placeholder_gloss(&word.to_lowercase(), g))
+    }
+
     /// Full lexical entry — definitions plus thesaurus relations (synonyms,
     /// antonyms, hypernyms, hyponyms) — for `word`, or None if unknown.
     pub fn lookup(&self, word: &str) -> Option<LexicalEntry> {
@@ -1579,6 +1586,47 @@ impl Lexicon {
             {
                 tags[i + 1] = agreeing.1;
                 tags[i + 2] = WordType::NounPl;
+            }
+        }
+
+        // 0-link. A LINKING verb's complement is a predicate adjective:
+        //    "They felt cozy.", "The soup tasted sour.", "She felt calm." took
+        //    the word's verb or noun reading (verbs load first, so warm, clean,
+        //    calm and cozy are verb-primary), while "She seemed calm." worked
+        //    only because seemed has no object reading to compete. Retagged
+        //    only when nothing that could be an object follows ("She felt THE
+        //    cloth", "felt warm water" are untouched), and only for a word
+        //    that is not a plain noun — a noun/adjective with no verb reading
+        //    is a material ("He felt silk.") and stays the object it is.
+        const LINKING: &[&str] = &[
+            "feel", "feels", "felt", "taste", "tastes", "tasted", "smell", "smells", "smelled", "smelt",
+            "sound", "sounds", "sounded", "look", "looks", "looked", "seem", "seems", "seemed",
+            "appear", "appears", "appeared", "become", "becomes", "became", "grow", "grows", "grew",
+            "turn", "turns", "turned", "stay", "stays", "stayed", "remain", "remains", "remained",
+        ];
+        //    A DEGREE adverb between them settles it outright — "was so
+        //    cranky", "felt very calm": a degree adverb cannot modify a noun
+        //    there — so with one, the copula counts as a linking verb too.
+        const DEGREE: &[&str] = &["so", "very", "too", "quite", "really", "extremely", "rather", "terribly", "awfully"];
+        const COPULA: &[&str] = &["is", "was", "are", "were", "am", "be", "been", "being"];
+        for i in 1..words.len() {
+            let degree = i >= 2 && DEGREE.contains(&words[i - 1].as_str());
+            let v = if degree { i - 2 } else { i - 1 };
+            let linking = LINKING.contains(&words[v].as_str())
+                && matches!(tags[v], WordType::VerbPast | WordType::VerbSg | WordType::VerbPl | WordType::VerbBase);
+            let copular = degree && COPULA.contains(&words[v].as_str());
+            if !(linking || copular)
+                || tags[i] == WordType::Adjective
+                || !self.has_type(&words[i], &WordType::Adjective)
+                || (!degree && is_noun(&tags[i]) && !self.has_type(&words[i], &WordType::VerbBase))
+            {
+                continue;
+            }
+            let object_follows = tags.get(i + 1).is_some_and(|t| {
+                matches!(t, WordType::Determiner | WordType::PronounObj | WordType::PronounSubj | WordType::Number) || is_noun(t)
+            });
+            if !object_follows {
+                tags[i] = WordType::Adjective;
             }
         }
 

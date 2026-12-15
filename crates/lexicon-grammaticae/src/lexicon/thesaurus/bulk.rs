@@ -28,6 +28,14 @@ fn adv_gloss(word: &str) -> String {
     format!("in a manner that is {word}")
 }
 
+/// Is `gloss` the generated placeholder for `word` — an entry that names the
+/// word and says nothing about it? Compared against the generators
+/// themselves, every part of speech, so the test cannot drift from them.
+pub(super) fn is_placeholder(word: &str, gloss: &str) -> bool {
+    let g = gloss.trim_end_matches('.');
+    [noun_gloss(word), verb_gloss(word), adj_gloss(word), adv_gloss(word)].iter().any(|p| p == g)
+}
+
 pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
     bulk_vocab::WORDS
         .iter()

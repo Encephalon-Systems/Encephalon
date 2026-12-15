@@ -28,6 +28,12 @@ pub(crate) use nouns::{NounCategory, categorized_nouns};
 // rather than a parallel hand-maintained word list.
 pub(crate) use nouns::headwords as noun_headwords;
 
+/// Is `gloss` a generated placeholder for `word` (the bulk import's "a
+/// thing or concept: a kerfuffle")? Such an entry is not a meaning.
+pub fn is_placeholder_gloss(word: &str, gloss: &str) -> bool {
+    bulk::is_placeholder(word, gloss)
+}
+
 /// Noun headwords authored in `concrete.rs` rather than `nouns/`. The gap
 /// filler that makes every thesaurus noun TAGGABLE as a noun read only
 /// `nouns::headwords`, so a noun defined here alone — "sphere" — kept just its
@@ -40,6 +46,16 @@ pub(crate) fn concrete_noun_headwords() -> Vec<&'static str> {
         .collect()
 }
 pub(crate) use nouns::definitions as noun_definitions;
+
+/// Adjective headwords authored in `adjectives/` (not the bulk mirror,
+/// whose part of speech came FROM the lexicon and so cannot disagree).
+pub(crate) fn adjective_headwords() -> Vec<&'static str> {
+    adjectives::entries()
+        .into_iter()
+        .filter(|(_, sense)| sense.part_of_speech == WordType::Adjective)
+        .map(|(word, _)| word)
+        .collect()
+}
 
 use std::collections::HashMap;
 use once_cell::sync::Lazy;

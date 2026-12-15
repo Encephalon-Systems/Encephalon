@@ -330,7 +330,7 @@ impl Context {
                 if let Some((_, gloss)) = lex
                     .define(word)
                     .into_iter()
-                    .find(|(_, gloss)| !gloss.starts_with("a thing or concept:"))
+                    .find(|(_, gloss)| !lexicon_grammaticae::lexicon::thesaurus::is_placeholder_gloss(word, gloss))
                 {
                     let gloss = gloss.trim_end_matches('.');
                     return Some(format!(

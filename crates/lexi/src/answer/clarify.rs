@@ -23,7 +23,7 @@ impl Choice {
                     "adv" => "adverb",
                     other => other,
                 };
-                if label == "word" || gloss.starts_with("a thing or concept:") {
+                if label == "word" || lexicon_grammaticae::lexicon::thesaurus::is_placeholder_gloss(word, &gloss) {
                     continue;
                 }
                 if let Some((_, _, existing)) = options.iter_mut().find(|o| o.0 == label) {

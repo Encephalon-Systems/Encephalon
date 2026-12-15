@@ -18,6 +18,9 @@ pub(super) struct State {
     pub contrary: &'static [&'static str],
     /// Signs: each is a set of words that must all occur in one sentence.
     pub signs: &'static [&'static [&'static str]],
+    /// What the state is called as a NOUN, for a word that names it ("a
+    /// hullabaloo" is a noise, not noisy). Used by the context-clue reader.
+    pub noun: &'static str,
 }
 
 pub(super) const STATES: &[State] = &[
@@ -26,43 +29,79 @@ pub(super) const STATES: &[State] = &[
         contrary: &["hot", "warm", "summer"],
         signs: &[&["coat"], &["mittens"], &["gloves"], &["scarf"], &["breath"], &["shivered"], &["shivering"],
                  &["snow"], &["frost"], &["froze"], &["icy"], &["jacket"], &["fireplace"]],
+        noun: "cold",
     },
     State {
         names: &["hot", "warm"],
         contrary: &["cold", "chilly", "freezing"],
         signs: &[&["sweat"], &["sweating"], &["sweated"], &["shade"], &["fanned"], &["sunscreen"], &["melted"]],
+        noun: "heat",
     },
     State {
         names: &["rain", "raining", "rained", "storm"],
         contrary: &["sunny", "dry", "clear"],
         signs: &[&["umbrella"], &["umbrellas"], &["clouds"], &["sky", "dark"], &["thunder"], &["raincoat"],
                  &["puddles"], &["lightning"]],
+        noun: "rain",
     },
     State {
         names: &["hungry", "starving"],
         contrary: &["full"],
         signs: &[&["stomach"], &["second", "helping"], &["growled"], &["snack"], &["starving"]],
+        noun: "hunger",
     },
     State {
         names: &["tired", "sleepy", "exhausted"],
         contrary: &["awake", "energy", "energetic", "rested", "alert", "lively"],
         signs: &[&["yawned"], &["yawning"], &["eyes", "closing"], &["eyes", "kept"], &["fell", "asleep"],
                  &["sleepy"], &["nap"], &["lamp", "off"], &["bed"]],
+        noun: "tiredness",
     },
     State {
         names: &["win", "won", "winner"],
         contrary: &["lose", "lost", "loser"],
         signs: &[&["gold", "medal"], &["trophy"], &["first", "place"], &["blue", "ribbon"], &["champion"]],
+        noun: "win",
     },
     State {
         names: &["sad", "unhappy", "upset"],
         contrary: &["happy", "glad", "cheerful"],
         signs: &[&["cried"], &["tears"], &["frowned"], &["sobbed"]],
+        noun: "sadness",
     },
     State {
         names: &["happy", "glad", "cheerful"],
         contrary: &["sad", "unhappy", "upset"],
         signs: &[&["smiled"], &["laughed"], &["grinned"], &["cheered"]],
+        noun: "happiness",
+    },
+    State {
+        names: &["confused", "puzzled", "mixed up"],
+        contrary: &["sure", "certain", "clear"],
+        signs: &[&["wrong", "way"], &["forgot"], &["lost"], &["puzzled"], &["scratched", "head"],
+                 &["not", "know", "where"], &["not", "remember"], &["mixed", "up"]],
+        noun: "confusion",
+    },
+    State {
+        names: &["surprised", "shocked", "amazed"],
+        contrary: &["expected"],
+        signs: &[&["gasped"], &["jaw", "dropped"], &["eyes", "wide"], &["not", "believe"],
+                 &["not", "say", "a", "word"], &["speechless"]],
+        noun: "surprise",
+    },
+    State {
+        names: &["broke", "poor", "penniless"],
+        contrary: &["rich", "wealthy"],
+        signs: &[&["cannot", "buy"], &["could", "not", "buy"], &["not", "afford"], &["no", "money"],
+                 &["spent", "all"], &["wallet", "empty"], &["pockets", "empty"]],
+        noun: "poverty",
+    },
+    State {
+        names: &["noisy", "loud"],
+        contrary: &["quiet", "silent"],
+        signs: &[&["shouting"], &["shouted"], &["yelling"], &["yelled"], &["cheering"], &["banging"],
+                 &["screaming"], &["clapping"], &["stomping"], &["drums"]],
+        noun: "noise",
     },
 ];
 
