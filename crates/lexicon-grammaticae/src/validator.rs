@@ -2019,6 +2019,20 @@ impl<'a> Validator<'a> {
             }
         }
 
+        // A wh-word with ELSE: who else came, what else did he say. `else`
+        // adds an exclusion, not a constituent, so the question is grammatical
+        // exactly when it is without the word — judged by the question
+        // patterns, whose agreement walk still applies to the rest. Accept-only.
+        if !has_match && is_question && !has_unknowns && words.len() >= 3
+            && tagged.first() == Some(&WordType::QuestionWord) && words[1] == "else"
+        {
+            let tail: Vec<String> = std::iter::once(words[0].clone()).chain(words[2..].iter().cloned()).collect();
+            if !self.lexicon.match_question_pattern(&tail).is_empty() {
+                pattern_matches.push("wh_else".to_string());
+                has_match = true;
+            }
+        }
+
         // Sentence-initial coordinating conjunction ("But it is what it is.",
         // "And then we left.", "So we waited."). The conjunction links the
         // sentence to prior discourse; the remainder must stand alone as a valid
@@ -3184,8 +3198,12 @@ impl<'a> Validator<'a> {
         tags: &[WordType],
     ) -> Option<(String, Option<String>)> {
         use WordType::*;
-        let op = usize::from(tags.first() == Some(&QuestionWord));
-        if words.len() < op + 3 {
+        let mut op = usize::from(tags.first() == Some(&QuestionWord));
+        // "What ELSE do they want?" — the operator follows the exclusion.
+        if op == 1 && words.get(1).is_some_and(|w| w == "else") {
+            op = 2;
+        }
+        if words.len() < op + 2 {
             return None;
         }
         let verb = words[op].to_lowercase();

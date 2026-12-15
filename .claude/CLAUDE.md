@@ -533,9 +533,16 @@ After orderings (below): on the FULL 1000-per-task split (`make grade5
 PER_TASK=1000`, ~70 s) **16977/20050 (84.7%)**, 17/20 bAbI tasks at >=95%.
 After the compass map (below): **18977/20050 (94.6%)**, 19/20 bAbI tasks at
 >=95%. After motives (below): **19977/20050 (99.6%)** — ALL 20 bAbI tasks at
->=95%, 18 of them at 100%. Every authored skill is still at 0 (comparison
-3/5), and those are the next frontier: they are prose, not templates, and
-nothing in the world reader is built for prose.
+>=95%, 18 of them at 100%. After the prose reader (below): **20001/20050
+(99.8%)**, 24/30 skills solved — reading cause, inference, main idea and
+sequence 5/5, pronoun reference 4/5. Still 0: word meaning (see below) and
+the four authored LOGIC skills (comparison 3/5), the next frontier.
+
+**Word meaning in context cannot be earned as scored.** Lexi's dictionary
+already holds every gold word, so the answer passes WITHOUT the passage and
+the control marks it blind (4/5 blind). A context-derived answer would have to
+beat a dictionary that is already right; the honest fix is items whose word
+the dictionary does not know, not a reader.
 Task 5's two misses at full scale are dataset ambiguity — Bill gave Mary the
 football AND then the apple; Lexi names the latest, bAbI's gold the earlier.
 `examples/probe_world.rs` asks one question of one passage; with
@@ -693,15 +700,95 @@ Two engine bugs it found, both fixed with tag tests:
 - **Given names in the bulk import.** `antoine`, `anton`, `antonio`,
   `antoinette`, `antony`, `anselm`, `anselmo` were registered as COMMON nouns
   by the 100k dictionary wave, so "Antoine is bored." was a statement about a
-  kind of thing. Moved to `names::GIVEN_NAMES`. The wave's own header admits
-  "proper-noun residue" in its tail and it is NOT exhausted — the same
-  stretch holds annette, annie, annmarie, annabell, ankara. Open; needs a
-  names source to audit against (no capitalised system dictionary here).
+  kind of thing. Moved to `names::GIVEN_NAMES`. The residue was far larger —
+  see "Census given names" below.
 - **"Then John left." made `then` a first name.** The name-adjacency and
   name-run rules admit non-function adverbs (for surnames like Still), and
   position 0's capital is the sentence's. A position-0 adverb now joins a
   name only if it is a registered name itself — so "Still John waited."
   keeps the surname reading, a deliberate trade.
+
+**Census given names (names/census.rs).** The bulk import's dictionary
+lists given names in lowercase, so ~1,480 of its 100k words are given names
+in the 1990 US Census lists (public domain; fetched once, not vendored):
+`nora`, `chris`, `carlo` — which made "Carlos" its PLURAL, so "Carlos gave
+Mia a book" read a plural subject. They are NOT removed from the bulk list:
+no filter here separates them from real words that are also names (else,
+lady, angel, mercy, destiny) — cracklib is a password list full of names,
+and the thesaurus covers too little of the bulk tail. Instead they get an
+ADDED ProperNoun reading (`load_names` never makes it primary), and ~95
+ordinary words were excluded by hand under the `HOMOGRAPH_NAMES` rule. Plus
+21 census names the lexicon DERIVES as plurals of bulk words (carlos, doris,
+jules). Separately, `CENSUS_ALL` registers every census name that NOTHING
+else claimed, run last in `load_all` — safe by construction, and it matters:
+an unregistered name ("Mia") counts as an UNKNOWN, and several validator
+routes (`trailing_subordination` among them) refuse any sentence with one,
+so "Carlos gave Mia a book because she liked to read." rejected while "He
+gave her a book because…" passed. The corpus could not be re-measured (the
+`history_files` repo is not on this machine) — measure it when it is.
+
+**`else` was a bulk NOUN**, so "Nobody else came." and "Who else came?"
+rejected; it is a connective adverb now. A wh-word + else is judged as the
+question without it (`wh_else`, accept-only), and the fronted-operator
+agreement check steps over it — the peel let "What else do she want?"
+through until it did. That check also now judges a bare operator + subject
+("Who else are he?", "Are he?"); it used to need a complement after.
+
+### The prose reader (crates/lexi/src/answer/reading/prose.rs)
+
+For PROSE, not templates: a passage becomes EVENTS in telling order. Each
+sentence is split at commas and connectives (because, so, until, when, and +
+clause or verb), and each piece is tagged ALONE — the role analysis folds
+"until it climbed a tree" into a preposition phrase, and a comma-separated
+"Without bees," into nothing. Questions: who (pronoun), what did X do
+after/before, what did X V first/last, when, why, polar inference, main idea.
+`examples/probe_prose.rs` (lexi_test) with `LEXI_PROSE_TRACE=1` prints every
+event, its subject and resolved referent — how every miss here was found.
+
+**A turn is remembered even when it is not a passage.** One sentence is never
+a passage ("Carlos gave Mia a book because she liked to read." is a chat
+statement), so `Context::said` keeps the last unclaimed statement and a
+question falls back to the prose reader over it. A claimed passage also falls
+back to prose after its specialised reader and the world model.
+
+Design rules, each pinned by `tests/prose_reading.rs` on HELD-OUT passages
+(the benchmark has five items a skill — too few to trust) and each verified
+load-bearing by stubbing:
+
+- **Pronouns resolve by AGREEMENT** — number, gender (`lexicon::gender`),
+  animacy. Two preferences only, both defaults of English: he/she prefer a
+  person to an animal, and ACROSS a sentence boundary a subject pronoun
+  continues the last subject. Within one sentence nothing breaks a tie: "the
+  dog chased the cat until it climbed a tree" needs knowing what climbs, and
+  the reply says it cannot tell (the benchmark's one reading miss, kept).
+- **A stated "because" is said plainly; an inferred cause is "probably"**:
+  without one, a short narrative's FIRST event is read as the root cause, the
+  chain is the evidence, and the first event itself has no answer.
+- **Inference signs live in `answer/signs.rs`** (cold: mittens, breath, …;
+  tired: yawned, …), like `needs`. Yes needs a sign; No needs a sign of the
+  CONTRARY; no sign is not a No. Several states can match one question
+  ("full" is hungry's contrary, "energy" tired's) — the one with a sign wins.
+- **Main idea = the first sentence's subject IF the passage returns to it**,
+  by name or pronoun; a person's main idea is what they did.
+- **A question's clause is tagged as a fragment, so its tagging is not
+  trusted**: every split at a verb-capable word is tried against the events
+  ("did the LEAVES turn" reads leaves as a verb), and every auxiliary step is
+  a verb candidate ("was bored" is be + adjective in the passage, bore in the
+  question).
+
+Engine work it needed, with tag tests in `validator_constraints.rs`:
+- `lexicon::gender` — a closed list of gendered nouns (generic ones like
+  actor, host, lion stay unmarked) plus `names::name_gender` from the census
+  lists at a 10:1 FREQUENCY ratio: the female list carries male names at tiny
+  frequencies (Carlos 0.001 vs 0.229), so by membership Carlos had no gender.
+- `roles::verb_lemma` exposed for readers that segment clauses themselves.
+- **0-plsubj**: "Bees visit flowers." read the compound "bees visit" with
+  `flowers` its verb (and "The bee visits flowers." likewise). An ANIMATE
+  subject + agreeing noun/verb homograph + noun/verb homograph is a clause.
+  The animacy gate is load-bearing: "the arms race starts" and "the sales
+  team meets" are real compounds with plural modifiers.
+- Open, found on the way, pre-existing: "Sports cars race." and "The dog food
+  smells." reject; "The bee visit flowers." validates through the compound.
 
 One SCORER fix: "how many" answers are judged on the leading word, like
 yes/no. Lexi's refusal "I can't answer that ONE" was scoring 24 blind passes

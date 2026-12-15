@@ -118,8 +118,13 @@ pub fn respond(ctx: &mut super::Context, mind: &Mind, lower: &str) -> Option<Str
             .rev()
             .find_map(|f| super::needs::need_named(&f.object).map(|n| (n, f.object.clone())));
         if let Some((n, adj)) = need {
+            // Memory keys are lowercase; a person's name is not.
+            let mut name = who.to_string();
+            if let Some(first) = name.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
             ctx.explanation = Some(format!(
-                "You told me {who} is {adj}. Someone {} wants to {}, and {}.",
+                "You told me {name} is {adj}. Someone {} wants to {}, and {}.",
                 n.state, n.act, n.because
             ));
             return Some(format!("Probably to the {}.", n.place));

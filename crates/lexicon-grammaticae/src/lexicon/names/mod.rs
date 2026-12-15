@@ -19,6 +19,8 @@
 // a valid subject by accident. Genuinely-novel tokens ("himmler", "atlanta")
 // resolve to ProperNoun outright.
 
+mod census;
+
 use super::{Lexicon, WordType};
 
 /// Common English given names.
@@ -245,9 +247,10 @@ const CORPUS_NAMES_3: &[&str] = &[
 /// secondary type, so its primary reading is untouched. Returns the number of
 /// distinct tokens that carry a ProperNoun reading afterwards.
 pub fn load_names(lexicon: &mut Lexicon) {
-    let groups: [&[&str]; 11] =
+    let groups: [&[&str]; 12] =
         [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, DAYS, CORPUS_FIGURES, ORGANIZATIONS,
-         NAME_SUFFIXES, CORPUS_NAMES_2, CORPUS_NAMES_3, HOMOGRAPH_NAMES];
+         NAME_SUFFIXES, CORPUS_NAMES_2, CORPUS_NAMES_3, HOMOGRAPH_NAMES,
+         census::CENSUS_GIVEN_NAMES];
     for group in groups {
         for &name in group {
             // Don't stack duplicate ProperNoun tags when a token appears in more
@@ -259,4 +262,29 @@ pub fn load_names(lexicon: &mut Lexicon) {
     }
     let count = lexicon.list_words_by_type(&WordType::ProperNoun).len();
     println!("✓ Loaded {} proper names", count);
+}
+
+/// Census given names the finished lexicon knows nothing about. Run LAST in
+/// `load_all`: a word only becomes a name here if no other loader claimed it,
+/// which is what makes the full list safe (see `census::CENSUS_ALL`).
+pub fn load_unknown_names(lexicon: &mut Lexicon) {
+    for &name in census::CENSUS_FEMALE.iter().chain(census::CENSUS_MALE).chain(census::CENSUS_UNISEX) {
+        if lexicon.get_types(name).is_none() && lexicon.get_type_dynamic(name) == WordType::Unknown {
+            lexicon.add_word(name, WordType::ProperNoun);
+        }
+    }
+}
+
+/// The gender a given name conventionally carries, from the census lists
+/// (see `census::CENSUS_FEMALE`). A CONVENTION, not a fact about a person —
+/// the caller that resolves a pronoun with it should say it assumed so.
+pub fn name_gender(name: &str) -> Option<super::gender::Gender> {
+    use super::gender::Gender;
+    if census::CENSUS_FEMALE.binary_search(&name).is_ok() {
+        Some(Gender::Female)
+    } else if census::CENSUS_MALE.binary_search(&name).is_ok() {
+        Some(Gender::Male)
+    } else {
+        None
+    }
 }

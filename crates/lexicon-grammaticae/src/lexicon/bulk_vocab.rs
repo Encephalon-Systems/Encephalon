@@ -659,7 +659,7 @@ pub const WORDS: &[&str] = &[
     "eire", "ektachrome", "elan", "elba", "eldiablo", "elective", "electorate", "electrical",
     "electrocute", "electrolyte", "electrolytic", "elektra", "elephantine", "eligible", "eliot",
     "elisabet", "elisabeth", "elisha", "elite", "elizabethan", "elkhart", "elliot", "ellipse",
-    "ellipsoid", "elliptical", "ellsworth", "elmira", "eloise", "elongate", "eloquent", "else",
+    "ellipsoid", "elliptical", "ellsworth", "elmira", "eloise", "elongate", "eloquent",
     "elsie", "elsinore", "elton", "eluate", "elute", "elvira", "elvisp", "elysee", "elysian",
     "embarcadero", "embeddable", "emblematic", "embraceable", "embrittle", "embryo", "emcee",
     "emendable", "emergent", "emeriti", "emigrant", "emil", "eminent", "emirate", "emmanuel",

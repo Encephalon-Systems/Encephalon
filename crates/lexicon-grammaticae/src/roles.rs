@@ -87,6 +87,12 @@ fn nominal(tags: &[WordType], start: usize, hi: usize, role: Role) -> Option<Arg
     Some(argument(tags, start, i, role))
 }
 
+/// A verb's base form ("climbed" -> climb, "ate" -> eat) as the role
+/// analysis computes it, for readers that segment clauses themselves.
+pub fn verb_lemma(lex: &Lexicon, word: &str, tag: &WordType) -> String {
+    lemma(lex, word, tag)
+}
+
 fn lemma(lex: &Lexicon, word: &str, tag: &WordType) -> String {
     if *tag == VerbBe {
         return "be".into();

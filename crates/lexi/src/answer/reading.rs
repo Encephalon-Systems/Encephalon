@@ -2,6 +2,7 @@
 //! separate from remembered facts and autobiographical events.
 mod comparisons;
 mod locations;
+mod prose;
 mod vocabulary;
 mod world;
 use super::{Validator, events::Events};
@@ -17,6 +18,13 @@ use super::{Validator, events::Events};
 pub(super) struct Passage {
     reader: Option<Reader>,
     world: Option<world::World>,
+    prose: Option<prose::Prose>,
+}
+
+/// Answer a question about text no reader claimed as a passage — the last
+/// statement turn — with the prose reader alone.
+pub(super) fn read_prose(raw: &str, v: &Validator, q: &str) -> Option<(String, String)> {
+    prose::Prose::parse(raw, v)?.answer(v, q)
 }
 
 #[derive(Clone, Debug)]
@@ -38,7 +46,7 @@ impl Passage {
         // one sentence at a time, takes a longer story.
         let reader = if raw.len() > 4096 { None } else { Reader::parse(raw, v) };
         let world = world::World::parse(raw, v);
-        (reader.is_some() || world.is_some()).then_some(Self { reader, world })
+        (reader.is_some() || world.is_some()).then(|| Self { reader, world, prose: prose::Prose::parse(raw, v) })
     }
 
     pub fn topic(&self) -> Option<String> {
@@ -56,6 +64,7 @@ impl Passage {
             .as_mut()
             .and_then(|r| r.answer(v, raw, q))
             .or_else(|| self.world.as_mut().and_then(|w| w.answer(q)))
+            .or_else(|| self.prose.as_ref().and_then(|p| p.answer(v, q)))
     }
 }
 

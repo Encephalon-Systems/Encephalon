@@ -25,6 +25,11 @@ use super::text;
 #[derive(Debug, Clone, Default)]
 pub struct Context {
     passage: Option<super::reading::Passage>,
+    /// The last statement turn no reader claimed as a passage, kept so a
+    /// question can ask about what was just said ("Carlos gave Mia a book
+    /// because she liked to read." — "Who liked to read?"). One sentence is
+    /// never a passage, but it is still something the user said.
+    said: Option<String>,
     pub(super) events: super::events::Events,
     small_talk: super::conversation::SmallTalk,
     /// The last subject successfully looked up ("volcano", "happy", "helium").
@@ -152,6 +157,14 @@ impl Context {
             {
                 self.explanation = Some(evidence);
                 reply
+            } else if let Some((reply, evidence)) = self
+                .said
+                .as_deref()
+                .filter(|_| self.passage.is_none() && super::is_interrogative(&lower, input.trim()))
+                .and_then(|said| super::reading::read_prose(said, validator, &lower))
+            {
+                self.explanation = Some(evidence);
+                reply
             } else {
                 self.passage = None;
                 if let Some(reply) = self.events.respond(validator, input.trim(), &lower) {
@@ -169,7 +182,11 @@ impl Context {
                 }
             }
         };
-        self.previous = if super::is_interrogative(&lower, input.trim()) {
+        let asked = super::is_interrogative(&lower, input.trim());
+        if !asked {
+            self.said = self.passage.is_none().then(|| input.trim().to_string());
+        }
+        self.previous = if asked {
             Vec::new()
         } else {
             super::inference::cues(&lower)

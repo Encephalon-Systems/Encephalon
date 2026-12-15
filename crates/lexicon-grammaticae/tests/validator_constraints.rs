@@ -1342,3 +1342,81 @@ fn an_opening_adverb_does_not_join_the_name_after_it() {
         assert_eq!(tags[words.iter().position(|w| w == word).unwrap()], tag, "{s}");
     }
 }
+
+/// Names the lexicon misread. The bulk import listed given names as common
+/// nouns (nora, chris, carlo — so carlos was its PLURAL), and a name in no
+/// list (mia) counted as an unknown word, which several validator routes
+/// refuse. Census given names fix both: an added ProperNoun reading for the
+/// bulk residue, and a registration for names nothing else claims.
+/// Controls: a lowercase use keeps the common-noun reading.
+#[test]
+fn census_given_names_read_as_names() {
+    let lexicon = build();
+    let v = validator(&lexicon);
+    for (s, word, tag) in [
+        ("Carlos gave Mia a book.", "carlos", WordType::ProperNoun),
+        ("Carlos gave Mia a book.", "mia", WordType::ProperNoun),
+        ("Nora helped her brother.", "nora", WordType::ProperNoun),
+        ("Chris went home.", "chris", WordType::ProperNoun),
+    ] {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        assert_eq!(tags[words.iter().position(|w| w == word).unwrap()], tag, "{s}: {word}");
+    }
+    assert!(lexicon.has_type("carlo", &WordType::NounSg), "the bulk noun reading stays");
+    assert!(v.is_valid("Carlos gave Mia a book because she liked to read."));
+}
+
+/// `else` was a bulk-import NOUN. It is an adverb; a wh-word + else is judged
+/// as the question without it, and the fronted-operator agreement check
+/// steps over it — the peel let "What else do she want?" through until then.
+/// A bare operator + subject ("Who else are he?") is judged too.
+#[test]
+fn else_is_an_adverb_and_wh_else_questions_agree() {
+    let lexicon = build();
+    let v = validator(&lexicon);
+    for s in ["Nobody else came.", "Someone else took it.", "Who else came?", "What else did he say?",
+              "Where else can we go?", "What else do they want?", "Who else is he?", "Is it?", "Are they?"] {
+        assert!(v.is_valid(s), "{s:?} should validate");
+    }
+    for s in ["What else do she want?", "Who else are he?", "Are he?", "What else the did say?"] {
+        assert!(!v.is_valid(s), "{s:?} should reject");
+    }
+    let (words, tags) = resolve_like_validator(&lexicon, "Nobody else came.");
+    assert_eq!(tags[words.iter().position(|w| w == "else").unwrap()], WordType::Adverb);
+}
+
+/// Gender for pronoun resolution: a closed set of gendered nouns, and given
+/// names by the census lists at a 10:1 frequency ratio. Carlos sits on the
+/// female list at 0.001 against 0.229 male — by mere membership he had no
+/// gender. Unisex names and generic nouns stay unmarked.
+#[test]
+fn gender_comes_from_marked_nouns_and_predominant_name_use() {
+    use lexicon_grammaticae::lexicon::gender::{gender_of, Gender};
+    for (w, g) in [
+        ("grandmother", Some(Gender::Female)), ("brother", Some(Gender::Male)), ("sisters", Some(Gender::Female)),
+        ("men", Some(Gender::Male)), ("mia", Some(Gender::Female)), ("carlos", Some(Gender::Male)),
+        ("teacher", None), ("lion", None), ("jordan", None), ("cat", None),
+    ] {
+        assert_eq!(gender_of(w), g, "{w}");
+    }
+}
+
+/// 0-plsubj: an animate subject followed by a noun/verb homograph that can
+/// agree with it and a verb/noun homograph that can be its object is a
+/// clause, not a compound: "Bees visit flowers." read "bees visit" as a
+/// compound with `flowers` the verb. Controls: inanimate plural modifiers
+/// really do form compounds.
+#[test]
+fn an_animate_subject_is_not_a_compound_modifier() {
+    let lexicon = build();
+    for (s, word, tag) in [
+        ("Bees visit flowers to drink nectar.", "visit", WordType::VerbPl),
+        ("Bees visit flowers to drink nectar.", "flowers", WordType::NounPl),
+        ("The bee visits flowers.", "visits", WordType::VerbSg),
+        ("The arms race starts.", "race", WordType::NounSg),
+        ("The sales team meets.", "meets", WordType::VerbSg),
+    ] {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        assert_eq!(tags[words.iter().position(|w| w == word).unwrap()], tag, "{s}: {word}");
+    }
+}

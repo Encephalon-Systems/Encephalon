@@ -301,6 +301,12 @@ fn a_motive_explains_only_what_it_fits(lex: &Lexicon) {
 /// about a choice, so it is hedged, and "why?" shows the need behind it.
 /// Control: a stated property that is no need predicts nothing.
 fn a_stated_need_predicts_a_place_hedged(lex: &Lexicon) {
+    let v = Validator::new(lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    reply_with_mind(&mut ctx, &mut mind, lex, &v, "Jason is thirsty.");
+    reply_with_mind(&mut ctx, &mut mind, lex, &v, "Where will jason go?");
+    let why = reply_with_mind(&mut ctx, &mut mind, lex, &v, "why?");
+    assert!(why.contains("Jason is thirsty"), "the name keeps its capital: {why}");
     let (read, a) = ask(lex, "Jason is thirsty.", &["Where will jason go?", "why?"]);
     assert!(!read_as_passage(&read), "{read}");
     assert_eq!(a[0], "probably to the kitchen.");

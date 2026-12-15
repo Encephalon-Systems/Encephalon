@@ -12,6 +12,7 @@ mod adjectives;
 pub mod numbers;
 mod prepositions;
 pub mod semantics;
+pub mod gender;
 pub mod thesaurus;
 
 pub use common::load_common;
@@ -510,6 +511,7 @@ impl Lexicon {
         // Possessive clitic as its own token ("the dog 's bone"); the tokenizer
         // keeps "'s" intact (see utils::split_words) so it resolves to Apostrophe.
         self.add_word("'s", WordType::Apostrophe);
+        names::load_unknown_names(self);
         println!("✓ Lexicon loaded");
     }
 
@@ -1535,6 +1537,48 @@ impl Lexicon {
                 tags[i] = WordType::NounSg;
             } else if PL_DETS.contains(&det) {
                 tags[i] = WordType::NounPl;
+            }
+        }
+
+        // 0-plsubj. A plural noun followed by a noun/verb homograph and then a
+        //    verb/noun homograph: "Bees VISIT FLOWERS to drink nectar." read as
+        //    the compound "bees visit" with `flowers` its verb. A plural noun
+        //    is rarely the modifier in a compound ("sports car" is the
+        //    exception, not the rule), and here the middle word can be the
+        //    plural verb that agrees with it and the last can be its object —
+        //    so that is the reading. Only when the middle word has a plural
+        //    verb reading and the last a plural noun reading, and the clause
+        //    has no other finite verb to be its predicate.
+        //    The singular twin is the same mistake ("The bee VISITS FLOWERS"
+        //    read the compound "bee visits"), with the agreeing verb singular.
+        //    Gated on an ANIMATE subject: real compounds with a plural first
+        //    noun exist ("the arms race starts", "the sales team meets") and
+        //    their modifiers are inanimate; a bee or a person almost never
+        //    modifies a following noun.
+        let animate = |w: &str| {
+            let singular = w.strip_suffix('s').unwrap_or(w);
+            [w, singular].iter().any(|x| matches!(nouns::animacy::lookup(x), Some(nouns::animacy::Animacy::Animate)))
+        };
+        for i in 0..words.len().saturating_sub(2) {
+            if !animate(&words[i]) {
+                continue;
+            }
+            let agreeing = match tags[i] {
+                WordType::NounPl => (WordType::NounSg, WordType::VerbPl),
+                WordType::NounSg => (WordType::NounPl, WordType::VerbSg),
+                _ => continue,
+            };
+            if tags[i + 1] == agreeing.0
+                && tags[i + 2] == WordType::VerbSg
+                && self.has_type(&words[i + 1], &agreeing.1)
+                && self.has_type(&words[i + 2], &WordType::NounPl)
+                && !tags.iter().enumerate().any(|(j, t)| {
+                    j != i + 2 && matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBe)
+                })
+                && (i == 0 || matches!(tags[i - 1], WordType::Determiner | WordType::Adjective | WordType::Number))
+            {
+                tags[i + 1] = agreeing.1;
+                tags[i + 2] = WordType::NounPl;
             }
         }
 

@@ -16,6 +16,7 @@ pub(crate) mod events;
 mod knowledge;
 mod reading;
 mod needs;
+mod signs;
 mod clarify;
 mod inference;
 mod context;

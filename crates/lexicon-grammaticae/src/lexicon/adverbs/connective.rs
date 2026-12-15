@@ -22,6 +22,9 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
     count += add(lexicon, &[
         "however", "nevertheless", "nonetheless", "notwithstanding",
         "conversely", "alternatively", "instead", "rather",
+        // Was a bulk-import NOUN, so nobody else came and who else came
+        // rejected: a noun after a noun, no predicate.
+        "else",
         "differently", "otherwise", "whereas", "whilst",
         "albeit", "although", "though",
     ]);
