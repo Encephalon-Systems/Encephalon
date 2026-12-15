@@ -27,19 +27,46 @@ use super::{after, bare};
 /// asks about "my mother's name" as an entity. The natural fact is about the
 /// PERSON, so the possessor becomes the subject and the relation is HasName.
 pub(super) fn parse_possessive_name(claim: &str, original: &str) -> Option<Fact> {
-    let at = claim.find("'s name is ").or_else(|| claim.find("s' name is "))?;
-    let possessor = claim[..at].trim();
+    let (possessor, lower_name) = match claim
+        .find("'s name is ")
+        .or_else(|| claim.find("s' name is "))
+    {
+        Some(at) => (claim[..at].trim(), claim[at + "'s name is ".len()..].trim()),
+        None => called_name(claim, original)?,
+    };
     if possessor.is_empty() {
         return None;
     }
     // Recover the name's original capitalisation from the untouched input.
-    let lower_name = claim[at + "'s name is ".len()..].trim();
     let name = original
         .to_lowercase()
         .find(lower_name)
         .map(|i| original[i..i + lower_name.len()].trim())
         .unwrap_or(lower_name);
     (!name.is_empty()).then(|| Fact::naming(possessor, name))
+}
+
+/// "my cat is called Luna" / "our dog is named Rex" — the naming said with a
+/// verb instead of a possessive. Two guards keep it from reading a CLASS as a
+/// name ("a fern is called a plant"): the subject must open with a possessive
+/// or demonstrative determiner, and the name must be capitalised as typed.
+fn called_name<'a>(claim: &'a str, original: &str) -> Option<(&'a str, &'a str)> {
+    let (subject, name) = ["is called ", "is named "]
+        .iter()
+        .find_map(|v| claim.split_once(v))?;
+    let subject = subject.trim();
+    let name = name.trim();
+    let first = subject.split_whitespace().next()?;
+    if !matches!(first, "my" | "our" | "your" | "his" | "her" | "their" | "this" | "that")
+        || subject.split_whitespace().count() < 2
+        || name.is_empty()
+        || name.split_whitespace().count() > 3
+    {
+        return None;
+    }
+    let lower = original.to_lowercase();
+    let at = lower.rfind(name)?;
+    original[at..].starts_with(char::is_uppercase).then_some((subject, name))
 }
 
 /// Store `fact` and describe what happened, mentioning a clash before
@@ -394,7 +421,11 @@ pub fn respond_with_original(
     }
 
     // "my name is X" is common enough to deserve its own route.
-    if let Some(name) = after(s, &["my name is ", "i am called ", "call me "]) {
+    if let Some(clause) = after(s, &["my name is ", "i am called ", "call me "]) {
+        // "My name is Sam and I love astronomy." — the name ends where the next
+        // clause begins. Taking the whole remainder stored the name
+        // "Sam and I love astronomy" and greeted the user by it.
+        let (name, rest) = split_name_clause(clause);
         if !name.is_empty() {
             // Recover the original capitalisation of the name.
             let display = original
@@ -405,9 +436,16 @@ pub fn respond_with_original(
             let fact = Fact::naming("user", display);
             let previous = memory.conflict(&fact).map(|f| f.object.clone());
             memory.remember(fact);
-            return Some(match previous {
+            let reply = match previous {
+                Some(old) if old == display => format!("Yes — you're {display}."),
                 Some(old) => format!("I'll remember that — I had you as {old}."),
                 None => format!("Nice to meet you, {display}. I'll remember that."),
+            };
+            // The second clause is still something the user said; answer it
+            // the way it would be answered alone, rather than dropping it.
+            return Some(match rest.and_then(super::conversation::reflect) {
+                Some(follow_up) => format!("{reply} {follow_up}"),
+                None => reply,
             });
         }
     }
@@ -439,8 +477,14 @@ pub fn respond_with_original(
 
     // "what is <X>'s name" — the query side of the possessive teach route.
     if let Some(rest) = after(s, &["what is ", "what's ", "whats "]) {
-        if let Some(at) = rest.find("'s name").or_else(|| rest.find("s' name")) {
-            let possessor = rest[..at].trim();
+        // "what is my cat called?" asks the same thing as "what is my cat's name?"
+        let called = ["called", "named"]
+            .iter()
+            .find_map(|v| rest.strip_suffix(v))
+            .map(str::trim)
+            .filter(|p| p.split_whitespace().count() >= 2);
+        let at = rest.find("'s name").or_else(|| rest.find("s' name"));
+        if let Some(possessor) = called.or_else(|| at.map(|at| rest[..at].trim())) {
             if !possessor.is_empty() && possessor != "my" {
                 // "what is Joey's name?" is asking about the user, once Lexi
                 // knows the user is Joey.
@@ -485,4 +529,38 @@ pub fn respond_with_original(
     }
 
     None
+}
+
+/// Split what follows "my name is" into the NAME and any clause after it.
+///
+/// A name runs to the first comma or clause connective: "sam and i love
+/// astronomy" is ("sam", Some("i love astronomy")). Names are short, so a
+/// remainder of more than four words with no connective is not a name at all
+/// and is kept whole for the caller's existing checks.
+fn split_name_clause(clause: &str) -> (&str, Option<&str>) {
+    const BOUNDARIES: &[&str] = &[",", " and ", " but ", " so ", " because ", " who "];
+    let cut = BOUNDARIES
+        .iter()
+        .filter_map(|b| clause.find(b).map(|i| (i, b.len())))
+        .min_by_key(|&(i, _)| i);
+    match cut {
+        Some((i, len)) => {
+            let rest = clause[i + len..].trim();
+            (clause[..i].trim(), (!rest.is_empty()).then_some(rest))
+        }
+        None => (clause.trim(), None),
+    }
+}
+
+#[cfg(test)]
+mod name_clause_tests {
+    use super::split_name_clause;
+
+    #[test]
+    fn a_name_ends_where_the_next_clause_begins() {
+        assert_eq!(split_name_clause("sam and i love astronomy"), ("sam", Some("i love astronomy")));
+        assert_eq!(split_name_clause("sam, and i love astronomy"), ("sam", Some("and i love astronomy")));
+        assert_eq!(split_name_clause("sam"), ("sam", None));
+        assert_eq!(split_name_clause("mary jane watson"), ("mary jane watson", None));
+    }
 }

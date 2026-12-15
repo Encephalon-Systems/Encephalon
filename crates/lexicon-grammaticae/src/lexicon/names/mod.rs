@@ -91,6 +91,15 @@ const PLACES: &[&str] = &[
     "treblinka", "sobibor", "ravensbruck", "buchenwald", "sachsenhausen",
 ];
 
+/// The planets and the Moon's neighbours by name. Before this list "Mars" had
+/// only the reading the lexicon derives for it — third-singular "mar" — so
+/// "Earth is bigger than Mars." ended on a verb and rejected while "Jupiter is
+/// bigger than Earth." passed. Earth is deliberately absent: "the earth" is an
+/// ordinary noun and already resolves.
+const PLANETS: &[&str] = &[
+    "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto",
+];
+
 /// Months (proper nouns in English).
 const MONTHS: &[&str] = &[
     "january", "february", "march", "april", "may", "june",
@@ -166,7 +175,7 @@ const NAME_SUFFIXES: &[&str] = &["jr", "sr"];
 const HOMOGRAPH_NAMES: &[&str] = &[
         // Given names.
         "bill", "art", "dawn", "joy", "hope", "faith", "victor", "guy", "rob",
-        "nick", "drew", "bob", "tim", "don", "chuck", "dean", "earl", "miles",
+        "nick", "drew", "bob", "tim", "tom", "don", "chuck", "dean", "earl", "miles",
         "ruby", "pearl", "iris", "holly", "ivy", "amber", "crystal", "daisy",
         "lily", "olive", "heather", "jade",
         // Surnames (occupational/topographic, still overwhelmingly names when
@@ -247,8 +256,8 @@ const CORPUS_NAMES_3: &[&str] = &[
 /// secondary type, so its primary reading is untouched. Returns the number of
 /// distinct tokens that carry a ProperNoun reading afterwards.
 pub fn load_names(lexicon: &mut Lexicon) {
-    let groups: [&[&str]; 12] =
-        [GIVEN_NAMES, SURNAMES, PLACES, MONTHS, DAYS, CORPUS_FIGURES, ORGANIZATIONS,
+    let groups: [&[&str]; 13] =
+        [GIVEN_NAMES, SURNAMES, PLACES, PLANETS, MONTHS, DAYS, CORPUS_FIGURES, ORGANIZATIONS,
          NAME_SUFFIXES, CORPUS_NAMES_2, CORPUS_NAMES_3, HOMOGRAPH_NAMES,
          census::CENSUS_GIVEN_NAMES];
     for group in groups {

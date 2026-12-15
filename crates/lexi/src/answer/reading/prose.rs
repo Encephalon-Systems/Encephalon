@@ -325,15 +325,26 @@ impl Prose {
         out
     }
 
-    fn agrees(pronoun: &Mention, m: &Mention) -> bool {
+    /// Agreement, with a NAME's gender either binding (`strict`) or waived.
+    ///
+    /// A name's gender is a census CONVENTION, not a fact — `who` already says
+    /// "assuming … is a girl's name". So when NOTHING agrees strictly, the
+    /// convention yields: in "Sam is happy. She smiled." the only person there
+    /// is Sam, and "she" is the text telling us which Sam. A lexical gender
+    /// ("the man", "his mother") is never waived, and a name is recognised by
+    /// its capital, which a common noun in mid-sentence does not carry.
+    fn agrees_as(pronoun: &Mention, m: &Mention, strict: bool) -> bool {
         if m.pronoun {
             return false;
         }
+        let named = m.text.starts_with(char::is_uppercase);
         match pronoun.head.as_str() {
             "they" | "them" => m.plural || COLLECTIVE.contains(&m.head.as_str()),
             "it" => !m.plural && m.thing,
             "he" | "him" | "she" | "her" => {
-                !m.plural && m.personal && (m.gender.is_none() || m.gender == pronoun.gender)
+                !m.plural
+                    && m.personal
+                    && (m.gender.is_none() || m.gender == pronoun.gender || (!strict && named))
             }
             _ => false,
         }
@@ -349,15 +360,20 @@ impl Prose {
         let here = self.events[i].sentence;
         for scope in [here, here.saturating_sub(1)] {
             let mut found: Vec<Mention> = Vec::new();
-            for j in (0..i).filter(|&j| self.events[j].sentence == scope) {
-                // An earlier pronoun subject stands for what IT resolved to.
-                let ms = self.mentions(j).into_iter().enumerate().filter_map(|(k, m)| {
-                    if k == 0 && m.pronoun { self.referents.get(j).cloned().flatten() } else { Some(m) }
-                });
-                for m in ms.filter(|m| Self::agrees(p, m)) {
-                    if !found.iter().any(|f| f.head == m.head) {
-                        found.push(m);
+            for strict in [true, false] {
+                for j in (0..i).filter(|&j| self.events[j].sentence == scope) {
+                    // An earlier pronoun subject stands for what IT resolved to.
+                    let ms = self.mentions(j).into_iter().enumerate().filter_map(|(k, m)| {
+                        if k == 0 && m.pronoun { self.referents.get(j).cloned().flatten() } else { Some(m) }
+                    });
+                    for m in ms.filter(|m| Self::agrees_as(p, m, strict)) {
+                        if !found.iter().any(|f| f.head == m.head) {
+                            found.push(m);
+                        }
                     }
+                }
+                if !found.is_empty() {
+                    break;
                 }
             }
             // "he" and "she" default to people: with a person and an animal
@@ -530,6 +546,9 @@ impl Prose {
         match c.as_slice() {
             [one] => {
                 let assumed = match (one.gender, one.text.chars().next().is_some_and(char::is_uppercase)) {
+                    // The pronoun overrode the name's convention: there is
+                    // nothing to assume, the text said which.
+                    (Some(g), true) if Some(g) != subject.gender => String::new(),
                     (Some(g), true) => format!(" (assuming {} is a {}'s name)", one.text, if g == Gender::Female { "girl" } else { "boy" }),
                     _ => String::new(),
                 };

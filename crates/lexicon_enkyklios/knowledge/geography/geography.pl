@@ -1,6 +1,7 @@
 % Typical examples, not universal rules.
 :- multifile(noun_kind/2).
 :- multifile(common_name/2).
+:- multifile(continent/2).
 
 common_name(france, 'France').
 common_name(japan, 'Japan').

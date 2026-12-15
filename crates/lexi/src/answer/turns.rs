@@ -1,0 +1,87 @@
+//! A TURN is not a SENTENCE — the `lexi` side of the rule `lexi_test` learned
+//! first (`lexi_test::split_turn`).
+//!
+//! What a person types in one go routinely holds several moves: a greeting and
+//! an introduction ("Hello! My name is Sam."), or a story and the question
+//! about it ("Mary went to the kitchen. … Where is the apple?"). The pipeline
+//! behind `reply_with_mind` answers ONE move per call — the passage readers
+//! claim a statement turn, the question frames claim a question turn — so a
+//! turn holding both was claimed by neither and judged as one long string.
+//!
+//! The split is deliberately conservative, because it runs on every turn and a
+//! splitter that fragments ordinary input is worse than the bug it fixes:
+//!
+//! - a single sentence is passed through untouched;
+//! - leading SOCIAL sentences (greetings, thanks) are answered on their own;
+//! - a trailing QUESTION is split from the statements before it, and those
+//!   statements stay TOGETHER, because a passage is read as a whole;
+//! - anything else is passed through whole, exactly as before.
+
+use lexicon_grammaticae::utils::split_sentences;
+use lexicon_grammaticae::validator::Validator;
+use lexicon_grammaticae::Lexicon;
+
+use super::{conversation, is_interrogative, normalize, reply_with_mind, Context, Mind};
+
+/// Reply to everything the user typed in one turn.
+pub fn reply_to_turn(
+    ctx: &mut Context,
+    mind: &mut Mind,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+) -> String {
+    let parts = split_sentences(input);
+    if parts.len() < 2 {
+        return reply_with_mind(ctx, mind, lexicon, validator, input);
+    }
+
+    let mut replies = Vec::new();
+    let mut rest: &[String] = &parts;
+
+    // "Hello! My name is Sam." — the greeting is a move of its own. When more
+    // follows, only its first sentence is kept ("Hello!"), since the canned
+    // invitation to ask something reads oddly before an answer.
+    while rest.len() > 1 && is_social(&rest[0]) {
+        let reply = reply_with_mind(ctx, mind, lexicon, validator, &rest[0]);
+        replies.push(first_sentence(&reply).to_string());
+        rest = &rest[1..];
+    }
+
+    let asks = |s: &String| is_interrogative(&normalize(s), s);
+    match rest.split_last() {
+        Some((question, passage))
+            if !passage.is_empty() && asks(question) && !passage.iter().any(asks) =>
+        {
+            let read = reply_with_mind(ctx, mind, lexicon, validator, &passage.join(" "));
+            if !is_acknowledgement(&read) {
+                replies.push(read);
+            }
+            replies.push(reply_with_mind(ctx, mind, lexicon, validator, question));
+        }
+        _ => replies.push(reply_with_mind(ctx, mind, lexicon, validator, &rest.join(" "))),
+    }
+    replies.join("\n")
+}
+
+/// A short social formula: what `conversation::respond` recognises, capped at a
+/// few words so an ordinary sentence that merely STARTS with "hi" or "yes" is
+/// never peeled off.
+fn is_social(sentence: &str) -> bool {
+    let lower = normalize(sentence);
+    lower.split_whitespace().count() <= 3 && conversation::respond(&lower).is_some()
+}
+
+/// The replies that only say a statement was taken in. Before a question they
+/// add nothing — the answer itself shows the passage was read.
+fn is_acknowledgement(reply: &str) -> bool {
+    reply.starts_with("I've read the passage")
+        || matches!(reply, "Noted — a valid statement." | "Understood." | "Got it.")
+}
+
+fn first_sentence(reply: &str) -> &str {
+    match reply.find(['!', '.', '?']) {
+        Some(i) => &reply[..=i],
+        None => reply,
+    }
+}

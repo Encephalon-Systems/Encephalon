@@ -37,7 +37,7 @@ use std::io::{self, BufRead, Write};
 
 use colored::*;
 
-use lexi::answer::{phrase_fact, reply_with_mind, sense_misgiving, Context, Mind};
+use lexi::answer::{phrase_fact, reply_to_turn, sense_misgiving, Context, Mind};
 use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::{ValidationResult, Validator};
 use lexicon_grammaticae::Lexicon;
@@ -254,7 +254,7 @@ fn main() {
         let understanding = understander.as_ref().map(|u| u.understand(&validator, input));
 
         #[allow(unused_mut)]
-        let mut reply = reply_with_mind(&mut ctx, &mut mind, &lexicon, &validator, input);
+        let mut reply = reply_to_turn(&mut ctx, &mut mind, &lexicon, &validator, input);
 
         #[cfg(feature = "ml")]
         let mut from_net = false;

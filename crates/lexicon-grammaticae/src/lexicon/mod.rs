@@ -634,6 +634,8 @@ impl Lexicon {
             verb_type
         } else if let Some(adj_type) = adjectives::detect_adjective_inflection(self, word) {
             adj_type
+        } else if let Some(adv_type) = adverbs::detect_ly_adverb(self, word) {
+            adv_type
         } else if numbers::is_number(word) {
             WordType::Number
         } else if word.contains('-')
@@ -1385,14 +1387,40 @@ impl Lexicon {
                 .words
                 .get(&words[0])
                 .is_some_and(|ts| ts.iter().any(|t| *t == WordType::NounPl));
+        //    A THIRD-SINGULAR verb opener qualifies too ("Mars is smaller than
+        //    Earth.", read as the verb "mar"): a declarative never opens on a
+        //    finite verb immediately followed by another, so the pair is only
+        //    analysable with the first as the subject.
         if words.len() >= 2
-            && matches!(tags[0], WordType::Adjective | WordType::NounSg | WordType::NounPl)
+            && matches!(tags[0], WordType::Adjective | WordType::NounSg | WordType::NounPl
+                | WordType::VerbSg)
             && self.has_type(&words[0], &WordType::ProperNoun)
             && matches!(tags[1], WordType::VerbPast | WordType::VerbBe
                 | WordType::Auxiliary | WordType::VerbSg)
             && !(plural_verb_follows && has_plural_noun_reading)
         {
             tags[0] = WordType::ProperNoun;
+        }
+
+        // 0-deictic. A deictic time word right after a verb is its ADVERBIAL,
+        //    not its object. `yesterday`, `today`, `tomorrow` and `tonight` carry
+        //    noun readings ("Yesterday was fun", "today's news"), and after a
+        //    transitive verb the noun reading looks like a direct object — so
+        //    "The book that I read yesterday was good." stranded `was` while its
+        //    control "…that I read quickly was good." passed. A copula is
+        //    excluded: "The meeting is today." is a predicate, and the noun
+        //    reading serves it.
+        for i in 1..words.len() {
+            if matches!(words[i].as_str(), "yesterday" | "today" | "tomorrow" | "tonight")
+                && matches!(
+                    tags[i - 1],
+                    WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast
+                )
+                && matches!(tags[i], WordType::NounSg)
+                && self.has_type(&words[i], &WordType::Adverb)
+            {
+                tags[i] = WordType::Adverb;
+            }
         }
 
         // 0-modfr. Clause-initial MODIFIER read as the predicate. A sentence

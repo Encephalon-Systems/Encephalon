@@ -913,7 +913,7 @@ fn load_t_verbs(lexicon: &mut Lexicon) {
         "tighten", "tile", "till", "tilt", "time", "tin", "ting", "tinge", "tinkle",
         "tinsel", "tint", "tip", "tipple", "tipsy", "tire", "tit", "tithe", "title",
         "titter", "tittle", "toady", "toast", "toboggan", "toe", "toil",
-        "token", "tolerate", "toll", "tom", "tomb", "tone", "tong", "tongue", "tool",
+        "token", "tolerate", "toll", "tomb", "tone", "tong", "tongue", "tool",
         "toot", "top", "torch", "tore", "torment", "torn", "torpedo", "torque", "tort", "torture", "toss", "total", "tote", "totter", "touch", "tough", "toughen", "tour",
         "tout", "tow", "towel", "tower", "town", "toy", "trace", "track",
         "tract", "trade", "traffic", "tragic", "trail", "train", "traipse", "trait",

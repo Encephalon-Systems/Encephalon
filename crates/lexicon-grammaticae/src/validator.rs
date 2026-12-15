@@ -1131,13 +1131,12 @@ impl<'a> Validator<'a> {
                         let mut subj_sg = vec!["it".to_string()];
                         subj_sg.extend_from_slice(&words[p + 1..q]);
                         // object-gap reading
-                        let mut obj = words[p + 1..q].to_vec();
-                        obj.push("it".to_string());
                         let body_ok = (subj.len() >= 2
                             && self.clause_is_valid_depth(&subj, depth - 1))
                             || (subj_sg.len() >= 2
                                 && self.clause_is_valid_depth(&subj_sg, depth - 1))
-                            || self.clause_is_valid_depth(&obj, depth - 1);
+                            || object_gap_fillings(&words[p + 1..q], &tags[p + 1..q])
+                                .any(|obj| self.clause_is_valid_depth(&obj, depth - 1));
                         if !body_ok {
                             continue;
                         }
@@ -1175,9 +1174,9 @@ impl<'a> Validator<'a> {
                         | WordType::VerbBe | WordType::Auxiliary) {
                         continue;
                     }
-                    let mut body = words[p..q].to_vec();
-                    body.push("it".to_string());
-                    if !self.clause_is_valid_depth(&body, depth - 1) {
+                    if !object_gap_fillings(&words[p..q], &tags[p..q])
+                        .any(|body| self.clause_is_valid_depth(&body, depth - 1))
+                    {
                         continue;
                     }
                     let mut matrix = words[..p].to_vec();
@@ -4490,4 +4489,32 @@ impl<'a> Validator<'a> {
         let complexity = (word_count * 0.3) + (unique_types * 0.5) + (avg_length * 0.2);
         complexity.min(10.0).max(0.0)
     }
+}
+/// The ways to fill an object-gap relative's missing object with a dummy "it".
+///
+/// The gap sits right AFTER the verb, not at the end of the clause: "the book
+/// that I read quickly" is "I read it quickly", and appending the object gave
+/// "I read quickly it", so every object relative with an adverb or a PP after
+/// its verb rejected ("The book that I read yesterday was good."). The end of
+/// the clause is still tried first, then directly after each verb in it.
+/// Accept-only like every caller: a wrong filling just fails its re-check.
+fn object_gap_fillings<'a>(
+    body: &'a [String],
+    tags: &'a [WordType],
+) -> impl Iterator<Item = Vec<String>> + 'a {
+    let at_end = std::iter::once(body.len());
+    // Only where the verb has no object yet: an adverb or a preposition must
+    // follow. Filling before an object would read "that I read it yesterday"
+    // as the double object "I read it it yesterday".
+    let after_verbs = (1..body.len()).filter(move |&j| {
+        matches!(tags[j - 1],
+            WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast)
+            && matches!(tags[j], WordType::Adverb | WordType::Preposition)
+    });
+    at_end.chain(after_verbs).map(move |j| {
+        let mut filled = body[..j].to_vec();
+        filled.insert(j, "it".to_string());
+        filled.extend_from_slice(&body[j..]);
+        filled
+    })
 }

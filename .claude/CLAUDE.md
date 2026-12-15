@@ -1372,6 +1372,56 @@ by the turn splitter above, and `Do you know what my name is?` by the
 embedded-wh wave below. Add the next one here when a session finds it — this
 list has been the most productive source of real bugs in the project.
 
+A ~45-turn session with the `lexi` BINARY (2026-12-15) found eight more, all
+FIXED. Battery: `crates/lexi/examples/probe_turns.rs` (whole conversations
+against a fresh mind); pinned in `crates/lexi/tests/turns.rs` and
+`validator_constraints.rs`, each stub-verified:
+
+- **The binary never split turns** — only lexi_test did. "Hello! My name is
+  Sam." and every passage + question typed as ONE turn were judged as one
+  string. `answer::reply_to_turn` (answer/turns.rs) peels leading social
+  sentences and splits a trailing question from its passage, keeping the
+  passage's sentences TOGETHER (a passage is read whole). The last-resort
+  reject also judges a multi-sentence statement per sentence and names the one
+  that failed.
+- **"My name is Sam and I love astronomy."** stored the name "Sam and I love
+  astronomy". `recall::split_name_clause` ends a name at a comma or connective;
+  the second clause gets the usual `reflect` follow-up.
+- **"My cat is called Luna."** was not a naming. `called_name` takes it only
+  for a possessive/demonstrative subject and a CAPITALISED name, so "a fern is
+  called a plant" stays a class claim.
+- **`Mars` was the verb "mar"**, so "Earth is bigger than Mars." rejected.
+  `names::PLANETS`, plus rule 0-pn now accepts a VerbSg opener (a finite verb
+  directly followed by another cannot be the predicate).
+- **`tom` was in `verbs/sublexicon.rs`** (pollution) and had no name reading,
+  because census names get one only if they are BULK words and tom came from
+  the animal sublexicon. Now in `HOMOGRAPH_NAMES`. Word problems about Tom work.
+- **Object relatives with ANY adverbial rejected** — "The book that I read
+  quickly/yesterday/in the park was good." The object-gap check appended its
+  dummy "it" at the END of the relative ("I read quickly it");
+  `object_gap_fillings` also tries right after each verb, but only before an
+  adverb or preposition — before an object it would read the resumptive "that
+  I read it yesterday" as a double object. Plus rule 0-deictic: yesterday/
+  today/tomorrow/tonight right after a non-copular verb is an adverb.
+  Pre-existing and still open: "The book that I slept was good." and "The book
+  that I read it was good." VALIDATE (no intransitivity check in the gap).
+- **No -ly adverb was ever derived** — the adjective gap-filler's comment said
+  they were, but `get_type_dynamic` had no such step, so "furiously" and
+  "beautifully" were Unknown despite full thesaurus entries.
+  `adverbs::detect_ly_adverb` derives them from a registered adjective stem.
+- **A name's census gender overrode the text**: "Sam is happy. She smiled."
+  had no antecedent for "she", since Sam is in the male list. When nothing
+  agrees strictly, a CAPITALISED name's gender yields (prose.rs `agrees_as`);
+  a lexical gender ("the man") never does.
+
+Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
+object pronoun used as the subject — use 'he'. Did you mean …") instead of
+"doesn't parse", and names unknown words. Still generic: agreement errors
+("The cats is sleeping.") — the validator rejects them without an issue
+string, so there is nothing to say yet. Open: comparisons taught across
+SEPARATE turns ("Jupiter is bigger than Earth." / "Earth is bigger than
+Mars." / "Is Jupiter bigger than Mars?") are not chained — only a passage is.
+
 ## The embedded-wh wave (patterns/embedded_wh_crossed.rs)
 
 +144 patterns, and the wave that closed the lexi_test reject above. Four things

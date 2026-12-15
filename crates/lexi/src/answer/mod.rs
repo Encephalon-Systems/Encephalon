@@ -33,6 +33,8 @@ mod science;
 mod text;
 
 pub use context::Context;
+mod turns;
+pub use turns::reply_to_turn;
 pub(crate) use context::Checkpoint;
 
 mod recall;
@@ -491,6 +493,11 @@ fn answer_turn(
                         .to_string(),
                 };
             }
+            if details.result == ValidationResult::Warning {
+                if let Some(reply) = name_unfamiliar(&details) {
+                    return reply;
+                }
+            }
             acknowledge(&details.result, input)
                 .unwrap_or_else(|| "Understood.".to_string())
         }
@@ -504,8 +511,77 @@ fn answer_turn(
                         the periodic table, and word meanings."
                     .to_string();
             }
+            // Several sentences reach the validator as ONE string (split_words
+            // drops the full stops), so "Sam is happy. She smiled." was judged
+            // as a single run-on and rejected. Judge each sentence on its own,
+            // and when one fails, say WHICH — "that doesn't parse" about three
+            // sentences leaves the user guessing.
+            let sentences = lexicon_grammaticae::utils::split_sentences(input);
+            if sentences.len() > 1 {
+                let failed: Vec<&String> = sentences
+                    .iter()
+                    .filter(|s| validator.validate(s).result == ValidationResult::Error)
+                    .collect();
+                return match failed.as_slice() {
+                    [] => acknowledge(&ValidationResult::Valid, input)
+                        .unwrap_or_else(|| "Understood.".to_string()),
+                    [one] => match explain_reject(&validator.validate(one).grammar_issues) {
+                        Some(why) => format!("I followed most of that, but in “{}”: {why}", one.trim()),
+                        None => format!(
+                            "I followed most of that, but “{}” doesn't parse as a grammatical sentence.",
+                            one.trim()
+                        ),
+                    },
+                    _ => format!(
+                        "{} of those {} sentences don't parse, starting with “{}”.",
+                        failed.len(),
+                        sentences.len(),
+                        failed[0].trim()
+                    ),
+                };
+            }
+            // The validator often knows WHAT is wrong ("'him' is an object
+            // pronoun used as the subject") and offers a correction. Saying only
+            // "that doesn't parse" threw both away.
+            if let Some(reply) = explain_reject(&details.grammar_issues) {
+                return reply;
+            }
             "Hmm — that doesn't parse as a grammatical sentence. Try rephrasing it?".to_string()
         }
+    }
+}
+
+/// A reject explained in the validator's own words: the first diagnosis, then
+/// its suggested correction when there is one. None when it gave no reason.
+fn explain_reject(issues: &[String]) -> Option<String> {
+    let (fixes, reasons): (Vec<&String>, Vec<&String>) =
+        issues.iter().partition(|i| i.starts_with("Did you mean"));
+    let reason = reasons.first()?;
+    let mut reply = format!("That doesn't look right: {}.", reason.trim_end_matches('.'));
+    if let Some(fix) = fixes.first() {
+        reply.push(' ');
+        reply.push_str(fix);
+    }
+    Some(reply)
+}
+
+/// "I follow, though some words are unfamiliar." — but WHICH. The words the
+/// resolver could not tag, in sentence order, at most three.
+fn name_unfamiliar(details: &lexicon_grammaticae::validator::ValidationDetails) -> Option<String> {
+    let mut unknown: Vec<&str> = Vec::new();
+    for (w, t) in details.words.iter().zip(&details.tags) {
+        if *t == lexicon_grammaticae::lexicon::WordType::Unknown && !unknown.contains(&w.as_str()) {
+            unknown.push(w);
+        }
+    }
+    let quoted: Vec<String> = unknown.iter().take(3).map(|w| format!("“{w}”")).collect();
+    match quoted.as_slice() {
+        [] => None,
+        [one] => Some(format!("I follow, though I don't know the word {one}.")),
+        many => Some(format!(
+            "I follow, though I don't know the words {}.",
+            many.join(", ")
+        )),
     }
 }
 

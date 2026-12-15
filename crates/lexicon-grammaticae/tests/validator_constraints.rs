@@ -1451,3 +1451,81 @@ fn a_linking_verb_or_degree_adverb_takes_a_predicate_adjective() {
         assert_eq!(tags[words.iter().position(|w| w == word).unwrap()], tag, "{s}: {word}");
     }
 }
+
+/// The tag `resolve_like_validator` gives `word` in `sentence`.
+fn tag_in(lex: &Lexicon, sentence: &str, word: &str) -> WordType {
+    let (words, tags) = resolve_like_validator(lex, sentence);
+    let i = words.iter().position(|w| w == word).unwrap_or_else(|| panic!("{word} not in {words:?}"));
+    tags[i].clone()
+}
+
+/// Found by talking to Lexi: "Earth is bigger than Mars." rejected because
+/// `mars` had only the derived reading "mar" + s, while "Jupiter is bigger than
+/// Earth." passed. And `tom` had no name reading at all (only "tomcat"), so
+/// "Tom gives 2 apples to Ann." rejected.
+#[test]
+fn planets_and_tom_are_names_where_capitalised() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in ["Earth is bigger than Mars.", "Mars is smaller than Earth.", "Mars rotates slowly."] {
+        assert_eq!(tag_in(&lex, s, "mars"), WordType::ProperNoun, "{s}");
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["Tom gives 2 apples to Ann.", "Tom had 5 apples."] {
+        assert_eq!(tag_in(&lex, s, "tom"), WordType::ProperNoun, "{s}");
+    }
+    // Controls: the ordinary readings survive where nothing marks a name.
+    assert_eq!(tag_in(&lex, "Rust mars the surface.", "mars"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "The tom chased the hen.", "tom"), WordType::NounSg);
+    assert_eq!(tag_in(&lex, "Parks are open on Sunday.", "parks"), WordType::NounPl);
+}
+
+/// "The book that I read yesterday was good." rejected twice over: the
+/// deictic time word took its NOUN reading as the verb's object, and the
+/// object-gap check filled the gap at the END ("I read yesterday it") rather
+/// than after the verb.
+#[test]
+fn an_object_relative_may_carry_an_adverbial_after_its_verb() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "The book that I read yesterday was good.", "yesterday"), WordType::Adverb);
+    for s in [
+        "The book that I read yesterday was interesting.",
+        "The book that I read quickly was good.",
+        "The book that I read in the park was good.",
+        "The book I read yesterday was good.",
+        "The man that I saw yesterday was tall.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    // Controls: agreement still binds, and a filled gap is not a gap.
+    for s in [
+        "The book that I read yesterday were good.",
+        "The book that I read it yesterday was good.",
+        "The book that I reads quickly was good.",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+    // A copula keeps the noun reading: the time word is the predicate.
+    assert_eq!(tag_in(&lex, "The meeting is today.", "today"), WordType::NounSg);
+}
+
+/// -ly adverbs are derived from their adjective: "furiously" and
+/// "beautifully" were Unknown, so "Colorless green ideas sleep furiously." was
+/// a warning about an unfamiliar word.
+#[test]
+fn ly_adverbs_are_derived_from_registered_adjectives() {
+    let lex = build();
+    for (s, w) in [
+        ("Colorless green ideas sleep furiously.", "furiously"),
+        ("She sang beautifully.", "beautifully"),
+        ("He smiled gently.", "gently"),
+        ("She answered humbly.", "humbly"),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), WordType::Adverb, "{s}");
+    }
+    // Controls: -ly words that are not adverbs keep their own readings.
+    assert_eq!(tag_in(&lex, "The bully ran.", "bully"), WordType::NounSg);
+    assert_eq!(tag_in(&lex, "The ugly dog barked.", "ugly"), WordType::Adjective);
+    assert_eq!(tag_in(&lex, "The jelly melted.", "jelly"), WordType::NounSg);
+}
