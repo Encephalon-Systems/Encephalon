@@ -186,3 +186,116 @@ fn corrections_update_preferences_and_plans() {
     ask("No.");
     assert_eq!(ask("I found water."), "You could drink the water.");
 }
+
+#[test]
+fn conversations_keep_interests_separate() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |s: &str| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s);
+    assert!(ask("I'm Sam. How are you?").contains("Sam"));
+    ask("I'm feeling a little nervous.");
+    assert!(ask("I have a job interview tomorrow.").contains("preparing"));
+    assert!(ask("Do you have any advice?").contains("problem you solved"));
+    assert_eq!(ask("What's my name?"), "You're Sam.");
+    ask("I love hiking.");
+    ask("It helps me relax.");
+    ask("I also like reading.");
+    ask("It lets me explore new places.");
+    assert!(ask("What do I like?").contains("hiking and reading"));
+    assert!(ask("Why do I like hiking?").contains("helps you relax"));
+    assert!(ask("Why do I enjoy it?").contains("helps you relax"));
+    ask("I enjoy painting.");
+    ask("Why do I like reading?");
+    assert!(ask("Why do I enjoy painting?").contains("haven't told"));
+    ask("Because it makes me happy.");
+    assert!(ask("Why do I love reading?").contains("lets you explore"));
+    assert!(ask("Forget about hiking.").contains("cleared related details"));
+    ask("I no longer like reading.");
+    let summary = ask("What do you remember about me?");
+    assert!(summary.contains("painting") && summary.contains("makes you happy"));
+    assert!(!summary.contains("reading") && !summary.contains("hiking"));
+    ask("Clear this conversation.");
+    assert!(!ask("What do I like?").contains("painting"));
+    assert!(mind.memory().is_empty());
+}
+
+#[test]
+fn conversation_resumes_across_restarts_without_saving_a_transcript() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let path = std::env::temp_dir().join(format!("lexi-resume-{}.postcard", std::process::id()));
+    let session = |turns: &[&str]| {
+        let mut mind = Mind::load(&path).unwrap();
+        let mut ctx = Context::new();
+        let replies: Vec<_> = turns
+            .iter()
+            .map(|s| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s))
+            .collect();
+        mind.save(&path).unwrap();
+        replies
+    };
+    // v2 stored facts and an event vector, without conversation state.
+    let old = postcard::to_allocvec(&(
+        "lexi-memory",
+        2u32,
+        Vec::<lexi::memory::Fact>::new(),
+        Vec::<u8>::new(),
+    ))
+    .unwrap();
+    std::fs::write(&path, old).unwrap();
+    session(&[
+        "I'm Sam.",
+        "I like hiking because it helps me relax.",
+        "I enjoy reading.",
+    ]);
+    let mind = Mind::load(&path).unwrap();
+    assert!(mind.memory().has_conversation());
+    assert!(!mind.memory().is_dirty());
+    assert!(mind.memory().is_empty());
+    let replies = session(&[
+        "Hello!",
+        "Where did we leave off?",
+        "It lets me explore.",
+        "What's my name?",
+    ]);
+    assert!(replies[1].contains("reading?"));
+    assert!(replies[2].contains("lets you explore"));
+    assert_eq!(replies[3], "You're Sam.");
+    let replies = session(&[
+        "Why do I enjoy reading?",
+        "Why do I like hiking?",
+        "Forget about hiking.",
+        "I'm thirsty.",
+        "No.",
+    ]);
+    assert!(replies[0].contains("explore"));
+    assert!(replies[1].contains("relax"));
+    let replies = session(&[
+        ":resume",
+        "I'm outside.",
+        "What do I like?",
+        "Alice gave Bob a book.",
+        "Where did it happen?",
+    ]);
+    assert!(replies[0].contains("kitchen"));
+    assert!(replies[1].contains("fountain"));
+    assert_eq!(replies[2], "You said you like reading.");
+    let replies = session(&[":resume", "At the library.", "Who received it?"]);
+    assert!(replies[0].contains("Bob") && replies[0].contains("Where"));
+    assert!(replies[1].contains("library"));
+    assert_eq!(replies[2], "Bob.");
+    session(&["What is a volcano?", "Clear this conversation."]);
+    let mind = Mind::load(&path).unwrap();
+    assert!(!mind.memory().has_conversation());
+    assert_eq!(mind.memory().event_count(), 0);
+    let replies = session(&[":resume", "What's my name?", "What do I like?"]);
+    assert!(replies[0].contains("don't have"));
+    assert!(!replies[1].contains("Sam"));
+    assert!(!replies[2].contains("reading"));
+    std::fs::remove_file(path).unwrap();
+}

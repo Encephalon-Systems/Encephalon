@@ -30,9 +30,9 @@ pub struct Context {
     /// because she liked to read." — "Who liked to read?"). One sentence is
     /// never a passage, but it is still something the user said.
     said: Option<String>,
-    goal: Option<super::goals::Dialogue>,
+    pub(super) checkpoint: Checkpoint,
     pub(super) events: super::events::Events,
-    small_talk: super::conversation::SmallTalk,
+
     /// The last subject successfully looked up ("volcano", "happy", "helium").
     topic: Option<String>,
     /// The last thesaurus relation asked for, so a bare "an antonym" can follow
@@ -64,7 +64,39 @@ const ELABORATIONS: &[&str] = &[
     "say more",
 ];
 
+/// Only structured conversational state crosses a restart. Passages, raw turns,
+/// explanations and live pronoun bindings remain in Context.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Checkpoint {
+    goal: Option<super::goals::Dialogue>,
+    small_talk: super::conversation::SmallTalk,
+    event: Option<super::events::Bookmark>,
+}
+
+impl Checkpoint {
+    pub(crate) fn valid(&self, events: usize) -> bool {
+        self.small_talk.valid() && self.event.is_none_or(|bookmark| bookmark.index < events)
+    }
+}
+
 impl Context {
+    pub(super) fn restore(&mut self, memory: &crate::memory::LongTermMemory) {
+        self.events.sync(&memory.episodes);
+        if self.checkpoint != memory.checkpoint {
+            self.checkpoint = memory.checkpoint.clone();
+        }
+    }
+
+    fn resume(&mut self) -> Option<String> {
+        if let Some(goal) = &self.checkpoint.goal {
+            return Some(goal.question());
+        }
+        if let Some(bookmark) = self.checkpoint.event {
+            return self.events.resume(bookmark);
+        }
+        self.checkpoint.small_talk.resume()
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -121,6 +153,15 @@ impl Context {
             self.clear();
             return "I've cleared this conversation. Saved facts are unchanged.".into();
         }
+        match lower.as_str() {
+            ":resume" | "resume our conversation" | "where did we leave off" | "what were we talking about last time" | "let's pick up where we left off" => {
+                return self.resume().unwrap_or_else(|| "I don't have a conversation to resume yet.".into());
+            }
+            "hi" | "hello" | "hey" | "hi lexi" | "hello lexi" | "hello, lexi" if self.checkpoint != Checkpoint::default() => {
+                return "Hello! We can pick up where we left off or start something new.".into();
+            }
+            _ => {}
+        }
         if let Some(reply) = self.meta_reply(&lower) {
             return reply;
         }
@@ -147,22 +188,22 @@ impl Context {
         } else if let Some(reply) = super::inference::analyze(validator, &lower) {
             reply
         } else {
-            let continuation=self.goal.as_mut().and_then(|g|g.respond(&lower));
+            let continuation=self.checkpoint.goal.as_mut().and_then(|g|g.respond(&lower));
             if continuation.as_ref().is_none_or(|(_,finished)|*finished){
-                self.goal=None;
+                self.checkpoint.goal=None;
             }
             if let Some((reply,_))=continuation {
                 reply
             }else if let Some(goal)=super::goals::Dialogue::start(&lower){
                 self.passage=None;
                 self.events.end_focus();
-                self.small_talk.end_follow_up();
+                self.checkpoint.small_talk.end_follow_up();
                 self.set_topic("your plan");
                 let question=goal.question();
-                self.goal=Some(goal);
+                self.checkpoint.goal=Some(goal);
                 question
             }else if let Some(passage) = super::reading::Passage::parse(input.trim(), validator) {
-                self.small_talk.end_follow_up();
+                self.checkpoint.small_talk.end_follow_up();
                 self.events.end_focus();
                 if let Some(topic) = passage.topic() {
                     self.set_topic(topic);
@@ -186,13 +227,13 @@ impl Context {
             } else {
                 self.passage = None;
                 if let Some(reply) = self.events.respond(validator, input.trim(), &lower) {
-                    self.small_talk.end_follow_up();
+                    self.checkpoint.small_talk.end_follow_up();
                     if let Some(topic) = self.events.topic() {
                         self.set_topic(topic);
                     }
                     self.explanation = self.events.explanation();
                     reply
-                } else if let Some(reply) = self.small_talk.respond(input.trim(), &lower) {
+                } else if let Some(reply) = self.checkpoint.small_talk.respond(input.trim(), &lower) {
                     self.choice = None;
                     reply
                 } else {
@@ -200,6 +241,7 @@ impl Context {
                 }
             }
         };
+        self.checkpoint.event = self.events.bookmark();
         let asked = super::is_interrogative(&lower, input.trim());
         if !asked {
             self.said = self.passage.is_none().then(|| input.trim().to_string());
@@ -221,7 +263,8 @@ impl Context {
             if matches!(subject, "me" | "myself" | "user" | "everything") {
                 self.clear();
             } else {
-                let removed = self.events.forget(subject) | self.small_talk.forget(subject);
+                self.checkpoint.event = None;
+                let removed = self.events.forget(subject) | self.checkpoint.small_talk.forget(subject);
                 self.choice = None;
                 self.explanation = None;
                 self.previous.clear();
@@ -259,7 +302,7 @@ impl Context {
             .take(5)
             .map(|f| super::phrase_fact(f))
             .collect();
-        if let Some(preference) = self.small_talk.preference() {
+        if let Some(preference) = self.checkpoint.small_talk.preference() {
             let prefix = if facts.is_empty() {
                 String::new()
             } else {

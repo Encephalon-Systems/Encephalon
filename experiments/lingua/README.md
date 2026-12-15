@@ -63,3 +63,9 @@ prompts got clarification requests and "See you!" got "You're welcome!".
 The original 145-prompt evaluation measures a different task. Neither
 experiment measures general conversational ability. This is a single-turn
 prototype and has no connection to Lexi's personal memory.
+
+A later input normalization step maps casual farewells to "Goodbye!" and
+handles "I also like", "I also love", and "I also enjoy". The unchanged
+checkpoint with this step matches 13/16 evaluation prompts. "See you!"
+informed the change, so this is a regression result and no longer a blind
+test of unseen wording.

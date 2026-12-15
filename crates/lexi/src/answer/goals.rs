@@ -33,7 +33,7 @@ fn item_phrase(item: &str) -> String {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Dialogue {
     goal: String,
     place: String,
@@ -58,6 +58,9 @@ impl Dialogue {
         })
     }
     pub fn question(&self) -> String {
+        if self.asked_item {
+            return format!("Are you in the {} now?", self.place);
+        }
         format!("Do you already have {}?", item_phrase(&self.item))
     }
     pub fn respond(&mut self, q: &str) -> Option<(String, bool)> {
@@ -117,7 +120,7 @@ impl Dialogue {
             self.asked_item = true;
             self.equipped = yes;
             if !yes {
-                return Some((format!("Are you in the {} now?", self.place), false));
+                return Some((self.question(), false));
             }
         } else {
             self.here = yes;

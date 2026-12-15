@@ -321,17 +321,58 @@ mod tests {
     }
 }
 
-/// Conversational preferences and feelings stay in this session. A "because"
+/// Conversational preferences are saved separately from facts. A "because"
 /// response belongs to the question Lexi just asked.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct SmallTalk {
     introduction: Option<String>,
-    like: Option<String>,
+    interests: Vec<Interest>,
+    awaiting: Option<FollowUp>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Interest {
+    item: String,
     reason: Option<String>,
-    awaiting: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+enum FollowUp {
+    Interest(usize),
+    Mood(String),
+    Interview,
 }
 
 impl SmallTalk {
+    pub fn valid(&self) -> bool {
+        self.interests.len() <= 16
+            && !matches!(self.awaiting, Some(FollowUp::Interest(i)) if i >= self.interests.len())
+    }
+
+    pub fn resume(&self) -> Option<String> {
+        Some(match &self.awaiting {
+            Some(FollowUp::Interest(i)) => {
+                format!("What do you like about {}?", self.interests.get(*i)?.item)
+            }
+            Some(FollowUp::Mood(mood)) => format!(
+                "You mentioned feeling {}. How are you feeling now?",
+                mood.strip_prefix("feeling ").unwrap_or(mood)
+            ),
+            Some(FollowUp::Interview) => {
+                "We were talking about an interview. Would you like a tip for preparing?".into()
+            }
+            None => {
+                let Some(interest) = self.interests.last() else {
+                    return self.preference();
+                };
+                match &interest.reason {
+                    Some(r) => format!("You said you like {} because {r}.", interest.item),
+                    None => format!("You said you like {}.", interest.item),
+                }
+            }
+        })
+    }
+
     pub fn forget(&mut self, subject: &str) -> bool {
         self.awaiting = None;
         let mut removed = false;
@@ -343,33 +384,39 @@ impl SmallTalk {
             self.introduction = None;
             removed = true;
         }
-        if [&self.like, &self.reason]
-            .into_iter()
-            .flatten()
-            .any(|text| super::mentions(text, subject))
-        {
-            self.like = None;
-            self.reason = None;
-            removed = true;
-        }
-        removed
+        let count = self.interests.len();
+        self.interests.retain(|i| {
+            !super::mentions(&i.item, subject)
+                && !i
+                    .reason
+                    .as_ref()
+                    .is_some_and(|r| super::mentions(r, subject))
+        });
+        removed || count != self.interests.len()
     }
 
     pub fn preference(&self) -> Option<String> {
-        let intro = self
-            .introduction
-            .as_ref()
-            .map(|name| format!("You introduced yourself as {name}."));
-        let Some(item) = self.like.as_ref() else {
-            return intro;
-        };
-        let reason = self
-            .reason
-            .as_ref()
-            .map(|r| format!(" because {r}"))
-            .unwrap_or_default();
-        let start = intro.map(|s| s + " ").unwrap_or_default();
-        Some(format!("{start}You said you like {item}{reason}."))
+        let mut details = Vec::new();
+        if let Some(name) = &self.introduction {
+            details.push(format!("You introduced yourself as {name}."));
+        }
+        for interest in &self.interests {
+            let reason = interest
+                .reason
+                .as_ref()
+                .map(|r| format!(" because {r}"))
+                .unwrap_or_default();
+            details.push(format!("You said you like {}{reason}.", interest.item));
+        }
+        (!details.is_empty()).then(|| details.join(" "))
+    }
+
+    fn index(&self, item: &str) -> Option<usize> {
+        if matches!(item, "it" | "that") {
+            self.interests.len().checked_sub(1)
+        } else {
+            self.interests.iter().position(|i| i.item == item)
+        }
     }
 
     pub fn end_follow_up(&mut self) {
@@ -378,6 +425,32 @@ impl SmallTalk {
 
     pub fn respond(&mut self, raw: &str, lower: &str) -> Option<String> {
         let awaiting = self.awaiting.take();
+        if matches!(awaiting, Some(FollowUp::Interview))
+            && matches!(
+                lower,
+                "yes" | "yes please" | "do you have any advice" | "any tips" | "any advice"
+            )
+        {
+            return Some("Try practicing a short example of a problem you solved. What was the problem, what did you do, and what changed?".into());
+        }
+        if !raw.contains('?') && matches!(awaiting, Some(FollowUp::Mood(_))) {
+            let cause = lower.strip_prefix("because ").unwrap_or(lower);
+            if [
+                "i have a job interview",
+                "i have an interview",
+                "i've got a job interview",
+            ]
+            .iter()
+            .any(|prefix| {
+                matches!(
+                    cause.strip_prefix(prefix),
+                    Some("" | " today" | " tomorrow" | " next week")
+                )
+            }) {
+                self.awaiting = Some(FollowUp::Interview);
+                return Some("An interview can bring up a lot of feelings. Would you like a tip for preparing?".into());
+            }
+        }
         if lower == "what do you think of grammar" || lower == "what do you think about grammar" {
             return Some("Grammar helps me work out who did what. Give me a sentence starting with “Analyze” and I'll show you how.".into());
         }
@@ -430,6 +503,11 @@ impl SmallTalk {
             {
                 let extra = if follow_up.is_empty() {
                     String::new()
+                } else if matches!(
+                    super::normalize(follow_up).as_str(),
+                    "how are you" | "how are you doing"
+                ) {
+                    " I'm doing well, thanks. How are you?".into()
                 } else {
                     let rest = super::normalize(follow_up);
                     let activity = rest.strip_prefix("i just got back from ")?;
@@ -451,7 +529,7 @@ impl SmallTalk {
             }
         }
         if matches!(lower, "what about you" | "how about you" | "and you") {
-            return Some(if let Some(item) = &self.like {
+            return Some(if let Some(Interest { item, .. }) = self.interests.last() {
                 format!(
                     "I don't have personal tastes, but I can explore {item} with you. What would you like to know?"
                 )
@@ -462,10 +540,8 @@ impl SmallTalk {
         if raw.ends_with('?') && lower.starts_with("i ") {
             return None;
         }
-        if let Some(item) = awaiting
-            .as_ref()
-            .filter(|item| self.like.as_ref() == Some(*item))
-        {
+        if let Some(FollowUp::Interest(index)) = awaiting {
+            let Interest { item, reason } = self.interests.get_mut(index)?;
             if !raw.contains('?')
                 && [
                     "they are ",
@@ -474,6 +550,8 @@ impl SmallTalk {
                     "it's ",
                     "it gives ",
                     "it helps ",
+                    "it lets ",
+                    "it gets ",
                     "it makes ",
                     "they make ",
                     "they give ",
@@ -483,55 +561,59 @@ impl SmallTalk {
                 .any(|prefix| lower.starts_with(prefix))
             {
                 let lower = swap_person(lower);
-                self.reason = Some(lower.clone());
+                *reason = Some(lower.clone());
                 return Some(format!("So you like {item} because {lower}."));
             }
         }
         if let Some(reason) = lower.strip_prefix("because ") {
-            let Some(subject) = awaiting else {
-                return Some("What does that explain?".into());
-            };
             let why = swap_person(reason);
-            if self.like.as_ref() == Some(&subject) {
-                self.reason = Some(why.clone());
-                return Some(format!(
-                    "So you like {subject} because {why}. What else do you enjoy?"
-                ));
-            }
-            return Some(format!(
-                "So you're {subject} because {why}. How did that come about?"
-            ));
+            return Some(match awaiting {
+                Some(FollowUp::Interest(index)) => {
+                    let interest = self.interests.get_mut(index)?;
+                    interest.reason = Some(why.clone());
+                    format!(
+                        "So you like {} because {why}. What else do you enjoy?",
+                        interest.item
+                    )
+                }
+                Some(FollowUp::Mood(subject)) => {
+                    format!("So you're {subject} because {why}. How did that come about?")
+                }
+                _ => "What does that explain?".into(),
+            });
         }
         if matches!(
             lower,
             "what do i like" | "what do i enjoy" | "what did i say i like"
         ) {
-            return Some(match &self.like {
-                Some(item) => format!("You said you like {item}."),
+            let mut items: Vec<_> = self.interests.iter().map(|i| i.item.as_str()).collect();
+            return Some(match items.pop() {
                 None => "I don't know yet. What do you enjoy?".into(),
+                Some(last) if items.is_empty() => format!("You said you like {last}."),
+                Some(last) => format!("You said you like {} and {last}.", items.join(", ")),
             });
         }
-        if let Some(item) = lower
-            .strip_prefix("why do i like ")
-            .or_else(|| lower.strip_prefix("why do i enjoy "))
-        {
-            let item = if matches!(item, "it" | "that") {
-                self.like.as_deref()?
-            } else {
-                item
+        if let Some(item) = super::after(
+            lower,
+            &["why do i like ", "why do i enjoy ", "why do i love "],
+        ) {
+            let Some(index) = self.index(item) else {
+                return Some("I don't know yet. What do you enjoy about it?".into());
             };
-            if self.like.as_deref() == Some(item) {
-                return Some(self.reason.as_ref().map_or_else(
-                    || {
-                        self.awaiting = Some(item.into());
-                        format!("You haven't told me why yet. What do you like about {item}?")
-                    },
-                    |r| format!("You said it's because {r}."),
-                ));
+            let interest = self.interests.remove(index);
+            self.interests.push(interest);
+            let interest = self.interests.last()?;
+            if let Some(reason) = &interest.reason {
+                return Some(format!("You said it's because {reason}."));
             }
+            self.awaiting = Some(FollowUp::Interest(self.interests.len() - 1));
+            return Some(format!(
+                "You haven't told me why yet. What do you like about {}?",
+                interest.item
+            ));
         }
         if let Some(item) = lower.strip_prefix("do you like ") {
-            return Some(if self.like.as_deref() == Some(item) {
+            return Some(if self.index(item).is_some() {
                 format!("I don't have personal preferences. You mentioned that you like {item}.")
             } else {
                 format!("I don't have personal preferences. What do you think of {item}?")
@@ -549,39 +631,51 @@ impl SmallTalk {
             .find_map(|prefix| statement.strip_prefix(prefix))
             {
                 let item = item.strip_suffix(" anymore").unwrap_or(item);
-                if let Some(previous) = &self.like {
-                    if item == previous || matches!(item, "it" | "that") {
-                        let previous = self.like.take()?;
-                        self.reason = None;
-                        return Some(format!(
-                            "Okay, I'll stop saying you like {previous}. What do you enjoy now?"
-                        ));
-                    }
+                if let Some(index) = self.index(item) {
+                    let previous = self.interests.remove(index).item;
+                    return Some(format!(
+                        "Okay, I'll stop saying you like {previous}. What do you enjoy now?"
+                    ));
                 }
             }
         }
         let lower = if raw.contains('?') { lower } else { statement };
-        if let Some(item) = lower
-            .strip_prefix("i like ")
-            .or_else(|| lower.strip_prefix("i really like "))
-            .or_else(|| lower.strip_prefix("i really enjoy "))
-            .or_else(|| lower.strip_prefix("i enjoy "))
-        {
+        if let Some(item) = super::after(
+            lower,
+            &[
+                "i like ",
+                "i enjoy ",
+                "i love ",
+                "i also like ",
+                "i also enjoy ",
+                "i also love ",
+                "i really like ",
+                "i really enjoy ",
+            ],
+        ) {
             if item.is_empty() || item.len() > 120 {
                 return None;
             }
             let (item, reason) = item
                 .split_once(" because ")
                 .map_or((item, None), |(i, r)| (i, Some(swap_person(r))));
-            if self.like.as_deref() == Some(item) && reason.is_none() && self.reason.is_some() {
+            if matches!(item, "it" | "that") || item == "you" || item.starts_with("you ") {
+                return None;
+            }
+            let previous = self
+                .index(item)
+                .and_then(|i| self.interests.remove(i).reason);
+            if self.interests.len() >= 16 {
+                self.interests.remove(0);
+            }
+            self.interests.push(Interest {
+                item: item.into(),
+                reason: reason.or(previous),
+            });
+            if self.interests.last()?.reason.is_some() {
                 return Some(format!("What else do you enjoy besides {item}?"));
             }
-            self.like = Some(item.to_owned());
-            self.reason = reason;
-            if self.reason.is_some() {
-                return Some(format!("What else do you enjoy besides {item}?"));
-            }
-            self.awaiting = Some(item.into());
+            self.awaiting = Some(FollowUp::Interest(self.interests.len() - 1));
             return Some(format!("What do you like about {item}?"));
         }
         if let Some(mood) = lower
@@ -589,10 +683,14 @@ impl SmallTalk {
             .or_else(|| lower.strip_prefix("i'm "))
         {
             if matches!(
-                mood.split_whitespace().next(),
+                mood.strip_prefix("feeling ")
+                    .unwrap_or(mood)
+                    .trim_start_matches("a little ")
+                    .split_whitespace()
+                    .next(),
                 Some("happy" | "excited" | "sad" | "worried" | "tired" | "nervous" | "proud")
             ) {
-                self.awaiting = Some(mood.to_owned());
+                self.awaiting = Some(FollowUp::Mood(mood.to_owned()));
                 return Some(format!("Why are you {mood}?"));
             }
         }

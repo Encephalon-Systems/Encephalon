@@ -478,7 +478,7 @@ pub fn respond_with_original(
         let said = speak_of(&key);
         let n = memory.forget(&key);
         return Some(if n == 0 {
-            format!("I had nothing stored about {said}.")
+            format!("I had no saved facts about {said}.")
         } else {
             format!("Forgotten — I dropped {n} thing(s) I knew about {said}.")
         });

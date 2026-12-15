@@ -66,3 +66,13 @@ class DialogueTests(unittest.TestCase):
         for prompt in ("", "I like sailing and baking.", "I like hobby.",
                        "I like dancing?", "I like xxxxx."):
             self.assertEqual(dialogue.reply(*model, prompt), dialogue.CLARIFY)
+
+    def test_casual_variants(self):
+        import dialogue
+        model = lm.load(dialogue.MODEL)
+        for prompt in ("See you!", "See you later.", "Take care"):
+            self.assertEqual(dialogue.reply(*model, prompt), "Goodbye! See you soon.")
+        self.assertEqual(dialogue.reply(*model, "I also like reading."),
+                         "What do you enjoy about reading?")
+        self.assertEqual(dialogue.normalize_prompt("I also don't like reading."),
+                         "I also don't like reading.")

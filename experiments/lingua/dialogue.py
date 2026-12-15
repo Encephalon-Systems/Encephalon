@@ -59,7 +59,16 @@ ACTIVITIES = set(lm.TOPICS + "rowing climbing surfing knitting drawing skiing ba
 CLARIFY = "Could you say that another way?"
 
 
+def normalize_prompt(prompt):
+    """Map casual variants to familiar forms without dropping negation."""
+    prompt = prompt.strip().replace("’", "'")
+    if re.fullmatch(r"(?:see you(?: later)?|bye|goodbye|take care)[.!]*", prompt, re.I):
+        return "Goodbye!"
+    return re.sub(r"^i also (?=(?:like|love|enjoy) )", "I ", prompt, flags=re.I)
+
+
 def reply(weights, vocab, prompt):
+    prompt = normalize_prompt(prompt)
     slots = {}
     tokens = []
     for word in re.findall(r"[\w']+|[^\w\s]", prompt.replace("’", "'")):

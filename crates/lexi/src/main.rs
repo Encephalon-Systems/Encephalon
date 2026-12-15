@@ -70,13 +70,12 @@ fn main() {
     init_patterns(&mut lexicon);
     let validator = Validator::new(&lexicon);
 
-    // A damaged or missing store must not stop the REPL starting — see the
-    // robustness note in memory/store.rs. Report and carry on with an empty one.
+    // A missing store starts empty. Never overwrite an unreadable save on exit.
     let mut mind = match Mind::load(&store) {
         Ok(m) => m,
         Err(e) => {
-            println!("{}", format!("(couldn't read {store}: {e} — starting empty)").yellow());
-            Mind::new()
+            eprintln!("Could not read {store}: {e}. Choose another memory file to start fresh.");
+            std::process::exit(1);
         }
     };
     let mut ctx = Context::new();
@@ -108,6 +107,10 @@ fn main() {
     ).dimmed());
 
     println!();
+    println!("Conversation details are saved locally on :save or exit. Say “Clear this conversation” to remove them.");
+    if mind.memory().has_conversation() {
+        println!("Welcome back! Type :resume or ask “Where did we leave off?”");
+    }
     println!("┌───────────────────────────────────────────────────────┐");
     println!("│  Lexi — I check grammar, remember what you teach me,  │");
     println!("│  reason about it, and plan how I'd find things out    │");
@@ -446,7 +449,7 @@ fn report_save(mind: &Mind, store: &str) {
         Ok(r) => {
             println!(
                 "{}",
-                format!("(saved {} facts and {} events to {store})", r.written, mind.memory().event_count()).dimmed()
+                format!("(saved {} facts and {} events{} to {store})", r.written, mind.memory().event_count(), if mind.memory().has_conversation() { " plus conversation details" } else { "" }).dimmed()
             );
             // Eviction is never silent. A memory that quietly shrank would look
             // like Lexi forgetting at random, which is the one thing a
@@ -556,6 +559,8 @@ fn print_help() {
         ("how would you find out about a gizmo?", "I'll plan a route"),
         ("what do you know about gizmo?", "I'll recall"),
         ("forget about gizmo", "I'll drop it, and stop inferring from it"),
+        (":resume", "pick up an unfinished conversation"),
+        ("clear this conversation", "clear conversation details and events, keeping taught facts"),
         ("my name is Joey", "I'll remember you"),
         (":sense The rock sleeps.", "grammar and sense, judged separately"),
         (":sense The dog ate the theorem.", "odd is a third answer, not a refusal"),

@@ -48,7 +48,7 @@ struct SaveFile {
 }
 
 const MAGIC: &str = "lexi-memory";
-const SAVE_VERSION: u32 = 2;
+const SAVE_VERSION: u32 = 3;
 
 /// The most a single save file may occupy.
 ///
@@ -268,7 +268,7 @@ fn encode(facts: &[Fact], memory: &LongTermMemory) -> Result<Vec<u8>, StoreError
         facts: facts.to_vec(),
     };
     // Keep the v1 prefix readable so we can check the version before decoding events.
-    postcard::to_allocvec(&(save, &memory.episodes))
+    postcard::to_allocvec(&(save, &memory.episodes, &memory.checkpoint))
         .map_err(|e| StoreError::Format(format!("could not encode: {e}")))
 }
 
@@ -347,9 +347,17 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
             let mut memory = LongTermMemory::from_facts(
                 save.facts.into_iter().map(migrate).collect(),
             );
-            if save.version == 2 {
-                memory.episodes = postcard::from_bytes(tail)
+            if save.version >= 2 {
+                let (events, rest) = postcard::take_from_bytes(tail)
                     .map_err(|e| StoreError::Format(format!("invalid events: {e}")))?;
+                memory.episodes = events;
+                if save.version == 3 {
+                    memory.checkpoint = postcard::from_bytes(rest)
+                        .map_err(|e| StoreError::Format(format!("invalid conversation: {e}")))?;
+                    if !memory.checkpoint.valid(memory.event_count()) {
+                        return Err(StoreError::Format("invalid conversation reference".into()));
+                    }
+                }
                 if memory.episodes.len() > 32 {
                     return Err(StoreError::Format("too many events".into()));
                 }

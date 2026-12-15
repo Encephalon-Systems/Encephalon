@@ -29,6 +29,7 @@ mod science;
 mod text;
 
 pub use context::Context;
+pub(crate) use context::Checkpoint;
 
 mod recall;
 pub mod mind;
@@ -123,7 +124,7 @@ pub fn reply_with_mind(
     validator: &Validator,
     input: &str,
 ) -> String {
-    ctx.events.sync(&mind.memory().episodes);
+    ctx.restore(mind.memory());
     let reply = ctx.turn(input, validator, |ctx, lower| {
         if let Some(reply) = knowledge::respond(ctx, lower) { return reply; }
         if let Some(reply) = ctx.about_user(lower,mind.memory()) {return reply;}
@@ -177,7 +178,7 @@ pub fn reply_with_mind(
 
         answer_turn(ctx, lexicon, validator, input, lower, Some(mind.memory()), Some(mind.graph()))
     });
-    mind.memory_mut().set_episodes(&ctx.events.records);
+    mind.memory_mut().set_conversation(&ctx.events.records, &ctx.checkpoint);
     reply
 }
 
@@ -298,7 +299,8 @@ pub fn reply_with_memory(
     validator: &Validator,
     input: &str,
 ) -> String {
-    ctx.turn(input, validator, |ctx, lower| {
+    ctx.restore(memory);
+    let reply = ctx.turn(input, validator, |ctx, lower| {
         if let Some(reply) = ctx.sense_follow_up(lower, None) {
             return reply;
         }
@@ -309,7 +311,9 @@ pub fn reply_with_memory(
             return r;
         }
         answer_turn(ctx, lexicon, validator, input, lower, Some(memory), None)
-    })
+    });
+    memory.set_conversation(&ctx.events.records, &ctx.checkpoint);
+    reply
 }
 
 pub fn reply_in_context(

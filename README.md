@@ -646,10 +646,36 @@ its colour, and Bob passes it to Carol. Lexi can ask where an event happened,
 take a short answer, and distinguish the two transfers when asked who
 received the book. Ask “How do you know?” to review the event Lexi used.
 
-The Lexi REPL saves up to 32 recent events alongside learned facts on exit
-or `:save`. Old postcard saves still load. The plain-text dialogue example
-starts fresh each time. Pronoun focus and pending questions stay in the session.
-The Markdown export only includes facts.
+### Picking up a conversation later
+
+The Lexi CLI saves to `crates/lexi/memories/lexi_memory.postcard` relative
+to the working directory on `:save`, normal exit or EOF. To keep conversations
+separate, run the following command with a different file for each profile.
+Use the same file again to continue.
+
+```sh
+cargo run --locked -p lexi --bin lexi -- crates/lexi/memories/sam.postcard
+```
+
+For example, say “I'm Sam.” and “I like reading.”, then type `quit`.
+Restart with the same command and ask “Where did we leave off?” or type
+`:resume`. Lexi asks “What do you like about reading?” again. Answer
+“It lets me explore new places.” and later ask “Why do I like reading?”
+
+The local, unencrypted file holds learned facts, up to 32 recent events,
+an introduction, up to 16 interests with reasons, and supported unfinished
+questions about interests, feelings, interviews, plans or events. Use
+`:resume` before referring to an earlier event by pronoun. The CLI does
+not archive a transcript, reading passages or dictionary choices. The
+plain-text dialogue example starts fresh. Markdown export includes only facts.
+
+Ask “What do you remember about me?” to review personal details.
+“Forget about reading” removes related details. “Clear this conversation”
+removes the conversation and events while keeping separately taught facts.
+Use `:save` after changes to update the file immediately.
+
+This build reads v1 and v2 Postcard files and writes v3. Back up the old
+file before upgrading if you plan to use an older build again.
 
 Lexi recognises simple past-tense actions such as giving, sending, buying
 and finding. It anchors today, yesterday, last night and named weekdays to

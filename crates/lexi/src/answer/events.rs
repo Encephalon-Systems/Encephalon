@@ -336,7 +336,13 @@ impl Event {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Bookmark {
+    pub(super) index: usize,
+    missing: Option<Field>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Field {
     Actor,
     Recipient,
@@ -414,6 +420,26 @@ impl Events {
         query(q).is_some()
             || q == "and then"
             || (self.pending.is_some() && !q.starts_with("forget "))
+    }
+
+    pub(super) fn bookmark(&self) -> Option<Bookmark> {
+        Some(Bookmark {
+            index: self.focus?,
+            missing: self.missing,
+        })
+    }
+
+    // A saved event becomes a pronoun target only on an explicit resume.
+    pub(super) fn resume(&mut self, bookmark: Bookmark) -> Option<String> {
+        let summary = self.records.get(bookmark.index)?.summary();
+        self.end_focus();
+        self.focus = Some(bookmark.index);
+        let mut reply = format!("We were discussing this event. {summary}.");
+        if let Some(field) = bookmark.missing {
+            reply.push(' ');
+            reply.push_str(&self.answer(bookmark.index, field));
+        }
+        Some(reply)
     }
 
     pub(super) fn end_focus(&mut self) {
