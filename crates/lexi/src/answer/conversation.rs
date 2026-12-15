@@ -401,10 +401,12 @@ impl SmallTalk {
                 return Some(format!("You're {name}."));
             }
         }
-        let intro = raw.trim_end_matches(['.', '!']).trim();
+        let (intro, follow_up) = raw.split_once(". ").unwrap_or((raw, ""));
+        let intro = intro.trim_end_matches(['.', '!']).trim();
         if let Some(name) = ["I'm ", "I’m ", "I am "]
             .iter()
             .find_map(|p| intro.strip_prefix(p))
+            .or_else(|| intro.strip_suffix(" is my name"))
         {
             if name.starts_with(char::is_uppercase)
                 && name.chars().all(char::is_alphabetic)
@@ -413,6 +415,9 @@ impl SmallTalk {
                     name.to_lowercase().as_str(),
                     "happy"
                         | "sad"
+                        | "thirsty"
+                        | "hungry"
+                        | "cold"
                         | "tired"
                         | "fine"
                         | "good"
@@ -423,8 +428,26 @@ impl SmallTalk {
                         | "okay"
                 )
             {
+                let extra = if follow_up.is_empty() {
+                    String::new()
+                } else {
+                    let rest = super::normalize(follow_up);
+                    let activity = rest.strip_prefix("i just got back from ")?;
+                    let activity = activity
+                        .strip_prefix("a ")
+                        .or_else(|| activity.strip_prefix("an "))?;
+                    if follow_up
+                        .trim_end_matches(['.', '!'])
+                        .contains(['?', '.', '!'])
+                        || activity.is_empty()
+                        || activity.split_whitespace().count() > 6
+                    {
+                        return None;
+                    }
+                    format!(" How was your {activity}?")
+                };
                 self.introduction = Some(name.into());
-                return Some(format!("Nice to meet you, {name}."));
+                return Some(format!("Nice to meet you, {name}.{extra}"));
             }
         }
         if matches!(lower, "what about you" | "how about you" | "and you") {
@@ -443,11 +466,24 @@ impl SmallTalk {
             .as_ref()
             .filter(|item| self.like.as_ref() == Some(*item))
         {
-            if ["they are ", "they're ", "it is ", "it's "]
+            if !raw.contains('?')
+                && [
+                    "they are ",
+                    "they're ",
+                    "it is ",
+                    "it's ",
+                    "it gives ",
+                    "it helps ",
+                    "it makes ",
+                    "they make ",
+                    "they give ",
+                    "they help ",
+                ]
                 .iter()
                 .any(|prefix| lower.starts_with(prefix))
             {
-                self.reason = Some(lower.to_owned());
+                let lower = swap_person(lower);
+                self.reason = Some(lower.clone());
                 return Some(format!("So you like {item} because {lower}."));
             }
         }
@@ -478,7 +514,10 @@ impl SmallTalk {
         if let Some(item) = lower.strip_prefix("why do i like ") {
             if self.like.as_deref() == Some(item) {
                 return Some(self.reason.as_ref().map_or_else(
-                    || "You haven't told me why yet.".into(),
+                    || {
+                        self.awaiting = Some(item.into());
+                        format!("You haven't told me why yet. What do you like about {item}?")
+                    },
                     |r| format!("You said it's because {r}."),
                 ));
             }

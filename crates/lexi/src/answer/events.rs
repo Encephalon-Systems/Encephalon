@@ -121,6 +121,16 @@ impl Event {
         {
             return None;
         }
+        // Parse the main clause independently of a fronted time phrase.
+        let mut raw = raw.trim();
+        let front = TIMES.iter().find(|t| {
+            raw.get(..t.len())
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(t))
+                && raw[t.len()..].starts_with([',', ' '])
+        });
+        if let Some(t) = front {
+            raw = raw[t.len()..].trim_start_matches(',').trim_start();
+        }
         let mut d = v.validate(raw);
         if d.is_negative
             || d.is_question
@@ -163,6 +173,7 @@ impl Event {
         let time = TIMES
             .iter()
             .find(|t| lower.ends_with(&format!(" {t}")))
+            .or(front)
             .map(|s| {
                 s.strip_prefix("on ")
                     .map(|day| format!("on {}", cap(day)))
@@ -288,7 +299,7 @@ impl Event {
                     }
                     if let Some(first) = rest.first() {
                         if self.recipient.is_some()
-                            && !matches!(*first, "a" | "an" | "the" | "it" | "to" | "that")
+                            && !matches!(*first, "a" | "an" | "the" | "my" | "it" | "to" | "that")
                             && !self
                                 .recipient
                                 .as_deref()
@@ -647,6 +658,21 @@ impl Events {
             return Some("I've forgotten that event.".into());
         }
         if let Some(i) = self.focus {
+            let event = &self.records[i];
+            if event.actor == "you"
+                && event.verb == "lent"
+                && matches!(
+                    s,
+                    "should i ask for it back" | "do you think i should ask for it back"
+                )
+            {
+                if let Some(who) = &event.recipient {
+                    return Some(format!(
+                        "If you need the {}, you could ask {who} when you can have it back.",
+                        event.object()
+                    ));
+                }
+            }
             if let Some(color) = s
                 .strip_prefix("was it ")
                 .or_else(|| s.strip_prefix("is it "))

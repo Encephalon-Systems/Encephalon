@@ -5,11 +5,35 @@ use std::cell::RefCell;
 
 thread_local! {
     static KB: RefCell<lexicon_enkyklios::Result<NounFacts>> =
-        RefCell::new(NounFacts::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")), &QUESTIONS.iter().map(|q| q.2).collect::<Vec<_>>()));
+        RefCell::new(NounFacts::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")), &QUESTIONS.iter().map(|q| q.2).chain(["usual_place","useful_item","possible_trace","trace_action"]).collect::<Vec<_>>()));
+}
+
+pub(super) fn properties(predicate: &str, noun: &str) -> Vec<String> {
+    KB.with(|cell| {
+        let mut db = cell.borrow_mut();
+        let Some(items) = db
+            .as_mut()
+            .ok()
+            .and_then(|db| db.values(predicate, &noun.replace(' ', "_")).ok())
+        else {
+            return Vec::new();
+        };
+        items
+            .iter()
+            .map(|item| term_to_display(item).replace('_', " "))
+            .collect()
+    })
 }
 
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    ("what is ", " used for", "everyday_use", "Use"),
+    (
+        "what does ",
+        " usually contain",
+        "usual_contents",
+        "Contents",
+    ),
     (
         "what is the function of ",
         "",
@@ -147,6 +171,8 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
         format!("{} and {last}", values.join(", "))
     };
     Some(match predicate {
+        "everyday_use" => format!("{subject} {noun} is commonly used for {list}."),
+        "usual_contents" => format!("{subject} {noun} usually contains {list}."),
         "noun_kind" if list.ends_with("sport") => {
             let mut chars = noun.chars();
             format!(

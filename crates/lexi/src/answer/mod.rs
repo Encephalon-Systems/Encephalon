@@ -14,6 +14,8 @@
 
 pub(crate) mod events;
 mod knowledge;
+mod goals;
+mod realize;
 mod reading;
 mod needs;
 mod signs;

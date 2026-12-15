@@ -1,7 +1,16 @@
 //! Short narratives about changes of plan and linked events. Keep the evidence in the conversation,
 //! separate from remembered facts and autobiographical events.
+mod causes;
 mod clues;
 mod comparisons;
+mod perspective;
+fn cap(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().collect::<String>() + chars.as_str())
+        .unwrap_or_default()
+}
 mod locations;
 mod logic;
 mod prose;
@@ -42,6 +51,10 @@ fn sentences(raw: &str) -> Vec<String> {
 #[derive(Clone, Debug)]
 enum Reader {
     Plan(Plan),
+    Perspective(perspective::Perspective),
+    Motivation(super::goals::Motives),
+    Mystery(causes::Mystery),
+    Chain(causes::Chain),
     Order(comparisons::Comparisons),
     Locations(locations::Locations),
     Story(Events),
@@ -70,7 +83,7 @@ impl Passage {
             Some(Reader::Order(_)) => Some("the comparisons".into()),
             Some(Reader::Story(s)) => s.topic(),
             Some(Reader::Vocabulary(_)) => Some("the passage".into()),
-            Some(Reader::Locations(_)) | None => Some("the story".into()),
+            Some(Reader::Perspective(_) | Reader::Mystery(_) | Reader::Motivation(_) | Reader::Chain(_) | Reader::Locations(_)) | None => Some("the story".into()),
         }
     }
 
@@ -94,6 +107,17 @@ impl Passage {
 
 impl Reader {
     fn parse(raw: &str, v: &Validator) -> Option<Self> {
+        if !raw.starts_with("I ") && !raw.starts_with("You ") {
+            if let Some(motives) = super::goals::Motives::parse(raw) {
+                return Some(Self::Motivation(motives));
+            }
+        }
+        if let Some(world) = perspective::Perspective::parse(raw) {
+            return Some(Self::Perspective(world));
+        }
+        if let Some(guess) = causes::Mystery::parse(raw) {
+            return Some(Self::Mystery(guess));
+        }
         if let Some(scene) = locations::Locations::parse(raw) {
             return Some(Self::Locations(scene));
         }
@@ -106,6 +130,9 @@ impl Reader {
         if let Some(words) = vocabulary::Vocabulary::parse(raw) {
             return Some(Self::Vocabulary(words));
         }
+        Self::story(raw, v).or_else(|| causes::Chain::parse(raw).map(Self::Chain))
+    }
+    fn story(raw: &str, v: &Validator) -> Option<Self> {
         // Parse transactionally. Never add story events to the user's saved timeline.
         let mut story = Events::default();
         for sentence in raw.split_terminator('.').map(str::trim) {
@@ -121,6 +148,10 @@ impl Reader {
     fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
         match self {
             Self::Plan(p) => p.answer(q),
+            Self::Perspective(world) => world.answer(q),
+            Self::Motivation(m) => m.answer(q),
+            Self::Mystery(m) => m.answer(q),
+            Self::Chain(c) => c.answer(q),
             Self::Order(order) => order.answer(q),
             Self::Locations(scene) => scene.answer(q),
             Self::Vocabulary(words) => words.answer(q),

@@ -30,6 +30,7 @@ pub struct Context {
     /// because she liked to read." — "Who liked to read?"). One sentence is
     /// never a passage, but it is still something the user said.
     said: Option<String>,
+    goal: Option<super::goals::Dialogue>,
     pub(super) events: super::events::Events,
     small_talk: super::conversation::SmallTalk,
     /// The last subject successfully looked up ("volcano", "happy", "helium").
@@ -112,7 +113,10 @@ impl Context {
         validator: &super::Validator,
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
-        let lower = super::normalize(input);
+        let mut lower = super::normalize(input);
+        if matches!(lower.as_str(), "what was my name again" | "what was my name" | "what is my name again" | "what's my name again") {
+            lower = "what is my name".into();
+        }
         if lower == "clear this conversation" {
             self.clear();
             return "I've cleared this conversation. Saved facts are unchanged.".into();
@@ -143,7 +147,21 @@ impl Context {
         } else if let Some(reply) = super::inference::analyze(validator, &lower) {
             reply
         } else {
-            if let Some(passage) = super::reading::Passage::parse(input.trim(), validator) {
+            let continuation=self.goal.as_mut().and_then(|g|g.respond(&lower));
+            if continuation.as_ref().is_none_or(|(_,finished)|*finished){
+                self.goal=None;
+            }
+            if let Some((reply,_))=continuation {
+                reply
+            }else if let Some(goal)=super::goals::Dialogue::start(&lower){
+                self.passage=None;
+                self.events.end_focus();
+                self.small_talk.end_follow_up();
+                self.set_topic("your plan");
+                let question=goal.question();
+                self.goal=Some(goal);
+                question
+            }else if let Some(passage) = super::reading::Passage::parse(input.trim(), validator) {
                 self.small_talk.end_follow_up();
                 self.events.end_focus();
                 if let Some(topic) = passage.topic() {

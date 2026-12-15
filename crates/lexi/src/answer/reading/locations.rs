@@ -26,6 +26,7 @@ struct Item {
 #[derive(Clone, Debug, Default)]
 pub(in crate::answer) struct Locations {
     people: BTreeMap<String, Track>,
+    last_mover: Option<String>,
     items: BTreeMap<String, Item>,
     sentences: Vec<String>,
     focus: Option<String>,
@@ -60,7 +61,7 @@ impl Locations {
             scene.apply(line)?;
             scene.sentences.push(format!("{line}."));
         }
-        (!scene.items.is_empty()).then_some(scene)
+        (!scene.people.is_empty()).then_some(scene)
     }
 
     fn move_to(&mut self, name: &str, place: &str) {
@@ -97,10 +98,20 @@ impl Locations {
     }
 
     fn apply(&mut self, line: &str) -> Option<()> {
-        let line = line.strip_prefix("Then ").unwrap_or(line);
+        let continued = [
+            "Then ",
+            "After that ",
+            "Following that ",
+            "Afterwards ",
+            "Next ",
+        ]
+        .iter()
+        .find_map(|p| line.strip_prefix(p));
+        let line = continued.unwrap_or(line);
         let (name, action) = line.split_once(' ')?;
         let actor = match name.to_lowercase().as_str() {
             "he" | "she" | "they" if self.people.len() == 1 => self.people.keys().next()?.clone(),
+            "he" | "she" | "they" if continued.is_some() => self.last_mover.clone()?,
             "he" | "she" | "they" | "it" | "i" | "you" | "we" => return None,
             _ if name.starts_with(char::is_uppercase) && name.chars().all(char::is_alphabetic) => {
                 name.to_owned()
@@ -108,13 +119,32 @@ impl Locations {
             _ => return None,
         };
         let step = self.sentences.len();
-        let lower = action.to_lowercase();
-        if let Some(place) = ["went to ", "walked to ", "moved to ", "ran to ", "was in "]
-            .iter()
-            .find_map(|s| lower.strip_prefix(s))
+        let lower = action
+            .strip_suffix(" there")
+            .unwrap_or(action)
+            .to_lowercase();
+        self.last_mover = None;
+        if let Some(place) = [
+            "went to ",
+            "walked to ",
+            "moved to ",
+            "ran to ",
+            "was in ",
+            "travelled to ",
+            "traveled to ",
+            "journeyed to ",
+            "went back to ",
+            "returned to ",
+        ]
+        .iter()
+        .find_map(|s| lower.strip_prefix(s))
         {
             self.move_to(&actor, phrase(place)?);
-        } else if let Some(rest) = lower.strip_prefix("picked up ") {
+            self.last_mover = Some(actor);
+        } else if let Some(rest) = ["picked up ", "got ", "grabbed ", "took "]
+            .iter()
+            .find_map(|p| lower.strip_prefix(p))
+        {
             let noun = if let Some((noun, place)) = rest.split_once(" in ") {
                 self.move_to(&actor, phrase(place)?);
                 noun
@@ -137,7 +167,11 @@ impl Locations {
             item.track.visit(place, step);
             self.focus = Some(key);
         } else {
-            let (object, recipient) = if let Some(obj) = lower.strip_prefix("dropped ") {
+            let (object, recipient) = if let Some(obj) =
+                ["dropped ", "put down ", "discarded ", "left "]
+                    .iter()
+                    .find_map(|p| lower.strip_prefix(p))
+            {
                 (obj, None)
             } else {
                 let (obj, to) = action.strip_prefix("gave ")?.split_once(" to ")?;
@@ -202,6 +236,21 @@ impl Locations {
                 "I couldn't establish that from the passage.".into(),
             ))
         };
+        if let Some((subject, place)) = q.strip_prefix("is ").and_then(|s| s.split_once(" in ")) {
+            let track = if let Some((_, t)) = self.person(subject) {
+                t
+            } else if let Some(key) = self.resolve(subject) {
+                &self.items.get(&key)?.track
+            } else {
+                return unknown();
+            };
+            let reply = if track.places.last()? == bare(place) {
+                "Yes."
+            } else {
+                "No."
+            };
+            return Some((reply.into(), self.proof(track)));
+        }
         if let Some(name) = q
             .strip_prefix("what is ")
             .and_then(|s| s.strip_suffix(" carrying"))

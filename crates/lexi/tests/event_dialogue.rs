@@ -129,3 +129,37 @@ fn noun_packs_answer_followups_and_attribute_the_source() {
     }
     assert!(mind.memory().is_empty());
 }
+
+#[test]
+fn followups_after_a_bike_ride() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |s: &str| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s);
+    assert!(ask("I'm Rowan. I just got back from a long bike ride.").contains("bike ride?"));
+    assert_eq!(ask("What was my name again?"), "You're Rowan.");
+    ask("I like cycling.");
+    ask("It gives me time to think, especially after a busy day.");
+    assert!(ask("Why do I like cycling?").contains("gives you time to think"));
+    ask("I like cats.");
+    ask("What do I like?");
+    ask("Why do I like cats?");
+    ask("Because they make me laugh.");
+    assert!(ask("Why do I like cats?").contains("make you laugh"));
+    assert!(ask("I'm thirsty.").contains("water"));
+    assert!(ask("No, I left my bottle at home.").contains("kitchen"));
+    assert!(ask("No, I'm still outside.").contains("fountain"));
+    ask("Yesterday I lent my bicycle to Alex.");
+    assert_eq!(ask("When did I lend it to him?"), "Yesterday.");
+    assert_eq!(ask("When did I lend my bicycle to Alex?"), "Yesterday.");
+    let advice = ask("Do you think I should ask for it back?");
+    assert!(
+        advice.contains("Alex") && advice.contains("bicycle"),
+        "{advice}"
+    );
+    ask("Last week, Alice gave Bob a book.");
+    assert_eq!(ask("When did Alice give it to him?"), "Last week.");
+    assert!(!ask("Should I ask for it back?").contains("Alex"));
+}
