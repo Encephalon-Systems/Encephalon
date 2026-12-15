@@ -38,6 +38,10 @@ const GIVEN_NAMES: &[&str] = &[
     "oskar", "raoul", "witold", "irena", "miep", "chiune", "magnus", "mordecai",
     "heinrich", "ernst", "erich", "adolf", "abraham", "martin", "coretta", "anne",
     "nelson", "winston", "albert", "isaac", "leonardo", "amelia", "eleanor",
+    // Given names the bulk dictionary import had registered as COMMON nouns,
+    // so "Antoine is bored." read as a statement about a kind of thing.
+    "antoine", "antoinette", "anton", "antonio", "antony", "anselm", "anselmo",
+    "sumit", "yann",
     "luther",
 ];
 

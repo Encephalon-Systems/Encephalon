@@ -605,6 +605,13 @@ impl WordNet {
         hyp("swamp", &["landform", "nature"]);
         hyp("meadow", &["landform", "nature"]);
         // Clothing
+        // Nightclothes: what a story's tired person fetches. The node is the
+        // thesaurus's own synonym for pajamas, so no new word is introduced.
+        hyp("nightclothes", &["clothing"]);
+        hyp("pajamas", &["nightclothes", "garment", "clothing"]);
+        hyp("nightgown", &["nightclothes", "garment", "clothing"]);
+        hyp("toy", &["artifact"]);
+        hyp("doll", &["toy", "artifact"]);
         hyp("shirt", &["garment", "clothing"]);
         hyp("pants", &["garment", "clothing"]);
         hyp("dress", &["garment", "clothing"]);

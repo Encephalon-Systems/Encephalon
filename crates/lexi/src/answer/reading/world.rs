@@ -36,6 +36,7 @@ use lexicon_grammaticae::{get_semantic_field, Lexicon, SemanticField};
 use lexicon_logos::rankings::{Ranking, Rankings};
 
 use super::comparisons::FORMS;
+use super::super::needs;
 use lexicon_grammaticae::roles::{Argument, Clause};
 use lexicon_grammaticae::utils::split_sentences;
 use lexicon_grammaticae::Validator;
@@ -916,7 +917,7 @@ impl World {
             eprintln!("WORLD Q {q:?}\n  people {:?}\n  things {:?}\n  holder {:?}", self.people, self.things, self.holder);
         }
 
-        if let Some(found) = self.answer_order(q).or_else(|| self.answer_map(q)) {
+        if let Some(found) = self.answer_order(q).or_else(|| self.answer_map(q)).or_else(|| self.answer_motive(q)) {
             return Some(found);
         }
         // "what color is Brian" — the noun names a semantic field.
@@ -1014,6 +1015,69 @@ impl World {
             return Some((reply, self.carry_proof(&carried)));
         }
         self.answer_give(q)
+    }
+
+    /// The needs a person's stated traits name, most recent first, each with
+    /// the adjective as the passage said it and the sentence that said it.
+    fn needs_of(&self, key: &str) -> Vec<(&'static needs::Need, String, usize)> {
+        self.traits
+            .get(key)
+            .into_iter()
+            .flatten()
+            .rev()
+            .filter_map(|(adj, step)| needs::need_named(adj).map(|n| (n, adj.clone(), *step)))
+            .collect()
+    }
+
+    /// Task 20 — motives. "Where will Jason go?" predicts from a stated need
+    /// (hedged: it is a guess about a choice); "Why did Jason go to the
+    /// kitchen?" and "Why did Jason get the milk?" explain an act by the
+    /// need it meets. The reply names only what was asked; the need, the
+    /// commonsense step and the sentence are the evidence.
+    fn answer_motive(&self, q: &str) -> Option<(String, String)> {
+        let why = |n: &needs::Need, step: usize, tail: String| {
+            format!("{} Someone {} wants to {}, and {tail}.", self.proof([step]), n.state, n.act)
+        };
+        if let Some(who) = q.strip_prefix("where will ").and_then(|r| r.strip_suffix(" go")) {
+            let key = self.person_key(who)?;
+            let name = self.name(&key);
+            return Some(match self.needs_of(&key).first() {
+                Some((n, _, step)) => (format!("Probably to the {}.", n.place), why(n, *step, n.because.to_string())),
+                None => (format!("I don't know — the passage doesn't say what {name} needs."), String::new()),
+            });
+        }
+        let rest = q.strip_prefix("why did ")?;
+        let (who, act) = rest.split_once(' ')?;
+        let key = self.person_key(who)?;
+        let name = self.name(&key);
+        let unknown = || (format!("I don't know — nothing in the passage says why {name} did that."), String::new());
+        let gone = act
+            .strip_prefix("go back to ")
+            .or_else(|| act.strip_prefix("go to "))
+            .or_else(|| act.strip_prefix("travel to "))
+            .or_else(|| act.strip_prefix("journey to "))
+            .or_else(|| act.strip_prefix("move to "));
+        if let Some(place) = gone {
+            let place = bare(place);
+            return Some(
+                self.needs_of(&key)
+                    .into_iter()
+                    .find(|(n, ..)| n.place == place)
+                    .map_or_else(unknown, |(n, adj, step)| (format!("Because {name} is {adj}."), why(n, step, n.because.to_string()))),
+            );
+        }
+        let thing = ["get ", "take ", "grab ", "pick up ", "fetch "]
+            .iter()
+            .find_map(|v| act.strip_prefix(v))
+            .map(|t| bare(t.trim_end_matches(" up")))?;
+        Some(
+            self.needs_of(&key)
+                .into_iter()
+                .find(|(n, ..)| needs::serves(n, thing))
+                .map_or_else(unknown, |(n, adj, step)| {
+                    (format!("Because {name} is {adj}."), why(n, step, format!("{} is among {}", with_article(thing), n.things)))
+                }),
+        )
     }
 
     fn display(&self, key: &str) -> String {

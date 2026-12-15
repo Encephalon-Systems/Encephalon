@@ -29,6 +29,8 @@ fn world_reader() {
         ("the_grid_reading_is_stated_as_an_assumption", the_grid_reading_is_stated_as_an_assumption),
         ("a_map_is_adjacency_not_an_ordering", a_map_is_adjacency_not_an_ordering),
         ("routes_are_walked_in_order", routes_are_walked_in_order),
+        ("a_motive_explains_only_what_it_fits", a_motive_explains_only_what_it_fits),
+        ("a_stated_need_predicts_a_place_hedged", a_stated_need_predicts_a_place_hedged),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -261,4 +263,50 @@ fn routes_are_walked_in_order(lex: &Lexicon) {
     let (_, a) = ask(lex, story, &["How do you go from the bathroom to the hallway?", "How do you go from the office to the garden?"]);
     assert_eq!(a[0], "go north, then east.");
     assert_eq!(a[1], "go north, then west.");
+}
+
+/// Task 20. A need explains an act only when it FITS it: hunger explains a
+/// trip to the kitchen and an apple, not a trip to the garden or the milk —
+/// the milk is a drink, which the engine's taxonomy says, not a list here.
+/// Someone with no stated need gets "I don't know", never a guessed motive.
+/// The reply names only the need; the commonsense step is the evidence.
+fn a_motive_explains_only_what_it_fits(lex: &Lexicon) {
+    let story = "Jason is hungry. Jason went to the kitchen. Jason got the apple there. Jason took the milk there. \
+                 Mary went to the garden. Antoine is tired. Antoine picked up the pajamas.";
+    let (read, a) = ask(
+        lex,
+        story,
+        &[
+            "Why did jason go to the kitchen?",
+            "Why did jason get the apple?",
+            "Why did jason take the milk?",
+            "Why did jason go to the garden?",
+            "Why did mary go to the garden?",
+            "Why did antoine pick up the pajamas?",
+            "why?",
+        ],
+    );
+    assert!(read_as_passage(&read), "{read}");
+    assert_eq!(a[0], "because jason is hungry.");
+    assert_eq!(a[1], "because jason is hungry.");
+    assert!(a[2].starts_with("i don't know"), "{}", a[2]);
+    assert!(a[3].starts_with("i don't know"), "{}", a[3]);
+    assert!(a[4].starts_with("i don't know"), "{}", a[4]);
+    assert_eq!(a[5], "because antoine is tired.");
+    assert!(a[6].contains("wants to sleep") && a[6].contains("pajamas"), "{}", a[6]);
+}
+
+/// "Jason is thirsty." alone is one sentence — a fact for memory, not a
+/// story — and the prediction must still come: from memory. It is a guess
+/// about a choice, so it is hedged, and "why?" shows the need behind it.
+/// Control: a stated property that is no need predicts nothing.
+fn a_stated_need_predicts_a_place_hedged(lex: &Lexicon) {
+    let (read, a) = ask(lex, "Jason is thirsty.", &["Where will jason go?", "why?"]);
+    assert!(!read_as_passage(&read), "{read}");
+    assert_eq!(a[0], "probably to the kitchen.");
+    assert!(a[1].contains("thirsty") && a[1].contains("drink"), "{}", a[1]);
+    let (_, a) = ask(lex, "Jason is tall.", &["Where will jason go?"]);
+    assert!(!a[0].contains("kitchen") && !a[0].starts_with("probably"), "{}", a[0]);
+    let (_, a) = ask(lex, "Jason is tired. Antoine is bored.", &["Where will jason go?", "Where will antoine go?"]);
+    assert_eq!(a, ["probably to the bedroom.", "probably to the garden."]);
 }

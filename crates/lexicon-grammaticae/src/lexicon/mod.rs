@@ -799,11 +799,19 @@ impl Lexicon {
                     | "is" | "was" | "were" | "are" | "be" | "been" | "that"
                     | "this" | "these" | "those" | "not" | "no")
             };
+            // Position 0 is the exception to "any part of speech": its capital
+            // is the sentence's, not a name's, so an ADVERB there joins a name
+            // only if it is one. Otherwise "Then John left." made `then` a
+            // first name — the opener of half the sentences in any story.
+            let opening_adverb = |i: usize, tags: &[WordType]| {
+                i == 0 && tags[0] == WordType::Adverb && !self.has_type(&words[0], &WordType::ProperNoun)
+            };
             let name_content = |i: usize, tags: &[WordType]| {
                 content(&tags[i])
                     || (matches!(tags[i], WordType::Adverb | WordType::Determiner
                         | WordType::Preposition)
-                        && !function_word(&words[i]))
+                        && !function_word(&words[i])
+                        && !opening_adverb(i, tags))
             };
             for i in 1..words.len() {
                 if caps[i] == 1

@@ -532,9 +532,10 @@ statement. After the tolerant reader below: **652/1050 (62.1%)**, bAbI tasks
 After orderings (below): on the FULL 1000-per-task split (`make grade5
 PER_TASK=1000`, ~70 s) **16977/20050 (84.7%)**, 17/20 bAbI tasks at >=95%.
 After the compass map (below): **18977/20050 (94.6%)**, 19/20 bAbI tasks at
->=95% — every task but 20 (motives); tasks 4 and 19 at 100%. Every authored
-skill is still at 0, and those are the next frontier: they are prose, not
-templates, and nothing in the world reader is built for prose.
+>=95%. After motives (below): **19977/20050 (99.6%)** — ALL 20 bAbI tasks at
+>=95%, 18 of them at 100%. Every authored skill is still at 0 (comparison
+3/5), and those are the next frontier: they are prose, not templates, and
+nothing in the world reader is built for prose.
 Task 5's two misses at full scale are dataset ambiguity — Bill gave Mary the
 football AND then the apple; Lexi names the latest, bAbI's gold the earlier.
 `examples/probe_world.rs` asks one question of one passage; with
@@ -673,6 +674,34 @@ dogs?" (only the singular wh-be-NP shapes existed). The fronted-operator
 agreement check now reads an operator AFTER a wh-word and do/does as well —
 the new frames let "How does you go…" and "What are the bathroom east of?"
 through until it did.
+
+**Motives (task 20) need knowledge no passage states** — that a thirsty
+person wants a drink and drinks are kept in the kitchen. `answer/needs.rs`
+holds it as a four-row table (need -> act -> things -> place), commonsense
+rather than co-occurrence mined from bAbI. What SERVES a need comes from the
+engine's TAXONOMY (milk is_a beverage, apple is_a food; `nightclothes` was
+added over pajamas, using the thesaurus's own synonym so no word is new), so
+"Why did Jason take the milk?" for a HUNGRY Jason is "I don't know", never a
+guessed motive; likewise a need whose place does not fit the trip. "Where
+will X go?" is a guess about a choice and is HEDGED ("Probably to the
+kitchen."); the need and the commonsense step are the evidence, which "why?"
+shows. Two readers use the table: the world reader for a story, and
+`thinking` for a need told in ONE sentence — "Jason is thirsty." alone is a
+fact for memory, never a passage, and 9% of task 20 is exactly that.
+
+Two engine bugs it found, both fixed with tag tests:
+- **Given names in the bulk import.** `antoine`, `anton`, `antonio`,
+  `antoinette`, `antony`, `anselm`, `anselmo` were registered as COMMON nouns
+  by the 100k dictionary wave, so "Antoine is bored." was a statement about a
+  kind of thing. Moved to `names::GIVEN_NAMES`. The wave's own header admits
+  "proper-noun residue" in its tail and it is NOT exhausted — the same
+  stretch holds annette, annie, annmarie, annabell, ankara. Open; needs a
+  names source to audit against (no capitalised system dictionary here).
+- **"Then John left." made `then` a first name.** The name-adjacency and
+  name-run rules admit non-function adverbs (for surnames like Still), and
+  position 0's capital is the sentence's. A position-0 adverb now joins a
+  name only if it is a registered name itself — so "Still John waited."
+  keeps the surname reading, a deliberate trade.
 
 One SCORER fix: "how many" answers are judged on the leading word, like
 yes/no. Lexi's refusal "I can't answer that ONE" was scoring 24 blind passes

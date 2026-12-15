@@ -1309,3 +1309,36 @@ fn compass_questions_validate_and_their_operators_agree() {
     let (words, tags) = resolve_like_validator(&lexicon, "The north of England is cold.");
     assert_eq!(tags[words.iter().position(|w| w == "north").unwrap()], WordType::NounSg);
 }
+
+/// Given names the bulk dictionary import registered as COMMON nouns read as
+/// kinds of thing: "Antoine is bored." was a statement about an antoine. They
+/// are names now; the control is the bulk word beside them in that list.
+#[test]
+fn given_names_from_the_bulk_import_are_names() {
+    let lexicon = build();
+    for (s, word, tag) in [
+        ("Antoine is bored.", "antoine", WordType::ProperNoun),
+        ("I saw Anton yesterday.", "anton", WordType::ProperNoun),
+        ("The antonym is short.", "antonym", WordType::NounSg),
+    ] {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        assert_eq!(tags[words.iter().position(|w| w == word).unwrap()], tag, "{s}");
+    }
+}
+
+/// A sentence-opening adverb is not the first half of a name: position 0's
+/// capital is the sentence's. "Then John left." made `then` a ProperNoun.
+/// Controls: a surname that is an ordinary adverb still joins its name.
+#[test]
+fn an_opening_adverb_does_not_join_the_name_after_it() {
+    let lexicon = build();
+    for (s, word, tag) in [
+        ("Then John left.", "then", WordType::Adverb),
+        ("Later Mary went to the kitchen.", "later", WordType::Adverb),
+        ("William Still helped them.", "still", WordType::ProperNoun),
+        ("Louise Little was born in Grenada.", "little", WordType::ProperNoun),
+    ] {
+        let (words, tags) = resolve_like_validator(&lexicon, s);
+        assert_eq!(tags[words.iter().position(|w| w == word).unwrap()], tag, "{s}");
+    }
+}

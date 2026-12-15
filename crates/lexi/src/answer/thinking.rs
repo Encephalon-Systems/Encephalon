@@ -105,6 +105,27 @@ fn pair<'a>(s: &'a str, seps: &[&str]) -> Option<(&'a str, &'a str)> {
 pub fn respond(ctx: &mut super::Context, mind: &Mind, lower: &str) -> Option<String> {
     let s = lower.trim().trim_end_matches(['.', '!', '?']).trim();
 
+    // ---- where will X go? -------------------------------------------------
+    // A need the user stated ("Jason is thirsty.") predicts a place. Hedged,
+    // since it guesses a choice; the need and the commonsense step are the
+    // explanation, so "why?" shows them.
+    if let Some(who) = s.strip_prefix("where will ").and_then(|r| r.strip_suffix(" go")) {
+        let who = bare(who);
+        let need = mind
+            .memory()
+            .recall_relation(who, &crate::memory::Relation::HasProperty)
+            .into_iter()
+            .rev()
+            .find_map(|f| super::needs::need_named(&f.object).map(|n| (n, f.object.clone())));
+        if let Some((n, adj)) = need {
+            ctx.explanation = Some(format!(
+                "You told me {who} is {adj}. Someone {} wants to {}, and {}.",
+                n.state, n.act, n.because
+            ));
+            return Some(format!("Probably to the {}.", n.place));
+        }
+    }
+
     // ---- is X part of Y? --------------------------------------------------
     // Before the is-a route, which would otherwise split "is a wheel part of a
     // car?" on its second " a " and ask whether "wheel part of" is a car.
