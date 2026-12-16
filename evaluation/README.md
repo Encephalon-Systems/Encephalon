@@ -40,3 +40,11 @@ The command above also runs [16 additional hand-written cases](transfer.tsv) in 
 | Reasoning | 5/8 | 8/8 |
 
 The cases were written and scored before the fixes. Their misses informed development, so both suites now serve as regression checks. The scores describe these prompts and the final-answer checks above. They do not measure general conversation ability.
+
+## Long conversations and passage checks
+
+Run `cargo test --locked -p lexi --test long_dialogue` for a single 50-turn session. The [script](long_dialogue.tsv) combines a personal interest, two-step deduction, interrupted storytelling, corrections, topic changes, and return to the original preference. It uses one context and one memory throughout. Each line has an input and a lowercase expectation. Four setup turns marked `*` require only a nonempty reply. Other turns check a substring, multiple substrings joined by `&`, or a first word marked with `^`. The first 39 turns also check that the exercises have created no saved facts or events.
+
+The first run on 6088a3c missed 18 checks. The development run passed all 50 after engine changes and correction of three expectations for the pronoun shift from “helps me relax” to “helps you relax”. This is a scripted regression test.
+
+Run `cargo test --locked -p lexi --test benchmark_2000 passages -- --ignored --nocapture` for the [12 additional passages](passages.tsv). These were written after the dialogue changes. The first run scored 2/4 on reading, 3/4 on arithmetic and 4/4 on reasoning. Lexi missed the moved bowl and the cause of the picnic cancellation. It also returned 28 pencils instead of 26 after two broke. This small, hand-written sample uses the same final-answer scoring as the other TSV benchmarks. It is too small to estimate general reading ability.

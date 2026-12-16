@@ -35,15 +35,13 @@ pub fn reply_to_turn(
         .into_iter()
         .flat_map(|p| split_introduction(&p))
         .collect();
-    if parts.len() < 2 && !ctx.in_story() {
+    if parts.len() < 2 {
         if let lexicon_dialogos::Move::Aside(q) = lexicon_dialogos::classify(&normalize(input)) {
             // A side question gets no mutable access to the active profile.
             let mut scratch = Context::new();
             return super::knowledge::respond(&mut scratch, q)
                 .unwrap_or_else(|| super::reply_in_context(&mut scratch, lexicon, validator, &format!("{q}?")));
         }
-    }
-    if parts.len() < 2 {
         return reply_with_mind(ctx, mind, lexicon, validator, input);
     }
 

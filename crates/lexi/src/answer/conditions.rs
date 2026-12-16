@@ -5,6 +5,7 @@ use lexicon_logos::conditions::{Literal, Rules};
 pub(super) struct Exercise {
     rules: Rules,
     sources: Vec<String>,
+    last_query: Option<String>,
 }
 
 fn literal(s: &str) -> Option<Literal> {
@@ -91,10 +92,48 @@ impl Exercise {
         Some((format!("{verdict} {why}"), why))
     }
 
+    fn revise(&mut self, text: &str) -> Option<()> {
+        if text.len() > 300 || self.sources.len() >= 32 {
+            return None;
+        }
+        let fact = literal(text)?;
+        if !self.rules.mentions(&fact.key) {
+            return None;
+        }
+        self.rules.replace_fact(fact, self.sources.len());
+        self.sources.push(format!("{text}."));
+        Some(())
+    }
+
     pub fn respond(&mut self, raw: &str) -> Option<(String, String)> {
         let q = super::normalize(raw);
         if !self.sources.is_empty() && q.starts_with("is ") {
-            return self.answer(&q);
+            let reply = self.answer(&q)?;
+            self.last_query = Some(q);
+            return Some(reply);
+        }
+        if !self.sources.is_empty() {
+            if let Some(assumption) = q.strip_prefix("what if ") {
+                let query = self.last_query.as_deref()?;
+                let mut branch = self.clone();
+                branch.revise(assumption)?;
+                let (answer, proof) = branch.answer(query)?;
+                return Some((
+                    format!("{answer} (Assuming {assumption}.)"),
+                    format!("Assuming {assumption}. {proof}"),
+                ));
+            }
+            if !raw.contains('?') {
+                if let Some(fact) =
+                    super::after(&q, &["actually, ", "correction, ", "correction: "])
+                {
+                    self.revise(fact)?;
+                    return Some((
+                        format!("I've corrected the premise to “{fact}”."),
+                        self.sources.last()?.clone(),
+                    ));
+                }
+            }
         }
         if !q.starts_with("if ") && self.sources.is_empty() {
             return None;

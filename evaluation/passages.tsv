@@ -1,0 +1,12 @@
+passage	reading	transfer	nico	Pia gave the compass to Luca. Luca handed the compass to Nico. Who has the compass?
+passage	reading	location	cupboard	Dana put the bowl on the table. She moved the bowl to the cupboard. Where is the bowl now?
+passage	reading	sequence	library	Tess went to the library. Later she went to the bakery. Where was Tess before the bakery?
+passage	reading	cause	rain	The picnic was canceled because of heavy rain. Why was the picnic canceled?
+passage	arithmetic	change	9	Hugo had 14 postcards. He gave 8 postcards to Jill. He found 3 postcards. How many postcards does Hugo have now?
+passage	arithmetic	multiple	26	There are 4 boxes. Each box holds 7 pencils. Two pencils broke. How many pencils are left?
+passage	arithmetic	comparison	11	Mara has 4 fewer beads than Opal. Opal has 15 beads. How many beads does Mara have?
+passage	arithmetic	transfer	13	Lea had 8 tokens. Max had 12 tokens. Max gave 5 tokens to Lea. How many tokens does Lea have?
+passage	reasoning	chain	^yes	If Dawn is quiet, then Luis is calm.	If Luis is calm, then Inez is ready.	Dawn is quiet.	Is Inez ready?
+passage	reasoning	universal	^no	No visitors wear badges.	Alba is a visitor.	Does Alba wear a badge?
+passage	reasoning	converse	?unknown	If Drew is awake, then Ella is busy.	Ella is busy.	Is Drew awake?
+passage	reasoning	branch	^yes	If the gate is open, then the path is clear.	The gate is open.	Is the path clear?	What if the gate is not open?	Is the path clear?

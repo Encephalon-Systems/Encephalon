@@ -6,6 +6,7 @@ pub struct Topics(Vec<String>);
 pub enum Move<'a> {
     Aside(&'a str),
     Return(Option<&'a str>),
+    RepeatPrompt,
     Change,
     Ordinary,
 }
@@ -41,6 +42,10 @@ pub fn classify(s: &str) -> Move<'_> {
         }
     }
     match s {
+        "what were you asking me"
+        | "what was your question"
+        | "ask me again"
+        | "could you repeat your question" => Move::RepeatPrompt,
         "new topic" | "let's change the subject" | "change the subject" => Move::Change,
         "back to the previous topic" | "go back" | "let's go back" | "back to that" => {
             Move::Return(None)

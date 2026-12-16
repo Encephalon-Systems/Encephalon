@@ -434,6 +434,16 @@ impl SmallTalk {
         }
     }
 
+    pub fn repeat_prompt(&self) -> Option<String> {
+        match self.awaiting.as_ref()? {
+            FollowUp::Interest(i) => Some(super::social::interest(
+                &self.interests.get(*i)?.item,
+                self.introduction.as_deref(),
+            )),
+            _ => self.resume(),
+        }
+    }
+
     pub fn end_follow_up(&mut self) {
         self.awaiting = None;
     }

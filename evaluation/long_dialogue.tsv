@@ -1,0 +1,50 @@
+I like baking.	baking
+By the way, what is 7 times 8?	56
+What were you asking me?	baking
+Because it helps me relax.	*
+Why do I like baking?	helps you relax
+If Nora is early and Sam is ready, then Kim is calm.	premise
+If Kim is calm, then Jay is happy.	premise
+Nora is early.	premise
+Is Jay happy?	not enough
+Quick question, what does a barometer measure?	air pressure
+Sam is ready.	premise
+Is Jay happy?	^yes
+Why?	nora is early&sam is ready
+What if Sam is not ready?	not enough
+Is Jay happy?	^yes
+Actually, Sam is not ready.	correct
+Is Jay happy?	not enough
+Is Sam ready?	^no
+Sam is ready.	premise
+Is Sam ready?	conflict
+Correction, Sam is ready.	correct
+Is Sam ready?	^yes
+Is Jay happy?	^yes
+New topic.	discuss
+What is a petal part of?	flower
+Where does a beaver shelter?	lodge
+Back to the petal.	petal
+What is the role of it?	pollinators
+Suppose if Mina is awake, then Leo is not tired.	story
+Mina is awake.	premise
+Is Leo tired?	^no
+As an aside, what is 12 times 4?	48
+How do you know?	mina is awake
+Actually, Mina is not awake.	correct
+Is Leo tired?	not enough
+What if Mina is awake?	^no
+Is Leo tired?	not enough
+End story.	discarded
+Why do I like baking?	helps you relax
+I received a book.	*
+The scarf was handed to Jane by Rose.	jane
+By the way, what is 11 times 3?	33
+Who has it?	jane
+New topic.	discuss
+All pilots wear hats.	*
+Will is a pilot.	*
+Does Will wear a hat?	^yes
+Quick question, where does a beaver shelter?	lodge
+Does Will wear a hat?	^yes
+Why do I like baking?	helps you relax

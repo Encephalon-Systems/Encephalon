@@ -17,6 +17,14 @@ impl Rules {
     pub fn add(&mut self, requirements: Vec<Literal>, result: Literal, source: usize) {
         self.0.push((requirements, result, source));
     }
+    /// Supersede direct assertions of either polarity. Keep independent
+    /// rules so a disagreement with a derived conclusion remains visible.
+    pub fn replace_fact(&mut self, fact: Literal, source: usize) {
+        self.0
+            .retain(|(needs, out, _)| !needs.is_empty() || out.key != fact.key);
+        self.add(Vec::new(), fact, source);
+    }
+
     pub fn mentions(&self, key: &str) -> bool {
         self.0
             .iter()
@@ -72,6 +80,34 @@ mod tests {
             positive: true,
         }
     }
+    #[test]
+    fn corrections_recompute_dependent_proofs() {
+        let mut rules = Rules::default();
+        let (a, b) = (lit("a"), lit("b"));
+        rules.add(vec![], a.clone(), 0);
+        rules.add(vec![a.clone()], b.clone(), 1);
+        let mut branch = rules.clone();
+        branch.replace_fact(
+            Literal {
+                positive: false,
+                ..a
+            },
+            2,
+        );
+        assert_eq!(branch.prove(&b), Evidence::default());
+        assert_eq!(rules.prove(&b).support, Some(vec![0, 1]));
+        rules.replace_fact(
+            Literal {
+                positive: false,
+                ..b.clone()
+            },
+            3,
+        );
+        let proof = rules.prove(&b);
+        assert_eq!(proof.support, Some(vec![0, 1]));
+        assert_eq!(proof.opposition, Some(vec![3]));
+    }
+
     #[test]
     fn conjunctions_cycles_and_conflict() {
         let (a, b, c) = (lit("a"), lit("b"), lit("c"));

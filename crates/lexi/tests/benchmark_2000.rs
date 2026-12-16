@@ -41,6 +41,12 @@ fn transfer() {
     evaluate(include_str!("../../../evaluation/transfer.tsv"), 16);
 }
 
+#[test]
+#[ignore = "explicit passage evaluation"]
+fn passages() {
+    evaluate(include_str!("../../../evaluation/passages.tsv"), 12);
+}
+
 fn evaluate(cases: &str, count: usize) {
     let mut lex = Lexicon::new();
     lex.load_all();

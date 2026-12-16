@@ -35,7 +35,9 @@ Is Carl happy?
 How do you know?
 ```
 
-The first question lacks a premise. The second has both. These exercises stay out of the saved profile. See the [evaluation guide](evaluation/README.md) for coverage and limits.
+The first question lacks a premise. The second has both. Try “What if Beth is not calm?” to revisit the last conditional question under a temporary assumption. Ask “Is Carl happy?” again to return to the original facts. “Actually, Beth is not calm.” replaces the stated premise for the rest of the exercise. Without an explicit correction, opposite statements remain conflicting evidence.
+
+A side question such as “By the way, what is 8 times 7?” preserves the current story or follow-up. “What were you asking me?” repeats a pending social or planning question. These exercises stay out of the saved profile. See the [evaluation guide](evaluation/README.md) for coverage and limits.
 
 ## Architecture
 
