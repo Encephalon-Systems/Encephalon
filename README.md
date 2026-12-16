@@ -269,7 +269,18 @@ How do you know?
 
 Cosmos follows “in” and “inside” links from the keys to the purse and then to the library. The explanation uses the events behind those links. A new placement replaces the old one. Moving a bag does not carry an object that was under it. Cosmos rebuilds the links from up to 32 retained events. The reader distinguishes “Sarah’s purse” from “Nina’s purse” using possessive descriptions. A question about “the purse” can prompt a choice. Try answering “Sarah’s” or “I meant Nina’s purse.” A side question introduced with “By the way” preserves that choice.
 
-In simple placements, “her”, “his” and “their” refer to the actor. Use an explicit name when someone moves another person's belongings. Two identically described objects belonging to the same person still share an identifier. Older events that omitted an owner remain unqualified.
+In simple placements, “her”, “his” and “their” refer to the actor. Use an explicit name when someone moves another person's belongings. For two belongings of the same kind, give them different descriptions. The movement reader recognizes colors and the ordinals “first” through “fourth” on items and containers. Try the following turns.
+
+```text
+Maya put her first key in her red bag.
+Maya put her second key in her blue bag.
+Maya carried her red bag to the school.
+Maya took her blue bag to the library.
+Where is Maya's key?
+The second one.
+```
+
+Lexi asks which key you mean, then locates the second key in the blue bag at the library. An ordinal identifies a label supplied in the story. Lexi does not assign numbers automatically. Two objects with exactly the same owner and description still share an identifier. Older events that omitted an owner remain unqualified.
 
 Memoria owns the semantic fact index. Lexi still saves the facts, event history, conversation checkpoint and agenda together in the existing postcard format. The migration test loads a small synthetic profile written with commit `aefe48e`, adds events, and reopens it.
 

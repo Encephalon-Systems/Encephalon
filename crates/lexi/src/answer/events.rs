@@ -418,7 +418,7 @@ pub(super) struct Events {
     pending: Option<(Field, Vec<usize>)>,
     // An unresolved action is never included in the saved records.
     pending_actor: Option<(String, String, String)>,
-    pending_owner: Option<(String, String)>,
+    pending_object: Option<(String, Vec<String>)>,
 }
 
 impl Events {
@@ -456,7 +456,7 @@ impl Events {
     pub(super) fn end_focus(&mut self) {
         self.focus = None;
         self.pending_actor = None;
-        self.pending_owner = None;
+        self.pending_object = None;
         self.pending = None;
         self.missing = None;
     }
@@ -540,7 +540,8 @@ impl Events {
             && (correction.is_some() || missing == Some(Color) || e.color().is_none())
         {
             e.modifiers.retain(|m| !COLORS.contains(&m.as_str()));
-            e.modifiers.insert(0, value.into());
+            let pos = usize::from(e.modifiers.first().is_some_and(|m| m.ends_with("'s")));
+            e.modifiers.insert(pos, value.into());
         } else if TIMES.contains(&value)
             && (correction.is_some() || missing == Some(Time) || e.time.is_none())
         {
@@ -639,7 +640,7 @@ impl Events {
         let reply = self
             .pronoun_action(raw, q)
             .or_else(|| self.whereabouts(q))?;
-        if self.pending_owner.is_some() {
+        if self.pending_object.is_some() {
             return Some((reply, "Several objects match.".into()));
         }
         let evidence = format!("In the story, {}.", self.location_evidence(self.focus?));

@@ -103,3 +103,42 @@ fn separate_owners_and_clarify_ambiguous_locations() {
     ask("Where are Sarah's keys?", "purse", "park");
     ask("Where are Nina's keys?", "station", "luke");
 }
+
+#[test]
+fn descriptions_separate_objects_even_with_the_same_owner() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |input: &str, wanted: &str, excluded: &str| {
+        let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, input).to_lowercase();
+        assert!(
+            reply.contains(wanted) && !reply.contains(excluded),
+            "{input} => {reply}"
+        );
+    };
+    ask("Maya put her first key in her red bag.", "red bag", "blue");
+    ask(
+        "Maya put her second key in her blue bag.",
+        "blue bag",
+        "red",
+    );
+    ask("Maya carried her red bag to the school.", "school", "blue");
+    ask("Maya took her blue bag to the library.", "library", "red");
+    ask("Leo took his blue bag to the station.", "station", "maya");
+    ask("Where is Maya's bag?", "which", "leo");
+    ask("By the way, what is 7 times 6?", "42", "library");
+    ask("The blue one.", "library", "station");
+    ask("Where is the bag?", "which", "school");
+    ask("Blue.", "which", "red");
+    ask("Leo's.", "station", "library");
+    ask("Where is Maya's key?", "which", "library");
+    ask("The first one.", "school", "library");
+    ask("Where is Maya's second key?", "library", "school");
+    ask("Maya put it inside her red bag.", "second", "library");
+    ask("Where is Maya's second key?", "school", "library");
+    ask("Maya handed her red bag to Sam.", "sam", "blue");
+    ask("Who has Maya's red bag?", "sam", "leo");
+    ask("Where is Maya's first key?", "red bag", "school");
+}
