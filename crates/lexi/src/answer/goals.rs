@@ -20,8 +20,8 @@ fn need(word: &str) -> Option<&'static str> {
 fn lookup(relation: &str, goal: &str) -> Option<String> {
     properties(relation, goal).into_iter().next()
 }
-fn item_phrase(item: &str) -> String {
-    if matches!(item, "water" | "milk" | "bread" | "soap" | "pajamas") {
+pub(super) fn item_phrase(item: &str) -> String {
+    if matches!(item, "water" | "milk" | "bread" | "soap" | "pajamas" | "scissors" | "chalk" | "medicine") {
         item.into()
     } else if item.starts_with(['a', 'e', 'i', 'o', 'u']) {
         format!("an {item}")

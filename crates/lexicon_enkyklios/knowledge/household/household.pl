@@ -62,3 +62,14 @@ made_of(cutting_board, wood).
 made_of(whisk, steel).
 made_of(colander, plastic).
 made_of(teapot, ceramic).
+
+% Representative constructions.
+made_of(wire, copper).
+made_of(nail, iron).
+made_of(paper_clip, iron).
+made_of(rubber_band, rubber).
+made_of(rain_boot, rubber).
+made_of(bath_mat, cotton).
+made_of(blanket, wool).
+made_of(lens, clear_glass).
+made_of(stopper, cork).

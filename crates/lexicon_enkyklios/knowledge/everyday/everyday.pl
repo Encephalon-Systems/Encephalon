@@ -136,6 +136,14 @@ useful_item(light, flashlight).
 useful_item(wash, soap).
 useful_item(reading, book).
 useful_item(writing, pencil).
+useful_item(drying, towel).
+useful_item(sweeping, broom).
+useful_item(cutting, scissors).
+useful_item(unlocking, key).
+useful_item(painting, paintbrush).
+useful_item(timekeeping, clock).
+useful_item(cooling, refrigerator).
+useful_item(rain_protection, umbrella).
 usual_contents(cookie_jar, cookies).
 usual_contents(juice_carton, juice).
 usual_contents(milk_carton, milk).
@@ -155,3 +163,25 @@ trace_action(juice, drink).
 trace_action(milk, drink).
 trace_action(water, drink).
 trace_action(paint, spill).
+
+% Typical item locations are suggestions, never personal observations.
+item_location(towel, bathroom).
+item_location(soap, bathroom).
+item_location(toothbrush, bathroom).
+item_location(oven, kitchen).
+item_location(stove, kitchen).
+item_location(refrigerator, kitchen).
+item_location(saucepan, kitchen).
+item_location(kettle, kitchen).
+item_location(pillow, bedroom).
+item_location(blanket, bedroom).
+item_location(book, library).
+item_location(dictionary, library).
+item_location(blackboard, classroom).
+item_location(chalk, classroom).
+item_location(desk, office).
+item_location(stamp, post_office).
+item_location(medicine, pharmacy).
+item_location(hammer, workshop).
+item_location(lawn_mower, garage).
+item_location(shovel, garden_shed).

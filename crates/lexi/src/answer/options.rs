@@ -49,7 +49,17 @@ pub(super) fn solve(
     ]
     .iter()
     .find_map(|(prefix, pred)| q.strip_prefix(prefix).map(|value| (*pred, bare(value))));
-    if let Some((pred, value)) = inverse {
+    if let Some(process) = super::practical::selection(&q) {
+        for choice in &choices {
+            let option = normalize(choice);
+            let noun = bare(&option);
+            if let Some(proof) = super::practical::support(noun, process) {
+                matches.push(*choice);
+                reason = proof;
+                topic = Some(noun.to_owned());
+            }
+        }
+    } else if let Some((pred, value)) = inverse {
         for choice in &choices {
             let option = normalize(choice);
             let noun = bare(&option);
@@ -74,7 +84,13 @@ pub(super) fn solve(
             }
         }
     } else {
-        let values = if let Some((answer, evidence)) = ctx.document_choice(v, &q) {
+        let values = if let Some((items, evidence)) = super::practical::tools(&q) {
+            reason = evidence;
+            if let [item] = items.as_slice() {
+                topic = Some(item.clone());
+            }
+            items
+        } else if let Some((answer, evidence)) = ctx.document_choice(v, &q) {
             reason = evidence;
             vec![answer]
         } else if let Some(fact) = knowledge::lookup(ctx, &q) {

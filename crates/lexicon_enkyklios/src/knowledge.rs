@@ -1093,6 +1093,11 @@ mod loading_tests {
         // the assertion above cannot be satisfied by the packs sharing nothing.
         let mut kb = kb;
         for goal in [
+            "item_location(towel, bathroom).",
+            "useful_item(drying, towel).",
+            "made_of(wire, copper).",
+            "material_behavior(copper, electrically_conductive).",
+            "property_process(electrically_conductive, electrical_conduction).",
             "made_of(scarf, wool).",
             "made_of(kettle, steel).",
             "building_room(museum, gallery).",

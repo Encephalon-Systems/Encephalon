@@ -5,7 +5,13 @@ use std::cell::RefCell;
 
 thread_local! {
     static KB: RefCell<lexicon_enkyklios::Result<NounFacts>> =
-        RefCell::new(NounFacts::load(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")), &QUESTIONS.iter().map(|q| q.2).chain(["usual_place","useful_item","possible_trace","trace_action","surface_type"]).collect::<Vec<_>>()));
+        RefCell::new(NounFacts::load(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")),
+            &QUESTIONS.iter().map(|q| q.2).chain([
+                "usual_place", "useful_item", "possible_trace", "trace_action",
+                "surface_type", "property_process", "material_behavior",
+            ]).collect::<Vec<_>>(),
+        ));
 }
 
 pub(super) fn properties(predicate: &str, noun: &str) -> Vec<String> {
@@ -35,6 +41,9 @@ fn cap(word: &str) -> String {
 
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    ("where would you usually find ", "", "item_location", "Typical location"),
+    ("where might you find ", "", "item_location", "Typical location"),
+    ("where would you most likely find ", "", "item_location", "Typical location"),
     ("what is the capital of ", "", "capital_city", "Capital"),
     ("which room might you find in ", "", "building_room", "Room"),
     ("what room might you find in ", "", "building_room", "Room"),
@@ -211,6 +220,9 @@ pub(super) fn lookup(ctx: &Context, s: &str) -> Option<Fact> {
 }
 
 pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
+    if let Some(answer) = super::practical::respond(ctx, s) {
+        return Some(answer);
+    }
     let Fact { noun, predicate, label, values } = lookup(ctx, s)?;
     ctx.set_topic(&noun);
     let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u'])
@@ -235,6 +247,10 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
         label.to_lowercase()
     ));
     Some(match predicate {
+        "item_location" => {
+            let item = super::goals::item_phrase(&noun);
+            format!("You might find {item} in {value_article} {list}.")
+        }
         "material_property" => format!("{} can be {list}.", cap(&noun)),
         "studies" => format!("{} is the study of {list}.", cap(&noun)),
         "primary_function" => format!("One function of the {noun} is {list}."),

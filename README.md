@@ -300,6 +300,21 @@ Why?
 
 Lexi should answer 45 and show the calculation. The fraction reader combines shares of the same measure, checks the requested unit and requires a whole-number result.
 
+### Everyday tasks and material properties
+
+Try these questions in order.
+
+```text
+What can I use to dry my hands?
+Where might you find it?
+Why can it absorb water?
+Which object can conduct electricity? (A) a towel (B) a wire (C) a rubber band
+Why?
+Can it conduct heat?
+```
+
+Lexi uses the Enkyklios noun packs to connect an object to a typical material, a property of that material and a physical process. A towel may be cotton, for example, and water spreads through the gaps between cotton fibers. The suggested location is a common place to look. It gives no evidence about where you left a particular towel. Electrical and thermal conductivity have separate entries.
+
 ### Multiple-choice questions and follow-ups
 
 Use consecutive uppercase labels in parentheses, starting with `(A)`. Lexi checks the options against supported Prolog relations, Logos categories, passage evidence or a calculation. It returns the text of a single matching option. Try these as separate turns.
