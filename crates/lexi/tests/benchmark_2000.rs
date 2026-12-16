@@ -32,6 +32,16 @@ fn matches_answer(reply: &str, expected: &str) -> bool {
 #[test]
 #[ignore = "explicit scored benchmark"]
 fn benchmark() {
+    evaluate(include_str!("../../../evaluation/cases.tsv"), 2000);
+}
+
+#[test]
+#[ignore = "explicit transfer evaluation"]
+fn transfer() {
+    evaluate(include_str!("../../../evaluation/transfer.tsv"), 16);
+}
+
+fn evaluate(cases: &str, count: usize) {
     let mut lex = Lexicon::new();
     lex.load_all();
     init_patterns(&mut lex);
@@ -39,10 +49,7 @@ fn benchmark() {
     let mut seen = HashSet::new();
     let mut scores = BTreeMap::new();
     let mut families = BTreeMap::new();
-    for (index, row) in include_str!("../../../evaluation/cases.tsv")
-        .lines()
-        .enumerate()
-    {
+    for (index, row) in cases.lines().enumerate() {
         let fields: Vec<_> = row.split('\t').collect();
         let [split, group, family, target, turns @ ..] = fields.as_slice() else {
             panic!("{row}")
@@ -75,7 +82,7 @@ fn benchmark() {
             println!("miss {} {} {} {:?}", index + 1, split, family, reply);
         }
     }
-    assert_eq!(seen.len(), 2000);
+    assert_eq!(seen.len(), count);
     for ((split, group, family), (ok, total)) in families {
         println!("family {split} {group} {family} {ok} {total}");
     }

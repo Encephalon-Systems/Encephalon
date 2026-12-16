@@ -18,6 +18,7 @@ fn logic_readers() {
         ("quantifiers_follow_the_square_of_opposition", quantifiers_follow_the_square_of_opposition),
         ("a_negated_fact_answers_no", a_negated_fact_answers_no),
         ("word_problems_keep_a_ledger", word_problems_keep_a_ledger),
+        ("owners_with_verb_readings", owners_with_verb_readings),
         ("an_unstated_count_is_not_zero", an_unstated_count_is_not_zero),
     ];
     let failed: Vec<&str> = cases
@@ -108,4 +109,21 @@ fn an_unstated_count_is_not_zero(lex: &Lexicon) {
     assert_eq!(a[1], "5.");
     let a = ask(lex, "Ben had 20 marbles. He lost 6 marbles.", &["How many marbles does Sam have?"]);
     assert!(!a[0].chars().next().is_some_and(|c| c.is_ascii_digit()), "{}", a[0]);
+}
+
+fn owners_with_verb_readings(lex: &Lexicon) {
+    let answers = ask(
+        lex,
+        "Mark had 20 shells. Rose had 3 shells. Mark gave 6 shells to Rose.",
+        &[
+            "How many shells does Mark have?",
+            "Why?",
+            "How many shells does Rose have?",
+            "How many shells does Chase have?",
+        ],
+    );
+    assert_eq!(answers[0], "14.");
+    assert!(answers[1].contains("20 - 6 = 14"));
+    assert_eq!(answers[2], "9.");
+    assert!(!answers[3].chars().next().is_some_and(|c| c.is_ascii_digit()));
 }

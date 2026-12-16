@@ -127,12 +127,12 @@ impl Quantities {
             .ledger
             .keys()
             .filter(|(o, u)| o == owner && u.rsplit(' ').next() == Some(unit) && u.contains(' '))
-            .filter_map(|k| self.value(k, 0))
-            .collect();
+            .map(|k| self.value(k, 0))
+            .collect::<Option<_>>()?;
         if parts.is_empty() {
             return None;
         }
-        let n = parts.iter().map(|(n, _)| n).sum();
+        let n = parts.iter().try_fold(0i64, |sum, (n, _)| sum.checked_add(*n))?;
         let work = parts.iter().map(|(_, w)| w.clone()).collect::<Vec<_>>().join(" + ");
         Some((n, work))
     }
@@ -285,22 +285,25 @@ impl Quantities {
     /// The value of a count, with its working, or None if it rests on
     /// something unknown.
     fn value(&self, key: &(String, String), depth: usize) -> Option<(i64, String)> {
+        // A product can refer back to itself, just like a relative count.
+        if depth > 8 {
+            return None;
+        }
         let c = self.ledger.get(key)?;
         let (mut n, mut work) = match &c.base {
             Base::Num(n) => (*n, n.to_string()),
-            Base::Relative { other, by } if depth < 8 => {
+            Base::Relative { other, by } => {
                 let (o, _) = self.value(&(other.clone(), key.1.clone()), depth + 1)?;
-                (o + by, format!("{o} {} {}", if *by < 0 { "-" } else { "+" }, by.abs()))
+                (o.checked_add(*by)?, format!("{o} {} {}", if *by < 0 { "-" } else { "+" }, by.unsigned_abs()))
             }
             Base::Product { of, each } => {
                 let (o, _) = self.value(&(String::new(), of.clone()), depth + 1)?;
-                (o * each, format!("{o} × {each}"))
+                (o.checked_mul(*each)?, format!("{o} × {each}"))
             }
-            Base::Relative { .. } => return None,
         };
         for d in &c.changes {
-            n += d;
-            work.push_str(&format!(" {} {}", if *d < 0 { "-" } else { "+" }, d.abs()));
+            n = n.checked_add(*d)?;
+            work.push_str(&format!(" {} {}", if *d < 0 { "-" } else { "+" }, d.unsigned_abs()));
         }
         Some((n, work))
     }
@@ -314,16 +317,23 @@ impl Quantities {
         let (n, work) = if ws.contains(&"empty".to_string()) || ws.contains(&"free".to_string()) {
             // Capacity minus whatever occupies it, one each.
             let (cap, w) = self.ledger.iter().filter(|((_, u), _)| *u == unit).find_map(|(k, _)| self.value(k, 0))?;
-            let occ: i64 = self.occupants.iter().map(|(_, n)| n).sum();
+            let occ = self.occupants.iter().try_fold(0i64, |sum, (_, n)| sum.checked_add(*n))?;
             if self.occupants.is_empty() {
                 return None;
             }
-            (cap - occ, format!("{w} - {occ}"))
+            (cap.checked_sub(occ)?, format!("{w} - {occ}"))
         } else if let Some(d) = ws.iter().position(|w| matches!(w.as_str(), "does" | "do" | "did")) {
             // "how many marbles does Max have"
-            let end = (d + 1..ws.len()).find(|&i| Logic::verb_at(v, &ws[i]).is_some())?;
-            let owner = ws[d + 1..end].iter().filter(|w| !matches!(w.as_str(), "the" | "a")).cloned().collect::<Vec<_>>().join(" ");
-            self.total(&owner, &unit)?
+            // Require a subject before looking for a verb. Names such as
+            // Mark and Rose can themselves be verbs. Use the holding verb
+            // as the boundary so an unknown owner cannot match a shorter name.
+            let start = d + 1 + usize::from(matches!(
+                ws.get(d + 1).map(String::as_str), Some("the" | "a" | "an")
+            ));
+            let end = (start + 1..ws.len()).find(|&i| {
+                Logic::verb_at(v, &ws[i]).is_some_and(|verb| STATE.contains(&verb.as_str()))
+            })?;
+            self.total(&ws[start..end].join(" "), &unit)?
         } else {
             // "how many slices are left", "how many crayons are there in all":
             // the pool.
@@ -331,5 +341,26 @@ impl Quantities {
         };
         let evidence = format!("{} So {work} = {n}.", self.sentences.join(" "));
         Some((format!("{n}."), evidence))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unresolved_counts_do_not_become_partial_or_wrapped_answers() {
+        let mut q = Quantities::default();
+        q.set("", "box", Base::Product { of: "box".into(), each: 2 });
+        assert!(q.total("", "box").is_none());
+
+        q.set("", "box", Base::Num(i64::MAX));
+        q.set("", "red ball", Base::Product { of: "box".into(), each: 2 });
+        q.set("", "blue ball", Base::Num(3));
+        assert!(q.total("", "red ball").is_none());
+        assert!(q.total("", "ball").is_none());
+
+        q.change("", "box", 1);
+        assert!(q.total("", "box").is_none());
     }
 }

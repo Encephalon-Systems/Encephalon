@@ -27,3 +27,16 @@ Most reserved misses involved infinitive grammar. The suite measures narrow patt
 The same cases now score 1,593/1,600 on development and 395/400 on the original reserved split, totaling 1,988/2,000. Grammar improved from 432/500 to 495/500. The original misses informed these changes, so the new scores measure regression coverage on familiar material. The remaining misses comprise five grammar cases, five subtraction stories and two rule questions.
 
 Run the additional grammar checks with `cargo test --locked -p lexicon_grammaticae --test infinitives`. They cover alternative verb readings, modal questions, corrections and cases where a preposition could be mistaken for an infinitive marker.
+
+## Name and modal retest after 367e810
+
+The original suite now scores 2,000/2,000, up from 1,988. The twelve previous misses covered five grammar judgments, two rule applications and five subtraction stories.
+
+The command above also runs [16 additional hand-written cases](transfer.tsv) in a separate test. They exercise names with verb or modal readings, multiple owners, changing quantities, pronouns, conditional reasoning and missing premises. To run just these cases use `cargo test --locked -p lexi --test benchmark_2000 transfer -- --ignored --nocapture`.
+
+| Additional cases | Baseline 367e810 | Retest |
+| --- | ---: | ---: |
+| Arithmetic | 2/8 | 8/8 |
+| Reasoning | 5/8 | 8/8 |
+
+The cases were written and scored before the fixes. Their misses informed development, so both suites now serve as regression checks. The scores describe these prompts and the final-answer checks above. They do not measure general conversation ability.

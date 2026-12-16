@@ -931,9 +931,14 @@ impl Lexicon {
             // Brenda" the second name stayed NounSg — it is capitalised, but it
             // is also an ordinary bulk-vocabulary word, and only the unknown
             // name got promoted. Coordinated-name predicates then never matched.
+            // A modal homograph ("Will and Alice") can join a name
+            // when the lexicon also records a proper-noun reading.
+            let coordinated = |i: usize, t: &WordType| {
+                caps[i] >= 1 && (content(t) || (*t == WordType::Auxiliary
+                    && self.has_type(&words[i], &WordType::ProperNoun)))
+            };
             for i in 2..words.len() {
-                if caps[i] >= 1
-                    && content(&tags[i])
+                if coordinated(i, &tags[i])
                     && matches!(tags[i - 1], WordType::Conjunction)
                     && tags[i - 2] == WordType::ProperNoun
                 {
@@ -941,8 +946,7 @@ impl Lexicon {
                 }
             }
             for i in (0..words.len().saturating_sub(2)).rev() {
-                if caps[i] >= 1
-                    && content(&tags[i])
+                if coordinated(i, &tags[i])
                     && matches!(tags[i + 1], WordType::Conjunction)
                     && tags[i + 2] == WordType::ProperNoun
                 {
@@ -3102,27 +3106,27 @@ impl Lexicon {
             }
         });
 
-        // A determiner can make "will" look like the verb in "will the
-        // estate to ...". A following bare predicate signals inversion.
-        if words.first().is_some_and(|w| w == "will")
-            && tags.get(1) == Some(&WordType::Determiner)
-            && matches!(tags.get(2), Some(WordType::NounSg | WordType::NounPl))
-            && matches!(tags.get(3), Some(WordType::VerbBase | WordType::VerbPl))
-        {
-            tags[0] = WordType::Auxiliary;
-        }
-        // Inverted modal questions still take the base form when the
-        // spelling is also a past tense ("Can the children read?").
-        if tags.first() == Some(&WordType::Auxiliary)
-            && matches!(words[0].as_str(), "can" | "could" | "will" | "would" | "should" | "must")
+        // Inversion supplies evidence for the base verb in "Can Rose
+        // jump?" and "Can a bird fly?" even when a noun reading won.
+        if matches!(words.first().map(String::as_str),
+            Some("can" | "could" | "will" | "would" | "should" | "must" | "may" | "might" | "shall"))
+            && tags[0] != WordType::ProperNoun
         {
             let subject = 1 + usize::from(tags.get(1) == Some(&WordType::Determiner));
             let verb = subject + 1;
-            if matches!(tags.get(subject), Some(WordType::ProperNoun | WordType::NounSg
+            let bare = match tags.get(verb) {
+                Some(WordType::VerbBase | WordType::VerbPl) => true,
+                Some(WordType::VerbPast) => verbs::base_equals_past(&words[verb]),
+                Some(WordType::NounSg) if verb + 1 == words.len() =>
+                    self.has_type(&words[verb], &WordType::VerbBase)
+                        || self.has_type(&words[verb], &WordType::VerbPl),
+                _ => false,
+            };
+            if bare && matches!(tags.get(subject), Some(WordType::ProperNoun | WordType::NounSg
                 | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3))
-                && tags.get(verb) == Some(&WordType::VerbPast)
-                && verbs::base_equals_past(&words[verb])
+                && (tags[0] == WordType::Auxiliary || subject == 2)
             {
+                tags[0] = WordType::Auxiliary;
                 tags[verb] = WordType::VerbBase;
             }
         }
@@ -4072,6 +4076,12 @@ impl Lexicon {
             use WordType::*;
             let tags = self.resolve_sentence(words);
             let frame = match tags.as_slice() {
+                [Auxiliary, Determiner, NounSg | NounPl, VerbBase | VerbPl] =>
+                    Some("q_modal_determined_subject"),
+                [Auxiliary, ProperNoun, VerbBase | VerbPl] => Some("q_modal_named_subject"),
+                [Auxiliary, NounSg, VerbBase | VerbPl]
+                    if CAPS_HINT.with(|h| matches!(h.borrow().as_slice(), [_, 1 | 2, _])) =>
+                    Some("q_modal_named_subject"),
                 [Auxiliary, NounPl, VerbBase | VerbPl] => Some("q_modal_plural_subject"),
                 [Auxiliary, PronounSubj | PronounSg3, VerbBase | VerbPl, NounPl] =>
                     Some("q_modal_plural_object"),

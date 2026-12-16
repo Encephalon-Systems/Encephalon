@@ -629,6 +629,15 @@ fn is_interrogative(lower: &str, raw: &str) -> bool {
     if lower.starts_with("what a ") || lower.starts_with("what an ") || raw.trim_end().ends_with('!') {
         return false;
     }
+    // A modal followed immediately by a finite predicate is a name
+    // here ("Will is a pilot", "May has a dog"). Explicit question
+    // punctuation still takes priority above.
+    let mut words = lower.split_whitespace();
+    if matches!(words.next(), Some("will" | "may"))
+        && matches!(words.next(), Some("is" | "was" | "has" | "had" | "does" | "did"))
+    {
+        return false;
+    }
     const OPENERS: &[&str] = &[
         "who", "what", "when", "where", "why", "how", "which", "whose", "whom",
         "is", "are", "was", "were", "am", "do", "does", "did", "can", "could",

@@ -1,16 +1,16 @@
-split	category	cases	14c19d0	dialogos	grammar_retest
-dev	ambiguity	50	50	50	50
-dev	arithmetic	50	50	50	50
-dev	conversation	250	100	250	250
-dev	grammar	400	381	381	395
-dev	memory	200	200	200	200
-dev	reading	250	150	250	250
-dev	reasoning	250	148	248	248
-dev	temporal	150	150	150	150
-eval	ambiguity	50	50	50	50
-eval	arithmetic	50	45	45	45
-eval	conversation	50	0	50	50
-eval	grammar	100	51	51	100
-eval	reading	50	0	50	50
-eval	reasoning	50	0	50	50
-eval	temporal	50	50	50	50
+split	category	cases	14c19d0	dialogos	grammar_retest	owner_and_modal_retest
+dev	ambiguity	50	50	50	50	50
+dev	arithmetic	50	50	50	50	50
+dev	conversation	250	100	250	250	250
+dev	grammar	400	381	381	395	400
+dev	memory	200	200	200	200	200
+dev	reading	250	150	250	250	250
+dev	reasoning	250	148	248	248	250
+dev	temporal	150	150	150	150	150
+eval	ambiguity	50	50	50	50	50
+eval	arithmetic	50	45	45	45	50
+eval	conversation	50	0	50	50	50
+eval	grammar	100	51	51	100	100
+eval	reading	50	0	50	50	50
+eval	reasoning	50	0	50	50	50
+eval	temporal	50	50	50	50	50

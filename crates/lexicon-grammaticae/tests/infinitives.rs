@@ -6,6 +6,22 @@ fn infinitive_complements_and_prepositions() {
     lex.load_all();
     init_patterns(&mut lex);
     let validator = Validator::new(&lex);
+    for sentence in [
+        "Can Oscar climb?",
+        "Can Rose jump?",
+        "Can Dawn swim?",
+        "Will and Helen are friends.",
+        "Helen and Will are friends.",
+        "Can Finn read?",
+        "Can a bird fly?",
+    ] {
+        let result = validator.validate(sentence);
+        assert!(
+            matches!(result.result, ValidationResult::Valid),
+            "{sentence} {:?}",
+            result.tags
+        );
+    }
     for (sentence, first) in [
         ("Will is happy.", WordType::ProperNoun),
         ("Will can dance.", WordType::ProperNoun),

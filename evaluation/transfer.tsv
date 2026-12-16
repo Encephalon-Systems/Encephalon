@@ -1,0 +1,16 @@
+fresh	arithmetic	owners	11	Mark had 17 stamps. June had 8 stamps. Mark lost 6 stamps. How many stamps does Mark have?
+fresh	arithmetic	owners	8	Mark had 17 stamps. June had 8 stamps. Mark lost 6 stamps. How many stamps does June have?
+fresh	arithmetic	gain	19	Pat had 12 shells. Pat found 7 shells. How many shells does Pat have?
+fresh	arithmetic	changes	14	Drew had 18 coins. Drew lost 9 coins. Drew found 5 coins. How many coins does Drew have?
+fresh	arithmetic	zero	0	Chase had 6 pencils. Chase lost 6 pencils. How many pencils does Chase have?
+fresh	arithmetic	relative	15	Hope had 12 cards. Joy had 3 more cards than Hope. How many cards does Joy have?
+fresh	arithmetic	pronoun	13	May had 17 apples. She ate 4 apples. How many apples does May have?
+fresh	arithmetic	units	7	Bill had 7 books and 13 pens. Bill lost 2 pens. How many books does Bill have?
+fresh	reasoning	positive	^yes	Every pilot wears a hat.	May is a pilot.	Does May wear a hat?
+fresh	reasoning	negative	^no	No singers wear hats.	Will is a singer.	Does Will wear a hat?
+fresh	reasoning	positive	^yes	All artists wear coats.	Rose is an artist.	Does Rose wear a coat?
+fresh	reasoning	negative	^no	No teachers wear boots.	Mark is a teacher.	Does Mark wear boots?
+fresh	reasoning	positive	^yes	All bakers wear hats.	Will is a baker	Does Will wear a hat?
+fresh	reasoning	conditional	^yes	If May is early, then Beth is ready.	May is early.	Is Beth ready?
+fresh	reasoning	incomplete	?unknown	If Mark is tired and June is hungry, then Pat is sad.	Mark is tired.	Is Pat sad?
+fresh	reasoning	converse	?unknown	If Joy is ready, then Mark is calm.	Mark is calm.	Is Joy ready?
