@@ -45,6 +45,10 @@ rand.workspace = true
 messagio.workspace = true
 rodio.workspace = true
 rustyline.workspace = true
+# The full-screen front end (src/ui/tui.rs). Pure Rust terminal crates, no ML:
+# `cargo tree -p lexi` must still show zero Burn.
+ratatui = "0.30"
+unicode-width = "0.2"
 # The RON tokenizer is pure data + string work: no ML stack enters this crate.
 ron.workspace = true
 serde.workspace = true
@@ -55,6 +59,11 @@ serde.workspace = true
 [dependencies.burn]
 workspace = true
 optional = true
+
+# The TUI points stdout/stderr at /dev/null while it is up, so stray prints
+# from the engine cannot tear the screen (src/ui/tui.rs, `fds`).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # NOT optional, and not an ML dependency: postcard is a small serde format,
 # and what has to stay out of a default `lexi` build is BURN. Memories are
