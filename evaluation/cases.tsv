@@ -1,0 +1,2000 @@
+dev	grammar	modal	valid	Anna can walk.
+dev	grammar	modal_past	error	Anna can was happy.
+dev	grammar	agreement	valid	Anna is happy.
+dev	grammar	bad_agreement	error	Anna are happy.
+dev	grammar	negative	valid	Anna does not walk.
+dev	grammar	plural	valid	Anna and Henry are friends.
+dev	grammar	bad_aux	error	Anna does not is tired.
+dev	grammar	question	valid	Can Anna walk?
+eval	grammar	infinitive	valid	Anna wants to walk.
+eval	grammar	bad_infinitive	error	Anna wants to was happy.
+dev	reading	placement	drawer	Anna put a book in the drawer.	Where is it?
+dev	reading	passive	Henry	The book was given to Henry by Anna.	Who has the book?
+dev	reading	indirect	drawer	Anna placed a book in the drawer.	Can you tell me where the book is?
+dev	reading	handoff	Zoe	Anna gave Henry a book.	Henry gave it to Zoe.	Who has it?
+dev	reading	earlier	drawer	Anna put a book in the drawer.	Anna placed it in the garage.	Where was it before that?
+eval	reading	passive_place	drawer	The book was placed in the drawer by Anna.	Where is the book now?
+dev	reasoning	universal	^yes	All teachers wear hats.	Anna is a teacher.	Does Anna wear a hat?
+dev	reasoning	negative_rule	^no	No teachers wear hats.	Anna is a teacher.	Does Anna wear a hat?
+dev	reasoning	conditional	^yes	If Anna is ready, then Henry is happy.	Anna is ready.	Is Henry happy?
+dev	reasoning	converse	?unknown	If Anna is ready, then Henry is happy.	Henry is happy.	Is Anna ready?
+dev	reasoning	chain	^yes	If Anna is ready, then Henry is happy.	If Henry is happy, then Zoe is calm.	Anna is ready.	Is Zoe calm?
+eval	reasoning	conflict	conflict	If Anna is awake, then Henry is tired.	Anna is awake.	Henry is not tired.	Is Henry tired?
+dev	conversation	hello	Anna	Hello! My name is Anna.	What's my name?
+dev	conversation	aside	drawer	Anna placed a book in the drawer.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	drawer	Anna put a book in the drawer.	Henry put a toy in the garage.	Back to the book.	Where is it?
+dev	conversation	polite	Henry	Anna gave Henry a book.	Could you tell me who has it?
+dev	conversation	explanation	Anna	Anna placed a book in the drawer.	Where is it?	How do you know?
+eval	conversation	interrupt	drawer	Anna placed a book in the drawer.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Henry	I'm Anna.	Actually, my name is Henry.	What is my name?
+dev	memory	story	drawer	Anna put a book in the drawer.	Imagine Anna put a book in the garage.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Anna.	Clear this conversation.	What's my name?
+dev	memory	replace	garage	Anna placed a book in the drawer.	Anna moved it to the garage.	Where is the book?
+dev	temporal	schedule	in 3 days	My lesson is in 3 days.	How long until my lesson?
+dev	temporal	earlier	in 2 days	My trip is in 3 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 10 days	My exam is in 3 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Anna tomorrow.	Cancel my reminder to call Anna.	What do I have tomorrow?
+dev	arithmetic	product	12	I have 3 bags with 4 marbles in each bag. How many marbles do I have?
+eval	arithmetic	difference	1	Anna had 3 marbles. Anna lost 2 marbles. How many marbles does Anna have?
+dev	ambiguity	referent	Anna&Henry&?	Anna gave Henry a book.	They placed it in the box.
+eval	ambiguity	clarified	drawer	Anna gave Henry a book.	They placed it in the drawer.	Henry.	Where is it?
+dev	grammar	modal	valid	Ben can sing.
+dev	grammar	modal_past	error	Ben can was happy.
+dev	grammar	agreement	valid	Ben is happy.
+dev	grammar	bad_agreement	error	Ben are happy.
+dev	grammar	negative	valid	Ben does not sing.
+dev	grammar	plural	valid	Ben and Iris are friends.
+dev	grammar	bad_aux	error	Ben does not is tired.
+dev	grammar	question	valid	Can Ben sing?
+eval	grammar	infinitive	valid	Ben wants to sing.
+eval	grammar	bad_infinitive	error	Ben wants to was happy.
+dev	reading	placement	box	Ben put a pen in the box.	Where is it?
+dev	reading	passive	Iris	The pen was given to Iris by Ben.	Who has the pen?
+dev	reading	indirect	box	Ben placed a pen in the box.	Can you tell me where the pen is?
+dev	reading	handoff	Amy	Ben gave Iris a pen.	Iris gave it to Amy.	Who has it?
+dev	reading	earlier	box	Ben put a pen in the box.	Ben placed it in the kitchen.	Where was it before that?
+eval	reading	passive_place	box	The pen was placed in the box by Ben.	Where is the pen now?
+dev	reasoning	universal	^yes	All nurses wear hats.	Ben is a nurse.	Does Ben wear a hat?
+dev	reasoning	negative_rule	^no	No nurses wear hats.	Ben is a nurse.	Does Ben wear a hat?
+dev	reasoning	conditional	^yes	If Ben is ready, then Iris is happy.	Ben is ready.	Is Iris happy?
+dev	reasoning	converse	?unknown	If Ben is ready, then Iris is happy.	Iris is happy.	Is Ben ready?
+dev	reasoning	chain	^yes	If Ben is ready, then Iris is happy.	If Iris is happy, then Amy is calm.	Ben is ready.	Is Amy calm?
+eval	reasoning	conflict	conflict	If Ben is awake, then Iris is tired.	Ben is awake.	Iris is not tired.	Is Iris tired?
+dev	conversation	hello	Ben	Hello! My name is Ben.	What's my name?
+dev	conversation	aside	box	Ben placed a pen in the box.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	box	Ben put a pen in the box.	Iris put a toy in the kitchen.	Back to the pen.	Where is it?
+dev	conversation	polite	Iris	Ben gave Iris a pen.	Could you tell me who has it?
+dev	conversation	explanation	Ben	Ben placed a pen in the box.	Where is it?	How do you know?
+eval	conversation	interrupt	box	Ben placed a pen in the box.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Iris	I'm Ben.	Actually, my name is Iris.	What is my name?
+dev	memory	story	box	Ben put a pen in the box.	Imagine Ben put a pen in the kitchen.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Ben.	Clear this conversation.	What's my name?
+dev	memory	replace	kitchen	Ben placed a pen in the box.	Ben moved it to the kitchen.	Where is the pen?
+dev	temporal	schedule	in 4 days	My lesson is in 4 days.	How long until my lesson?
+dev	temporal	earlier	in 3 days	My trip is in 4 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 11 days	My exam is in 4 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Ben tomorrow.	Cancel my reminder to call Ben.	What do I have tomorrow?
+dev	arithmetic	product	16	I have 4 bags with 4 apples in each bag. How many apples do I have?
+eval	arithmetic	difference	2	Ben had 4 marbles. Ben lost 2 marbles. How many marbles does Ben have?
+dev	ambiguity	referent	Ben&Iris&?	Ben gave Iris a pen.	They placed it in the box.
+eval	ambiguity	clarified	box	Ben gave Iris a pen.	They placed it in the box.	Iris.	Where is it?
+dev	grammar	modal	valid	Cara can dance.
+dev	grammar	modal_past	error	Cara can was happy.
+dev	grammar	agreement	valid	Cara is happy.
+dev	grammar	bad_agreement	error	Cara are happy.
+dev	grammar	negative	valid	Cara does not dance.
+dev	grammar	plural	valid	Cara and James are friends.
+dev	grammar	bad_aux	error	Cara does not is tired.
+dev	grammar	question	valid	Can Cara dance?
+eval	grammar	infinitive	valid	Cara wants to dance.
+eval	grammar	bad_infinitive	error	Cara wants to was happy.
+dev	reading	placement	closet	Cara put a scarf in the closet.	Where is it?
+dev	reading	passive	James	The scarf was given to James by Cara.	Who has the scarf?
+dev	reading	indirect	closet	Cara placed a scarf in the closet.	Can you tell me where the scarf is?
+dev	reading	handoff	Bob	Cara gave James a scarf.	James gave it to Bob.	Who has it?
+dev	reading	earlier	closet	Cara put a scarf in the closet.	Cara placed it in the garden.	Where was it before that?
+eval	reading	passive_place	closet	The scarf was placed in the closet by Cara.	Where is the scarf now?
+dev	reasoning	universal	^yes	All pilots wear hats.	Cara is a pilot.	Does Cara wear a hat?
+dev	reasoning	negative_rule	^no	No pilots wear hats.	Cara is a pilot.	Does Cara wear a hat?
+dev	reasoning	conditional	^yes	If Cara is ready, then James is happy.	Cara is ready.	Is James happy?
+dev	reasoning	converse	?unknown	If Cara is ready, then James is happy.	James is happy.	Is Cara ready?
+dev	reasoning	chain	^yes	If Cara is ready, then James is happy.	If James is happy, then Bob is calm.	Cara is ready.	Is Bob calm?
+eval	reasoning	conflict	conflict	If Cara is awake, then James is tired.	Cara is awake.	James is not tired.	Is James tired?
+dev	conversation	hello	Cara	Hello! My name is Cara.	What's my name?
+dev	conversation	aside	closet	Cara placed a scarf in the closet.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	closet	Cara put a scarf in the closet.	James put a toy in the garden.	Back to the scarf.	Where is it?
+dev	conversation	polite	James	Cara gave James a scarf.	Could you tell me who has it?
+dev	conversation	explanation	Cara	Cara placed a scarf in the closet.	Where is it?	How do you know?
+eval	conversation	interrupt	closet	Cara placed a scarf in the closet.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	James	I'm Cara.	Actually, my name is James.	What is my name?
+dev	memory	story	closet	Cara put a scarf in the closet.	Imagine Cara put a scarf in the garden.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Cara.	Clear this conversation.	What's my name?
+dev	memory	replace	garden	Cara placed a scarf in the closet.	Cara moved it to the garden.	Where is the scarf?
+dev	temporal	schedule	in 5 days	My lesson is in 5 days.	How long until my lesson?
+dev	temporal	earlier	in 4 days	My trip is in 5 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 12 days	My exam is in 5 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Cara tomorrow.	Cancel my reminder to call Cara.	What do I have tomorrow?
+dev	arithmetic	product	20	I have 5 bags with 4 pencils in each bag. How many pencils do I have?
+eval	arithmetic	difference	3	Cara had 5 marbles. Cara lost 2 marbles. How many marbles does Cara have?
+dev	ambiguity	referent	Cara&James&?	Cara gave James a scarf.	They placed it in the box.
+eval	ambiguity	clarified	closet	Cara gave James a scarf.	They placed it in the closet.	James.	Where is it?
+dev	grammar	modal	valid	David can swim.
+dev	grammar	modal_past	error	David can was happy.
+dev	grammar	agreement	valid	David is happy.
+dev	grammar	bad_agreement	error	David are happy.
+dev	grammar	negative	valid	David does not swim.
+dev	grammar	plural	valid	David and Kate are friends.
+dev	grammar	bad_aux	error	David does not is tired.
+dev	grammar	question	valid	Can David swim?
+eval	grammar	infinitive	valid	David wants to swim.
+eval	grammar	bad_infinitive	error	David wants to was happy.
+dev	reading	placement	garage	David put a coin in the garage.	Where is it?
+dev	reading	passive	Kate	The coin was given to Kate by David.	Who has the coin?
+dev	reading	indirect	garage	David placed a coin in the garage.	Can you tell me where the coin is?
+dev	reading	handoff	Chloe	David gave Kate a coin.	Kate gave it to Chloe.	Who has it?
+dev	reading	earlier	garage	David put a coin in the garage.	David placed it in the basket.	Where was it before that?
+eval	reading	passive_place	garage	The coin was placed in the garage by David.	Where is the coin now?
+dev	reasoning	universal	^yes	All drivers wear hats.	David is a driver.	Does David wear a hat?
+dev	reasoning	negative_rule	^no	No drivers wear hats.	David is a driver.	Does David wear a hat?
+dev	reasoning	conditional	^yes	If David is ready, then Kate is happy.	David is ready.	Is Kate happy?
+dev	reasoning	converse	?unknown	If David is ready, then Kate is happy.	Kate is happy.	Is David ready?
+dev	reasoning	chain	^yes	If David is ready, then Kate is happy.	If Kate is happy, then Chloe is calm.	David is ready.	Is Chloe calm?
+eval	reasoning	conflict	conflict	If David is awake, then Kate is tired.	David is awake.	Kate is not tired.	Is Kate tired?
+dev	conversation	hello	David	Hello! My name is David.	What's my name?
+dev	conversation	aside	garage	David placed a coin in the garage.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garage	David put a coin in the garage.	Kate put a toy in the basket.	Back to the coin.	Where is it?
+dev	conversation	polite	Kate	David gave Kate a coin.	Could you tell me who has it?
+dev	conversation	explanation	David	David placed a coin in the garage.	Where is it?	How do you know?
+eval	conversation	interrupt	garage	David placed a coin in the garage.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Kate	I'm David.	Actually, my name is Kate.	What is my name?
+dev	memory	story	garage	David put a coin in the garage.	Imagine David put a coin in the basket.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm David.	Clear this conversation.	What's my name?
+dev	memory	replace	basket	David placed a coin in the garage.	David moved it to the basket.	Where is the coin?
+dev	temporal	schedule	in 6 days	My lesson is in 6 days.	How long until my lesson?
+dev	temporal	earlier	in 5 days	My trip is in 6 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 13 days	My exam is in 6 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call David tomorrow.	Cancel my reminder to call David.	What do I have tomorrow?
+dev	arithmetic	product	24	I have 6 bags with 4 shells in each bag. How many shells do I have?
+eval	arithmetic	difference	4	David had 6 marbles. David lost 2 marbles. How many marbles does David have?
+dev	ambiguity	referent	David&Kate&?	David gave Kate a coin.	They placed it in the box.
+eval	ambiguity	clarified	garage	David gave Kate a coin.	They placed it in the garage.	Kate.	Where is it?
+dev	grammar	modal	valid	Ella can climb.
+dev	grammar	modal_past	error	Ella can was happy.
+dev	grammar	agreement	valid	Ella is happy.
+dev	grammar	bad_agreement	error	Ella are happy.
+dev	grammar	negative	valid	Ella does not climb.
+dev	grammar	plural	valid	Ella and Leo are friends.
+dev	grammar	bad_aux	error	Ella does not is tired.
+dev	grammar	question	valid	Can Ella climb?
+eval	grammar	infinitive	valid	Ella wants to climb.
+eval	grammar	bad_infinitive	error	Ella wants to was happy.
+dev	reading	placement	kitchen	Ella put a hat in the kitchen.	Where is it?
+dev	reading	passive	Leo	The hat was given to Leo by Ella.	Who has the hat?
+dev	reading	indirect	kitchen	Ella placed a hat in the kitchen.	Can you tell me where the hat is?
+dev	reading	handoff	Dan	Ella gave Leo a hat.	Leo gave it to Dan.	Who has it?
+dev	reading	earlier	kitchen	Ella put a hat in the kitchen.	Ella placed it in the bedroom.	Where was it before that?
+eval	reading	passive_place	kitchen	The hat was placed in the kitchen by Ella.	Where is the hat now?
+dev	reasoning	universal	^yes	All farmers wear hats.	Ella is a farmer.	Does Ella wear a hat?
+dev	reasoning	negative_rule	^no	No farmers wear hats.	Ella is a farmer.	Does Ella wear a hat?
+dev	reasoning	conditional	^yes	If Ella is ready, then Leo is happy.	Ella is ready.	Is Leo happy?
+dev	reasoning	converse	?unknown	If Ella is ready, then Leo is happy.	Leo is happy.	Is Ella ready?
+dev	reasoning	chain	^yes	If Ella is ready, then Leo is happy.	If Leo is happy, then Dan is calm.	Ella is ready.	Is Dan calm?
+eval	reasoning	conflict	conflict	If Ella is awake, then Leo is tired.	Ella is awake.	Leo is not tired.	Is Leo tired?
+dev	conversation	hello	Ella	Hello! My name is Ella.	What's my name?
+dev	conversation	aside	kitchen	Ella placed a hat in the kitchen.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	kitchen	Ella put a hat in the kitchen.	Leo put a toy in the bedroom.	Back to the hat.	Where is it?
+dev	conversation	polite	Leo	Ella gave Leo a hat.	Could you tell me who has it?
+dev	conversation	explanation	Ella	Ella placed a hat in the kitchen.	Where is it?	How do you know?
+eval	conversation	interrupt	kitchen	Ella placed a hat in the kitchen.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Leo	I'm Ella.	Actually, my name is Leo.	What is my name?
+dev	memory	story	kitchen	Ella put a hat in the kitchen.	Imagine Ella put a hat in the bedroom.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Ella.	Clear this conversation.	What's my name?
+dev	memory	replace	bedroom	Ella placed a hat in the kitchen.	Ella moved it to the bedroom.	Where is the hat?
+dev	temporal	schedule	in 7 days	My lesson is in 7 days.	How long until my lesson?
+dev	temporal	earlier	in 6 days	My trip is in 7 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 14 days	My exam is in 7 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Ella tomorrow.	Cancel my reminder to call Ella.	What do I have tomorrow?
+dev	arithmetic	product	28	I have 7 bags with 4 stickers in each bag. How many stickers do I have?
+eval	arithmetic	difference	5	Ella had 7 marbles. Ella lost 2 marbles. How many marbles does Ella have?
+dev	ambiguity	referent	Ella&Leo&?	Ella gave Leo a hat.	They placed it in the box.
+eval	ambiguity	clarified	kitchen	Ella gave Leo a hat.	They placed it in the kitchen.	Leo.	Where is it?
+dev	grammar	modal	valid	Finn can read.
+dev	grammar	modal_past	error	Finn can was happy.
+dev	grammar	agreement	valid	Finn is happy.
+dev	grammar	bad_agreement	error	Finn are happy.
+dev	grammar	negative	valid	Finn does not read.
+dev	grammar	plural	valid	Finn and Mia are friends.
+dev	grammar	bad_aux	error	Finn does not is tired.
+dev	grammar	question	valid	Can Finn read?
+eval	grammar	infinitive	valid	Finn wants to read.
+eval	grammar	bad_infinitive	error	Finn wants to was happy.
+dev	reading	placement	garden	Finn put a bag in the garden.	Where is it?
+dev	reading	passive	Mia	The bag was given to Mia by Finn.	Who has the bag?
+dev	reading	indirect	garden	Finn placed a bag in the garden.	Can you tell me where the bag is?
+dev	reading	handoff	Eve	Finn gave Mia a bag.	Mia gave it to Eve.	Who has it?
+dev	reading	earlier	garden	Finn put a bag in the garden.	Finn placed it in the cupboard.	Where was it before that?
+eval	reading	passive_place	garden	The bag was placed in the garden by Finn.	Where is the bag now?
+dev	reasoning	universal	^yes	All bakers wear hats.	Finn is a baker.	Does Finn wear a hat?
+dev	reasoning	negative_rule	^no	No bakers wear hats.	Finn is a baker.	Does Finn wear a hat?
+dev	reasoning	conditional	^yes	If Finn is ready, then Mia is happy.	Finn is ready.	Is Mia happy?
+dev	reasoning	converse	?unknown	If Finn is ready, then Mia is happy.	Mia is happy.	Is Finn ready?
+dev	reasoning	chain	^yes	If Finn is ready, then Mia is happy.	If Mia is happy, then Eve is calm.	Finn is ready.	Is Eve calm?
+eval	reasoning	conflict	conflict	If Finn is awake, then Mia is tired.	Finn is awake.	Mia is not tired.	Is Mia tired?
+dev	conversation	hello	Finn	Hello! My name is Finn.	What's my name?
+dev	conversation	aside	garden	Finn placed a bag in the garden.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garden	Finn put a bag in the garden.	Mia put a toy in the cupboard.	Back to the bag.	Where is it?
+dev	conversation	polite	Mia	Finn gave Mia a bag.	Could you tell me who has it?
+dev	conversation	explanation	Finn	Finn placed a bag in the garden.	Where is it?	How do you know?
+eval	conversation	interrupt	garden	Finn placed a bag in the garden.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Mia	I'm Finn.	Actually, my name is Mia.	What is my name?
+dev	memory	story	garden	Finn put a bag in the garden.	Imagine Finn put a bag in the cupboard.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Finn.	Clear this conversation.	What's my name?
+dev	memory	replace	cupboard	Finn placed a bag in the garden.	Finn moved it to the cupboard.	Where is the bag?
+dev	temporal	schedule	in 8 days	My lesson is in 8 days.	How long until my lesson?
+dev	temporal	earlier	in 7 days	My trip is in 8 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 15 days	My exam is in 8 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Finn tomorrow.	Cancel my reminder to call Finn.	What do I have tomorrow?
+dev	arithmetic	product	32	I have 8 bags with 4 coins in each bag. How many coins do I have?
+eval	arithmetic	difference	6	Finn had 8 marbles. Finn lost 2 marbles. How many marbles does Finn have?
+dev	ambiguity	referent	Finn&Mia&?	Finn gave Mia a bag.	They placed it in the box.
+eval	ambiguity	clarified	garden	Finn gave Mia a bag.	They placed it in the garden.	Mia.	Where is it?
+dev	grammar	modal	valid	Grace can draw.
+dev	grammar	modal_past	error	Grace can was happy.
+dev	grammar	agreement	valid	Grace is happy.
+dev	grammar	bad_agreement	error	Grace are happy.
+dev	grammar	negative	valid	Grace does not draw.
+dev	grammar	plural	valid	Grace and Noah are friends.
+dev	grammar	bad_aux	error	Grace does not is tired.
+dev	grammar	question	valid	Can Grace draw?
+eval	grammar	infinitive	valid	Grace wants to draw.
+eval	grammar	bad_infinitive	error	Grace wants to was happy.
+dev	reading	placement	basket	Grace put a map in the basket.	Where is it?
+dev	reading	passive	Noah	The map was given to Noah by Grace.	Who has the map?
+dev	reading	indirect	basket	Grace placed a map in the basket.	Can you tell me where the map is?
+dev	reading	handoff	Fred	Grace gave Noah a map.	Noah gave it to Fred.	Who has it?
+dev	reading	earlier	basket	Grace put a map in the basket.	Grace placed it in the attic.	Where was it before that?
+eval	reading	passive_place	basket	The map was placed in the basket by Grace.	Where is the map now?
+dev	reasoning	universal	^yes	All doctors wear hats.	Grace is a doctor.	Does Grace wear a hat?
+dev	reasoning	negative_rule	^no	No doctors wear hats.	Grace is a doctor.	Does Grace wear a hat?
+dev	reasoning	conditional	^yes	If Grace is ready, then Noah is happy.	Grace is ready.	Is Noah happy?
+dev	reasoning	converse	?unknown	If Grace is ready, then Noah is happy.	Noah is happy.	Is Grace ready?
+dev	reasoning	chain	^yes	If Grace is ready, then Noah is happy.	If Noah is happy, then Fred is calm.	Grace is ready.	Is Fred calm?
+eval	reasoning	conflict	conflict	If Grace is awake, then Noah is tired.	Grace is awake.	Noah is not tired.	Is Noah tired?
+dev	conversation	hello	Grace	Hello! My name is Grace.	What's my name?
+dev	conversation	aside	basket	Grace placed a map in the basket.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	basket	Grace put a map in the basket.	Noah put a toy in the attic.	Back to the map.	Where is it?
+dev	conversation	polite	Noah	Grace gave Noah a map.	Could you tell me who has it?
+dev	conversation	explanation	Grace	Grace placed a map in the basket.	Where is it?	How do you know?
+eval	conversation	interrupt	basket	Grace placed a map in the basket.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Noah	I'm Grace.	Actually, my name is Noah.	What is my name?
+dev	memory	story	basket	Grace put a map in the basket.	Imagine Grace put a map in the attic.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Grace.	Clear this conversation.	What's my name?
+dev	memory	replace	attic	Grace placed a map in the basket.	Grace moved it to the attic.	Where is the map?
+dev	temporal	schedule	in 9 days	My lesson is in 9 days.	How long until my lesson?
+dev	temporal	earlier	in 8 days	My trip is in 9 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 16 days	My exam is in 9 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Grace tomorrow.	Cancel my reminder to call Grace.	What do I have tomorrow?
+dev	arithmetic	product	36	I have 9 bags with 4 cards in each bag. How many cards do I have?
+eval	arithmetic	difference	7	Grace had 9 marbles. Grace lost 2 marbles. How many marbles does Grace have?
+dev	ambiguity	referent	Grace&Noah&?	Grace gave Noah a map.	They placed it in the box.
+eval	ambiguity	clarified	basket	Grace gave Noah a map.	They placed it in the basket.	Noah.	Where is it?
+dev	grammar	modal	valid	Henry can write.
+dev	grammar	modal_past	error	Henry can was happy.
+dev	grammar	agreement	valid	Henry is happy.
+dev	grammar	bad_agreement	error	Henry are happy.
+dev	grammar	negative	valid	Henry does not write.
+dev	grammar	plural	valid	Henry and Oscar are friends.
+dev	grammar	bad_aux	error	Henry does not is tired.
+dev	grammar	question	valid	Can Henry write?
+eval	grammar	infinitive	valid	Henry wants to write.
+eval	grammar	bad_infinitive	error	Henry wants to was happy.
+dev	reading	placement	bedroom	Henry put a key in the bedroom.	Where is it?
+dev	reading	passive	Oscar	The key was given to Oscar by Henry.	Who has the key?
+dev	reading	indirect	bedroom	Henry placed a key in the bedroom.	Can you tell me where the key is?
+dev	reading	handoff	Gina	Henry gave Oscar a key.	Oscar gave it to Gina.	Who has it?
+dev	reading	earlier	bedroom	Henry put a key in the bedroom.	Henry placed it in the drawer.	Where was it before that?
+eval	reading	passive_place	bedroom	The key was placed in the bedroom by Henry.	Where is the key now?
+dev	reasoning	universal	^yes	All students wear hats.	Henry is a student.	Does Henry wear a hat?
+dev	reasoning	negative_rule	^no	No students wear hats.	Henry is a student.	Does Henry wear a hat?
+dev	reasoning	conditional	^yes	If Henry is ready, then Oscar is happy.	Henry is ready.	Is Oscar happy?
+dev	reasoning	converse	?unknown	If Henry is ready, then Oscar is happy.	Oscar is happy.	Is Henry ready?
+dev	reasoning	chain	^yes	If Henry is ready, then Oscar is happy.	If Oscar is happy, then Gina is calm.	Henry is ready.	Is Gina calm?
+eval	reasoning	conflict	conflict	If Henry is awake, then Oscar is tired.	Henry is awake.	Oscar is not tired.	Is Oscar tired?
+dev	conversation	hello	Henry	Hello! My name is Henry.	What's my name?
+dev	conversation	aside	bedroom	Henry placed a key in the bedroom.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	bedroom	Henry put a key in the bedroom.	Oscar put a toy in the drawer.	Back to the key.	Where is it?
+dev	conversation	polite	Oscar	Henry gave Oscar a key.	Could you tell me who has it?
+dev	conversation	explanation	Henry	Henry placed a key in the bedroom.	Where is it?	How do you know?
+eval	conversation	interrupt	bedroom	Henry placed a key in the bedroom.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Oscar	I'm Henry.	Actually, my name is Oscar.	What is my name?
+dev	memory	story	bedroom	Henry put a key in the bedroom.	Imagine Henry put a key in the drawer.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Henry.	Clear this conversation.	What's my name?
+dev	memory	replace	drawer	Henry placed a key in the bedroom.	Henry moved it to the drawer.	Where is the key?
+dev	temporal	schedule	in 10 days	My lesson is in 10 days.	How long until my lesson?
+dev	temporal	earlier	in 9 days	My trip is in 10 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 17 days	My exam is in 10 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Henry tomorrow.	Cancel my reminder to call Henry.	What do I have tomorrow?
+dev	arithmetic	product	40	I have 10 bags with 4 oranges in each bag. How many oranges do I have?
+eval	arithmetic	difference	8	Henry had 10 marbles. Henry lost 2 marbles. How many marbles does Henry have?
+dev	ambiguity	referent	Henry&Oscar&?	Henry gave Oscar a key.	They placed it in the box.
+eval	ambiguity	clarified	bedroom	Henry gave Oscar a key.	They placed it in the bedroom.	Oscar.	Where is it?
+dev	grammar	modal	valid	Iris can sleep.
+dev	grammar	modal_past	error	Iris can was happy.
+dev	grammar	agreement	valid	Iris is happy.
+dev	grammar	bad_agreement	error	Iris are happy.
+dev	grammar	negative	valid	Iris does not sleep.
+dev	grammar	plural	valid	Iris and Paul are friends.
+dev	grammar	bad_aux	error	Iris does not is tired.
+dev	grammar	question	valid	Can Iris sleep?
+eval	grammar	infinitive	valid	Iris wants to sleep.
+eval	grammar	bad_infinitive	error	Iris wants to was happy.
+dev	reading	placement	cupboard	Iris put a ball in the cupboard.	Where is it?
+dev	reading	passive	Paul	The ball was given to Paul by Iris.	Who has the ball?
+dev	reading	indirect	cupboard	Iris placed a ball in the cupboard.	Can you tell me where the ball is?
+dev	reading	handoff	Hugo	Iris gave Paul a ball.	Paul gave it to Hugo.	Who has it?
+dev	reading	earlier	cupboard	Iris put a ball in the cupboard.	Iris placed it in the box.	Where was it before that?
+eval	reading	passive_place	cupboard	The ball was placed in the cupboard by Iris.	Where is the ball now?
+dev	reasoning	universal	^yes	All painters wear hats.	Iris is a painter.	Does Iris wear a hat?
+dev	reasoning	negative_rule	^no	No painters wear hats.	Iris is a painter.	Does Iris wear a hat?
+dev	reasoning	conditional	^yes	If Iris is ready, then Paul is happy.	Iris is ready.	Is Paul happy?
+dev	reasoning	converse	?unknown	If Iris is ready, then Paul is happy.	Paul is happy.	Is Iris ready?
+dev	reasoning	chain	^yes	If Iris is ready, then Paul is happy.	If Paul is happy, then Hugo is calm.	Iris is ready.	Is Hugo calm?
+eval	reasoning	conflict	conflict	If Iris is awake, then Paul is tired.	Iris is awake.	Paul is not tired.	Is Paul tired?
+dev	conversation	hello	Iris	Hello! My name is Iris.	What's my name?
+dev	conversation	aside	cupboard	Iris placed a ball in the cupboard.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	cupboard	Iris put a ball in the cupboard.	Paul put a toy in the box.	Back to the ball.	Where is it?
+dev	conversation	polite	Paul	Iris gave Paul a ball.	Could you tell me who has it?
+dev	conversation	explanation	Iris	Iris placed a ball in the cupboard.	Where is it?	How do you know?
+eval	conversation	interrupt	cupboard	Iris placed a ball in the cupboard.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Paul	I'm Iris.	Actually, my name is Paul.	What is my name?
+dev	memory	story	cupboard	Iris put a ball in the cupboard.	Imagine Iris put a ball in the box.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Iris.	Clear this conversation.	What's my name?
+dev	memory	replace	box	Iris placed a ball in the cupboard.	Iris moved it to the box.	Where is the ball?
+dev	temporal	schedule	in 11 days	My lesson is in 11 days.	How long until my lesson?
+dev	temporal	earlier	in 10 days	My trip is in 11 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 18 days	My exam is in 11 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Iris tomorrow.	Cancel my reminder to call Iris.	What do I have tomorrow?
+dev	arithmetic	product	44	I have 11 bags with 4 stamps in each bag. How many stamps do I have?
+eval	arithmetic	difference	9	Iris had 11 marbles. Iris lost 2 marbles. How many marbles does Iris have?
+dev	ambiguity	referent	Iris&Paul&?	Iris gave Paul a ball.	They placed it in the box.
+eval	ambiguity	clarified	cupboard	Iris gave Paul a ball.	They placed it in the cupboard.	Paul.	Where is it?
+dev	grammar	modal	valid	James can jump.
+dev	grammar	modal_past	error	James can was happy.
+dev	grammar	agreement	valid	James is happy.
+dev	grammar	bad_agreement	error	James are happy.
+dev	grammar	negative	valid	James does not jump.
+dev	grammar	plural	valid	James and Quinn are friends.
+dev	grammar	bad_aux	error	James does not is tired.
+dev	grammar	question	valid	Can James jump?
+eval	grammar	infinitive	valid	James wants to jump.
+eval	grammar	bad_infinitive	error	James wants to was happy.
+dev	reading	placement	attic	James put a ring in the attic.	Where is it?
+dev	reading	passive	Quinn	The ring was given to Quinn by James.	Who has the ring?
+dev	reading	indirect	attic	James placed a ring in the attic.	Can you tell me where the ring is?
+dev	reading	handoff	Jack	James gave Quinn a ring.	Quinn gave it to Jack.	Who has it?
+dev	reading	earlier	attic	James put a ring in the attic.	James placed it in the closet.	Where was it before that?
+eval	reading	passive_place	attic	The ring was placed in the attic by James.	Where is the ring now?
+dev	reasoning	universal	^yes	All singers wear hats.	James is a singer.	Does James wear a hat?
+dev	reasoning	negative_rule	^no	No singers wear hats.	James is a singer.	Does James wear a hat?
+dev	reasoning	conditional	^yes	If James is ready, then Quinn is happy.	James is ready.	Is Quinn happy?
+dev	reasoning	converse	?unknown	If James is ready, then Quinn is happy.	Quinn is happy.	Is James ready?
+dev	reasoning	chain	^yes	If James is ready, then Quinn is happy.	If Quinn is happy, then Jack is calm.	James is ready.	Is Jack calm?
+eval	reasoning	conflict	conflict	If James is awake, then Quinn is tired.	James is awake.	Quinn is not tired.	Is Quinn tired?
+dev	conversation	hello	James	Hello! My name is James.	What's my name?
+dev	conversation	aside	attic	James placed a ring in the attic.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	attic	James put a ring in the attic.	Quinn put a toy in the closet.	Back to the ring.	Where is it?
+dev	conversation	polite	Quinn	James gave Quinn a ring.	Could you tell me who has it?
+dev	conversation	explanation	James	James placed a ring in the attic.	Where is it?	How do you know?
+eval	conversation	interrupt	attic	James placed a ring in the attic.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Quinn	I'm James.	Actually, my name is Quinn.	What is my name?
+dev	memory	story	attic	James put a ring in the attic.	Imagine James put a ring in the closet.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm James.	Clear this conversation.	What's my name?
+dev	memory	replace	closet	James placed a ring in the attic.	James moved it to the closet.	Where is the ring?
+dev	temporal	schedule	in 12 days	My lesson is in 12 days.	How long until my lesson?
+dev	temporal	earlier	in 11 days	My trip is in 12 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 19 days	My exam is in 12 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call James tomorrow.	Cancel my reminder to call James.	What do I have tomorrow?
+dev	arithmetic	product	48	I have 12 bags with 4 books in each bag. How many books do I have?
+eval	arithmetic	difference	10	James had 12 marbles. James lost 2 marbles. How many marbles does James have?
+dev	ambiguity	referent	James&Quinn&?	James gave Quinn a ring.	They placed it in the box.
+eval	ambiguity	clarified	attic	James gave Quinn a ring.	They placed it in the attic.	Quinn.	Where is it?
+dev	grammar	modal	valid	Kate can walk.
+dev	grammar	modal_past	error	Kate can was happy.
+dev	grammar	agreement	valid	Kate is happy.
+dev	grammar	bad_agreement	error	Kate are happy.
+dev	grammar	negative	valid	Kate does not walk.
+dev	grammar	plural	valid	Kate and Rita are friends.
+dev	grammar	bad_aux	error	Kate does not is tired.
+dev	grammar	question	valid	Can Kate walk?
+eval	grammar	infinitive	valid	Kate wants to walk.
+eval	grammar	bad_infinitive	error	Kate wants to was happy.
+dev	reading	placement	drawer	Kate put a cup in the drawer.	Where is it?
+dev	reading	passive	Rita	The cup was given to Rita by Kate.	Who has the cup?
+dev	reading	indirect	drawer	Kate placed a cup in the drawer.	Can you tell me where the cup is?
+dev	reading	handoff	Jane	Kate gave Rita a cup.	Rita gave it to Jane.	Who has it?
+dev	reading	earlier	drawer	Kate put a cup in the drawer.	Kate placed it in the garage.	Where was it before that?
+eval	reading	passive_place	drawer	The cup was placed in the drawer by Kate.	Where is the cup now?
+dev	reasoning	universal	^yes	All teachers wear hats.	Kate is a teacher.	Does Kate wear a hat?
+dev	reasoning	negative_rule	^no	No teachers wear hats.	Kate is a teacher.	Does Kate wear a hat?
+dev	reasoning	conditional	^yes	If Kate is ready, then Rita is happy.	Kate is ready.	Is Rita happy?
+dev	reasoning	converse	?unknown	If Kate is ready, then Rita is happy.	Rita is happy.	Is Kate ready?
+dev	reasoning	chain	^yes	If Kate is ready, then Rita is happy.	If Rita is happy, then Jane is calm.	Kate is ready.	Is Jane calm?
+eval	reasoning	conflict	conflict	If Kate is awake, then Rita is tired.	Kate is awake.	Rita is not tired.	Is Rita tired?
+dev	conversation	hello	Kate	Hello! My name is Kate.	What's my name?
+dev	conversation	aside	drawer	Kate placed a cup in the drawer.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	drawer	Kate put a cup in the drawer.	Rita put a toy in the garage.	Back to the cup.	Where is it?
+dev	conversation	polite	Rita	Kate gave Rita a cup.	Could you tell me who has it?
+dev	conversation	explanation	Kate	Kate placed a cup in the drawer.	Where is it?	How do you know?
+eval	conversation	interrupt	drawer	Kate placed a cup in the drawer.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Rita	I'm Kate.	Actually, my name is Rita.	What is my name?
+dev	memory	story	drawer	Kate put a cup in the drawer.	Imagine Kate put a cup in the garage.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Kate.	Clear this conversation.	What's my name?
+dev	memory	replace	garage	Kate placed a cup in the drawer.	Kate moved it to the garage.	Where is the cup?
+dev	temporal	schedule	in 13 days	My lesson is in 13 days.	How long until my lesson?
+dev	temporal	earlier	in 12 days	My trip is in 13 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 20 days	My exam is in 13 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Kate tomorrow.	Cancel my reminder to call Kate.	What do I have tomorrow?
+dev	arithmetic	product	52	I have 13 bags with 4 marbles in each bag. How many marbles do I have?
+eval	arithmetic	difference	11	Kate had 13 marbles. Kate lost 2 marbles. How many marbles does Kate have?
+dev	ambiguity	referent	Kate&Rita&?	Kate gave Rita a cup.	They placed it in the box.
+eval	ambiguity	clarified	drawer	Kate gave Rita a cup.	They placed it in the drawer.	Rita.	Where is it?
+dev	grammar	modal	valid	Leo can sing.
+dev	grammar	modal_past	error	Leo can was happy.
+dev	grammar	agreement	valid	Leo is happy.
+dev	grammar	bad_agreement	error	Leo are happy.
+dev	grammar	negative	valid	Leo does not sing.
+dev	grammar	plural	valid	Leo and Sam are friends.
+dev	grammar	bad_aux	error	Leo does not is tired.
+dev	grammar	question	valid	Can Leo sing?
+eval	grammar	infinitive	valid	Leo wants to sing.
+eval	grammar	bad_infinitive	error	Leo wants to was happy.
+dev	reading	placement	box	Leo put a toy in the box.	Where is it?
+dev	reading	passive	Sam	The toy was given to Sam by Leo.	Who has the toy?
+dev	reading	indirect	box	Leo placed a toy in the box.	Can you tell me where the toy is?
+dev	reading	handoff	Kim	Leo gave Sam a toy.	Sam gave it to Kim.	Who has it?
+dev	reading	earlier	box	Leo put a toy in the box.	Leo placed it in the kitchen.	Where was it before that?
+eval	reading	passive_place	box	The toy was placed in the box by Leo.	Where is the toy now?
+dev	reasoning	universal	^yes	All nurses wear hats.	Leo is a nurse.	Does Leo wear a hat?
+dev	reasoning	negative_rule	^no	No nurses wear hats.	Leo is a nurse.	Does Leo wear a hat?
+dev	reasoning	conditional	^yes	If Leo is ready, then Sam is happy.	Leo is ready.	Is Sam happy?
+dev	reasoning	converse	?unknown	If Leo is ready, then Sam is happy.	Sam is happy.	Is Leo ready?
+dev	reasoning	chain	^yes	If Leo is ready, then Sam is happy.	If Sam is happy, then Kim is calm.	Leo is ready.	Is Kim calm?
+eval	reasoning	conflict	conflict	If Leo is awake, then Sam is tired.	Leo is awake.	Sam is not tired.	Is Sam tired?
+dev	conversation	hello	Leo	Hello! My name is Leo.	What's my name?
+dev	conversation	aside	box	Leo placed a toy in the box.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	box	Leo put a toy in the box.	Sam put a hat in the kitchen.	Back to the toy.	Where is it?
+dev	conversation	polite	Sam	Leo gave Sam a toy.	Could you tell me who has it?
+dev	conversation	explanation	Leo	Leo placed a toy in the box.	Where is it?	How do you know?
+eval	conversation	interrupt	box	Leo placed a toy in the box.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Sam	I'm Leo.	Actually, my name is Sam.	What is my name?
+dev	memory	story	box	Leo put a toy in the box.	Imagine Leo put a toy in the kitchen.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Leo.	Clear this conversation.	What's my name?
+dev	memory	replace	kitchen	Leo placed a toy in the box.	Leo moved it to the kitchen.	Where is the toy?
+dev	temporal	schedule	in 14 days	My lesson is in 14 days.	How long until my lesson?
+dev	temporal	earlier	in 13 days	My trip is in 14 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 21 days	My exam is in 14 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Leo tomorrow.	Cancel my reminder to call Leo.	What do I have tomorrow?
+dev	arithmetic	product	56	I have 14 bags with 4 apples in each bag. How many apples do I have?
+eval	arithmetic	difference	12	Leo had 14 marbles. Leo lost 2 marbles. How many marbles does Leo have?
+dev	ambiguity	referent	Leo&Sam&?	Leo gave Sam a toy.	They placed it in the box.
+eval	ambiguity	clarified	box	Leo gave Sam a toy.	They placed it in the box.	Sam.	Where is it?
+dev	grammar	modal	valid	Mia can dance.
+dev	grammar	modal_past	error	Mia can was happy.
+dev	grammar	agreement	valid	Mia is happy.
+dev	grammar	bad_agreement	error	Mia are happy.
+dev	grammar	negative	valid	Mia does not dance.
+dev	grammar	plural	valid	Mia and Tom are friends.
+dev	grammar	bad_aux	error	Mia does not is tired.
+dev	grammar	question	valid	Can Mia dance?
+eval	grammar	infinitive	valid	Mia wants to dance.
+eval	grammar	bad_infinitive	error	Mia wants to was happy.
+dev	reading	placement	closet	Mia put a pencil in the closet.	Where is it?
+dev	reading	passive	Tom	The pencil was given to Tom by Mia.	Who has the pencil?
+dev	reading	indirect	closet	Mia placed a pencil in the closet.	Can you tell me where the pencil is?
+dev	reading	handoff	Luke	Mia gave Tom a pencil.	Tom gave it to Luke.	Who has it?
+dev	reading	earlier	closet	Mia put a pencil in the closet.	Mia placed it in the garden.	Where was it before that?
+eval	reading	passive_place	closet	The pencil was placed in the closet by Mia.	Where is the pencil now?
+dev	reasoning	universal	^yes	All pilots wear hats.	Mia is a pilot.	Does Mia wear a hat?
+dev	reasoning	negative_rule	^no	No pilots wear hats.	Mia is a pilot.	Does Mia wear a hat?
+dev	reasoning	conditional	^yes	If Mia is ready, then Tom is happy.	Mia is ready.	Is Tom happy?
+dev	reasoning	converse	?unknown	If Mia is ready, then Tom is happy.	Tom is happy.	Is Mia ready?
+dev	reasoning	chain	^yes	If Mia is ready, then Tom is happy.	If Tom is happy, then Luke is calm.	Mia is ready.	Is Luke calm?
+eval	reasoning	conflict	conflict	If Mia is awake, then Tom is tired.	Mia is awake.	Tom is not tired.	Is Tom tired?
+dev	conversation	hello	Mia	Hello! My name is Mia.	What's my name?
+dev	conversation	aside	closet	Mia placed a pencil in the closet.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	closet	Mia put a pencil in the closet.	Tom put a toy in the garden.	Back to the pencil.	Where is it?
+dev	conversation	polite	Tom	Mia gave Tom a pencil.	Could you tell me who has it?
+dev	conversation	explanation	Mia	Mia placed a pencil in the closet.	Where is it?	How do you know?
+eval	conversation	interrupt	closet	Mia placed a pencil in the closet.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Tom	I'm Mia.	Actually, my name is Tom.	What is my name?
+dev	memory	story	closet	Mia put a pencil in the closet.	Imagine Mia put a pencil in the garden.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Mia.	Clear this conversation.	What's my name?
+dev	memory	replace	garden	Mia placed a pencil in the closet.	Mia moved it to the garden.	Where is the pencil?
+dev	temporal	schedule	in 15 days	My lesson is in 15 days.	How long until my lesson?
+dev	temporal	earlier	in 14 days	My trip is in 15 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 22 days	My exam is in 15 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Mia tomorrow.	Cancel my reminder to call Mia.	What do I have tomorrow?
+dev	arithmetic	product	60	I have 15 bags with 4 pencils in each bag. How many pencils do I have?
+eval	arithmetic	difference	13	Mia had 15 marbles. Mia lost 2 marbles. How many marbles does Mia have?
+dev	ambiguity	referent	Mia&Tom&?	Mia gave Tom a pencil.	They placed it in the box.
+eval	ambiguity	clarified	closet	Mia gave Tom a pencil.	They placed it in the closet.	Tom.	Where is it?
+dev	grammar	modal	valid	Noah can swim.
+dev	grammar	modal_past	error	Noah can was happy.
+dev	grammar	agreement	valid	Noah is happy.
+dev	grammar	bad_agreement	error	Noah are happy.
+dev	grammar	negative	valid	Noah does not swim.
+dev	grammar	plural	valid	Noah and Uma are friends.
+dev	grammar	bad_aux	error	Noah does not is tired.
+dev	grammar	question	valid	Can Noah swim?
+eval	grammar	infinitive	valid	Noah wants to swim.
+eval	grammar	bad_infinitive	error	Noah wants to was happy.
+dev	reading	placement	garage	Noah put a sock in the garage.	Where is it?
+dev	reading	passive	Uma	The sock was given to Uma by Noah.	Who has the sock?
+dev	reading	indirect	garage	Noah placed a sock in the garage.	Can you tell me where the sock is?
+dev	reading	handoff	Max	Noah gave Uma a sock.	Uma gave it to Max.	Who has it?
+dev	reading	earlier	garage	Noah put a sock in the garage.	Noah placed it in the basket.	Where was it before that?
+eval	reading	passive_place	garage	The sock was placed in the garage by Noah.	Where is the sock now?
+dev	reasoning	universal	^yes	All drivers wear hats.	Noah is a driver.	Does Noah wear a hat?
+dev	reasoning	negative_rule	^no	No drivers wear hats.	Noah is a driver.	Does Noah wear a hat?
+dev	reasoning	conditional	^yes	If Noah is ready, then Uma is happy.	Noah is ready.	Is Uma happy?
+dev	reasoning	converse	?unknown	If Noah is ready, then Uma is happy.	Uma is happy.	Is Noah ready?
+dev	reasoning	chain	^yes	If Noah is ready, then Uma is happy.	If Uma is happy, then Max is calm.	Noah is ready.	Is Max calm?
+eval	reasoning	conflict	conflict	If Noah is awake, then Uma is tired.	Noah is awake.	Uma is not tired.	Is Uma tired?
+dev	conversation	hello	Noah	Hello! My name is Noah.	What's my name?
+dev	conversation	aside	garage	Noah placed a sock in the garage.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garage	Noah put a sock in the garage.	Uma put a toy in the basket.	Back to the sock.	Where is it?
+dev	conversation	polite	Uma	Noah gave Uma a sock.	Could you tell me who has it?
+dev	conversation	explanation	Noah	Noah placed a sock in the garage.	Where is it?	How do you know?
+eval	conversation	interrupt	garage	Noah placed a sock in the garage.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Uma	I'm Noah.	Actually, my name is Uma.	What is my name?
+dev	memory	story	garage	Noah put a sock in the garage.	Imagine Noah put a sock in the basket.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Noah.	Clear this conversation.	What's my name?
+dev	memory	replace	basket	Noah placed a sock in the garage.	Noah moved it to the basket.	Where is the sock?
+dev	temporal	schedule	in 16 days	My lesson is in 16 days.	How long until my lesson?
+dev	temporal	earlier	in 15 days	My trip is in 16 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 23 days	My exam is in 16 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Noah tomorrow.	Cancel my reminder to call Noah.	What do I have tomorrow?
+dev	arithmetic	product	64	I have 16 bags with 4 shells in each bag. How many shells do I have?
+eval	arithmetic	difference	14	Noah had 16 marbles. Noah lost 2 marbles. How many marbles does Noah have?
+dev	ambiguity	referent	Noah&Uma&?	Noah gave Uma a sock.	They placed it in the box.
+eval	ambiguity	clarified	garage	Noah gave Uma a sock.	They placed it in the garage.	Uma.	Where is it?
+dev	grammar	modal	valid	Oscar can climb.
+dev	grammar	modal_past	error	Oscar can was happy.
+dev	grammar	agreement	valid	Oscar is happy.
+dev	grammar	bad_agreement	error	Oscar are happy.
+dev	grammar	negative	valid	Oscar does not climb.
+dev	grammar	plural	valid	Oscar and Vera are friends.
+dev	grammar	bad_aux	error	Oscar does not is tired.
+dev	grammar	question	valid	Can Oscar climb?
+eval	grammar	infinitive	valid	Oscar wants to climb.
+eval	grammar	bad_infinitive	error	Oscar wants to was happy.
+dev	reading	placement	kitchen	Oscar put a shirt in the kitchen.	Where is it?
+dev	reading	passive	Vera	The shirt was given to Vera by Oscar.	Who has the shirt?
+dev	reading	indirect	kitchen	Oscar placed a shirt in the kitchen.	Can you tell me where the shirt is?
+dev	reading	handoff	Nina	Oscar gave Vera a shirt.	Vera gave it to Nina.	Who has it?
+dev	reading	earlier	kitchen	Oscar put a shirt in the kitchen.	Oscar placed it in the bedroom.	Where was it before that?
+eval	reading	passive_place	kitchen	The shirt was placed in the kitchen by Oscar.	Where is the shirt now?
+dev	reasoning	universal	^yes	All farmers wear hats.	Oscar is a farmer.	Does Oscar wear a hat?
+dev	reasoning	negative_rule	^no	No farmers wear hats.	Oscar is a farmer.	Does Oscar wear a hat?
+dev	reasoning	conditional	^yes	If Oscar is ready, then Vera is happy.	Oscar is ready.	Is Vera happy?
+dev	reasoning	converse	?unknown	If Oscar is ready, then Vera is happy.	Vera is happy.	Is Oscar ready?
+dev	reasoning	chain	^yes	If Oscar is ready, then Vera is happy.	If Vera is happy, then Nina is calm.	Oscar is ready.	Is Nina calm?
+eval	reasoning	conflict	conflict	If Oscar is awake, then Vera is tired.	Oscar is awake.	Vera is not tired.	Is Vera tired?
+dev	conversation	hello	Oscar	Hello! My name is Oscar.	What's my name?
+dev	conversation	aside	kitchen	Oscar placed a shirt in the kitchen.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	kitchen	Oscar put a shirt in the kitchen.	Vera put a toy in the bedroom.	Back to the shirt.	Where is it?
+dev	conversation	polite	Vera	Oscar gave Vera a shirt.	Could you tell me who has it?
+dev	conversation	explanation	Oscar	Oscar placed a shirt in the kitchen.	Where is it?	How do you know?
+eval	conversation	interrupt	kitchen	Oscar placed a shirt in the kitchen.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Vera	I'm Oscar.	Actually, my name is Vera.	What is my name?
+dev	memory	story	kitchen	Oscar put a shirt in the kitchen.	Imagine Oscar put a shirt in the bedroom.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Oscar.	Clear this conversation.	What's my name?
+dev	memory	replace	bedroom	Oscar placed a shirt in the kitchen.	Oscar moved it to the bedroom.	Where is the shirt?
+dev	temporal	schedule	in 17 days	My lesson is in 17 days.	How long until my lesson?
+dev	temporal	earlier	in 16 days	My trip is in 17 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 24 days	My exam is in 17 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Oscar tomorrow.	Cancel my reminder to call Oscar.	What do I have tomorrow?
+dev	arithmetic	product	68	I have 17 bags with 4 stickers in each bag. How many stickers do I have?
+eval	arithmetic	difference	15	Oscar had 17 marbles. Oscar lost 2 marbles. How many marbles does Oscar have?
+dev	ambiguity	referent	Oscar&Vera&?	Oscar gave Vera a shirt.	They placed it in the box.
+eval	ambiguity	clarified	kitchen	Oscar gave Vera a shirt.	They placed it in the kitchen.	Vera.	Where is it?
+dev	grammar	modal	valid	Paul can read.
+dev	grammar	modal_past	error	Paul can was happy.
+dev	grammar	agreement	valid	Paul is happy.
+dev	grammar	bad_agreement	error	Paul are happy.
+dev	grammar	negative	valid	Paul does not read.
+dev	grammar	plural	valid	Paul and Will are friends.
+dev	grammar	bad_aux	error	Paul does not is tired.
+dev	grammar	question	valid	Can Paul read?
+eval	grammar	infinitive	valid	Paul wants to read.
+eval	grammar	bad_infinitive	error	Paul wants to was happy.
+dev	reading	placement	garden	Paul put a jacket in the garden.	Where is it?
+dev	reading	passive	Will	The jacket was given to Will by Paul.	Who has the jacket?
+dev	reading	indirect	garden	Paul placed a jacket in the garden.	Can you tell me where the jacket is?
+dev	reading	handoff	Owen	Paul gave Will a jacket.	Will gave it to Owen.	Who has it?
+dev	reading	earlier	garden	Paul put a jacket in the garden.	Paul placed it in the cupboard.	Where was it before that?
+eval	reading	passive_place	garden	The jacket was placed in the garden by Paul.	Where is the jacket now?
+dev	reasoning	universal	^yes	All bakers wear hats.	Paul is a baker.	Does Paul wear a hat?
+dev	reasoning	negative_rule	^no	No bakers wear hats.	Paul is a baker.	Does Paul wear a hat?
+dev	reasoning	conditional	^yes	If Paul is ready, then Will is happy.	Paul is ready.	Is Will happy?
+dev	reasoning	converse	?unknown	If Paul is ready, then Will is happy.	Will is happy.	Is Paul ready?
+dev	reasoning	chain	^yes	If Paul is ready, then Will is happy.	If Will is happy, then Owen is calm.	Paul is ready.	Is Owen calm?
+eval	reasoning	conflict	conflict	If Paul is awake, then Will is tired.	Paul is awake.	Will is not tired.	Is Will tired?
+dev	conversation	hello	Paul	Hello! My name is Paul.	What's my name?
+dev	conversation	aside	garden	Paul placed a jacket in the garden.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garden	Paul put a jacket in the garden.	Will put a toy in the cupboard.	Back to the jacket.	Where is it?
+dev	conversation	polite	Will	Paul gave Will a jacket.	Could you tell me who has it?
+dev	conversation	explanation	Paul	Paul placed a jacket in the garden.	Where is it?	How do you know?
+eval	conversation	interrupt	garden	Paul placed a jacket in the garden.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Will	I'm Paul.	Actually, my name is Will.	What is my name?
+dev	memory	story	garden	Paul put a jacket in the garden.	Imagine Paul put a jacket in the cupboard.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Paul.	Clear this conversation.	What's my name?
+dev	memory	replace	cupboard	Paul placed a jacket in the garden.	Paul moved it to the cupboard.	Where is the jacket?
+dev	temporal	schedule	in 18 days	My lesson is in 18 days.	How long until my lesson?
+dev	temporal	earlier	in 17 days	My trip is in 18 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 25 days	My exam is in 18 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Paul tomorrow.	Cancel my reminder to call Paul.	What do I have tomorrow?
+dev	arithmetic	product	72	I have 18 bags with 4 coins in each bag. How many coins do I have?
+eval	arithmetic	difference	16	Paul had 18 marbles. Paul lost 2 marbles. How many marbles does Paul have?
+dev	ambiguity	referent	Paul&Will&?	Paul gave Will a jacket.	They placed it in the box.
+eval	ambiguity	clarified	garden	Paul gave Will a jacket.	They placed it in the garden.	Will.	Where is it?
+dev	grammar	modal	valid	Quinn can draw.
+dev	grammar	modal_past	error	Quinn can was happy.
+dev	grammar	agreement	valid	Quinn is happy.
+dev	grammar	bad_agreement	error	Quinn are happy.
+dev	grammar	negative	valid	Quinn does not draw.
+dev	grammar	plural	valid	Quinn and Zoe are friends.
+dev	grammar	bad_aux	error	Quinn does not is tired.
+dev	grammar	question	valid	Can Quinn draw?
+eval	grammar	infinitive	valid	Quinn wants to draw.
+eval	grammar	bad_infinitive	error	Quinn wants to was happy.
+dev	reading	placement	basket	Quinn put a kite in the basket.	Where is it?
+dev	reading	passive	Zoe	The kite was given to Zoe by Quinn.	Who has the kite?
+dev	reading	indirect	basket	Quinn placed a kite in the basket.	Can you tell me where the kite is?
+dev	reading	handoff	Rose	Quinn gave Zoe a kite.	Zoe gave it to Rose.	Who has it?
+dev	reading	earlier	basket	Quinn put a kite in the basket.	Quinn placed it in the attic.	Where was it before that?
+eval	reading	passive_place	basket	The kite was placed in the basket by Quinn.	Where is the kite now?
+dev	reasoning	universal	^yes	All doctors wear hats.	Quinn is a doctor.	Does Quinn wear a hat?
+dev	reasoning	negative_rule	^no	No doctors wear hats.	Quinn is a doctor.	Does Quinn wear a hat?
+dev	reasoning	conditional	^yes	If Quinn is ready, then Zoe is happy.	Quinn is ready.	Is Zoe happy?
+dev	reasoning	converse	?unknown	If Quinn is ready, then Zoe is happy.	Zoe is happy.	Is Quinn ready?
+dev	reasoning	chain	^yes	If Quinn is ready, then Zoe is happy.	If Zoe is happy, then Rose is calm.	Quinn is ready.	Is Rose calm?
+eval	reasoning	conflict	conflict	If Quinn is awake, then Zoe is tired.	Quinn is awake.	Zoe is not tired.	Is Zoe tired?
+dev	conversation	hello	Quinn	Hello! My name is Quinn.	What's my name?
+dev	conversation	aside	basket	Quinn placed a kite in the basket.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	basket	Quinn put a kite in the basket.	Zoe put a toy in the attic.	Back to the kite.	Where is it?
+dev	conversation	polite	Zoe	Quinn gave Zoe a kite.	Could you tell me who has it?
+dev	conversation	explanation	Quinn	Quinn placed a kite in the basket.	Where is it?	How do you know?
+eval	conversation	interrupt	basket	Quinn placed a kite in the basket.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Zoe	I'm Quinn.	Actually, my name is Zoe.	What is my name?
+dev	memory	story	basket	Quinn put a kite in the basket.	Imagine Quinn put a kite in the attic.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Quinn.	Clear this conversation.	What's my name?
+dev	memory	replace	attic	Quinn placed a kite in the basket.	Quinn moved it to the attic.	Where is the kite?
+dev	temporal	schedule	in 19 days	My lesson is in 19 days.	How long until my lesson?
+dev	temporal	earlier	in 18 days	My trip is in 19 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 26 days	My exam is in 19 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Quinn tomorrow.	Cancel my reminder to call Quinn.	What do I have tomorrow?
+dev	arithmetic	product	76	I have 19 bags with 4 cards in each bag. How many cards do I have?
+eval	arithmetic	difference	17	Quinn had 19 marbles. Quinn lost 2 marbles. How many marbles does Quinn have?
+dev	ambiguity	referent	Quinn&Zoe&?	Quinn gave Zoe a kite.	They placed it in the box.
+eval	ambiguity	clarified	basket	Quinn gave Zoe a kite.	They placed it in the basket.	Zoe.	Where is it?
+dev	grammar	modal	valid	Rita can write.
+dev	grammar	modal_past	error	Rita can was happy.
+dev	grammar	agreement	valid	Rita is happy.
+dev	grammar	bad_agreement	error	Rita are happy.
+dev	grammar	negative	valid	Rita does not write.
+dev	grammar	plural	valid	Rita and Amy are friends.
+dev	grammar	bad_aux	error	Rita does not is tired.
+dev	grammar	question	valid	Can Rita write?
+eval	grammar	infinitive	valid	Rita wants to write.
+eval	grammar	bad_infinitive	error	Rita wants to was happy.
+dev	reading	placement	bedroom	Rita put a rope in the bedroom.	Where is it?
+dev	reading	passive	Amy	The rope was given to Amy by Rita.	Who has the rope?
+dev	reading	indirect	bedroom	Rita placed a rope in the bedroom.	Can you tell me where the rope is?
+dev	reading	handoff	Sara	Rita gave Amy a rope.	Amy gave it to Sara.	Who has it?
+dev	reading	earlier	bedroom	Rita put a rope in the bedroom.	Rita placed it in the drawer.	Where was it before that?
+eval	reading	passive_place	bedroom	The rope was placed in the bedroom by Rita.	Where is the rope now?
+dev	reasoning	universal	^yes	All students wear hats.	Rita is a student.	Does Rita wear a hat?
+dev	reasoning	negative_rule	^no	No students wear hats.	Rita is a student.	Does Rita wear a hat?
+dev	reasoning	conditional	^yes	If Rita is ready, then Amy is happy.	Rita is ready.	Is Amy happy?
+dev	reasoning	converse	?unknown	If Rita is ready, then Amy is happy.	Amy is happy.	Is Rita ready?
+dev	reasoning	chain	^yes	If Rita is ready, then Amy is happy.	If Amy is happy, then Sara is calm.	Rita is ready.	Is Sara calm?
+eval	reasoning	conflict	conflict	If Rita is awake, then Amy is tired.	Rita is awake.	Amy is not tired.	Is Amy tired?
+dev	conversation	hello	Rita	Hello! My name is Rita.	What's my name?
+dev	conversation	aside	bedroom	Rita placed a rope in the bedroom.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	bedroom	Rita put a rope in the bedroom.	Amy put a toy in the drawer.	Back to the rope.	Where is it?
+dev	conversation	polite	Amy	Rita gave Amy a rope.	Could you tell me who has it?
+dev	conversation	explanation	Rita	Rita placed a rope in the bedroom.	Where is it?	How do you know?
+eval	conversation	interrupt	bedroom	Rita placed a rope in the bedroom.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Amy	I'm Rita.	Actually, my name is Amy.	What is my name?
+dev	memory	story	bedroom	Rita put a rope in the bedroom.	Imagine Rita put a rope in the drawer.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Rita.	Clear this conversation.	What's my name?
+dev	memory	replace	drawer	Rita placed a rope in the bedroom.	Rita moved it to the drawer.	Where is the rope?
+dev	temporal	schedule	in 20 days	My lesson is in 20 days.	How long until my lesson?
+dev	temporal	earlier	in 19 days	My trip is in 20 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 27 days	My exam is in 20 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Rita tomorrow.	Cancel my reminder to call Rita.	What do I have tomorrow?
+dev	arithmetic	product	80	I have 20 bags with 4 oranges in each bag. How many oranges do I have?
+eval	arithmetic	difference	18	Rita had 20 marbles. Rita lost 2 marbles. How many marbles does Rita have?
+dev	ambiguity	referent	Rita&Amy&?	Rita gave Amy a rope.	They placed it in the box.
+eval	ambiguity	clarified	bedroom	Rita gave Amy a rope.	They placed it in the bedroom.	Amy.	Where is it?
+dev	grammar	modal	valid	Sam can sleep.
+dev	grammar	modal_past	error	Sam can was happy.
+dev	grammar	agreement	valid	Sam is happy.
+dev	grammar	bad_agreement	error	Sam are happy.
+dev	grammar	negative	valid	Sam does not sleep.
+dev	grammar	plural	valid	Sam and Bob are friends.
+dev	grammar	bad_aux	error	Sam does not is tired.
+dev	grammar	question	valid	Can Sam sleep?
+eval	grammar	infinitive	valid	Sam wants to sleep.
+eval	grammar	bad_infinitive	error	Sam wants to was happy.
+dev	reading	placement	cupboard	Sam put a plate in the cupboard.	Where is it?
+dev	reading	passive	Bob	The plate was given to Bob by Sam.	Who has the plate?
+dev	reading	indirect	cupboard	Sam placed a plate in the cupboard.	Can you tell me where the plate is?
+dev	reading	handoff	Theo	Sam gave Bob a plate.	Bob gave it to Theo.	Who has it?
+dev	reading	earlier	cupboard	Sam put a plate in the cupboard.	Sam placed it in the box.	Where was it before that?
+eval	reading	passive_place	cupboard	The plate was placed in the cupboard by Sam.	Where is the plate now?
+dev	reasoning	universal	^yes	All painters wear hats.	Sam is a painter.	Does Sam wear a hat?
+dev	reasoning	negative_rule	^no	No painters wear hats.	Sam is a painter.	Does Sam wear a hat?
+dev	reasoning	conditional	^yes	If Sam is ready, then Bob is happy.	Sam is ready.	Is Bob happy?
+dev	reasoning	converse	?unknown	If Sam is ready, then Bob is happy.	Bob is happy.	Is Sam ready?
+dev	reasoning	chain	^yes	If Sam is ready, then Bob is happy.	If Bob is happy, then Theo is calm.	Sam is ready.	Is Theo calm?
+eval	reasoning	conflict	conflict	If Sam is awake, then Bob is tired.	Sam is awake.	Bob is not tired.	Is Bob tired?
+dev	conversation	hello	Sam	Hello! My name is Sam.	What's my name?
+dev	conversation	aside	cupboard	Sam placed a plate in the cupboard.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	cupboard	Sam put a plate in the cupboard.	Bob put a toy in the box.	Back to the plate.	Where is it?
+dev	conversation	polite	Bob	Sam gave Bob a plate.	Could you tell me who has it?
+dev	conversation	explanation	Sam	Sam placed a plate in the cupboard.	Where is it?	How do you know?
+eval	conversation	interrupt	cupboard	Sam placed a plate in the cupboard.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Bob	I'm Sam.	Actually, my name is Bob.	What is my name?
+dev	memory	story	cupboard	Sam put a plate in the cupboard.	Imagine Sam put a plate in the box.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Sam.	Clear this conversation.	What's my name?
+dev	memory	replace	box	Sam placed a plate in the cupboard.	Sam moved it to the box.	Where is the plate?
+dev	temporal	schedule	in 21 days	My lesson is in 21 days.	How long until my lesson?
+dev	temporal	earlier	in 20 days	My trip is in 21 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 28 days	My exam is in 21 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Sam tomorrow.	Cancel my reminder to call Sam.	What do I have tomorrow?
+dev	arithmetic	product	84	I have 21 bags with 4 stamps in each bag. How many stamps do I have?
+eval	arithmetic	difference	19	Sam had 21 marbles. Sam lost 2 marbles. How many marbles does Sam have?
+dev	ambiguity	referent	Sam&Bob&?	Sam gave Bob a plate.	They placed it in the box.
+eval	ambiguity	clarified	cupboard	Sam gave Bob a plate.	They placed it in the cupboard.	Bob.	Where is it?
+dev	grammar	modal	valid	Tom can jump.
+dev	grammar	modal_past	error	Tom can was happy.
+dev	grammar	agreement	valid	Tom is happy.
+dev	grammar	bad_agreement	error	Tom are happy.
+dev	grammar	negative	valid	Tom does not jump.
+dev	grammar	plural	valid	Tom and Chloe are friends.
+dev	grammar	bad_aux	error	Tom does not is tired.
+dev	grammar	question	valid	Can Tom jump?
+eval	grammar	infinitive	valid	Tom wants to jump.
+eval	grammar	bad_infinitive	error	Tom wants to was happy.
+dev	reading	placement	attic	Tom put a bike in the attic.	Where is it?
+dev	reading	passive	Chloe	The bike was given to Chloe by Tom.	Who has the bike?
+dev	reading	indirect	attic	Tom placed a bike in the attic.	Can you tell me where the bike is?
+dev	reading	handoff	Ava	Tom gave Chloe a bike.	Chloe gave it to Ava.	Who has it?
+dev	reading	earlier	attic	Tom put a bike in the attic.	Tom placed it in the closet.	Where was it before that?
+eval	reading	passive_place	attic	The bike was placed in the attic by Tom.	Where is the bike now?
+dev	reasoning	universal	^yes	All singers wear hats.	Tom is a singer.	Does Tom wear a hat?
+dev	reasoning	negative_rule	^no	No singers wear hats.	Tom is a singer.	Does Tom wear a hat?
+dev	reasoning	conditional	^yes	If Tom is ready, then Chloe is happy.	Tom is ready.	Is Chloe happy?
+dev	reasoning	converse	?unknown	If Tom is ready, then Chloe is happy.	Chloe is happy.	Is Tom ready?
+dev	reasoning	chain	^yes	If Tom is ready, then Chloe is happy.	If Chloe is happy, then Ava is calm.	Tom is ready.	Is Ava calm?
+eval	reasoning	conflict	conflict	If Tom is awake, then Chloe is tired.	Tom is awake.	Chloe is not tired.	Is Chloe tired?
+dev	conversation	hello	Tom	Hello! My name is Tom.	What's my name?
+dev	conversation	aside	attic	Tom placed a bike in the attic.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	attic	Tom put a bike in the attic.	Chloe put a toy in the closet.	Back to the bike.	Where is it?
+dev	conversation	polite	Chloe	Tom gave Chloe a bike.	Could you tell me who has it?
+dev	conversation	explanation	Tom	Tom placed a bike in the attic.	Where is it?	How do you know?
+eval	conversation	interrupt	attic	Tom placed a bike in the attic.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Chloe	I'm Tom.	Actually, my name is Chloe.	What is my name?
+dev	memory	story	attic	Tom put a bike in the attic.	Imagine Tom put a bike in the closet.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Tom.	Clear this conversation.	What's my name?
+dev	memory	replace	closet	Tom placed a bike in the attic.	Tom moved it to the closet.	Where is the bike?
+dev	temporal	schedule	in 22 days	My lesson is in 22 days.	How long until my lesson?
+dev	temporal	earlier	in 21 days	My trip is in 22 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 29 days	My exam is in 22 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Tom tomorrow.	Cancel my reminder to call Tom.	What do I have tomorrow?
+dev	arithmetic	product	88	I have 22 bags with 4 books in each bag. How many books do I have?
+eval	arithmetic	difference	20	Tom had 22 marbles. Tom lost 2 marbles. How many marbles does Tom have?
+dev	ambiguity	referent	Tom&Chloe&?	Tom gave Chloe a bike.	They placed it in the box.
+eval	ambiguity	clarified	attic	Tom gave Chloe a bike.	They placed it in the attic.	Chloe.	Where is it?
+dev	grammar	modal	valid	Uma can walk.
+dev	grammar	modal_past	error	Uma can was happy.
+dev	grammar	agreement	valid	Uma is happy.
+dev	grammar	bad_agreement	error	Uma are happy.
+dev	grammar	negative	valid	Uma does not walk.
+dev	grammar	plural	valid	Uma and Dan are friends.
+dev	grammar	bad_aux	error	Uma does not is tired.
+dev	grammar	question	valid	Can Uma walk?
+eval	grammar	infinitive	valid	Uma wants to walk.
+eval	grammar	bad_infinitive	error	Uma wants to was happy.
+dev	reading	placement	drawer	Uma put a lamp in the drawer.	Where is it?
+dev	reading	passive	Dan	The lamp was given to Dan by Uma.	Who has the lamp?
+dev	reading	indirect	drawer	Uma placed a lamp in the drawer.	Can you tell me where the lamp is?
+dev	reading	handoff	Ethan	Uma gave Dan a lamp.	Dan gave it to Ethan.	Who has it?
+dev	reading	earlier	drawer	Uma put a lamp in the drawer.	Uma placed it in the garage.	Where was it before that?
+eval	reading	passive_place	drawer	The lamp was placed in the drawer by Uma.	Where is the lamp now?
+dev	reasoning	universal	^yes	All teachers wear hats.	Uma is a teacher.	Does Uma wear a hat?
+dev	reasoning	negative_rule	^no	No teachers wear hats.	Uma is a teacher.	Does Uma wear a hat?
+dev	reasoning	conditional	^yes	If Uma is ready, then Dan is happy.	Uma is ready.	Is Dan happy?
+dev	reasoning	converse	?unknown	If Uma is ready, then Dan is happy.	Dan is happy.	Is Uma ready?
+dev	reasoning	chain	^yes	If Uma is ready, then Dan is happy.	If Dan is happy, then Ethan is calm.	Uma is ready.	Is Ethan calm?
+eval	reasoning	conflict	conflict	If Uma is awake, then Dan is tired.	Uma is awake.	Dan is not tired.	Is Dan tired?
+dev	conversation	hello	Uma	Hello! My name is Uma.	What's my name?
+dev	conversation	aside	drawer	Uma placed a lamp in the drawer.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	drawer	Uma put a lamp in the drawer.	Dan put a toy in the garage.	Back to the lamp.	Where is it?
+dev	conversation	polite	Dan	Uma gave Dan a lamp.	Could you tell me who has it?
+dev	conversation	explanation	Uma	Uma placed a lamp in the drawer.	Where is it?	How do you know?
+eval	conversation	interrupt	drawer	Uma placed a lamp in the drawer.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Dan	I'm Uma.	Actually, my name is Dan.	What is my name?
+dev	memory	story	drawer	Uma put a lamp in the drawer.	Imagine Uma put a lamp in the garage.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Uma.	Clear this conversation.	What's my name?
+dev	memory	replace	garage	Uma placed a lamp in the drawer.	Uma moved it to the garage.	Where is the lamp?
+dev	temporal	schedule	in 23 days	My lesson is in 23 days.	How long until my lesson?
+dev	temporal	earlier	in 22 days	My trip is in 23 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 30 days	My exam is in 23 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Uma tomorrow.	Cancel my reminder to call Uma.	What do I have tomorrow?
+dev	arithmetic	product	92	I have 23 bags with 4 marbles in each bag. How many marbles do I have?
+eval	arithmetic	difference	21	Uma had 23 marbles. Uma lost 2 marbles. How many marbles does Uma have?
+dev	ambiguity	referent	Uma&Dan&?	Uma gave Dan a lamp.	They placed it in the box.
+eval	ambiguity	clarified	drawer	Uma gave Dan a lamp.	They placed it in the drawer.	Dan.	Where is it?
+dev	grammar	modal	valid	Vera can sing.
+dev	grammar	modal_past	error	Vera can was happy.
+dev	grammar	agreement	valid	Vera is happy.
+dev	grammar	bad_agreement	error	Vera are happy.
+dev	grammar	negative	valid	Vera does not sing.
+dev	grammar	plural	valid	Vera and Eve are friends.
+dev	grammar	bad_aux	error	Vera does not is tired.
+dev	grammar	question	valid	Can Vera sing?
+eval	grammar	infinitive	valid	Vera wants to sing.
+eval	grammar	bad_infinitive	error	Vera wants to was happy.
+dev	reading	placement	box	Vera put a camera in the box.	Where is it?
+dev	reading	passive	Eve	The camera was given to Eve by Vera.	Who has the camera?
+dev	reading	indirect	box	Vera placed a camera in the box.	Can you tell me where the camera is?
+dev	reading	handoff	Emma	Vera gave Eve a camera.	Eve gave it to Emma.	Who has it?
+dev	reading	earlier	box	Vera put a camera in the box.	Vera placed it in the kitchen.	Where was it before that?
+eval	reading	passive_place	box	The camera was placed in the box by Vera.	Where is the camera now?
+dev	reasoning	universal	^yes	All nurses wear hats.	Vera is a nurse.	Does Vera wear a hat?
+dev	reasoning	negative_rule	^no	No nurses wear hats.	Vera is a nurse.	Does Vera wear a hat?
+dev	reasoning	conditional	^yes	If Vera is ready, then Eve is happy.	Vera is ready.	Is Eve happy?
+dev	reasoning	converse	?unknown	If Vera is ready, then Eve is happy.	Eve is happy.	Is Vera ready?
+dev	reasoning	chain	^yes	If Vera is ready, then Eve is happy.	If Eve is happy, then Emma is calm.	Vera is ready.	Is Emma calm?
+eval	reasoning	conflict	conflict	If Vera is awake, then Eve is tired.	Vera is awake.	Eve is not tired.	Is Eve tired?
+dev	conversation	hello	Vera	Hello! My name is Vera.	What's my name?
+dev	conversation	aside	box	Vera placed a camera in the box.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	box	Vera put a camera in the box.	Eve put a toy in the kitchen.	Back to the camera.	Where is it?
+dev	conversation	polite	Eve	Vera gave Eve a camera.	Could you tell me who has it?
+dev	conversation	explanation	Vera	Vera placed a camera in the box.	Where is it?	How do you know?
+eval	conversation	interrupt	box	Vera placed a camera in the box.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Eve	I'm Vera.	Actually, my name is Eve.	What is my name?
+dev	memory	story	box	Vera put a camera in the box.	Imagine Vera put a camera in the kitchen.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Vera.	Clear this conversation.	What's my name?
+dev	memory	replace	kitchen	Vera placed a camera in the box.	Vera moved it to the kitchen.	Where is the camera?
+dev	temporal	schedule	in 24 days	My lesson is in 24 days.	How long until my lesson?
+dev	temporal	earlier	in 23 days	My trip is in 24 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 31 days	My exam is in 24 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Vera tomorrow.	Cancel my reminder to call Vera.	What do I have tomorrow?
+dev	arithmetic	product	96	I have 24 bags with 4 apples in each bag. How many apples do I have?
+eval	arithmetic	difference	22	Vera had 24 marbles. Vera lost 2 marbles. How many marbles does Vera have?
+dev	ambiguity	referent	Vera&Eve&?	Vera gave Eve a camera.	They placed it in the box.
+eval	ambiguity	clarified	box	Vera gave Eve a camera.	They placed it in the box.	Eve.	Where is it?
+dev	grammar	modal	valid	Will can dance.
+dev	grammar	modal_past	error	Will can was happy.
+dev	grammar	agreement	valid	Will is happy.
+dev	grammar	bad_agreement	error	Will are happy.
+dev	grammar	negative	valid	Will does not dance.
+dev	grammar	plural	valid	Will and Fred are friends.
+dev	grammar	bad_aux	error	Will does not is tired.
+dev	grammar	question	valid	Can Will dance?
+eval	grammar	infinitive	valid	Will wants to dance.
+eval	grammar	bad_infinitive	error	Will wants to was happy.
+dev	reading	placement	closet	Will put a blanket in the closet.	Where is it?
+dev	reading	passive	Fred	The blanket was given to Fred by Will.	Who has the blanket?
+dev	reading	indirect	closet	Will placed a blanket in the closet.	Can you tell me where the blanket is?
+dev	reading	handoff	Alex	Will gave Fred a blanket.	Fred gave it to Alex.	Who has it?
+dev	reading	earlier	closet	Will put a blanket in the closet.	Will placed it in the garden.	Where was it before that?
+eval	reading	passive_place	closet	The blanket was placed in the closet by Will.	Where is the blanket now?
+dev	reasoning	universal	^yes	All pilots wear hats.	Will is a pilot.	Does Will wear a hat?
+dev	reasoning	negative_rule	^no	No pilots wear hats.	Will is a pilot.	Does Will wear a hat?
+dev	reasoning	conditional	^yes	If Will is ready, then Fred is happy.	Will is ready.	Is Fred happy?
+dev	reasoning	converse	?unknown	If Will is ready, then Fred is happy.	Fred is happy.	Is Will ready?
+dev	reasoning	chain	^yes	If Will is ready, then Fred is happy.	If Fred is happy, then Alex is calm.	Will is ready.	Is Alex calm?
+eval	reasoning	conflict	conflict	If Will is awake, then Fred is tired.	Will is awake.	Fred is not tired.	Is Fred tired?
+dev	conversation	hello	Will	Hello! My name is Will.	What's my name?
+dev	conversation	aside	closet	Will placed a blanket in the closet.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	closet	Will put a blanket in the closet.	Fred put a toy in the garden.	Back to the blanket.	Where is it?
+dev	conversation	polite	Fred	Will gave Fred a blanket.	Could you tell me who has it?
+dev	conversation	explanation	Will	Will placed a blanket in the closet.	Where is it?	How do you know?
+eval	conversation	interrupt	closet	Will placed a blanket in the closet.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Fred	I'm Will.	Actually, my name is Fred.	What is my name?
+dev	memory	story	closet	Will put a blanket in the closet.	Imagine Will put a blanket in the garden.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Will.	Clear this conversation.	What's my name?
+dev	memory	replace	garden	Will placed a blanket in the closet.	Will moved it to the garden.	Where is the blanket?
+dev	temporal	schedule	in 25 days	My lesson is in 25 days.	How long until my lesson?
+dev	temporal	earlier	in 24 days	My trip is in 25 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 32 days	My exam is in 25 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Will tomorrow.	Cancel my reminder to call Will.	What do I have tomorrow?
+dev	arithmetic	product	100	I have 25 bags with 4 pencils in each bag. How many pencils do I have?
+eval	arithmetic	difference	23	Will had 25 marbles. Will lost 2 marbles. How many marbles does Will have?
+dev	ambiguity	referent	Will&Fred&?	Will gave Fred a blanket.	They placed it in the box.
+eval	ambiguity	clarified	closet	Will gave Fred a blanket.	They placed it in the closet.	Fred.	Where is it?
+dev	grammar	modal	valid	Zoe can swim.
+dev	grammar	modal_past	error	Zoe can was happy.
+dev	grammar	agreement	valid	Zoe is happy.
+dev	grammar	bad_agreement	error	Zoe are happy.
+dev	grammar	negative	valid	Zoe does not swim.
+dev	grammar	plural	valid	Zoe and Gina are friends.
+dev	grammar	bad_aux	error	Zoe does not is tired.
+dev	grammar	question	valid	Can Zoe swim?
+eval	grammar	infinitive	valid	Zoe wants to swim.
+eval	grammar	bad_infinitive	error	Zoe wants to was happy.
+dev	reading	placement	garage	Zoe put a spoon in the garage.	Where is it?
+dev	reading	passive	Gina	The spoon was given to Gina by Zoe.	Who has the spoon?
+dev	reading	indirect	garage	Zoe placed a spoon in the garage.	Can you tell me where the spoon is?
+dev	reading	handoff	Maya	Zoe gave Gina a spoon.	Gina gave it to Maya.	Who has it?
+dev	reading	earlier	garage	Zoe put a spoon in the garage.	Zoe placed it in the basket.	Where was it before that?
+eval	reading	passive_place	garage	The spoon was placed in the garage by Zoe.	Where is the spoon now?
+dev	reasoning	universal	^yes	All drivers wear hats.	Zoe is a driver.	Does Zoe wear a hat?
+dev	reasoning	negative_rule	^no	No drivers wear hats.	Zoe is a driver.	Does Zoe wear a hat?
+dev	reasoning	conditional	^yes	If Zoe is ready, then Gina is happy.	Zoe is ready.	Is Gina happy?
+dev	reasoning	converse	?unknown	If Zoe is ready, then Gina is happy.	Gina is happy.	Is Zoe ready?
+dev	reasoning	chain	^yes	If Zoe is ready, then Gina is happy.	If Gina is happy, then Maya is calm.	Zoe is ready.	Is Maya calm?
+eval	reasoning	conflict	conflict	If Zoe is awake, then Gina is tired.	Zoe is awake.	Gina is not tired.	Is Gina tired?
+dev	conversation	hello	Zoe	Hello! My name is Zoe.	What's my name?
+dev	conversation	aside	garage	Zoe placed a spoon in the garage.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garage	Zoe put a spoon in the garage.	Gina put a toy in the basket.	Back to the spoon.	Where is it?
+dev	conversation	polite	Gina	Zoe gave Gina a spoon.	Could you tell me who has it?
+dev	conversation	explanation	Zoe	Zoe placed a spoon in the garage.	Where is it?	How do you know?
+eval	conversation	interrupt	garage	Zoe placed a spoon in the garage.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Gina	I'm Zoe.	Actually, my name is Gina.	What is my name?
+dev	memory	story	garage	Zoe put a spoon in the garage.	Imagine Zoe put a spoon in the basket.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Zoe.	Clear this conversation.	What's my name?
+dev	memory	replace	basket	Zoe placed a spoon in the garage.	Zoe moved it to the basket.	Where is the spoon?
+dev	temporal	schedule	in 26 days	My lesson is in 26 days.	How long until my lesson?
+dev	temporal	earlier	in 25 days	My trip is in 26 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 33 days	My exam is in 26 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Zoe tomorrow.	Cancel my reminder to call Zoe.	What do I have tomorrow?
+dev	arithmetic	product	104	I have 26 bags with 4 shells in each bag. How many shells do I have?
+eval	arithmetic	difference	24	Zoe had 26 marbles. Zoe lost 2 marbles. How many marbles does Zoe have?
+dev	ambiguity	referent	Zoe&Gina&?	Zoe gave Gina a spoon.	They placed it in the box.
+eval	ambiguity	clarified	garage	Zoe gave Gina a spoon.	They placed it in the garage.	Gina.	Where is it?
+dev	grammar	modal	valid	Amy can climb.
+dev	grammar	modal_past	error	Amy can was happy.
+dev	grammar	agreement	valid	Amy is happy.
+dev	grammar	bad_agreement	error	Amy are happy.
+dev	grammar	negative	valid	Amy does not climb.
+dev	grammar	plural	valid	Amy and Hugo are friends.
+dev	grammar	bad_aux	error	Amy does not is tired.
+dev	grammar	question	valid	Can Amy climb?
+eval	grammar	infinitive	valid	Amy wants to climb.
+eval	grammar	bad_infinitive	error	Amy wants to was happy.
+dev	reading	placement	kitchen	Amy put a fork in the kitchen.	Where is it?
+dev	reading	passive	Hugo	The fork was given to Hugo by Amy.	Who has the fork?
+dev	reading	indirect	kitchen	Amy placed a fork in the kitchen.	Can you tell me where the fork is?
+dev	reading	handoff	Ryan	Amy gave Hugo a fork.	Hugo gave it to Ryan.	Who has it?
+dev	reading	earlier	kitchen	Amy put a fork in the kitchen.	Amy placed it in the bedroom.	Where was it before that?
+eval	reading	passive_place	kitchen	The fork was placed in the kitchen by Amy.	Where is the fork now?
+dev	reasoning	universal	^yes	All farmers wear hats.	Amy is a farmer.	Does Amy wear a hat?
+dev	reasoning	negative_rule	^no	No farmers wear hats.	Amy is a farmer.	Does Amy wear a hat?
+dev	reasoning	conditional	^yes	If Amy is ready, then Hugo is happy.	Amy is ready.	Is Hugo happy?
+dev	reasoning	converse	?unknown	If Amy is ready, then Hugo is happy.	Hugo is happy.	Is Amy ready?
+dev	reasoning	chain	^yes	If Amy is ready, then Hugo is happy.	If Hugo is happy, then Ryan is calm.	Amy is ready.	Is Ryan calm?
+eval	reasoning	conflict	conflict	If Amy is awake, then Hugo is tired.	Amy is awake.	Hugo is not tired.	Is Hugo tired?
+dev	conversation	hello	Amy	Hello! My name is Amy.	What's my name?
+dev	conversation	aside	kitchen	Amy placed a fork in the kitchen.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	kitchen	Amy put a fork in the kitchen.	Hugo put a toy in the bedroom.	Back to the fork.	Where is it?
+dev	conversation	polite	Hugo	Amy gave Hugo a fork.	Could you tell me who has it?
+dev	conversation	explanation	Amy	Amy placed a fork in the kitchen.	Where is it?	How do you know?
+eval	conversation	interrupt	kitchen	Amy placed a fork in the kitchen.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Hugo	I'm Amy.	Actually, my name is Hugo.	What is my name?
+dev	memory	story	kitchen	Amy put a fork in the kitchen.	Imagine Amy put a fork in the bedroom.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Amy.	Clear this conversation.	What's my name?
+dev	memory	replace	bedroom	Amy placed a fork in the kitchen.	Amy moved it to the bedroom.	Where is the fork?
+dev	temporal	schedule	in 27 days	My lesson is in 27 days.	How long until my lesson?
+dev	temporal	earlier	in 26 days	My trip is in 27 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 34 days	My exam is in 27 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Amy tomorrow.	Cancel my reminder to call Amy.	What do I have tomorrow?
+dev	arithmetic	product	108	I have 27 bags with 4 stickers in each bag. How many stickers do I have?
+eval	arithmetic	difference	25	Amy had 27 marbles. Amy lost 2 marbles. How many marbles does Amy have?
+dev	ambiguity	referent	Amy&Hugo&?	Amy gave Hugo a fork.	They placed it in the box.
+eval	ambiguity	clarified	kitchen	Amy gave Hugo a fork.	They placed it in the kitchen.	Hugo.	Where is it?
+dev	grammar	modal	valid	Bob can read.
+dev	grammar	modal_past	error	Bob can was happy.
+dev	grammar	agreement	valid	Bob is happy.
+dev	grammar	bad_agreement	error	Bob are happy.
+dev	grammar	negative	valid	Bob does not read.
+dev	grammar	plural	valid	Bob and Jack are friends.
+dev	grammar	bad_aux	error	Bob does not is tired.
+dev	grammar	question	valid	Can Bob read?
+eval	grammar	infinitive	valid	Bob wants to read.
+eval	grammar	bad_infinitive	error	Bob wants to was happy.
+dev	reading	placement	garden	Bob put a cup in the garden.	Where is it?
+dev	reading	passive	Jack	The cup was given to Jack by Bob.	Who has the cup?
+dev	reading	indirect	garden	Bob placed a cup in the garden.	Can you tell me where the cup is?
+dev	reading	handoff	Alice	Bob gave Jack a cup.	Jack gave it to Alice.	Who has it?
+dev	reading	earlier	garden	Bob put a cup in the garden.	Bob placed it in the cupboard.	Where was it before that?
+eval	reading	passive_place	garden	The cup was placed in the garden by Bob.	Where is the cup now?
+dev	reasoning	universal	^yes	All bakers wear hats.	Bob is a baker.	Does Bob wear a hat?
+dev	reasoning	negative_rule	^no	No bakers wear hats.	Bob is a baker.	Does Bob wear a hat?
+dev	reasoning	conditional	^yes	If Bob is ready, then Jack is happy.	Bob is ready.	Is Jack happy?
+dev	reasoning	converse	?unknown	If Bob is ready, then Jack is happy.	Jack is happy.	Is Bob ready?
+dev	reasoning	chain	^yes	If Bob is ready, then Jack is happy.	If Jack is happy, then Alice is calm.	Bob is ready.	Is Alice calm?
+eval	reasoning	conflict	conflict	If Bob is awake, then Jack is tired.	Bob is awake.	Jack is not tired.	Is Jack tired?
+dev	conversation	hello	Bob	Hello! My name is Bob.	What's my name?
+dev	conversation	aside	garden	Bob placed a cup in the garden.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garden	Bob put a cup in the garden.	Jack put a toy in the cupboard.	Back to the cup.	Where is it?
+dev	conversation	polite	Jack	Bob gave Jack a cup.	Could you tell me who has it?
+dev	conversation	explanation	Bob	Bob placed a cup in the garden.	Where is it?	How do you know?
+eval	conversation	interrupt	garden	Bob placed a cup in the garden.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Jack	I'm Bob.	Actually, my name is Jack.	What is my name?
+dev	memory	story	garden	Bob put a cup in the garden.	Imagine Bob put a cup in the cupboard.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Bob.	Clear this conversation.	What's my name?
+dev	memory	replace	cupboard	Bob placed a cup in the garden.	Bob moved it to the cupboard.	Where is the cup?
+dev	temporal	schedule	in 28 days	My lesson is in 28 days.	How long until my lesson?
+dev	temporal	earlier	in 27 days	My trip is in 28 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 35 days	My exam is in 28 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Bob tomorrow.	Cancel my reminder to call Bob.	What do I have tomorrow?
+dev	arithmetic	product	112	I have 28 bags with 4 coins in each bag. How many coins do I have?
+eval	arithmetic	difference	26	Bob had 28 marbles. Bob lost 2 marbles. How many marbles does Bob have?
+dev	ambiguity	referent	Bob&Jack&?	Bob gave Jack a cup.	They placed it in the box.
+eval	ambiguity	clarified	garden	Bob gave Jack a cup.	They placed it in the garden.	Jack.	Where is it?
+dev	grammar	modal	valid	Chloe can draw.
+dev	grammar	modal_past	error	Chloe can was happy.
+dev	grammar	agreement	valid	Chloe is happy.
+dev	grammar	bad_agreement	error	Chloe are happy.
+dev	grammar	negative	valid	Chloe does not draw.
+dev	grammar	plural	valid	Chloe and Jane are friends.
+dev	grammar	bad_aux	error	Chloe does not is tired.
+dev	grammar	question	valid	Can Chloe draw?
+eval	grammar	infinitive	valid	Chloe wants to draw.
+eval	grammar	bad_infinitive	error	Chloe wants to was happy.
+dev	reading	placement	basket	Chloe put a cake in the basket.	Where is it?
+dev	reading	passive	Jane	The cake was given to Jane by Chloe.	Who has the cake?
+dev	reading	indirect	basket	Chloe placed a cake in the basket.	Can you tell me where the cake is?
+dev	reading	handoff	John	Chloe gave Jane a cake.	Jane gave it to John.	Who has it?
+dev	reading	earlier	basket	Chloe put a cake in the basket.	Chloe placed it in the attic.	Where was it before that?
+eval	reading	passive_place	basket	The cake was placed in the basket by Chloe.	Where is the cake now?
+dev	reasoning	universal	^yes	All doctors wear hats.	Chloe is a doctor.	Does Chloe wear a hat?
+dev	reasoning	negative_rule	^no	No doctors wear hats.	Chloe is a doctor.	Does Chloe wear a hat?
+dev	reasoning	conditional	^yes	If Chloe is ready, then Jane is happy.	Chloe is ready.	Is Jane happy?
+dev	reasoning	converse	?unknown	If Chloe is ready, then Jane is happy.	Jane is happy.	Is Chloe ready?
+dev	reasoning	chain	^yes	If Chloe is ready, then Jane is happy.	If Jane is happy, then John is calm.	Chloe is ready.	Is John calm?
+eval	reasoning	conflict	conflict	If Chloe is awake, then Jane is tired.	Chloe is awake.	Jane is not tired.	Is Jane tired?
+dev	conversation	hello	Chloe	Hello! My name is Chloe.	What's my name?
+dev	conversation	aside	basket	Chloe placed a cake in the basket.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	basket	Chloe put a cake in the basket.	Jane put a toy in the attic.	Back to the cake.	Where is it?
+dev	conversation	polite	Jane	Chloe gave Jane a cake.	Could you tell me who has it?
+dev	conversation	explanation	Chloe	Chloe placed a cake in the basket.	Where is it?	How do you know?
+eval	conversation	interrupt	basket	Chloe placed a cake in the basket.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Jane	I'm Chloe.	Actually, my name is Jane.	What is my name?
+dev	memory	story	basket	Chloe put a cake in the basket.	Imagine Chloe put a cake in the attic.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Chloe.	Clear this conversation.	What's my name?
+dev	memory	replace	attic	Chloe placed a cake in the basket.	Chloe moved it to the attic.	Where is the cake?
+dev	temporal	schedule	in 29 days	My lesson is in 29 days.	How long until my lesson?
+dev	temporal	earlier	in 28 days	My trip is in 29 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 36 days	My exam is in 29 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Chloe tomorrow.	Cancel my reminder to call Chloe.	What do I have tomorrow?
+dev	arithmetic	product	116	I have 29 bags with 4 cards in each bag. How many cards do I have?
+eval	arithmetic	difference	27	Chloe had 29 marbles. Chloe lost 2 marbles. How many marbles does Chloe have?
+dev	ambiguity	referent	Chloe&Jane&?	Chloe gave Jane a cake.	They placed it in the box.
+eval	ambiguity	clarified	basket	Chloe gave Jane a cake.	They placed it in the basket.	Jane.	Where is it?
+dev	grammar	modal	valid	Dan can write.
+dev	grammar	modal_past	error	Dan can was happy.
+dev	grammar	agreement	valid	Dan is happy.
+dev	grammar	bad_agreement	error	Dan are happy.
+dev	grammar	negative	valid	Dan does not write.
+dev	grammar	plural	valid	Dan and Kim are friends.
+dev	grammar	bad_aux	error	Dan does not is tired.
+dev	grammar	question	valid	Can Dan write?
+eval	grammar	infinitive	valid	Dan wants to write.
+eval	grammar	bad_infinitive	error	Dan wants to was happy.
+dev	reading	placement	bedroom	Dan put a box in the bedroom.	Where is it?
+dev	reading	passive	Kim	The box was given to Kim by Dan.	Who has the box?
+dev	reading	indirect	bedroom	Dan placed a box in the bedroom.	Can you tell me where the box is?
+dev	reading	handoff	Anna	Dan gave Kim a box.	Kim gave it to Anna.	Who has it?
+dev	reading	earlier	bedroom	Dan put a box in the bedroom.	Dan placed it in the drawer.	Where was it before that?
+eval	reading	passive_place	bedroom	The box was placed in the bedroom by Dan.	Where is the box now?
+dev	reasoning	universal	^yes	All students wear hats.	Dan is a student.	Does Dan wear a hat?
+dev	reasoning	negative_rule	^no	No students wear hats.	Dan is a student.	Does Dan wear a hat?
+dev	reasoning	conditional	^yes	If Dan is ready, then Kim is happy.	Dan is ready.	Is Kim happy?
+dev	reasoning	converse	?unknown	If Dan is ready, then Kim is happy.	Kim is happy.	Is Dan ready?
+dev	reasoning	chain	^yes	If Dan is ready, then Kim is happy.	If Kim is happy, then Anna is calm.	Dan is ready.	Is Anna calm?
+eval	reasoning	conflict	conflict	If Dan is awake, then Kim is tired.	Dan is awake.	Kim is not tired.	Is Kim tired?
+dev	conversation	hello	Dan	Hello! My name is Dan.	What's my name?
+dev	conversation	aside	bedroom	Dan placed a box in the bedroom.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	bedroom	Dan put a box in the bedroom.	Kim put a toy in the drawer.	Back to the box.	Where is it?
+dev	conversation	polite	Kim	Dan gave Kim a box.	Could you tell me who has it?
+dev	conversation	explanation	Dan	Dan placed a box in the bedroom.	Where is it?	How do you know?
+eval	conversation	interrupt	bedroom	Dan placed a box in the bedroom.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Kim	I'm Dan.	Actually, my name is Kim.	What is my name?
+dev	memory	story	bedroom	Dan put a box in the bedroom.	Imagine Dan put a box in the drawer.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Dan.	Clear this conversation.	What's my name?
+dev	memory	replace	drawer	Dan placed a box in the bedroom.	Dan moved it to the drawer.	Where is the box?
+dev	temporal	schedule	in 30 days	My lesson is in 30 days.	How long until my lesson?
+dev	temporal	earlier	in 29 days	My trip is in 30 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 37 days	My exam is in 30 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Dan tomorrow.	Cancel my reminder to call Dan.	What do I have tomorrow?
+dev	arithmetic	product	120	I have 30 bags with 4 oranges in each bag. How many oranges do I have?
+eval	arithmetic	difference	28	Dan had 30 marbles. Dan lost 2 marbles. How many marbles does Dan have?
+dev	ambiguity	referent	Dan&Kim&?	Dan gave Kim a box.	They placed it in the box.
+eval	ambiguity	clarified	bedroom	Dan gave Kim a box.	They placed it in the bedroom.	Kim.	Where is it?
+dev	grammar	modal	valid	Eve can sleep.
+dev	grammar	modal_past	error	Eve can was happy.
+dev	grammar	agreement	valid	Eve is happy.
+dev	grammar	bad_agreement	error	Eve are happy.
+dev	grammar	negative	valid	Eve does not sleep.
+dev	grammar	plural	valid	Eve and Luke are friends.
+dev	grammar	bad_aux	error	Eve does not is tired.
+dev	grammar	question	valid	Can Eve sleep?
+eval	grammar	infinitive	valid	Eve wants to sleep.
+eval	grammar	bad_infinitive	error	Eve wants to was happy.
+dev	reading	placement	cupboard	Eve put a notebook in the cupboard.	Where is it?
+dev	reading	passive	Luke	The notebook was given to Luke by Eve.	Who has the notebook?
+dev	reading	indirect	cupboard	Eve placed a notebook in the cupboard.	Can you tell me where the notebook is?
+dev	reading	handoff	Ben	Eve gave Luke a notebook.	Luke gave it to Ben.	Who has it?
+dev	reading	earlier	cupboard	Eve put a notebook in the cupboard.	Eve placed it in the box.	Where was it before that?
+eval	reading	passive_place	cupboard	The notebook was placed in the cupboard by Eve.	Where is the notebook now?
+dev	reasoning	universal	^yes	All painters wear hats.	Eve is a painter.	Does Eve wear a hat?
+dev	reasoning	negative_rule	^no	No painters wear hats.	Eve is a painter.	Does Eve wear a hat?
+dev	reasoning	conditional	^yes	If Eve is ready, then Luke is happy.	Eve is ready.	Is Luke happy?
+dev	reasoning	converse	?unknown	If Eve is ready, then Luke is happy.	Luke is happy.	Is Eve ready?
+dev	reasoning	chain	^yes	If Eve is ready, then Luke is happy.	If Luke is happy, then Ben is calm.	Eve is ready.	Is Ben calm?
+eval	reasoning	conflict	conflict	If Eve is awake, then Luke is tired.	Eve is awake.	Luke is not tired.	Is Luke tired?
+dev	conversation	hello	Eve	Hello! My name is Eve.	What's my name?
+dev	conversation	aside	cupboard	Eve placed a notebook in the cupboard.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	cupboard	Eve put a notebook in the cupboard.	Luke put a toy in the box.	Back to the notebook.	Where is it?
+dev	conversation	polite	Luke	Eve gave Luke a notebook.	Could you tell me who has it?
+dev	conversation	explanation	Eve	Eve placed a notebook in the cupboard.	Where is it?	How do you know?
+eval	conversation	interrupt	cupboard	Eve placed a notebook in the cupboard.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Luke	I'm Eve.	Actually, my name is Luke.	What is my name?
+dev	memory	story	cupboard	Eve put a notebook in the cupboard.	Imagine Eve put a notebook in the box.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Eve.	Clear this conversation.	What's my name?
+dev	memory	replace	box	Eve placed a notebook in the cupboard.	Eve moved it to the box.	Where is the notebook?
+dev	temporal	schedule	in 31 days	My lesson is in 31 days.	How long until my lesson?
+dev	temporal	earlier	in 30 days	My trip is in 31 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 38 days	My exam is in 31 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Eve tomorrow.	Cancel my reminder to call Eve.	What do I have tomorrow?
+dev	arithmetic	product	124	I have 31 bags with 4 stamps in each bag. How many stamps do I have?
+eval	arithmetic	difference	29	Eve had 31 marbles. Eve lost 2 marbles. How many marbles does Eve have?
+dev	ambiguity	referent	Eve&Luke&?	Eve gave Luke a notebook.	They placed it in the box.
+eval	ambiguity	clarified	cupboard	Eve gave Luke a notebook.	They placed it in the cupboard.	Luke.	Where is it?
+dev	grammar	modal	valid	Fred can jump.
+dev	grammar	modal_past	error	Fred can was happy.
+dev	grammar	agreement	valid	Fred is happy.
+dev	grammar	bad_agreement	error	Fred are happy.
+dev	grammar	negative	valid	Fred does not jump.
+dev	grammar	plural	valid	Fred and Max are friends.
+dev	grammar	bad_aux	error	Fred does not is tired.
+dev	grammar	question	valid	Can Fred jump?
+eval	grammar	infinitive	valid	Fred wants to jump.
+eval	grammar	bad_infinitive	error	Fred wants to was happy.
+dev	reading	placement	attic	Fred put a watch in the attic.	Where is it?
+dev	reading	passive	Max	The watch was given to Max by Fred.	Who has the watch?
+dev	reading	indirect	attic	Fred placed a watch in the attic.	Can you tell me where the watch is?
+dev	reading	handoff	Cara	Fred gave Max a watch.	Max gave it to Cara.	Who has it?
+dev	reading	earlier	attic	Fred put a watch in the attic.	Fred placed it in the closet.	Where was it before that?
+eval	reading	passive_place	attic	The watch was placed in the attic by Fred.	Where is the watch now?
+dev	reasoning	universal	^yes	All singers wear hats.	Fred is a singer.	Does Fred wear a hat?
+dev	reasoning	negative_rule	^no	No singers wear hats.	Fred is a singer.	Does Fred wear a hat?
+dev	reasoning	conditional	^yes	If Fred is ready, then Max is happy.	Fred is ready.	Is Max happy?
+dev	reasoning	converse	?unknown	If Fred is ready, then Max is happy.	Max is happy.	Is Fred ready?
+dev	reasoning	chain	^yes	If Fred is ready, then Max is happy.	If Max is happy, then Cara is calm.	Fred is ready.	Is Cara calm?
+eval	reasoning	conflict	conflict	If Fred is awake, then Max is tired.	Fred is awake.	Max is not tired.	Is Max tired?
+dev	conversation	hello	Fred	Hello! My name is Fred.	What's my name?
+dev	conversation	aside	attic	Fred placed a watch in the attic.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	attic	Fred put a watch in the attic.	Max put a toy in the closet.	Back to the watch.	Where is it?
+dev	conversation	polite	Max	Fred gave Max a watch.	Could you tell me who has it?
+dev	conversation	explanation	Fred	Fred placed a watch in the attic.	Where is it?	How do you know?
+eval	conversation	interrupt	attic	Fred placed a watch in the attic.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Max	I'm Fred.	Actually, my name is Max.	What is my name?
+dev	memory	story	attic	Fred put a watch in the attic.	Imagine Fred put a watch in the closet.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Fred.	Clear this conversation.	What's my name?
+dev	memory	replace	closet	Fred placed a watch in the attic.	Fred moved it to the closet.	Where is the watch?
+dev	temporal	schedule	in 32 days	My lesson is in 32 days.	How long until my lesson?
+dev	temporal	earlier	in 31 days	My trip is in 32 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 39 days	My exam is in 32 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Fred tomorrow.	Cancel my reminder to call Fred.	What do I have tomorrow?
+dev	arithmetic	product	128	I have 32 bags with 4 books in each bag. How many books do I have?
+eval	arithmetic	difference	30	Fred had 32 marbles. Fred lost 2 marbles. How many marbles does Fred have?
+dev	ambiguity	referent	Fred&Max&?	Fred gave Max a watch.	They placed it in the box.
+eval	ambiguity	clarified	attic	Fred gave Max a watch.	They placed it in the attic.	Max.	Where is it?
+dev	grammar	modal	valid	Gina can walk.
+dev	grammar	modal_past	error	Gina can was happy.
+dev	grammar	agreement	valid	Gina is happy.
+dev	grammar	bad_agreement	error	Gina are happy.
+dev	grammar	negative	valid	Gina does not walk.
+dev	grammar	plural	valid	Gina and Nina are friends.
+dev	grammar	bad_aux	error	Gina does not is tired.
+dev	grammar	question	valid	Can Gina walk?
+eval	grammar	infinitive	valid	Gina wants to walk.
+eval	grammar	bad_infinitive	error	Gina wants to was happy.
+dev	reading	placement	drawer	Gina put a letter in the drawer.	Where is it?
+dev	reading	passive	Nina	The letter was given to Nina by Gina.	Who has the letter?
+dev	reading	indirect	drawer	Gina placed a letter in the drawer.	Can you tell me where the letter is?
+dev	reading	handoff	David	Gina gave Nina a letter.	Nina gave it to David.	Who has it?
+dev	reading	earlier	drawer	Gina put a letter in the drawer.	Gina placed it in the garage.	Where was it before that?
+eval	reading	passive_place	drawer	The letter was placed in the drawer by Gina.	Where is the letter now?
+dev	reasoning	universal	^yes	All teachers wear hats.	Gina is a teacher.	Does Gina wear a hat?
+dev	reasoning	negative_rule	^no	No teachers wear hats.	Gina is a teacher.	Does Gina wear a hat?
+dev	reasoning	conditional	^yes	If Gina is ready, then Nina is happy.	Gina is ready.	Is Nina happy?
+dev	reasoning	converse	?unknown	If Gina is ready, then Nina is happy.	Nina is happy.	Is Gina ready?
+dev	reasoning	chain	^yes	If Gina is ready, then Nina is happy.	If Nina is happy, then David is calm.	Gina is ready.	Is David calm?
+eval	reasoning	conflict	conflict	If Gina is awake, then Nina is tired.	Gina is awake.	Nina is not tired.	Is Nina tired?
+dev	conversation	hello	Gina	Hello! My name is Gina.	What's my name?
+dev	conversation	aside	drawer	Gina placed a letter in the drawer.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	drawer	Gina put a letter in the drawer.	Nina put a toy in the garage.	Back to the letter.	Where is it?
+dev	conversation	polite	Nina	Gina gave Nina a letter.	Could you tell me who has it?
+dev	conversation	explanation	Gina	Gina placed a letter in the drawer.	Where is it?	How do you know?
+eval	conversation	interrupt	drawer	Gina placed a letter in the drawer.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Nina	I'm Gina.	Actually, my name is Nina.	What is my name?
+dev	memory	story	drawer	Gina put a letter in the drawer.	Imagine Gina put a letter in the garage.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Gina.	Clear this conversation.	What's my name?
+dev	memory	replace	garage	Gina placed a letter in the drawer.	Gina moved it to the garage.	Where is the letter?
+dev	temporal	schedule	in 33 days	My lesson is in 33 days.	How long until my lesson?
+dev	temporal	earlier	in 32 days	My trip is in 33 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 40 days	My exam is in 33 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Gina tomorrow.	Cancel my reminder to call Gina.	What do I have tomorrow?
+dev	arithmetic	product	132	I have 33 bags with 4 marbles in each bag. How many marbles do I have?
+eval	arithmetic	difference	31	Gina had 33 marbles. Gina lost 2 marbles. How many marbles does Gina have?
+dev	ambiguity	referent	Gina&Nina&?	Gina gave Nina a letter.	They placed it in the box.
+eval	ambiguity	clarified	drawer	Gina gave Nina a letter.	They placed it in the drawer.	Nina.	Where is it?
+dev	grammar	modal	valid	Hugo can sing.
+dev	grammar	modal_past	error	Hugo can was happy.
+dev	grammar	agreement	valid	Hugo is happy.
+dev	grammar	bad_agreement	error	Hugo are happy.
+dev	grammar	negative	valid	Hugo does not sing.
+dev	grammar	plural	valid	Hugo and Owen are friends.
+dev	grammar	bad_aux	error	Hugo does not is tired.
+dev	grammar	question	valid	Can Hugo sing?
+eval	grammar	infinitive	valid	Hugo wants to sing.
+eval	grammar	bad_infinitive	error	Hugo wants to was happy.
+dev	reading	placement	box	Hugo put a brush in the box.	Where is it?
+dev	reading	passive	Owen	The brush was given to Owen by Hugo.	Who has the brush?
+dev	reading	indirect	box	Hugo placed a brush in the box.	Can you tell me where the brush is?
+dev	reading	handoff	Ella	Hugo gave Owen a brush.	Owen gave it to Ella.	Who has it?
+dev	reading	earlier	box	Hugo put a brush in the box.	Hugo placed it in the kitchen.	Where was it before that?
+eval	reading	passive_place	box	The brush was placed in the box by Hugo.	Where is the brush now?
+dev	reasoning	universal	^yes	All nurses wear hats.	Hugo is a nurse.	Does Hugo wear a hat?
+dev	reasoning	negative_rule	^no	No nurses wear hats.	Hugo is a nurse.	Does Hugo wear a hat?
+dev	reasoning	conditional	^yes	If Hugo is ready, then Owen is happy.	Hugo is ready.	Is Owen happy?
+dev	reasoning	converse	?unknown	If Hugo is ready, then Owen is happy.	Owen is happy.	Is Hugo ready?
+dev	reasoning	chain	^yes	If Hugo is ready, then Owen is happy.	If Owen is happy, then Ella is calm.	Hugo is ready.	Is Ella calm?
+eval	reasoning	conflict	conflict	If Hugo is awake, then Owen is tired.	Hugo is awake.	Owen is not tired.	Is Owen tired?
+dev	conversation	hello	Hugo	Hello! My name is Hugo.	What's my name?
+dev	conversation	aside	box	Hugo placed a brush in the box.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	box	Hugo put a brush in the box.	Owen put a toy in the kitchen.	Back to the brush.	Where is it?
+dev	conversation	polite	Owen	Hugo gave Owen a brush.	Could you tell me who has it?
+dev	conversation	explanation	Hugo	Hugo placed a brush in the box.	Where is it?	How do you know?
+eval	conversation	interrupt	box	Hugo placed a brush in the box.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Owen	I'm Hugo.	Actually, my name is Owen.	What is my name?
+dev	memory	story	box	Hugo put a brush in the box.	Imagine Hugo put a brush in the kitchen.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Hugo.	Clear this conversation.	What's my name?
+dev	memory	replace	kitchen	Hugo placed a brush in the box.	Hugo moved it to the kitchen.	Where is the brush?
+dev	temporal	schedule	in 34 days	My lesson is in 34 days.	How long until my lesson?
+dev	temporal	earlier	in 33 days	My trip is in 34 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 41 days	My exam is in 34 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Hugo tomorrow.	Cancel my reminder to call Hugo.	What do I have tomorrow?
+dev	arithmetic	product	136	I have 34 bags with 4 apples in each bag. How many apples do I have?
+eval	arithmetic	difference	32	Hugo had 34 marbles. Hugo lost 2 marbles. How many marbles does Hugo have?
+dev	ambiguity	referent	Hugo&Owen&?	Hugo gave Owen a brush.	They placed it in the box.
+eval	ambiguity	clarified	box	Hugo gave Owen a brush.	They placed it in the box.	Owen.	Where is it?
+dev	grammar	modal	valid	Jack can dance.
+dev	grammar	modal_past	error	Jack can was happy.
+dev	grammar	agreement	valid	Jack is happy.
+dev	grammar	bad_agreement	error	Jack are happy.
+dev	grammar	negative	valid	Jack does not dance.
+dev	grammar	plural	valid	Jack and Rose are friends.
+dev	grammar	bad_aux	error	Jack does not is tired.
+dev	grammar	question	valid	Can Jack dance?
+eval	grammar	infinitive	valid	Jack wants to dance.
+eval	grammar	bad_infinitive	error	Jack wants to was happy.
+dev	reading	placement	closet	Jack put a glove in the closet.	Where is it?
+dev	reading	passive	Rose	The glove was given to Rose by Jack.	Who has the glove?
+dev	reading	indirect	closet	Jack placed a glove in the closet.	Can you tell me where the glove is?
+dev	reading	handoff	Finn	Jack gave Rose a glove.	Rose gave it to Finn.	Who has it?
+dev	reading	earlier	closet	Jack put a glove in the closet.	Jack placed it in the garden.	Where was it before that?
+eval	reading	passive_place	closet	The glove was placed in the closet by Jack.	Where is the glove now?
+dev	reasoning	universal	^yes	All pilots wear hats.	Jack is a pilot.	Does Jack wear a hat?
+dev	reasoning	negative_rule	^no	No pilots wear hats.	Jack is a pilot.	Does Jack wear a hat?
+dev	reasoning	conditional	^yes	If Jack is ready, then Rose is happy.	Jack is ready.	Is Rose happy?
+dev	reasoning	converse	?unknown	If Jack is ready, then Rose is happy.	Rose is happy.	Is Jack ready?
+dev	reasoning	chain	^yes	If Jack is ready, then Rose is happy.	If Rose is happy, then Finn is calm.	Jack is ready.	Is Finn calm?
+eval	reasoning	conflict	conflict	If Jack is awake, then Rose is tired.	Jack is awake.	Rose is not tired.	Is Rose tired?
+dev	conversation	hello	Jack	Hello! My name is Jack.	What's my name?
+dev	conversation	aside	closet	Jack placed a glove in the closet.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	closet	Jack put a glove in the closet.	Rose put a toy in the garden.	Back to the glove.	Where is it?
+dev	conversation	polite	Rose	Jack gave Rose a glove.	Could you tell me who has it?
+dev	conversation	explanation	Jack	Jack placed a glove in the closet.	Where is it?	How do you know?
+eval	conversation	interrupt	closet	Jack placed a glove in the closet.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Rose	I'm Jack.	Actually, my name is Rose.	What is my name?
+dev	memory	story	closet	Jack put a glove in the closet.	Imagine Jack put a glove in the garden.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Jack.	Clear this conversation.	What's my name?
+dev	memory	replace	garden	Jack placed a glove in the closet.	Jack moved it to the garden.	Where is the glove?
+dev	temporal	schedule	in 35 days	My lesson is in 35 days.	How long until my lesson?
+dev	temporal	earlier	in 34 days	My trip is in 35 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 42 days	My exam is in 35 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Jack tomorrow.	Cancel my reminder to call Jack.	What do I have tomorrow?
+dev	arithmetic	product	140	I have 35 bags with 4 pencils in each bag. How many pencils do I have?
+eval	arithmetic	difference	33	Jack had 35 marbles. Jack lost 2 marbles. How many marbles does Jack have?
+dev	ambiguity	referent	Jack&Rose&?	Jack gave Rose a glove.	They placed it in the box.
+eval	ambiguity	clarified	closet	Jack gave Rose a glove.	They placed it in the closet.	Rose.	Where is it?
+dev	grammar	modal	valid	Jane can swim.
+dev	grammar	modal_past	error	Jane can was happy.
+dev	grammar	agreement	valid	Jane is happy.
+dev	grammar	bad_agreement	error	Jane are happy.
+dev	grammar	negative	valid	Jane does not swim.
+dev	grammar	plural	valid	Jane and Sara are friends.
+dev	grammar	bad_aux	error	Jane does not is tired.
+dev	grammar	question	valid	Can Jane swim?
+eval	grammar	infinitive	valid	Jane wants to swim.
+eval	grammar	bad_infinitive	error	Jane wants to was happy.
+dev	reading	placement	garage	Jane put a coat in the garage.	Where is it?
+dev	reading	passive	Sara	The coat was given to Sara by Jane.	Who has the coat?
+dev	reading	indirect	garage	Jane placed a coat in the garage.	Can you tell me where the coat is?
+dev	reading	handoff	Grace	Jane gave Sara a coat.	Sara gave it to Grace.	Who has it?
+dev	reading	earlier	garage	Jane put a coat in the garage.	Jane placed it in the basket.	Where was it before that?
+eval	reading	passive_place	garage	The coat was placed in the garage by Jane.	Where is the coat now?
+dev	reasoning	universal	^yes	All drivers wear hats.	Jane is a driver.	Does Jane wear a hat?
+dev	reasoning	negative_rule	^no	No drivers wear hats.	Jane is a driver.	Does Jane wear a hat?
+dev	reasoning	conditional	^yes	If Jane is ready, then Sara is happy.	Jane is ready.	Is Sara happy?
+dev	reasoning	converse	?unknown	If Jane is ready, then Sara is happy.	Sara is happy.	Is Jane ready?
+dev	reasoning	chain	^yes	If Jane is ready, then Sara is happy.	If Sara is happy, then Grace is calm.	Jane is ready.	Is Grace calm?
+eval	reasoning	conflict	conflict	If Jane is awake, then Sara is tired.	Jane is awake.	Sara is not tired.	Is Sara tired?
+dev	conversation	hello	Jane	Hello! My name is Jane.	What's my name?
+dev	conversation	aside	garage	Jane placed a coat in the garage.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garage	Jane put a coat in the garage.	Sara put a toy in the basket.	Back to the coat.	Where is it?
+dev	conversation	polite	Sara	Jane gave Sara a coat.	Could you tell me who has it?
+dev	conversation	explanation	Jane	Jane placed a coat in the garage.	Where is it?	How do you know?
+eval	conversation	interrupt	garage	Jane placed a coat in the garage.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Sara	I'm Jane.	Actually, my name is Sara.	What is my name?
+dev	memory	story	garage	Jane put a coat in the garage.	Imagine Jane put a coat in the basket.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Jane.	Clear this conversation.	What's my name?
+dev	memory	replace	basket	Jane placed a coat in the garage.	Jane moved it to the basket.	Where is the coat?
+dev	temporal	schedule	in 36 days	My lesson is in 36 days.	How long until my lesson?
+dev	temporal	earlier	in 35 days	My trip is in 36 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 43 days	My exam is in 36 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Jane tomorrow.	Cancel my reminder to call Jane.	What do I have tomorrow?
+dev	arithmetic	product	144	I have 36 bags with 4 shells in each bag. How many shells do I have?
+eval	arithmetic	difference	34	Jane had 36 marbles. Jane lost 2 marbles. How many marbles does Jane have?
+dev	ambiguity	referent	Jane&Sara&?	Jane gave Sara a coat.	They placed it in the box.
+eval	ambiguity	clarified	garage	Jane gave Sara a coat.	They placed it in the garage.	Sara.	Where is it?
+dev	grammar	modal	valid	Kim can climb.
+dev	grammar	modal_past	error	Kim can was happy.
+dev	grammar	agreement	valid	Kim is happy.
+dev	grammar	bad_agreement	error	Kim are happy.
+dev	grammar	negative	valid	Kim does not climb.
+dev	grammar	plural	valid	Kim and Theo are friends.
+dev	grammar	bad_aux	error	Kim does not is tired.
+dev	grammar	question	valid	Can Kim climb?
+eval	grammar	infinitive	valid	Kim wants to climb.
+eval	grammar	bad_infinitive	error	Kim wants to was happy.
+dev	reading	placement	kitchen	Kim put a shoe in the kitchen.	Where is it?
+dev	reading	passive	Theo	The shoe was given to Theo by Kim.	Who has the shoe?
+dev	reading	indirect	kitchen	Kim placed a shoe in the kitchen.	Can you tell me where the shoe is?
+dev	reading	handoff	Henry	Kim gave Theo a shoe.	Theo gave it to Henry.	Who has it?
+dev	reading	earlier	kitchen	Kim put a shoe in the kitchen.	Kim placed it in the bedroom.	Where was it before that?
+eval	reading	passive_place	kitchen	The shoe was placed in the kitchen by Kim.	Where is the shoe now?
+dev	reasoning	universal	^yes	All farmers wear hats.	Kim is a farmer.	Does Kim wear a hat?
+dev	reasoning	negative_rule	^no	No farmers wear hats.	Kim is a farmer.	Does Kim wear a hat?
+dev	reasoning	conditional	^yes	If Kim is ready, then Theo is happy.	Kim is ready.	Is Theo happy?
+dev	reasoning	converse	?unknown	If Kim is ready, then Theo is happy.	Theo is happy.	Is Kim ready?
+dev	reasoning	chain	^yes	If Kim is ready, then Theo is happy.	If Theo is happy, then Henry is calm.	Kim is ready.	Is Henry calm?
+eval	reasoning	conflict	conflict	If Kim is awake, then Theo is tired.	Kim is awake.	Theo is not tired.	Is Theo tired?
+dev	conversation	hello	Kim	Hello! My name is Kim.	What's my name?
+dev	conversation	aside	kitchen	Kim placed a shoe in the kitchen.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	kitchen	Kim put a shoe in the kitchen.	Theo put a toy in the bedroom.	Back to the shoe.	Where is it?
+dev	conversation	polite	Theo	Kim gave Theo a shoe.	Could you tell me who has it?
+dev	conversation	explanation	Kim	Kim placed a shoe in the kitchen.	Where is it?	How do you know?
+eval	conversation	interrupt	kitchen	Kim placed a shoe in the kitchen.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Theo	I'm Kim.	Actually, my name is Theo.	What is my name?
+dev	memory	story	kitchen	Kim put a shoe in the kitchen.	Imagine Kim put a shoe in the bedroom.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Kim.	Clear this conversation.	What's my name?
+dev	memory	replace	bedroom	Kim placed a shoe in the kitchen.	Kim moved it to the bedroom.	Where is the shoe?
+dev	temporal	schedule	in 37 days	My lesson is in 37 days.	How long until my lesson?
+dev	temporal	earlier	in 36 days	My trip is in 37 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 44 days	My exam is in 37 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Kim tomorrow.	Cancel my reminder to call Kim.	What do I have tomorrow?
+dev	arithmetic	product	148	I have 37 bags with 4 stickers in each bag. How many stickers do I have?
+eval	arithmetic	difference	35	Kim had 37 marbles. Kim lost 2 marbles. How many marbles does Kim have?
+dev	ambiguity	referent	Kim&Theo&?	Kim gave Theo a shoe.	They placed it in the box.
+eval	ambiguity	clarified	kitchen	Kim gave Theo a shoe.	They placed it in the kitchen.	Theo.	Where is it?
+dev	grammar	modal	valid	Luke can read.
+dev	grammar	modal_past	error	Luke can was happy.
+dev	grammar	agreement	valid	Luke is happy.
+dev	grammar	bad_agreement	error	Luke are happy.
+dev	grammar	negative	valid	Luke does not read.
+dev	grammar	plural	valid	Luke and Ava are friends.
+dev	grammar	bad_aux	error	Luke does not is tired.
+dev	grammar	question	valid	Can Luke read?
+eval	grammar	infinitive	valid	Luke wants to read.
+eval	grammar	bad_infinitive	error	Luke wants to was happy.
+dev	reading	placement	garden	Luke put a shoe in the garden.	Where is it?
+dev	reading	passive	Ava	The shoe was given to Ava by Luke.	Who has the shoe?
+dev	reading	indirect	garden	Luke placed a shoe in the garden.	Can you tell me where the shoe is?
+dev	reading	handoff	Iris	Luke gave Ava a shoe.	Ava gave it to Iris.	Who has it?
+dev	reading	earlier	garden	Luke put a shoe in the garden.	Luke placed it in the cupboard.	Where was it before that?
+eval	reading	passive_place	garden	The shoe was placed in the garden by Luke.	Where is the shoe now?
+dev	reasoning	universal	^yes	All bakers wear hats.	Luke is a baker.	Does Luke wear a hat?
+dev	reasoning	negative_rule	^no	No bakers wear hats.	Luke is a baker.	Does Luke wear a hat?
+dev	reasoning	conditional	^yes	If Luke is ready, then Ava is happy.	Luke is ready.	Is Ava happy?
+dev	reasoning	converse	?unknown	If Luke is ready, then Ava is happy.	Ava is happy.	Is Luke ready?
+dev	reasoning	chain	^yes	If Luke is ready, then Ava is happy.	If Ava is happy, then Iris is calm.	Luke is ready.	Is Iris calm?
+eval	reasoning	conflict	conflict	If Luke is awake, then Ava is tired.	Luke is awake.	Ava is not tired.	Is Ava tired?
+dev	conversation	hello	Luke	Hello! My name is Luke.	What's my name?
+dev	conversation	aside	garden	Luke placed a shoe in the garden.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garden	Luke put a shoe in the garden.	Ava put a toy in the cupboard.	Back to the shoe.	Where is it?
+dev	conversation	polite	Ava	Luke gave Ava a shoe.	Could you tell me who has it?
+dev	conversation	explanation	Luke	Luke placed a shoe in the garden.	Where is it?	How do you know?
+eval	conversation	interrupt	garden	Luke placed a shoe in the garden.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Ava	I'm Luke.	Actually, my name is Ava.	What is my name?
+dev	memory	story	garden	Luke put a shoe in the garden.	Imagine Luke put a shoe in the cupboard.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Luke.	Clear this conversation.	What's my name?
+dev	memory	replace	cupboard	Luke placed a shoe in the garden.	Luke moved it to the cupboard.	Where is the shoe?
+dev	temporal	schedule	in 38 days	My lesson is in 38 days.	How long until my lesson?
+dev	temporal	earlier	in 37 days	My trip is in 38 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 45 days	My exam is in 38 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Luke tomorrow.	Cancel my reminder to call Luke.	What do I have tomorrow?
+dev	arithmetic	product	152	I have 38 bags with 4 coins in each bag. How many coins do I have?
+eval	arithmetic	difference	36	Luke had 38 marbles. Luke lost 2 marbles. How many marbles does Luke have?
+dev	ambiguity	referent	Luke&Ava&?	Luke gave Ava a shoe.	They placed it in the box.
+eval	ambiguity	clarified	garden	Luke gave Ava a shoe.	They placed it in the garden.	Ava.	Where is it?
+dev	grammar	modal	valid	Max can draw.
+dev	grammar	modal_past	error	Max can was happy.
+dev	grammar	agreement	valid	Max is happy.
+dev	grammar	bad_agreement	error	Max are happy.
+dev	grammar	negative	valid	Max does not draw.
+dev	grammar	plural	valid	Max and Ethan are friends.
+dev	grammar	bad_aux	error	Max does not is tired.
+dev	grammar	question	valid	Can Max draw?
+eval	grammar	infinitive	valid	Max wants to draw.
+eval	grammar	bad_infinitive	error	Max wants to was happy.
+dev	reading	placement	basket	Max put a bottle in the basket.	Where is it?
+dev	reading	passive	Ethan	The bottle was given to Ethan by Max.	Who has the bottle?
+dev	reading	indirect	basket	Max placed a bottle in the basket.	Can you tell me where the bottle is?
+dev	reading	handoff	James	Max gave Ethan a bottle.	Ethan gave it to James.	Who has it?
+dev	reading	earlier	basket	Max put a bottle in the basket.	Max placed it in the attic.	Where was it before that?
+eval	reading	passive_place	basket	The bottle was placed in the basket by Max.	Where is the bottle now?
+dev	reasoning	universal	^yes	All doctors wear hats.	Max is a doctor.	Does Max wear a hat?
+dev	reasoning	negative_rule	^no	No doctors wear hats.	Max is a doctor.	Does Max wear a hat?
+dev	reasoning	conditional	^yes	If Max is ready, then Ethan is happy.	Max is ready.	Is Ethan happy?
+dev	reasoning	converse	?unknown	If Max is ready, then Ethan is happy.	Ethan is happy.	Is Max ready?
+dev	reasoning	chain	^yes	If Max is ready, then Ethan is happy.	If Ethan is happy, then James is calm.	Max is ready.	Is James calm?
+eval	reasoning	conflict	conflict	If Max is awake, then Ethan is tired.	Max is awake.	Ethan is not tired.	Is Ethan tired?
+dev	conversation	hello	Max	Hello! My name is Max.	What's my name?
+dev	conversation	aside	basket	Max placed a bottle in the basket.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	basket	Max put a bottle in the basket.	Ethan put a toy in the attic.	Back to the bottle.	Where is it?
+dev	conversation	polite	Ethan	Max gave Ethan a bottle.	Could you tell me who has it?
+dev	conversation	explanation	Max	Max placed a bottle in the basket.	Where is it?	How do you know?
+eval	conversation	interrupt	basket	Max placed a bottle in the basket.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Ethan	I'm Max.	Actually, my name is Ethan.	What is my name?
+dev	memory	story	basket	Max put a bottle in the basket.	Imagine Max put a bottle in the attic.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Max.	Clear this conversation.	What's my name?
+dev	memory	replace	attic	Max placed a bottle in the basket.	Max moved it to the attic.	Where is the bottle?
+dev	temporal	schedule	in 39 days	My lesson is in 39 days.	How long until my lesson?
+dev	temporal	earlier	in 38 days	My trip is in 39 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 46 days	My exam is in 39 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Max tomorrow.	Cancel my reminder to call Max.	What do I have tomorrow?
+dev	arithmetic	product	156	I have 39 bags with 4 cards in each bag. How many cards do I have?
+eval	arithmetic	difference	37	Max had 39 marbles. Max lost 2 marbles. How many marbles does Max have?
+dev	ambiguity	referent	Max&Ethan&?	Max gave Ethan a bottle.	They placed it in the box.
+eval	ambiguity	clarified	basket	Max gave Ethan a bottle.	They placed it in the basket.	Ethan.	Where is it?
+dev	grammar	modal	valid	Nina can write.
+dev	grammar	modal_past	error	Nina can was happy.
+dev	grammar	agreement	valid	Nina is happy.
+dev	grammar	bad_agreement	error	Nina are happy.
+dev	grammar	negative	valid	Nina does not write.
+dev	grammar	plural	valid	Nina and Emma are friends.
+dev	grammar	bad_aux	error	Nina does not is tired.
+dev	grammar	question	valid	Can Nina write?
+eval	grammar	infinitive	valid	Nina wants to write.
+eval	grammar	bad_infinitive	error	Nina wants to was happy.
+dev	reading	placement	bedroom	Nina put an apple in the bedroom.	Where is it?
+dev	reading	passive	Emma	The apple was given to Emma by Nina.	Who has the apple?
+dev	reading	indirect	bedroom	Nina placed an apple in the bedroom.	Can you tell me where the apple is?
+dev	reading	handoff	Kate	Nina gave Emma an apple.	Emma gave it to Kate.	Who has it?
+dev	reading	earlier	bedroom	Nina put an apple in the bedroom.	Nina placed it in the drawer.	Where was it before that?
+eval	reading	passive_place	bedroom	The apple was placed in the bedroom by Nina.	Where is the apple now?
+dev	reasoning	universal	^yes	All students wear hats.	Nina is a student.	Does Nina wear a hat?
+dev	reasoning	negative_rule	^no	No students wear hats.	Nina is a student.	Does Nina wear a hat?
+dev	reasoning	conditional	^yes	If Nina is ready, then Emma is happy.	Nina is ready.	Is Emma happy?
+dev	reasoning	converse	?unknown	If Nina is ready, then Emma is happy.	Emma is happy.	Is Nina ready?
+dev	reasoning	chain	^yes	If Nina is ready, then Emma is happy.	If Emma is happy, then Kate is calm.	Nina is ready.	Is Kate calm?
+eval	reasoning	conflict	conflict	If Nina is awake, then Emma is tired.	Nina is awake.	Emma is not tired.	Is Emma tired?
+dev	conversation	hello	Nina	Hello! My name is Nina.	What's my name?
+dev	conversation	aside	bedroom	Nina placed an apple in the bedroom.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	bedroom	Nina put an apple in the bedroom.	Emma put a toy in the drawer.	Back to the apple.	Where is it?
+dev	conversation	polite	Emma	Nina gave Emma an apple.	Could you tell me who has it?
+dev	conversation	explanation	Nina	Nina placed an apple in the bedroom.	Where is it?	How do you know?
+eval	conversation	interrupt	bedroom	Nina placed an apple in the bedroom.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Emma	I'm Nina.	Actually, my name is Emma.	What is my name?
+dev	memory	story	bedroom	Nina put an apple in the bedroom.	Imagine Nina put an apple in the drawer.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Nina.	Clear this conversation.	What's my name?
+dev	memory	replace	drawer	Nina placed an apple in the bedroom.	Nina moved it to the drawer.	Where is the apple?
+dev	temporal	schedule	in 40 days	My lesson is in 40 days.	How long until my lesson?
+dev	temporal	earlier	in 39 days	My trip is in 40 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 47 days	My exam is in 40 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Nina tomorrow.	Cancel my reminder to call Nina.	What do I have tomorrow?
+dev	arithmetic	product	160	I have 40 bags with 4 oranges in each bag. How many oranges do I have?
+eval	arithmetic	difference	38	Nina had 40 marbles. Nina lost 2 marbles. How many marbles does Nina have?
+dev	ambiguity	referent	Nina&Emma&?	Nina gave Emma an apple.	They placed it in the box.
+eval	ambiguity	clarified	bedroom	Nina gave Emma an apple.	They placed it in the bedroom.	Emma.	Where is it?
+dev	grammar	modal	valid	Owen can sleep.
+dev	grammar	modal_past	error	Owen can was happy.
+dev	grammar	agreement	valid	Owen is happy.
+dev	grammar	bad_agreement	error	Owen are happy.
+dev	grammar	negative	valid	Owen does not sleep.
+dev	grammar	plural	valid	Owen and Alex are friends.
+dev	grammar	bad_aux	error	Owen does not is tired.
+dev	grammar	question	valid	Can Owen sleep?
+eval	grammar	infinitive	valid	Owen wants to sleep.
+eval	grammar	bad_infinitive	error	Owen wants to was happy.
+dev	reading	placement	cupboard	Owen put a basket in the cupboard.	Where is it?
+dev	reading	passive	Alex	The basket was given to Alex by Owen.	Who has the basket?
+dev	reading	indirect	cupboard	Owen placed a basket in the cupboard.	Can you tell me where the basket is?
+dev	reading	handoff	Leo	Owen gave Alex a basket.	Alex gave it to Leo.	Who has it?
+dev	reading	earlier	cupboard	Owen put a basket in the cupboard.	Owen placed it in the box.	Where was it before that?
+eval	reading	passive_place	cupboard	The basket was placed in the cupboard by Owen.	Where is the basket now?
+dev	reasoning	universal	^yes	All painters wear hats.	Owen is a painter.	Does Owen wear a hat?
+dev	reasoning	negative_rule	^no	No painters wear hats.	Owen is a painter.	Does Owen wear a hat?
+dev	reasoning	conditional	^yes	If Owen is ready, then Alex is happy.	Owen is ready.	Is Alex happy?
+dev	reasoning	converse	?unknown	If Owen is ready, then Alex is happy.	Alex is happy.	Is Owen ready?
+dev	reasoning	chain	^yes	If Owen is ready, then Alex is happy.	If Alex is happy, then Leo is calm.	Owen is ready.	Is Leo calm?
+eval	reasoning	conflict	conflict	If Owen is awake, then Alex is tired.	Owen is awake.	Alex is not tired.	Is Alex tired?
+dev	conversation	hello	Owen	Hello! My name is Owen.	What's my name?
+dev	conversation	aside	cupboard	Owen placed a basket in the cupboard.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	cupboard	Owen put a basket in the cupboard.	Alex put a toy in the box.	Back to the basket.	Where is it?
+dev	conversation	polite	Alex	Owen gave Alex a basket.	Could you tell me who has it?
+dev	conversation	explanation	Owen	Owen placed a basket in the cupboard.	Where is it?	How do you know?
+eval	conversation	interrupt	cupboard	Owen placed a basket in the cupboard.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Alex	I'm Owen.	Actually, my name is Alex.	What is my name?
+dev	memory	story	cupboard	Owen put a basket in the cupboard.	Imagine Owen put a basket in the box.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Owen.	Clear this conversation.	What's my name?
+dev	memory	replace	box	Owen placed a basket in the cupboard.	Owen moved it to the box.	Where is the basket?
+dev	temporal	schedule	in 41 days	My lesson is in 41 days.	How long until my lesson?
+dev	temporal	earlier	in 40 days	My trip is in 41 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 48 days	My exam is in 41 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Owen tomorrow.	Cancel my reminder to call Owen.	What do I have tomorrow?
+dev	arithmetic	product	164	I have 41 bags with 4 stamps in each bag. How many stamps do I have?
+eval	arithmetic	difference	39	Owen had 41 marbles. Owen lost 2 marbles. How many marbles does Owen have?
+dev	ambiguity	referent	Owen&Alex&?	Owen gave Alex a basket.	They placed it in the box.
+eval	ambiguity	clarified	cupboard	Owen gave Alex a basket.	They placed it in the cupboard.	Alex.	Where is it?
+dev	grammar	modal	valid	Rose can jump.
+dev	grammar	modal_past	error	Rose can was happy.
+dev	grammar	agreement	valid	Rose is happy.
+dev	grammar	bad_agreement	error	Rose are happy.
+dev	grammar	negative	valid	Rose does not jump.
+dev	grammar	plural	valid	Rose and Maya are friends.
+dev	grammar	bad_aux	error	Rose does not is tired.
+dev	grammar	question	valid	Can Rose jump?
+eval	grammar	infinitive	valid	Rose wants to jump.
+eval	grammar	bad_infinitive	error	Rose wants to was happy.
+dev	reading	placement	attic	Rose put a dress in the attic.	Where is it?
+dev	reading	passive	Maya	The dress was given to Maya by Rose.	Who has the dress?
+dev	reading	indirect	attic	Rose placed a dress in the attic.	Can you tell me where the dress is?
+dev	reading	handoff	Mia	Rose gave Maya a dress.	Maya gave it to Mia.	Who has it?
+dev	reading	earlier	attic	Rose put a dress in the attic.	Rose placed it in the closet.	Where was it before that?
+eval	reading	passive_place	attic	The dress was placed in the attic by Rose.	Where is the dress now?
+dev	reasoning	universal	^yes	All singers wear hats.	Rose is a singer.	Does Rose wear a hat?
+dev	reasoning	negative_rule	^no	No singers wear hats.	Rose is a singer.	Does Rose wear a hat?
+dev	reasoning	conditional	^yes	If Rose is ready, then Maya is happy.	Rose is ready.	Is Maya happy?
+dev	reasoning	converse	?unknown	If Rose is ready, then Maya is happy.	Maya is happy.	Is Rose ready?
+dev	reasoning	chain	^yes	If Rose is ready, then Maya is happy.	If Maya is happy, then Mia is calm.	Rose is ready.	Is Mia calm?
+eval	reasoning	conflict	conflict	If Rose is awake, then Maya is tired.	Rose is awake.	Maya is not tired.	Is Maya tired?
+dev	conversation	hello	Rose	Hello! My name is Rose.	What's my name?
+dev	conversation	aside	attic	Rose placed a dress in the attic.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	attic	Rose put a dress in the attic.	Maya put a toy in the closet.	Back to the dress.	Where is it?
+dev	conversation	polite	Maya	Rose gave Maya a dress.	Could you tell me who has it?
+dev	conversation	explanation	Rose	Rose placed a dress in the attic.	Where is it?	How do you know?
+eval	conversation	interrupt	attic	Rose placed a dress in the attic.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Maya	I'm Rose.	Actually, my name is Maya.	What is my name?
+dev	memory	story	attic	Rose put a dress in the attic.	Imagine Rose put a dress in the closet.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Rose.	Clear this conversation.	What's my name?
+dev	memory	replace	closet	Rose placed a dress in the attic.	Rose moved it to the closet.	Where is the dress?
+dev	temporal	schedule	in 42 days	My lesson is in 42 days.	How long until my lesson?
+dev	temporal	earlier	in 41 days	My trip is in 42 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 49 days	My exam is in 42 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Rose tomorrow.	Cancel my reminder to call Rose.	What do I have tomorrow?
+dev	arithmetic	product	168	I have 42 bags with 4 books in each bag. How many books do I have?
+eval	arithmetic	difference	40	Rose had 42 marbles. Rose lost 2 marbles. How many marbles does Rose have?
+dev	ambiguity	referent	Rose&Maya&?	Rose gave Maya a dress.	They placed it in the box.
+eval	ambiguity	clarified	attic	Rose gave Maya a dress.	They placed it in the attic.	Maya.	Where is it?
+dev	grammar	modal	valid	Sara can walk.
+dev	grammar	modal_past	error	Sara can was happy.
+dev	grammar	agreement	valid	Sara is happy.
+dev	grammar	bad_agreement	error	Sara are happy.
+dev	grammar	negative	valid	Sara does not walk.
+dev	grammar	plural	valid	Sara and Ryan are friends.
+dev	grammar	bad_aux	error	Sara does not is tired.
+dev	grammar	question	valid	Can Sara walk?
+eval	grammar	infinitive	valid	Sara wants to walk.
+eval	grammar	bad_infinitive	error	Sara wants to was happy.
+dev	reading	placement	drawer	Sara put a clock in the drawer.	Where is it?
+dev	reading	passive	Ryan	The clock was given to Ryan by Sara.	Who has the clock?
+dev	reading	indirect	drawer	Sara placed a clock in the drawer.	Can you tell me where the clock is?
+dev	reading	handoff	Noah	Sara gave Ryan a clock.	Ryan gave it to Noah.	Who has it?
+dev	reading	earlier	drawer	Sara put a clock in the drawer.	Sara placed it in the garage.	Where was it before that?
+eval	reading	passive_place	drawer	The clock was placed in the drawer by Sara.	Where is the clock now?
+dev	reasoning	universal	^yes	All teachers wear hats.	Sara is a teacher.	Does Sara wear a hat?
+dev	reasoning	negative_rule	^no	No teachers wear hats.	Sara is a teacher.	Does Sara wear a hat?
+dev	reasoning	conditional	^yes	If Sara is ready, then Ryan is happy.	Sara is ready.	Is Ryan happy?
+dev	reasoning	converse	?unknown	If Sara is ready, then Ryan is happy.	Ryan is happy.	Is Sara ready?
+dev	reasoning	chain	^yes	If Sara is ready, then Ryan is happy.	If Ryan is happy, then Noah is calm.	Sara is ready.	Is Noah calm?
+eval	reasoning	conflict	conflict	If Sara is awake, then Ryan is tired.	Sara is awake.	Ryan is not tired.	Is Ryan tired?
+dev	conversation	hello	Sara	Hello! My name is Sara.	What's my name?
+dev	conversation	aside	drawer	Sara placed a clock in the drawer.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	drawer	Sara put a clock in the drawer.	Ryan put a toy in the garage.	Back to the clock.	Where is it?
+dev	conversation	polite	Ryan	Sara gave Ryan a clock.	Could you tell me who has it?
+dev	conversation	explanation	Sara	Sara placed a clock in the drawer.	Where is it?	How do you know?
+eval	conversation	interrupt	drawer	Sara placed a clock in the drawer.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Ryan	I'm Sara.	Actually, my name is Ryan.	What is my name?
+dev	memory	story	drawer	Sara put a clock in the drawer.	Imagine Sara put a clock in the garage.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Sara.	Clear this conversation.	What's my name?
+dev	memory	replace	garage	Sara placed a clock in the drawer.	Sara moved it to the garage.	Where is the clock?
+dev	temporal	schedule	in 43 days	My lesson is in 43 days.	How long until my lesson?
+dev	temporal	earlier	in 42 days	My trip is in 43 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 50 days	My exam is in 43 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Sara tomorrow.	Cancel my reminder to call Sara.	What do I have tomorrow?
+dev	arithmetic	product	172	I have 43 bags with 4 marbles in each bag. How many marbles do I have?
+eval	arithmetic	difference	41	Sara had 43 marbles. Sara lost 2 marbles. How many marbles does Sara have?
+dev	ambiguity	referent	Sara&Ryan&?	Sara gave Ryan a clock.	They placed it in the box.
+eval	ambiguity	clarified	drawer	Sara gave Ryan a clock.	They placed it in the drawer.	Ryan.	Where is it?
+dev	grammar	modal	valid	Theo can sing.
+dev	grammar	modal_past	error	Theo can was happy.
+dev	grammar	agreement	valid	Theo is happy.
+dev	grammar	bad_agreement	error	Theo are happy.
+dev	grammar	negative	valid	Theo does not sing.
+dev	grammar	plural	valid	Theo and Alice are friends.
+dev	grammar	bad_aux	error	Theo does not is tired.
+dev	grammar	question	valid	Can Theo sing?
+eval	grammar	infinitive	valid	Theo wants to sing.
+eval	grammar	bad_infinitive	error	Theo wants to was happy.
+dev	reading	placement	box	Theo put a knife in the box.	Where is it?
+dev	reading	passive	Alice	The knife was given to Alice by Theo.	Who has the knife?
+dev	reading	indirect	box	Theo placed a knife in the box.	Can you tell me where the knife is?
+dev	reading	handoff	Oscar	Theo gave Alice a knife.	Alice gave it to Oscar.	Who has it?
+dev	reading	earlier	box	Theo put a knife in the box.	Theo placed it in the kitchen.	Where was it before that?
+eval	reading	passive_place	box	The knife was placed in the box by Theo.	Where is the knife now?
+dev	reasoning	universal	^yes	All nurses wear hats.	Theo is a nurse.	Does Theo wear a hat?
+dev	reasoning	negative_rule	^no	No nurses wear hats.	Theo is a nurse.	Does Theo wear a hat?
+dev	reasoning	conditional	^yes	If Theo is ready, then Alice is happy.	Theo is ready.	Is Alice happy?
+dev	reasoning	converse	?unknown	If Theo is ready, then Alice is happy.	Alice is happy.	Is Theo ready?
+dev	reasoning	chain	^yes	If Theo is ready, then Alice is happy.	If Alice is happy, then Oscar is calm.	Theo is ready.	Is Oscar calm?
+eval	reasoning	conflict	conflict	If Theo is awake, then Alice is tired.	Theo is awake.	Alice is not tired.	Is Alice tired?
+dev	conversation	hello	Theo	Hello! My name is Theo.	What's my name?
+dev	conversation	aside	box	Theo placed a knife in the box.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	box	Theo put a knife in the box.	Alice put a toy in the kitchen.	Back to the knife.	Where is it?
+dev	conversation	polite	Alice	Theo gave Alice a knife.	Could you tell me who has it?
+dev	conversation	explanation	Theo	Theo placed a knife in the box.	Where is it?	How do you know?
+eval	conversation	interrupt	box	Theo placed a knife in the box.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Alice	I'm Theo.	Actually, my name is Alice.	What is my name?
+dev	memory	story	box	Theo put a knife in the box.	Imagine Theo put a knife in the kitchen.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Theo.	Clear this conversation.	What's my name?
+dev	memory	replace	kitchen	Theo placed a knife in the box.	Theo moved it to the kitchen.	Where is the knife?
+dev	temporal	schedule	in 44 days	My lesson is in 44 days.	How long until my lesson?
+dev	temporal	earlier	in 43 days	My trip is in 44 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 51 days	My exam is in 44 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Theo tomorrow.	Cancel my reminder to call Theo.	What do I have tomorrow?
+dev	arithmetic	product	176	I have 44 bags with 4 apples in each bag. How many apples do I have?
+eval	arithmetic	difference	42	Theo had 44 marbles. Theo lost 2 marbles. How many marbles does Theo have?
+dev	ambiguity	referent	Theo&Alice&?	Theo gave Alice a knife.	They placed it in the box.
+eval	ambiguity	clarified	box	Theo gave Alice a knife.	They placed it in the box.	Alice.	Where is it?
+dev	grammar	modal	valid	Ava can dance.
+dev	grammar	modal_past	error	Ava can was happy.
+dev	grammar	agreement	valid	Ava is happy.
+dev	grammar	bad_agreement	error	Ava are happy.
+dev	grammar	negative	valid	Ava does not dance.
+dev	grammar	plural	valid	Ava and John are friends.
+dev	grammar	bad_aux	error	Ava does not is tired.
+dev	grammar	question	valid	Can Ava dance?
+eval	grammar	infinitive	valid	Ava wants to dance.
+eval	grammar	bad_infinitive	error	Ava wants to was happy.
+dev	reading	placement	closet	Ava put a flute in the closet.	Where is it?
+dev	reading	passive	John	The flute was given to John by Ava.	Who has the flute?
+dev	reading	indirect	closet	Ava placed a flute in the closet.	Can you tell me where the flute is?
+dev	reading	handoff	Paul	Ava gave John a flute.	John gave it to Paul.	Who has it?
+dev	reading	earlier	closet	Ava put a flute in the closet.	Ava placed it in the garden.	Where was it before that?
+eval	reading	passive_place	closet	The flute was placed in the closet by Ava.	Where is the flute now?
+dev	reasoning	universal	^yes	All pilots wear hats.	Ava is a pilot.	Does Ava wear a hat?
+dev	reasoning	negative_rule	^no	No pilots wear hats.	Ava is a pilot.	Does Ava wear a hat?
+dev	reasoning	conditional	^yes	If Ava is ready, then John is happy.	Ava is ready.	Is John happy?
+dev	reasoning	converse	?unknown	If Ava is ready, then John is happy.	John is happy.	Is Ava ready?
+dev	reasoning	chain	^yes	If Ava is ready, then John is happy.	If John is happy, then Paul is calm.	Ava is ready.	Is Paul calm?
+eval	reasoning	conflict	conflict	If Ava is awake, then John is tired.	Ava is awake.	John is not tired.	Is John tired?
+dev	conversation	hello	Ava	Hello! My name is Ava.	What's my name?
+dev	conversation	aside	closet	Ava placed a flute in the closet.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	closet	Ava put a flute in the closet.	John put a toy in the garden.	Back to the flute.	Where is it?
+dev	conversation	polite	John	Ava gave John a flute.	Could you tell me who has it?
+dev	conversation	explanation	Ava	Ava placed a flute in the closet.	Where is it?	How do you know?
+eval	conversation	interrupt	closet	Ava placed a flute in the closet.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	John	I'm Ava.	Actually, my name is John.	What is my name?
+dev	memory	story	closet	Ava put a flute in the closet.	Imagine Ava put a flute in the garden.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Ava.	Clear this conversation.	What's my name?
+dev	memory	replace	garden	Ava placed a flute in the closet.	Ava moved it to the garden.	Where is the flute?
+dev	temporal	schedule	in 45 days	My lesson is in 45 days.	How long until my lesson?
+dev	temporal	earlier	in 44 days	My trip is in 45 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 52 days	My exam is in 45 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Ava tomorrow.	Cancel my reminder to call Ava.	What do I have tomorrow?
+dev	arithmetic	product	180	I have 45 bags with 4 pencils in each bag. How many pencils do I have?
+eval	arithmetic	difference	43	Ava had 45 marbles. Ava lost 2 marbles. How many marbles does Ava have?
+dev	ambiguity	referent	Ava&John&?	Ava gave John a flute.	They placed it in the box.
+eval	ambiguity	clarified	closet	Ava gave John a flute.	They placed it in the closet.	John.	Where is it?
+dev	grammar	modal	valid	Ethan can swim.
+dev	grammar	modal_past	error	Ethan can was happy.
+dev	grammar	agreement	valid	Ethan is happy.
+dev	grammar	bad_agreement	error	Ethan are happy.
+dev	grammar	negative	valid	Ethan does not swim.
+dev	grammar	plural	valid	Ethan and Anna are friends.
+dev	grammar	bad_aux	error	Ethan does not is tired.
+dev	grammar	question	valid	Can Ethan swim?
+eval	grammar	infinitive	valid	Ethan wants to swim.
+eval	grammar	bad_infinitive	error	Ethan wants to was happy.
+dev	reading	placement	garage	Ethan put a mirror in the garage.	Where is it?
+dev	reading	passive	Anna	The mirror was given to Anna by Ethan.	Who has the mirror?
+dev	reading	indirect	garage	Ethan placed a mirror in the garage.	Can you tell me where the mirror is?
+dev	reading	handoff	Quinn	Ethan gave Anna a mirror.	Anna gave it to Quinn.	Who has it?
+dev	reading	earlier	garage	Ethan put a mirror in the garage.	Ethan placed it in the basket.	Where was it before that?
+eval	reading	passive_place	garage	The mirror was placed in the garage by Ethan.	Where is the mirror now?
+dev	reasoning	universal	^yes	All drivers wear hats.	Ethan is a driver.	Does Ethan wear a hat?
+dev	reasoning	negative_rule	^no	No drivers wear hats.	Ethan is a driver.	Does Ethan wear a hat?
+dev	reasoning	conditional	^yes	If Ethan is ready, then Anna is happy.	Ethan is ready.	Is Anna happy?
+dev	reasoning	converse	?unknown	If Ethan is ready, then Anna is happy.	Anna is happy.	Is Ethan ready?
+dev	reasoning	chain	^yes	If Ethan is ready, then Anna is happy.	If Anna is happy, then Quinn is calm.	Ethan is ready.	Is Quinn calm?
+eval	reasoning	conflict	conflict	If Ethan is awake, then Anna is tired.	Ethan is awake.	Anna is not tired.	Is Anna tired?
+dev	conversation	hello	Ethan	Hello! My name is Ethan.	What's my name?
+dev	conversation	aside	garage	Ethan placed a mirror in the garage.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garage	Ethan put a mirror in the garage.	Anna put a toy in the basket.	Back to the mirror.	Where is it?
+dev	conversation	polite	Anna	Ethan gave Anna a mirror.	Could you tell me who has it?
+dev	conversation	explanation	Ethan	Ethan placed a mirror in the garage.	Where is it?	How do you know?
+eval	conversation	interrupt	garage	Ethan placed a mirror in the garage.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Anna	I'm Ethan.	Actually, my name is Anna.	What is my name?
+dev	memory	story	garage	Ethan put a mirror in the garage.	Imagine Ethan put a mirror in the basket.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Ethan.	Clear this conversation.	What's my name?
+dev	memory	replace	basket	Ethan placed a mirror in the garage.	Ethan moved it to the basket.	Where is the mirror?
+dev	temporal	schedule	in 46 days	My lesson is in 46 days.	How long until my lesson?
+dev	temporal	earlier	in 45 days	My trip is in 46 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 53 days	My exam is in 46 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Ethan tomorrow.	Cancel my reminder to call Ethan.	What do I have tomorrow?
+dev	arithmetic	product	184	I have 46 bags with 4 shells in each bag. How many shells do I have?
+eval	arithmetic	difference	44	Ethan had 46 marbles. Ethan lost 2 marbles. How many marbles does Ethan have?
+dev	ambiguity	referent	Ethan&Anna&?	Ethan gave Anna a mirror.	They placed it in the box.
+eval	ambiguity	clarified	garage	Ethan gave Anna a mirror.	They placed it in the garage.	Anna.	Where is it?
+dev	grammar	modal	valid	Emma can climb.
+dev	grammar	modal_past	error	Emma can was happy.
+dev	grammar	agreement	valid	Emma is happy.
+dev	grammar	bad_agreement	error	Emma are happy.
+dev	grammar	negative	valid	Emma does not climb.
+dev	grammar	plural	valid	Emma and Ben are friends.
+dev	grammar	bad_aux	error	Emma does not is tired.
+dev	grammar	question	valid	Can Emma climb?
+eval	grammar	infinitive	valid	Emma wants to climb.
+eval	grammar	bad_infinitive	error	Emma wants to was happy.
+dev	reading	placement	kitchen	Emma put a chair in the kitchen.	Where is it?
+dev	reading	passive	Ben	The chair was given to Ben by Emma.	Who has the chair?
+dev	reading	indirect	kitchen	Emma placed a chair in the kitchen.	Can you tell me where the chair is?
+dev	reading	handoff	Rita	Emma gave Ben a chair.	Ben gave it to Rita.	Who has it?
+dev	reading	earlier	kitchen	Emma put a chair in the kitchen.	Emma placed it in the bedroom.	Where was it before that?
+eval	reading	passive_place	kitchen	The chair was placed in the kitchen by Emma.	Where is the chair now?
+dev	reasoning	universal	^yes	All farmers wear hats.	Emma is a farmer.	Does Emma wear a hat?
+dev	reasoning	negative_rule	^no	No farmers wear hats.	Emma is a farmer.	Does Emma wear a hat?
+dev	reasoning	conditional	^yes	If Emma is ready, then Ben is happy.	Emma is ready.	Is Ben happy?
+dev	reasoning	converse	?unknown	If Emma is ready, then Ben is happy.	Ben is happy.	Is Emma ready?
+dev	reasoning	chain	^yes	If Emma is ready, then Ben is happy.	If Ben is happy, then Rita is calm.	Emma is ready.	Is Rita calm?
+eval	reasoning	conflict	conflict	If Emma is awake, then Ben is tired.	Emma is awake.	Ben is not tired.	Is Ben tired?
+dev	conversation	hello	Emma	Hello! My name is Emma.	What's my name?
+dev	conversation	aside	kitchen	Emma placed a chair in the kitchen.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	kitchen	Emma put a chair in the kitchen.	Ben put a toy in the bedroom.	Back to the chair.	Where is it?
+dev	conversation	polite	Ben	Emma gave Ben a chair.	Could you tell me who has it?
+dev	conversation	explanation	Emma	Emma placed a chair in the kitchen.	Where is it?	How do you know?
+eval	conversation	interrupt	kitchen	Emma placed a chair in the kitchen.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Ben	I'm Emma.	Actually, my name is Ben.	What is my name?
+dev	memory	story	kitchen	Emma put a chair in the kitchen.	Imagine Emma put a chair in the bedroom.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Emma.	Clear this conversation.	What's my name?
+dev	memory	replace	bedroom	Emma placed a chair in the kitchen.	Emma moved it to the bedroom.	Where is the chair?
+dev	temporal	schedule	in 47 days	My lesson is in 47 days.	How long until my lesson?
+dev	temporal	earlier	in 46 days	My trip is in 47 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 54 days	My exam is in 47 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Emma tomorrow.	Cancel my reminder to call Emma.	What do I have tomorrow?
+dev	arithmetic	product	188	I have 47 bags with 4 stickers in each bag. How many stickers do I have?
+eval	arithmetic	difference	45	Emma had 47 marbles. Emma lost 2 marbles. How many marbles does Emma have?
+dev	ambiguity	referent	Emma&Ben&?	Emma gave Ben a chair.	They placed it in the box.
+eval	ambiguity	clarified	kitchen	Emma gave Ben a chair.	They placed it in the kitchen.	Ben.	Where is it?
+dev	grammar	modal	valid	Alex can read.
+dev	grammar	modal_past	error	Alex can was happy.
+dev	grammar	agreement	valid	Alex is happy.
+dev	grammar	bad_agreement	error	Alex are happy.
+dev	grammar	negative	valid	Alex does not read.
+dev	grammar	plural	valid	Alex and Cara are friends.
+dev	grammar	bad_aux	error	Alex does not is tired.
+dev	grammar	question	valid	Can Alex read?
+eval	grammar	infinitive	valid	Alex wants to read.
+eval	grammar	bad_infinitive	error	Alex wants to was happy.
+dev	reading	placement	garden	Alex put a desk in the garden.	Where is it?
+dev	reading	passive	Cara	The desk was given to Cara by Alex.	Who has the desk?
+dev	reading	indirect	garden	Alex placed a desk in the garden.	Can you tell me where the desk is?
+dev	reading	handoff	Sam	Alex gave Cara a desk.	Cara gave it to Sam.	Who has it?
+dev	reading	earlier	garden	Alex put a desk in the garden.	Alex placed it in the cupboard.	Where was it before that?
+eval	reading	passive_place	garden	The desk was placed in the garden by Alex.	Where is the desk now?
+dev	reasoning	universal	^yes	All bakers wear hats.	Alex is a baker.	Does Alex wear a hat?
+dev	reasoning	negative_rule	^no	No bakers wear hats.	Alex is a baker.	Does Alex wear a hat?
+dev	reasoning	conditional	^yes	If Alex is ready, then Cara is happy.	Alex is ready.	Is Cara happy?
+dev	reasoning	converse	?unknown	If Alex is ready, then Cara is happy.	Cara is happy.	Is Alex ready?
+dev	reasoning	chain	^yes	If Alex is ready, then Cara is happy.	If Cara is happy, then Sam is calm.	Alex is ready.	Is Sam calm?
+eval	reasoning	conflict	conflict	If Alex is awake, then Cara is tired.	Alex is awake.	Cara is not tired.	Is Cara tired?
+dev	conversation	hello	Alex	Hello! My name is Alex.	What's my name?
+dev	conversation	aside	garden	Alex placed a desk in the garden.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	garden	Alex put a desk in the garden.	Cara put a toy in the cupboard.	Back to the desk.	Where is it?
+dev	conversation	polite	Cara	Alex gave Cara a desk.	Could you tell me who has it?
+dev	conversation	explanation	Alex	Alex placed a desk in the garden.	Where is it?	How do you know?
+eval	conversation	interrupt	garden	Alex placed a desk in the garden.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Cara	I'm Alex.	Actually, my name is Cara.	What is my name?
+dev	memory	story	garden	Alex put a desk in the garden.	Imagine Alex put a desk in the cupboard.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Alex.	Clear this conversation.	What's my name?
+dev	memory	replace	cupboard	Alex placed a desk in the garden.	Alex moved it to the cupboard.	Where is the desk?
+dev	temporal	schedule	in 48 days	My lesson is in 48 days.	How long until my lesson?
+dev	temporal	earlier	in 47 days	My trip is in 48 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 55 days	My exam is in 48 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Alex tomorrow.	Cancel my reminder to call Alex.	What do I have tomorrow?
+dev	arithmetic	product	192	I have 48 bags with 4 coins in each bag. How many coins do I have?
+eval	arithmetic	difference	46	Alex had 48 marbles. Alex lost 2 marbles. How many marbles does Alex have?
+dev	ambiguity	referent	Alex&Cara&?	Alex gave Cara a desk.	They placed it in the box.
+eval	ambiguity	clarified	garden	Alex gave Cara a desk.	They placed it in the garden.	Cara.	Where is it?
+dev	grammar	modal	valid	Maya can draw.
+dev	grammar	modal_past	error	Maya can was happy.
+dev	grammar	agreement	valid	Maya is happy.
+dev	grammar	bad_agreement	error	Maya are happy.
+dev	grammar	negative	valid	Maya does not draw.
+dev	grammar	plural	valid	Maya and David are friends.
+dev	grammar	bad_aux	error	Maya does not is tired.
+dev	grammar	question	valid	Can Maya draw?
+eval	grammar	infinitive	valid	Maya wants to draw.
+eval	grammar	bad_infinitive	error	Maya wants to was happy.
+dev	reading	placement	basket	Maya put a drum in the basket.	Where is it?
+dev	reading	passive	David	The drum was given to David by Maya.	Who has the drum?
+dev	reading	indirect	basket	Maya placed a drum in the basket.	Can you tell me where the drum is?
+dev	reading	handoff	Tom	Maya gave David a drum.	David gave it to Tom.	Who has it?
+dev	reading	earlier	basket	Maya put a drum in the basket.	Maya placed it in the attic.	Where was it before that?
+eval	reading	passive_place	basket	The drum was placed in the basket by Maya.	Where is the drum now?
+dev	reasoning	universal	^yes	All doctors wear hats.	Maya is a doctor.	Does Maya wear a hat?
+dev	reasoning	negative_rule	^no	No doctors wear hats.	Maya is a doctor.	Does Maya wear a hat?
+dev	reasoning	conditional	^yes	If Maya is ready, then David is happy.	Maya is ready.	Is David happy?
+dev	reasoning	converse	?unknown	If Maya is ready, then David is happy.	David is happy.	Is Maya ready?
+dev	reasoning	chain	^yes	If Maya is ready, then David is happy.	If David is happy, then Tom is calm.	Maya is ready.	Is Tom calm?
+eval	reasoning	conflict	conflict	If Maya is awake, then David is tired.	Maya is awake.	David is not tired.	Is David tired?
+dev	conversation	hello	Maya	Hello! My name is Maya.	What's my name?
+dev	conversation	aside	basket	Maya placed a drum in the basket.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	basket	Maya put a drum in the basket.	David put a toy in the attic.	Back to the drum.	Where is it?
+dev	conversation	polite	David	Maya gave David a drum.	Could you tell me who has it?
+dev	conversation	explanation	Maya	Maya placed a drum in the basket.	Where is it?	How do you know?
+eval	conversation	interrupt	basket	Maya placed a drum in the basket.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	David	I'm Maya.	Actually, my name is David.	What is my name?
+dev	memory	story	basket	Maya put a drum in the basket.	Imagine Maya put a drum in the attic.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Maya.	Clear this conversation.	What's my name?
+dev	memory	replace	attic	Maya placed a drum in the basket.	Maya moved it to the attic.	Where is the drum?
+dev	temporal	schedule	in 49 days	My lesson is in 49 days.	How long until my lesson?
+dev	temporal	earlier	in 48 days	My trip is in 49 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 56 days	My exam is in 49 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Maya tomorrow.	Cancel my reminder to call Maya.	What do I have tomorrow?
+dev	arithmetic	product	196	I have 49 bags with 4 cards in each bag. How many cards do I have?
+eval	arithmetic	difference	47	Maya had 49 marbles. Maya lost 2 marbles. How many marbles does Maya have?
+dev	ambiguity	referent	Maya&David&?	Maya gave David a drum.	They placed it in the box.
+eval	ambiguity	clarified	basket	Maya gave David a drum.	They placed it in the basket.	David.	Where is it?
+dev	grammar	modal	valid	Ryan can write.
+dev	grammar	modal_past	error	Ryan can was happy.
+dev	grammar	agreement	valid	Ryan is happy.
+dev	grammar	bad_agreement	error	Ryan are happy.
+dev	grammar	negative	valid	Ryan does not write.
+dev	grammar	plural	valid	Ryan and Ella are friends.
+dev	grammar	bad_aux	error	Ryan does not is tired.
+dev	grammar	question	valid	Can Ryan write?
+eval	grammar	infinitive	valid	Ryan wants to write.
+eval	grammar	bad_infinitive	error	Ryan wants to was happy.
+dev	reading	placement	bedroom	Ryan put a vase in the bedroom.	Where is it?
+dev	reading	passive	Ella	The vase was given to Ella by Ryan.	Who has the vase?
+dev	reading	indirect	bedroom	Ryan placed a vase in the bedroom.	Can you tell me where the vase is?
+dev	reading	handoff	Uma	Ryan gave Ella a vase.	Ella gave it to Uma.	Who has it?
+dev	reading	earlier	bedroom	Ryan put a vase in the bedroom.	Ryan placed it in the drawer.	Where was it before that?
+eval	reading	passive_place	bedroom	The vase was placed in the bedroom by Ryan.	Where is the vase now?
+dev	reasoning	universal	^yes	All students wear hats.	Ryan is a student.	Does Ryan wear a hat?
+dev	reasoning	negative_rule	^no	No students wear hats.	Ryan is a student.	Does Ryan wear a hat?
+dev	reasoning	conditional	^yes	If Ryan is ready, then Ella is happy.	Ryan is ready.	Is Ella happy?
+dev	reasoning	converse	?unknown	If Ryan is ready, then Ella is happy.	Ella is happy.	Is Ryan ready?
+dev	reasoning	chain	^yes	If Ryan is ready, then Ella is happy.	If Ella is happy, then Uma is calm.	Ryan is ready.	Is Uma calm?
+eval	reasoning	conflict	conflict	If Ryan is awake, then Ella is tired.	Ryan is awake.	Ella is not tired.	Is Ella tired?
+dev	conversation	hello	Ryan	Hello! My name is Ryan.	What's my name?
+dev	conversation	aside	bedroom	Ryan placed a vase in the bedroom.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	bedroom	Ryan put a vase in the bedroom.	Ella put a toy in the drawer.	Back to the vase.	Where is it?
+dev	conversation	polite	Ella	Ryan gave Ella a vase.	Could you tell me who has it?
+dev	conversation	explanation	Ryan	Ryan placed a vase in the bedroom.	Where is it?	How do you know?
+eval	conversation	interrupt	bedroom	Ryan placed a vase in the bedroom.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Ella	I'm Ryan.	Actually, my name is Ella.	What is my name?
+dev	memory	story	bedroom	Ryan put a vase in the bedroom.	Imagine Ryan put a vase in the drawer.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Ryan.	Clear this conversation.	What's my name?
+dev	memory	replace	drawer	Ryan placed a vase in the bedroom.	Ryan moved it to the drawer.	Where is the vase?
+dev	temporal	schedule	in 50 days	My lesson is in 50 days.	How long until my lesson?
+dev	temporal	earlier	in 49 days	My trip is in 50 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 57 days	My exam is in 50 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Ryan tomorrow.	Cancel my reminder to call Ryan.	What do I have tomorrow?
+dev	arithmetic	product	200	I have 50 bags with 4 oranges in each bag. How many oranges do I have?
+eval	arithmetic	difference	48	Ryan had 50 marbles. Ryan lost 2 marbles. How many marbles does Ryan have?
+dev	ambiguity	referent	Ryan&Ella&?	Ryan gave Ella a vase.	They placed it in the box.
+eval	ambiguity	clarified	bedroom	Ryan gave Ella a vase.	They placed it in the bedroom.	Ella.	Where is it?
+dev	grammar	modal	valid	Alice can sleep.
+dev	grammar	modal_past	error	Alice can was happy.
+dev	grammar	agreement	valid	Alice is happy.
+dev	grammar	bad_agreement	error	Alice are happy.
+dev	grammar	negative	valid	Alice does not sleep.
+dev	grammar	plural	valid	Alice and Finn are friends.
+dev	grammar	bad_aux	error	Alice does not is tired.
+dev	grammar	question	valid	Can Alice sleep?
+eval	grammar	infinitive	valid	Alice wants to sleep.
+eval	grammar	bad_infinitive	error	Alice wants to was happy.
+dev	reading	placement	cupboard	Alice put a mat in the cupboard.	Where is it?
+dev	reading	passive	Finn	The mat was given to Finn by Alice.	Who has the mat?
+dev	reading	indirect	cupboard	Alice placed a mat in the cupboard.	Can you tell me where the mat is?
+dev	reading	handoff	Vera	Alice gave Finn a mat.	Finn gave it to Vera.	Who has it?
+dev	reading	earlier	cupboard	Alice put a mat in the cupboard.	Alice placed it in the box.	Where was it before that?
+eval	reading	passive_place	cupboard	The mat was placed in the cupboard by Alice.	Where is the mat now?
+dev	reasoning	universal	^yes	All painters wear hats.	Alice is a painter.	Does Alice wear a hat?
+dev	reasoning	negative_rule	^no	No painters wear hats.	Alice is a painter.	Does Alice wear a hat?
+dev	reasoning	conditional	^yes	If Alice is ready, then Finn is happy.	Alice is ready.	Is Finn happy?
+dev	reasoning	converse	?unknown	If Alice is ready, then Finn is happy.	Finn is happy.	Is Alice ready?
+dev	reasoning	chain	^yes	If Alice is ready, then Finn is happy.	If Finn is happy, then Vera is calm.	Alice is ready.	Is Vera calm?
+eval	reasoning	conflict	conflict	If Alice is awake, then Finn is tired.	Alice is awake.	Finn is not tired.	Is Finn tired?
+dev	conversation	hello	Alice	Hello! My name is Alice.	What's my name?
+dev	conversation	aside	cupboard	Alice placed a mat in the cupboard.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	cupboard	Alice put a mat in the cupboard.	Finn put a toy in the box.	Back to the mat.	Where is it?
+dev	conversation	polite	Finn	Alice gave Finn a mat.	Could you tell me who has it?
+dev	conversation	explanation	Alice	Alice placed a mat in the cupboard.	Where is it?	How do you know?
+eval	conversation	interrupt	cupboard	Alice placed a mat in the cupboard.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Finn	I'm Alice.	Actually, my name is Finn.	What is my name?
+dev	memory	story	cupboard	Alice put a mat in the cupboard.	Imagine Alice put a mat in the box.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm Alice.	Clear this conversation.	What's my name?
+dev	memory	replace	box	Alice placed a mat in the cupboard.	Alice moved it to the box.	Where is the mat?
+dev	temporal	schedule	in 51 days	My lesson is in 51 days.	How long until my lesson?
+dev	temporal	earlier	in 50 days	My trip is in 51 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 58 days	My exam is in 51 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call Alice tomorrow.	Cancel my reminder to call Alice.	What do I have tomorrow?
+dev	arithmetic	product	204	I have 51 bags with 4 stamps in each bag. How many stamps do I have?
+eval	arithmetic	difference	49	Alice had 51 marbles. Alice lost 2 marbles. How many marbles does Alice have?
+dev	ambiguity	referent	Alice&Finn&?	Alice gave Finn a mat.	They placed it in the box.
+eval	ambiguity	clarified	cupboard	Alice gave Finn a mat.	They placed it in the cupboard.	Finn.	Where is it?
+dev	grammar	modal	valid	John can jump.
+dev	grammar	modal_past	error	John can was happy.
+dev	grammar	agreement	valid	John is happy.
+dev	grammar	bad_agreement	error	John are happy.
+dev	grammar	negative	valid	John does not jump.
+dev	grammar	plural	valid	John and Grace are friends.
+dev	grammar	bad_aux	error	John does not is tired.
+dev	grammar	question	valid	Can John jump?
+eval	grammar	infinitive	valid	John wants to jump.
+eval	grammar	bad_infinitive	error	John wants to was happy.
+dev	reading	placement	attic	John put a guitar in the attic.	Where is it?
+dev	reading	passive	Grace	The guitar was given to Grace by John.	Who has the guitar?
+dev	reading	indirect	attic	John placed a guitar in the attic.	Can you tell me where the guitar is?
+dev	reading	handoff	Will	John gave Grace a guitar.	Grace gave it to Will.	Who has it?
+dev	reading	earlier	attic	John put a guitar in the attic.	John placed it in the closet.	Where was it before that?
+eval	reading	passive_place	attic	The guitar was placed in the attic by John.	Where is the guitar now?
+dev	reasoning	universal	^yes	All singers wear hats.	John is a singer.	Does John wear a hat?
+dev	reasoning	negative_rule	^no	No singers wear hats.	John is a singer.	Does John wear a hat?
+dev	reasoning	conditional	^yes	If John is ready, then Grace is happy.	John is ready.	Is Grace happy?
+dev	reasoning	converse	?unknown	If John is ready, then Grace is happy.	Grace is happy.	Is John ready?
+dev	reasoning	chain	^yes	If John is ready, then Grace is happy.	If Grace is happy, then Will is calm.	John is ready.	Is Will calm?
+eval	reasoning	conflict	conflict	If John is awake, then Grace is tired.	John is awake.	Grace is not tired.	Is Grace tired?
+dev	conversation	hello	John	Hello! My name is John.	What's my name?
+dev	conversation	aside	attic	John placed a guitar in the attic.	By the way, what is 6 times 7?	Where is it?
+dev	conversation	return	attic	John put a guitar in the attic.	Grace put a toy in the closet.	Back to the guitar.	Where is it?
+dev	conversation	polite	Grace	John gave Grace a guitar.	Could you tell me who has it?
+dev	conversation	explanation	John	John placed a guitar in the attic.	Where is it?	How do you know?
+eval	conversation	interrupt	attic	John placed a guitar in the attic.	Quick question, what is 9 plus 3?	Where is it now?
+dev	memory	renamed	Grace	I'm John.	Actually, my name is Grace.	What is my name?
+dev	memory	story	attic	John put a guitar in the attic.	Imagine John put a guitar in the closet.	End story.	Where is it?
+dev	memory	forget	?unknown	I'm John.	Clear this conversation.	What's my name?
+dev	memory	replace	closet	John placed a guitar in the attic.	John moved it to the closet.	Where is the guitar?
+dev	temporal	schedule	in 52 days	My lesson is in 52 days.	How long until my lesson?
+dev	temporal	earlier	in 51 days	My trip is in 52 days.	Move my trip one day earlier.	When is my trip?
+dev	temporal	later	in 59 days	My exam is in 52 days.	Move my exam one week later.	When is my exam?
+eval	temporal	cancel	don't have anything noted	Remind me to call John tomorrow.	Cancel my reminder to call John.	What do I have tomorrow?
+dev	arithmetic	product	208	I have 52 bags with 4 books in each bag. How many books do I have?
+eval	arithmetic	difference	50	John had 52 marbles. John lost 2 marbles. How many marbles does John have?
+dev	ambiguity	referent	John&Grace&?	John gave Grace a guitar.	They placed it in the box.
+eval	ambiguity	clarified	attic	John gave Grace a guitar.	They placed it in the attic.	Grace.	Where is it?

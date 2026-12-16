@@ -1094,6 +1094,9 @@ mod loading_tests {
         let mut kb = kb;
         for goal in [
             "noun_kind(apple, fruit).",
+            "measures(barometer, air_pressure).",
+            "plant_whole(petal, flower).",
+            "shelter(beaver, lodge).",
             "noun_kind(soccer, team_sport).",
             "noun_kind(bicycle, land_vehicle).",
             "team_size(soccer, 11).",

@@ -25,6 +25,7 @@ mod signs;
 mod clarify;
 mod inference;
 mod context;
+mod conditions;
 mod conversation;
 mod social;
 pub mod dictionary;
@@ -131,6 +132,9 @@ pub fn reply_with_mind(
     validator: &Validator,
     input: &str,
 ) -> String {
+    use lexicon_grammaticae::rephrase::{active_voice, direct_question};
+    let rewritten = direct_question(input).or_else(|| active_voice(input));
+    let input = rewritten.as_deref().unwrap_or(input);
     ctx.restore(mind.memory());
     // Story turns must also bypass pending learning and post-turn teaching.
     if let Some(reply) = story::respond(&mut ctx.story, validator, input) {

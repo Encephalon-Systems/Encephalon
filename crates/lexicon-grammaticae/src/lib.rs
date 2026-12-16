@@ -16,6 +16,7 @@ pub mod lexicon;
 pub mod math;
 pub mod patterns;
 pub mod roles;
+pub mod rephrase;
 
 /// A small query language over the lexicon, the pattern catalogue and the
 /// taxonomy — see [`query::Query`].

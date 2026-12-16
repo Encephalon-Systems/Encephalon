@@ -446,6 +446,11 @@ impl Events {
         Some(reply)
     }
 
+    pub(super) fn refocus(&mut self, topic: &str) {
+        self.end_focus();
+        self.focus = self.records.iter().rposition(|e| e.object().eq_ignore_ascii_case(topic));
+    }
+
     pub(super) fn end_focus(&mut self) {
         self.focus = None;
         self.pending_actor = None;

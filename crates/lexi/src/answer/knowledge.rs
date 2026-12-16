@@ -35,6 +35,12 @@ fn cap(word: &str) -> String {
 
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    ("what does ", " measure", "measures", "Measurement"),
+    ("what do ", " measure", "measures", "Measurement"),
+    ("what is ", " part of", "plant_whole", "Whole"),
+    ("what is the role of ", "", "plant_role", "Role"),
+    ("what kind of shelter does ", " use", "shelter", "Shelter"),
+    ("where does ", " shelter", "shelter", "Shelter"),
     ("what is ", " made of", "made_of", "Typical material"),
     (
         "what property does ",
@@ -202,7 +208,12 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
     } else {
         format!("{} and {last}", values.join(", "))
     };
+    let value_article = if list.starts_with(['a','e','i','o','u']) { "an" } else { "a" };
     Some(match predicate {
+        "measures" => format!("{subject} {noun} measures {list}."),
+        "plant_whole" => format!("{subject} {noun} is part of {value_article} {list}."),
+        "plant_role" => format!("One role of {article} {noun} is {list}."),
+        "shelter" => format!("{subject} {noun} can shelter in {value_article} {list}."),
         "made_of" => format!("{subject} {noun} can be made of {list}."),
         "workplace" => format!("{subject} {noun} often works in a {list}."),
         "duration" => format!("{subject} {noun} lasts {list}."),

@@ -20,6 +20,23 @@ This means Lexi does not need to make the language model responsible for everyth
 
 ---
 
+## Conversation and reasoning
+
+Lexicon Dialogos tracks up to eight recent topics in a session. Try “What is a petal part of?”, “What does a barometer measure?”, “Back to the petal.” and “What is the role of it?” The noun and relation facts live in the Enkyklios Prolog packs. Rust handles question forms.
+
+Lexicon Logos can combine stated conditions and explain the result. Try these turns in order.
+
+```text
+If Alice is ready and Beth is calm, then Carl is happy.
+Alice is ready.
+Is Carl happy?
+Beth is calm.
+Is Carl happy?
+How do you know?
+```
+
+The first question lacks a premise. The second has both. These exercises stay out of the saved profile. See the [evaluation guide](evaluation/README.md) for coverage and limits.
+
 ## Architecture
 
 Lexicon Grammaticae is one layer of a larger system:

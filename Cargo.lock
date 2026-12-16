@@ -4043,6 +4043,7 @@ dependencies = [
  "chrono",
  "colored 2.2.0",
  "lexicon_chronos",
+ "lexicon_dialogos",
  "lexicon_enkyklios",
  "lexicon_grammaticae",
  "lexicon_logos",
@@ -4152,6 +4153,10 @@ dependencies = [
  "chrono",
  "serde",
 ]
+
+[[package]]
+name = "lexicon_dialogos"
+version = "0.3.0"
 
 [[package]]
 name = "lexicon_enkyklios"

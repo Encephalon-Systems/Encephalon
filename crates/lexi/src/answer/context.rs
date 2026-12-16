@@ -25,6 +25,7 @@ use super::text;
 #[derive(Debug, Clone, Default)]
 pub struct Context {
     premises: String,
+    exercise: super::conditions::Exercise,
     pub(super) story: Option<Box<super::story::Story>>,
     passage: Option<super::reading::Passage>,
     /// The last statement turn no reader claimed as a passage, kept so a
@@ -41,7 +42,7 @@ pub struct Context {
     pub(super) events: super::events::Events,
 
     /// The last subject successfully looked up ("volcano", "happy", "helium").
-    topic: Option<String>,
+    topics: lexicon_dialogos::Topics,
     /// The last thesaurus relation asked for, so a bare "an antonym" can follow
     /// "a synonym for happy".
     relation: Option<Relation>,
@@ -157,7 +158,7 @@ impl Context {
 
     /// The current topic, if any.
     pub fn topic(&self) -> Option<&str> {
-        self.topic.as_deref()
+        self.topics.current()
     }
 
     /// Record the subject of a successful answer.
@@ -166,7 +167,7 @@ impl Context {
         if !t.is_empty() {
             self.choice = None;
             self.related_index = 0;
-            self.topic = Some(t);
+            self.topics.mention(t);
             self.relation = None;
         }
     }
@@ -199,7 +200,47 @@ impl Context {
         validator: &super::Validator,
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
-        let mut lower = super::normalize(input).replace('’', "'");
+        let lower = super::normalize(input);
+        if let Some((answer, evidence)) = self.exercise.respond(input) {
+            self.explanation = Some(evidence);
+            self.last_reply = Some(answer.clone());
+            if super::is_interrogative(&lower, input) {
+                self.last_question = Some(input.to_owned());
+            }
+            return answer;
+        }
+        if !super::is_interrogative(&lower, input) {
+            self.exercise = Default::default();
+        }
+        use lexicon_dialogos::Move;
+        match lexicon_dialogos::classify(&lower) {
+            Move::Return(name) => {
+                let Some(topic) = self.topics.previous(name).map(str::to_owned) else {
+                    return "Which earlier topic did you mean?".into();
+                };
+                self.events.refocus(&topic);
+                self.passage = None;
+                self.said = None;
+                self.premises.clear();
+                self.explanation = None;
+                self.set_topic(&topic);
+                return format!("Back to {topic}. What would you like to know?");
+            }
+            Move::Change => {
+                self.topics.clear();
+                self.events.end_focus();
+                self.checkpoint.small_talk.end_follow_up();
+                self.checkpoint.event = None;
+                self.checkpoint.goal = None;
+                self.passage = None;
+                self.said = None;
+                self.premises.clear();
+                self.explanation = None;
+                return "What would you like to discuss?".into();
+            }
+            _ => {}
+        }
+        let mut lower = lower.replace('’', "'");
         if !input.contains('?') {
             if let Some(rest) = lower.strip_prefix("actually, ").or_else(|| lower.strip_prefix("no, ")) {
                 if rest.starts_with("my name is ") || rest.starts_with("call me ") {
@@ -376,7 +417,7 @@ impl Context {
             super::inference::cues(&lower)
         };
         if lower == "forget that event" {
-            self.topic = None;
+            self.topics.clear();
             self.last_question = None;
             self.previous.clear();
         } else if let Some(rest) = super::after(
@@ -392,7 +433,7 @@ impl Context {
                 self.choice = None;
                 self.explanation = None;
                 self.previous.clear();
-                self.topic = None;
+                self.topics.clear();
                 self.relation = None;
                 self.last_question = None;
                 if removed {
@@ -498,7 +539,7 @@ impl Context {
         if !ELABORATIONS.contains(&lower) {
             return None;
         }
-        let Some(topic) = self.topic.as_deref() else {
+        let Some(topic) = self.topics.current() else {
             return Some("What would you like to hear more about?".into());
         };
         if let Some(entry) = lex.lookup(topic) {
@@ -559,7 +600,7 @@ impl Context {
             | "what are we discussing" => {}
             _ => return None,
         }
-        Some(match self.topic.as_deref() {
+        Some(match self.topics.current() {
             Some(t) => format!("We were talking about \"{t}\"."),
             None => "We haven't settled on a topic yet — ask me about a word, a \
                      number, an element or a particle."
@@ -571,7 +612,7 @@ impl Context {
     /// None to leave it alone. `lower` must already be normalized (lowercased,
     /// trailing sentence punctuation removed).
     pub fn resolve(&self, lower: &str) -> Option<String> {
-        let topic = self.topic.as_deref()?;
+        let topic = self.topics.current()?;
 
         // 1. A bare relation request: "an antonym", "synonyms", "the opposite".
         //    The frame is present but the target is missing, so supply the topic.

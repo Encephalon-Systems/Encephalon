@@ -4,6 +4,7 @@ use super::{Validator, events::Events, normalize, reading};
 #[derive(Clone, Debug, Default)]
 pub(super) struct Story {
     events: Events,
+    exercise: super::conditions::Exercise,
     premises: String,
     passage: Option<reading::Passage>,
     evidence: Option<String>,
@@ -23,7 +24,9 @@ fn opening(raw: &str) -> Option<&str> {
 pub(super) fn respond(active: &mut Option<Box<Story>>, v: &Validator, raw: &str) -> Option<String> {
     if let Some(body) = opening(raw) {
         let mut story = Story::default();
-        if let Some((answer, evidence)) = story.events.story_turn(body) {
+        if let Some((_, evidence)) = story.exercise.respond(body) {
+            story.evidence = Some(evidence);
+        } else if let Some((answer, evidence)) = story.events.story_turn(body) {
             story.evidence = Some(evidence);
             if answer.ends_with('?') {
                 *active = Some(Box::new(story));
@@ -62,8 +65,9 @@ pub(super) fn respond(active: &mut Option<Box<Story>>, v: &Validator, raw: &str)
         _ => {}
     }
     if let Some((answer, evidence)) = story
-        .events
-        .story_turn(raw)
+        .exercise
+        .respond(raw)
+        .or_else(|| story.events.story_turn(raw))
         .or_else(|| story.passage.as_mut()?.answer(v, raw, &q))
     {
         story.evidence = Some(evidence);
