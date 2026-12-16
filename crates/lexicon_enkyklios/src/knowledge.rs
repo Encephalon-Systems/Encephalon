@@ -1093,6 +1093,13 @@ mod loading_tests {
         // the assertion above cannot be satisfied by the packs sharing nothing.
         let mut kb = kb;
         for goal in [
+            "made_of(scarf, wool).",
+            "made_of(kettle, steel).",
+            "building_room(museum, gallery).",
+            "capital_city(nepal, kathmandu).",
+            "typical_inhabitant(tundra, arctic_fox).",
+            "infrastructure_role(reservoir, storing_water).",
+            "part_of(patella, skeletal_system).",
             "noun_kind(apple, fruit).",
             "measures(barometer, air_pressure).",
             "plant_whole(petal, flower).",

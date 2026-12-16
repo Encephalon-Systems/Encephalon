@@ -11,6 +11,14 @@ common_name(copper, 'Copper').
 common_name(wool, 'Wool').
 common_name(paper, 'Paper').
 common_name(porcelain, 'Porcelain').
+common_name(aluminum, 'Aluminum').
+common_name(silk, 'Silk').
+common_name(linen, 'Linen').
+common_name(cork, 'Cork').
+common_name(nylon, 'Nylon').
+common_name(granite, 'Granite').
+common_name(leather, 'Leather').
+common_name(bronze, 'Bronze').
 
 noun_kind(wood, material).
 noun_kind(steel, material).
@@ -21,6 +29,14 @@ noun_kind(copper, material).
 noun_kind(wool, material).
 noun_kind(paper, material).
 noun_kind(porcelain, material).
+noun_kind(aluminum, material).
+noun_kind(silk, material).
+noun_kind(linen, material).
+noun_kind(cork, material).
+noun_kind(nylon, material).
+noun_kind(granite, material).
+noun_kind(leather, material).
+noun_kind(bronze, material).
 
 material_property(wood, combustible).
 material_property(steel, strong).
@@ -33,3 +49,11 @@ material_property(paper, absorbent).
 material_property(porcelain, brittle).
 material_property(glass, brittle).
 material_property(fabric, flexible).
+material_property(aluminum, lightweight).
+material_property(silk, smooth).
+material_property(linen, absorbent).
+material_property(cork, buoyant).
+material_property(nylon, durable).
+material_property(granite, hard).
+material_property(leather, tough).
+material_property(bronze, strong).

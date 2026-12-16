@@ -31,6 +31,38 @@ impl World {
         self.positions.remove(item);
     }
 
+    /// Include containers that have not themselves been placed.
+    pub fn entities(&self) -> impl Iterator<Item = &str> {
+        self.positions
+            .iter()
+            .flat_map(|(item, step)| [item.as_str(), step.target.as_str()])
+    }
+
+    /// Count distinct tracked objects, including nested containers and their
+    /// contents. A surface or a nearby object is not a container.
+    pub fn contents(&self, container: &str) -> Option<Vec<&str>> {
+        if !self.entities().any(|key| key == container)
+            || (self.positions.contains_key(container) && self.location(container).is_none())
+        {
+            return None;
+        }
+        let mut items: Vec<_> = self
+            .positions
+            .keys()
+            .filter(|key| {
+                self.location(key).is_some_and(|path| {
+                    path.iter().any(|step| {
+                        matches!(step.relation.as_str(), "inside" | "in")
+                            && step.target == container
+                    })
+                })
+            })
+            .map(String::as_str)
+            .collect();
+        items.sort_unstable();
+        Some(items)
+    }
+
     /// Only containment travels with its parent. A book under a bag
     /// does not move when the bag is carried away. Reject circular paths.
     pub fn location<'a>(&'a self, item: &str) -> Option<Vec<&'a Step>> {
@@ -54,6 +86,21 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_counts_do_not_include_surface_neighbors_or_past_placements() {
+        let mut w = World::default();
+        w.place("coin", "in", "case", 0);
+        w.place("case", "inside", "bag", 1);
+        w.place("cap", "on", "bag", 2);
+        assert_eq!(w.contents("bag").unwrap(), ["case", "coin"]);
+        w.place("coin", "in", "drawer", 3);
+        assert_eq!(w.contents("bag").unwrap(), ["case"]);
+        assert_eq!(w.contents("case").unwrap().len(), 0);
+        assert!(w.contents("unknown").is_none());
+        w.place("bag", "in", "case", 4);
+        assert!(w.contents("bag").is_none());
+    }
 
     #[test]
     fn only_containment_propagates_and_latest_location_wins() {

@@ -11,6 +11,14 @@ common_name(baker, 'Baker').
 common_name(chef, 'Chef').
 common_name(pilot, 'Pilot').
 common_name(dentist, 'Dentist').
+common_name(mechanic, 'Mechanic').
+common_name(pharmacist, 'Pharmacist').
+common_name(architect, 'Architect').
+common_name(veterinarian, 'Veterinarian').
+common_name(florist, 'Florist').
+common_name(cashier, 'Cashier').
+common_name(tailor, 'Tailor').
+common_name(scientist, 'Scientist').
 
 noun_kind(teacher, occupation).
 noun_kind(nurse, occupation).
@@ -21,6 +29,14 @@ noun_kind(baker, occupation).
 noun_kind(chef, occupation).
 noun_kind(pilot, occupation).
 noun_kind(dentist, occupation).
+noun_kind(mechanic, occupation).
+noun_kind(pharmacist, occupation).
+noun_kind(architect, occupation).
+noun_kind(veterinarian, occupation).
+noun_kind(florist, occupation).
+noun_kind(cashier, occupation).
+noun_kind(tailor, occupation).
+noun_kind(scientist, occupation).
 
 workplace(teacher, school).
 workplace(nurse, hospital).
@@ -31,3 +47,11 @@ workplace(baker, bakery).
 workplace(chef, kitchen).
 workplace(pilot, cockpit).
 workplace(dentist, clinic).
+workplace(mechanic, garage).
+workplace(pharmacist, pharmacy).
+workplace(architect, studio).
+workplace(veterinarian, clinic).
+workplace(florist, flower_shop).
+workplace(cashier, store).
+workplace(tailor, workshop).
+workplace(scientist, laboratory).

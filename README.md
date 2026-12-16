@@ -300,6 +300,23 @@ How do you know?
 
 Cosmos follows “in” and “inside” links from the keys to the purse and then to the library. The explanation uses the events behind those links. A new placement replaces the old one. Moving a bag does not carry an object that was under it. Cosmos rebuilds the links from up to 32 retained events. The reader distinguishes “Sarah’s purse” from “Nina’s purse” using possessive descriptions. A question about “the purse” can prompt a choice. Try answering “Sarah’s” or “I meant Nina’s purse.” A side question introduced with “By the way” preserves that choice.
 
+Try a hypothetical move in a fresh conversation.
+
+```text
+Maya put the coin inside the case.
+Maya put the case in the bag.
+Maya left the cap on the bag.
+Maya carried the bag to the park.
+How many objects are in the bag?
+What is inside the bag?
+Where would the coin be if I moved the bag to the library?
+Why?
+Where is the coin?
+```
+
+Cosmos counts two named objects inside the bag, the case and the coin. The cap sits on top. The hypothetical move applies to a temporary copy of the world, so the last answer still places the coin at the park. Counts use distinct descriptions in retained events. Two objects both called “the coin” still share one entry.
+
+
 In simple placements, “her”, “his” and “their” refer to the actor. Use an explicit name when someone moves another person's belongings. For two belongings of the same kind, give them different descriptions. The movement reader recognizes colors and the ordinals “first” through “fourth” on items and containers. Try the following turns.
 
 ```text

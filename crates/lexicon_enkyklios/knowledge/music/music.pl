@@ -11,6 +11,14 @@ common_name(clarinet, 'Clarinet').
 common_name(trumpet, 'Trumpet').
 common_name(trombone, 'Trombone').
 common_name(drum, 'Drum').
+common_name(oboe, 'Oboe').
+common_name(bassoon, 'Bassoon').
+common_name(saxophone, 'Saxophone').
+common_name(viola, 'Viola').
+common_name(harp, 'Harp').
+common_name(banjo, 'Banjo').
+common_name(tuba, 'Tuba').
+common_name(xylophone, 'Xylophone').
 
 noun_kind(ukulele, musical_instrument).
 noun_kind(guitar, musical_instrument).
@@ -21,6 +29,14 @@ noun_kind(clarinet, musical_instrument).
 noun_kind(trumpet, musical_instrument).
 noun_kind(trombone, musical_instrument).
 noun_kind(drum, musical_instrument).
+noun_kind(oboe, musical_instrument).
+noun_kind(bassoon, musical_instrument).
+noun_kind(saxophone, musical_instrument).
+noun_kind(viola, musical_instrument).
+noun_kind(harp, musical_instrument).
+noun_kind(banjo, musical_instrument).
+noun_kind(tuba, musical_instrument).
+noun_kind(xylophone, musical_instrument).
 
 instrument_family(ukulele, string).
 instrument_family(guitar, string).
@@ -31,3 +47,11 @@ instrument_family(clarinet, woodwind).
 instrument_family(trumpet, brass).
 instrument_family(trombone, brass).
 instrument_family(drum, percussion).
+instrument_family(oboe, woodwind).
+instrument_family(bassoon, woodwind).
+instrument_family(saxophone, woodwind).
+instrument_family(viola, string).
+instrument_family(harp, string).
+instrument_family(banjo, string).
+instrument_family(tuba, brass).
+instrument_family(xylophone, percussion).

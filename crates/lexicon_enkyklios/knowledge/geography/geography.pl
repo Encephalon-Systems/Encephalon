@@ -11,6 +11,14 @@ common_name(brazil, 'Brazil').
 common_name(india, 'India').
 common_name(kenya, 'Kenya').
 common_name(peru, 'Peru').
+common_name(italy, 'Italy').
+common_name(egypt, 'Egypt').
+common_name(nepal, 'Nepal').
+common_name(chile, 'Chile').
+common_name(australia, 'Australia').
+common_name(mexico, 'Mexico').
+common_name(sweden, 'Sweden').
+common_name(thailand, 'Thailand').
 
 noun_kind(france, country).
 noun_kind(japan, country).
@@ -20,6 +28,14 @@ noun_kind(brazil, country).
 noun_kind(india, country).
 noun_kind(kenya, country).
 noun_kind(peru, country).
+noun_kind(italy, country).
+noun_kind(egypt, country).
+noun_kind(nepal, country).
+noun_kind(chile, country).
+noun_kind(australia, country).
+noun_kind(mexico, country).
+noun_kind(sweden, country).
+noun_kind(thailand, country).
 
 continent(france, europe).
 continent(japan, asia).
@@ -29,3 +45,28 @@ continent(brazil, south_america).
 continent(india, asia).
 continent(kenya, africa).
 continent(peru, south_america).
+continent(italy, europe).
+continent(egypt, africa).
+continent(nepal, asia).
+continent(chile, south_america).
+continent(australia, oceania).
+continent(mexico, north_america).
+continent(sweden, europe).
+continent(thailand, asia).
+
+capital_city(italy, rome).
+capital_city(egypt, cairo).
+capital_city(nepal, kathmandu).
+capital_city(chile, santiago).
+capital_city(australia, canberra).
+capital_city(mexico, mexico_city).
+capital_city(sweden, stockholm).
+capital_city(thailand, bangkok).
+capital_city(france, paris).
+capital_city(japan, tokyo).
+capital_city(ghana, accra).
+capital_city(canada, ottawa).
+capital_city(brazil, brasilia).
+capital_city(india, new_delhi).
+capital_city(kenya, nairobi).
+capital_city(peru, lima).

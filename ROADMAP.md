@@ -11,3 +11,8 @@ The numbered order reflects the proposed development cycle. The first two work t
 7. **Efficiency** — Measure startup, memory, CPU use, response latency, model size and energy per conversation before optimizing.
 
 **Grammaticae** supports all stages. Continue improving contextual word senses, nested clauses, informal English, spelling, idioms, active and passive transformations, and implied subjects.
+
+## Progress on steps 3 and 4
+
+- Cosmos counts named objects through nested containers and can explain a single hypothetical move without saving it. Automatic identity tracking for repeated descriptions, physical changes, navigation and beliefs remain open.
+- Enkyklios now includes buildings, ecology, clothing and infrastructure alongside expansions to the other eight domains. Try “What room might you find in a museum?”, “What lives in a coral reef?”, “What does a scarf cover?” and “What is the purpose of an aqueduct?” The Rust dialogue tests in `crates/lexi/tests/world_packs.rs` exercise all twelve domains.

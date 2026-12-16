@@ -201,16 +201,56 @@ bone_type(vertebra, irregular_bone).
 % ============================================================
 
 bone(scapula).
+bone(ulna).
+bone(radius).
+bone(patella).
+bone(clavicle).
+bone(fibula).
+bone(mandible).
+bone(calcaneus).
+bone(sacrum).
 paired_structure(scapula).
 
 common_name(scapula, 'Shoulder blade').
+common_name(ulna, 'Ulna').
+common_name(radius, 'Radius').
+common_name(patella, 'Patella').
+common_name(clavicle, 'Clavicle').
+common_name(fibula, 'Fibula').
+common_name(mandible, 'Mandible').
+common_name(calcaneus, 'Calcaneus').
+common_name(sacrum, 'Sacrum').
 latin_name(scapula, 'Scapula').
 
 part_of(scapula, skeletal_system).
+part_of(ulna, skeletal_system).
+part_of(radius, skeletal_system).
+part_of(patella, skeletal_system).
+part_of(clavicle, skeletal_system).
+part_of(fibula, skeletal_system).
+part_of(mandible, skeletal_system).
+part_of(calcaneus, skeletal_system).
+part_of(sacrum, skeletal_system).
 body_region(scapula, shoulder).
+body_region(ulna, forearm).
+body_region(radius, forearm).
+body_region(patella, knee).
+body_region(clavicle, shoulder).
+body_region(fibula, lower_leg).
+body_region(mandible, jaw).
+body_region(calcaneus, foot).
+body_region(sacrum, pelvis).
 tissue_type(scapula, osseous_tissue).
 
 primary_function(scapula, arm_attachment).
+primary_function(ulna, elbow_movement).
+primary_function(radius, forearm_rotation).
+primary_function(patella, knee_extension).
+primary_function(clavicle, shoulder_support).
+primary_function(fibula, ankle_stability).
+primary_function(mandible, chewing).
+primary_function(calcaneus, weight_bearing).
+primary_function(sacrum, weight_transfer).
 
 bone_type(scapula, flat_bone).
 

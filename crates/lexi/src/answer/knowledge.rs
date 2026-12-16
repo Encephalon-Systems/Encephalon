@@ -35,6 +35,13 @@ fn cap(word: &str) -> String {
 
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    ("what is the capital of ", "", "capital_city", "Capital"),
+    ("which room might you find in ", "", "building_room", "Room"),
+    ("what room might you find in ", "", "building_room", "Room"),
+    ("what lives in ", "", "typical_inhabitant", "Inhabitant"),
+    ("what does ", " cover", "covers_region", "Body region"),
+    ("what is the purpose of ", "", "infrastructure_role", "Purpose"),
+    ("which body system does ", " belong to", "part_of", "Body system"),
     ("what does ", " measure", "measures", "Measurement"),
     ("what do ", " measure", "measures", "Measurement"),
     ("what is ", " part of", "plant_whole", "Whole"),
@@ -215,6 +222,12 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
     };
     let value_article = if list.starts_with(['a','e','i','o','u']) { "an" } else { "a" };
     Some(match predicate {
+        "capital_city" => format!("The capital of {} is {}.", cap(&noun), list.split_whitespace().map(cap).collect::<Vec<_>>().join(" ")),
+        "building_room" => format!("You might find {value_article} {list} in {article} {noun}."),
+        "typical_inhabitant" => format!("{} {list} can live in {article} {noun}.", cap(value_article)),
+        "covers_region" => format!("{subject} {noun} covers the {list}."),
+        "infrastructure_role" => format!("{subject} {noun} is used for {list}."),
+        "part_of" => format!("The {noun} is part of the {list}."),
         "measures" => format!("{subject} {noun} measures {list}."),
         "plant_whole" => format!("{subject} {noun} is part of {value_article} {list}."),
         "plant_role" => format!("One role of {article} {noun} is {list}."),

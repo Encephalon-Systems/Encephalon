@@ -334,7 +334,7 @@ impl Events {
 
     // Replay the bounded history on demand. Forgetting, corrections and
     // reloads therefore cannot leave stale links in a separate cache.
-    pub(super) fn spatial_path(&self, index: usize) -> Option<Vec<(String, usize)>> {
+    fn world(&self) -> lexicon_cosmos::World {
         let mut world = lexicon_cosmos::World::default();
         let mut ids: Vec<_> = (0..self.records.len()).collect();
         self.chronological(&mut ids);
@@ -353,6 +353,100 @@ impl Events {
                 _ => {}
             }
         }
+        world
+    }
+
+    /// Work on a fresh replay. Hypothetical placements have no saved event.
+    pub(in crate::answer) fn spatial_question(&self, q: &str) -> Option<(String, String)> {
+        let q = q.replace('’', "'");
+        if let Some(container) = q
+            .strip_prefix("how many objects are in ")
+            .or_else(|| q.strip_prefix("how many things are in "))
+            .or_else(|| q.strip_prefix("what is inside "))
+            .or_else(|| q.strip_prefix("what's inside "))
+        {
+            let world = self.world();
+            let key = container.strip_prefix("the ").unwrap_or(container);
+            let items = world.contents(key)?;
+            let evidence = if items.is_empty() {
+                "I have no current placements inside it.".to_owned()
+            } else {
+                format!(
+                    "Counting each recorded item once, including nested contents, I found {}.",
+                    items.join(", ")
+                )
+            };
+            let answer = if q.starts_with("how many") {
+                format!(
+                    "I'm tracking {} {} inside {container}.",
+                    items.len(),
+                    if items.len() == 1 {
+                        "object"
+                    } else {
+                        "objects"
+                    }
+                )
+            } else {
+                evidence.clone()
+            };
+            return Some((answer, evidence));
+        }
+        let (query, movement) = q
+            .strip_prefix("where would ")?
+            .split_once(" be if i moved ")?;
+        let (item, dest) = movement.split_once(" to ")?;
+        let mut world = self.world();
+        let resolve = |name: &str| {
+            let key = name.strip_prefix("the ").unwrap_or(name);
+            world
+                .entities()
+                .any(|candidate| candidate == key)
+                .then(|| key.to_owned())
+        };
+        let key = resolve(query)?;
+        let moved = resolve(item)?;
+        let destination = dest.strip_prefix("the ").unwrap_or(dest);
+        if destination.is_empty()
+            || destination.len() > 64
+            || !destination
+                .split(' ')
+                .all(|w| !w.is_empty() && w.chars().all(char::is_alphabetic))
+        {
+            return None;
+        }
+        if moved == destination
+            || world
+                .contents(&moved)
+                .is_some_and(|items| items.contains(&destination))
+        {
+            return Some((
+                "That would create a circular placement.".into(),
+                "An object cannot contain itself.".into(),
+            ));
+        }
+        let id = self.records.len();
+        world.place(&moved, "at", destination, id);
+        let path = world.location(&key)?;
+        let mut places = Vec::new();
+        let mut proof = Vec::new();
+        for step in path {
+            if step.source == id {
+                places.push(format!("at {dest}"));
+                proof.push(format!("I assumed you moved {item} to {dest}"));
+            } else {
+                let e = self.records.get(step.source)?;
+                places.push(e.place.clone()?);
+                proof.push(e.summary());
+            }
+        }
+        Some((
+            format!("{} would be {}.", cap(query), places.join(", ")),
+            format!("{}.", proof.join(". ")),
+        ))
+    }
+
+    pub(super) fn spatial_path(&self, index: usize) -> Option<Vec<(String, usize)>> {
+        let world = self.world();
         let path = world.location(&self.records.get(index)?.object())?;
         path.iter()
             .map(|step| Some((self.records.get(step.source)?.place.clone()?, step.source)))

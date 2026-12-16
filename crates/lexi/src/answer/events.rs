@@ -634,7 +634,7 @@ impl Events {
     }
 
     pub(super) fn position(&mut self, raw: &str, q: &str) -> Option<(String, String)> {
-        if let Some(answer) = self.previous_position(q) {
+        if let Some(answer) = self.spatial_question(q).or_else(|| self.previous_position(q)) {
             return Some(answer);
         }
         let reply = self

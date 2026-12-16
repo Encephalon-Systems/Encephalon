@@ -394,7 +394,7 @@ impl Context {
                 reply
             } else {
                 self.passage = None;
-                if let Some((reply, evidence)) = self.events.previous_position(&lower) {
+                if let Some((reply, evidence)) = self.events.spatial_question(&lower).or_else(|| self.events.previous_position(&lower)) {
                     self.explanation = Some(evidence);
                     reply
                 } else if let Some(reply) = self.events.respond(validator, input.trim(), &lower) {
