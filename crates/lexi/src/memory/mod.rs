@@ -1,5 +1,5 @@
 //! Lexi's profile combines Memoria facts with the conversation checkpoint,
-//! event history and Chronos agenda. The existing postcard layout is unchanged.
+//! event history and Chronos agenda. Older profiles load with an empty lesson notebook.
 
 mod store;
 
@@ -14,11 +14,16 @@ pub struct LongTermMemory {
     pub(crate) agenda: lexicon_chronos::Agenda,
     pub(crate) checkpoint: crate::answer::Checkpoint,
     pub(crate) episodes: Vec<crate::answer::events::Event>,
+    pub(crate) lessons: lexicon_memoria::lessons::Notebook,
     semantic: FactStore,
     dirty: bool,
 }
 
 impl LongTermMemory {
+    pub fn lessons(&self) -> &lexicon_memoria::lessons::Notebook {
+        &self.lessons
+    }
+
     pub fn has_conversation(&self) -> bool {
         self.checkpoint != Default::default() || !self.agenda.plans().is_empty()
     }
@@ -59,12 +64,13 @@ impl LongTermMemory {
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.dirty || self.semantic.is_dirty()
+        self.dirty || self.semantic.is_dirty() || self.lessons.is_dirty()
     }
 
     pub fn mark_clean(&mut self) {
         self.dirty = false;
         self.semantic.mark_clean();
+        self.lessons.mark_clean();
     }
 
     pub fn remember(&mut self, fact: Fact) -> Learned {
@@ -72,7 +78,8 @@ impl LongTermMemory {
     }
 
     pub fn forget(&mut self, subject: &str) -> usize {
-        self.semantic.forget(subject)
+        let removed = self.lessons.forget(&subject.trim().to_lowercase(), lexicon_memoria::lessons::Field::Definition);
+        self.semantic.forget(subject) + usize::from(removed)
     }
     pub fn len(&self) -> usize {
         self.semantic.len()

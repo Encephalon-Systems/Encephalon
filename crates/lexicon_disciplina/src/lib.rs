@@ -1,0 +1,374 @@
+//! Rust dialogue rules for small, explicitly taught noun descriptions.
+use lexicon_memoria::lessons::{
+    Field::{self, *},
+    Lesson, Notebook, Update, phrase,
+};
+
+#[derive(Default, Clone, Debug)]
+pub struct Session {
+    focus: Option<String>,
+    last: Option<Field>,
+}
+
+fn bare(s: &str) -> &str {
+    ["a ", "an ", "the "]
+        .iter()
+        .find_map(|a| s.strip_prefix(a))
+        .unwrap_or(s)
+}
+fn article(s: &str) -> &str {
+    if s.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    }
+}
+fn subject<'a>(book: &'a Notebook, s: &str, focus: Option<&'a str>) -> Option<&'a str> {
+    let s = bare(s);
+    if matches!(s, "it" | "they" | "that") {
+        return focus;
+    }
+    book.names()
+        .find(|&n| n == s || s.strip_suffix('s') == Some(n))
+}
+fn text(l: &Lesson, f: Field) -> String {
+    match l.current(f) {
+        Some(c) if c.tentative => format!("possibly {}", c.value),
+        Some(c) => c.value.clone(),
+        None => "unknown".into(),
+    }
+}
+fn summary(n: &str, l: &Lesson) -> String {
+    let d = text(l, Definition);
+    let mut out = format!("You described {} {n} as {} {d}.", article(n), article(&d));
+    for (f, verb) in [
+        (Diet, "eats"),
+        (Habitat, "lives in"),
+        (Purpose, "is used for"),
+    ] {
+        if let Some(c) = l.current(f) {
+            out.push_str(&format!(
+                " It {}{verb} {}.",
+                if c.tentative { "possibly " } else { "" },
+                c.value
+            ));
+        }
+    }
+    out
+}
+fn prompt(n: &str, l: &Lesson) -> String {
+    let d = text(l, Definition);
+    let kind = d.split_whitespace().last().unwrap_or_default();
+    if matches!(kind, "tool" | "instrument" | "vehicle") && l.current(Purpose).is_none() {
+        return format!(" What is {} {n} used for?", article(n));
+    }
+    if matches!(kind, "plant" | "tree") && l.current(Habitat).is_none() {
+        return " Where does it live?".into();
+    }
+    if matches!(
+        kind,
+        "animal" | "creature" | "bird" | "fish" | "mammal" | "insect"
+    ) {
+        if l.current(Diet).is_none() {
+            return format!(" What does {} {n} eat?", article(n));
+        }
+        if l.current(Habitat).is_none() {
+            return " Where does it live?".into();
+        }
+    }
+    String::new()
+}
+
+impl Session {
+    /// Unrelated turns release pronoun focus. Explicit resumption restores it.
+    pub fn respond(
+        &mut self,
+        book: &mut Notebook,
+        raw: &str,
+        unfamiliar: impl Fn(&str) -> bool,
+    ) -> Option<String> {
+        let previous = self.focus.take().filter(|n| book.get(n).is_some());
+        let last = self.last.take();
+        let raw = raw.trim();
+        if raw.len() > 256 || raw.chars().any(char::is_control) {
+            return None;
+        }
+        let normalized = raw.trim_end_matches(['.', '?', '!']).to_ascii_lowercase();
+        let q = normalized.as_str();
+        let resolve = |s: &str| subject(book, s, previous.as_deref()).map(str::to_owned);
+        if q == "resume lesson" || q == "resume the lesson" {
+            let n = book.recent()?;
+            self.focus = Some(n.into());
+            let l = book.get(n)?;
+            return Some(summary(n, l) + &prompt(n, l));
+        }
+        if matches!(
+            q,
+            "why" | "how do you know" | "who told you" | "what changed"
+        ) {
+            let n = previous?;
+            let f = last?;
+            let l = book.get(&n)?;
+            let claim = l.current(f)?;
+            self.focus = Some(n);
+            self.last = Some(f);
+            if q == "what changed" {
+                return Some(format!(
+                    "The history runs from oldest to newest. {}.",
+                    l.history(f)
+                        .iter()
+                        .map(|c| c.value.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" → ")
+                ));
+            }
+            return Some(format!("You told me “{}”", claim.source));
+        }
+        for (prefix, f) in [
+            ("forget the purpose of ", Purpose),
+            ("forget the diet of ", Diet),
+            ("forget the habitat of ", Habitat),
+            ("forget the lesson about ", Definition),
+        ] {
+            if let Some(s) = q.strip_prefix(prefix).filter(|_| !raw.contains('?')) {
+                let n = resolve(s)?;
+                let removed = book.forget(&n, f);
+                return Some(if removed {
+                    format!("I forgot that lesson information about {n}, including its history.")
+                } else {
+                    "I didn't have that information.".into()
+                });
+            }
+        }
+        for (prefix, suffix, f) in [
+            ("what is ", " used for", Purpose),
+            ("what does ", " eat", Diet),
+            ("where does ", " live", Habitat),
+            ("what have you learned about ", "", Definition),
+            ("what do you know about ", "", Definition),
+            ("what is ", "", Definition),
+            ("define ", "", Definition),
+            ("propose prolog for ", "", Definition),
+        ] {
+            if let Some(s) = q.strip_prefix(prefix).and_then(|s| s.strip_suffix(suffix)) {
+                let n = resolve(s)?;
+                let l = book.get(&n)?;
+                self.focus = Some(n.clone());
+                if prefix == "propose prolog for " {
+                    let kind = l.current(Definition)?.value.split_whitespace().last()?;
+                    let mut out = format!("% Review only. User lesson.\nnoun_kind({n}, {kind}).");
+                    if l.fictional() {
+                        out.push_str(&format!("\nfictional({n})."));
+                    }
+                    for (field, predicate) in
+                        [(Diet, "eats"), (Habitat, "habitat"), (Purpose, "used_for")]
+                    {
+                        if let Some(c) = l.current(field).filter(|c| !c.tentative) {
+                            out.push_str(&format!(
+                                "\n{predicate}({n}, {}).",
+                                c.value.replace(' ', "_")
+                            ));
+                        }
+                    }
+                    return Some(out);
+                }
+                if l.current(f).is_none() {
+                    return Some("You haven't told me yet.".into());
+                }
+                self.last = Some(f);
+                return Some(match f {
+                    Definition => summary(&n, l),
+                    Purpose => format!("You said it is used for {}.", text(l, f)),
+                    Diet => format!("You said it eats {}.", text(l, f)),
+                    Habitat => format!("You said it lives in {}.", text(l, f)),
+                });
+            }
+        }
+        if let Some(body) = q.strip_prefix("does ") {
+            for (link, f) in [(" eat ", Diet), (" live in ", Habitat)] {
+                if let Some((name, value)) = body.split_once(link) {
+                    let n = resolve(name)?;
+                    let lesson = book.get(&n)?;
+                    self.focus = Some(n.clone());
+                    if let Some(c) = lesson.current(f).filter(|c| c.value == value) {
+                        self.last = Some(f);
+                        return Some(if c.tentative {
+                            "You suggested that, but you weren't sure.".into()
+                        } else {
+                            format!("Yes, according to your lesson about {n}.")
+                        });
+                    }
+                    return Some("Your lesson doesn't establish that.".into());
+                }
+            }
+        }
+        if let Some((name, kind)) = q.strip_prefix("is ").and_then(|s| {
+            bare(s)
+                .split_once(" a ")
+                .or_else(|| bare(s).split_once(" an "))
+        }) {
+            let n = resolve(name)?;
+            let l = book.get(&n)?;
+            let description = text(l, Definition);
+            self.focus = Some(n.clone());
+            self.last = Some(Definition);
+            return Some(
+                if description == kind || description.ends_with(&format!(" {kind}")) {
+                    format!("Yes, according to your description. {}", summary(&n, l))
+                } else {
+                    "Your lesson doesn't establish that.".into()
+                },
+            );
+        }
+        if raw.contains('?') || q.contains('.') {
+            return None;
+        }
+        let correction = q
+            .strip_prefix("actually, ")
+            .or_else(|| q.strip_prefix("correction: "));
+        let statement = correction.unwrap_or(q);
+        let tentative = statement.strip_prefix("i think ");
+        let statement = tentative.unwrap_or(statement);
+        for (link, f) in [
+            (" is a ", Definition),
+            (" is an ", Definition),
+            (" is used for ", Purpose),
+            (" eats ", Diet),
+            (" lives in ", Habitat),
+        ] {
+            let Some((subject, value)) = statement.split_once(link) else {
+                continue;
+            };
+            if !phrase(value)
+                || value.split_whitespace().count() > 6
+                || value.split_whitespace().any(|w| {
+                    matches!(
+                        w,
+                        "if" | "not"
+                            | "never"
+                            | "but"
+                            | "because"
+                            | "or"
+                            | "maybe"
+                            | "might"
+                            | "is"
+                            | "was"
+                            | "that"
+                    )
+                })
+            {
+                return None;
+            }
+            let n = if f == Definition {
+                let noun = subject
+                    .strip_prefix("a ")
+                    .or_else(|| subject.strip_prefix("an "))?;
+                if !phrase(noun) || noun.contains(' ') || noun.len() > 40 || tentative.is_some() {
+                    return None;
+                }
+                if book.get(noun).is_none()
+                    && ((!value.split_whitespace().any(|w| w == "fictional") && !unfamiliar(noun))
+                        || !matches!(
+                            value.split_whitespace().last()?,
+                            "animal"
+                                | "creature"
+                                | "bird"
+                                | "plant"
+                                | "tree"
+                                | "fish"
+                                | "mammal"
+                                | "insect"
+                                | "tool"
+                                | "instrument"
+                                | "vehicle"
+                        ))
+                {
+                    return None;
+                }
+                noun.to_owned()
+            } else {
+                resolve(subject)?
+            };
+            let outcome = book.teach(&n, f, value, raw, tentative.is_some(), correction.is_some());
+            let Some(l) = book.get(&n) else {
+                return Some(
+                    "I couldn't store that lesson. Check its length or forget an unused lesson."
+                        .into(),
+                );
+            };
+            self.focus = Some(n.clone());
+            self.last = Some(f);
+            return Some(match outcome {
+                Update::Rejected => "I couldn't save that lesson.".into(),
+                Update::Conflict => format!(
+                    "I have “{}” for {n}. To replace it, say “Actually, {statement}.”",
+                    text(l, f)
+                ),
+                Update::Duplicate => format!("I already have that for {n}.{}", prompt(&n, l)),
+                Update::Stored => format!("I'll remember that about {n}.{}", prompt(&n, l)),
+            });
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unfamiliar_nouns_and_pronoun_boundaries() {
+        let mut book = Notebook::default();
+        let mut session = Session::default();
+        assert!(
+            session
+                .respond(&mut book, "A cat is an animal.", |_| false)
+                .is_none()
+        );
+        assert!(
+            session
+                .respond(&mut book, "A nimblet is an animal.", |_| true)
+                .unwrap()
+                .contains("eat")
+        );
+        assert!(
+            session
+                .respond(&mut book, "It eats grass?", |_| true)
+                .is_none()
+        );
+        assert!(
+            session
+                .respond(&mut book, "It eats oats.", |_| true)
+                .is_none()
+        );
+        assert!(book.get("nimblet").unwrap().current(Diet).is_none());
+        assert!(
+            session
+                .respond(&mut book, "A nimblet eats grass.", |_| true)
+                .is_some()
+        );
+        assert_eq!(
+            book.get("nimblet").unwrap().current(Diet).unwrap().value,
+            "grass"
+        );
+    }
+
+    #[test]
+    fn proposals_cannot_include_raw_prolog() {
+        let mut book = Notebook::default();
+        let mut session = Session::default();
+        session
+            .respond(&mut book, "A glim is a fictional creature.", |_| true)
+            .unwrap();
+        assert!(
+            session
+                .respond(&mut book, "It eats food). injected(x).", |_| true)
+                .is_none()
+        );
+        let draft = session
+            .respond(&mut book, "Propose Prolog for glim.", |_| true)
+            .unwrap();
+        assert!(draft.contains("fictional(glim)."));
+        assert!(!draft.contains("injected"));
+    }
+}

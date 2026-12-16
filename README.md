@@ -242,6 +242,8 @@ A smaller model can therefore participate in a system where deterministic compon
 
 ## Workspace
 
+See the [development roadmap](ROADMAP.md) for the full priority list.
+
 The engines and the conversational application share one Cargo workspace.
 
 | Crate | Responsibility |
@@ -249,12 +251,41 @@ The engines and the conversational application share one Cargo workspace.
 | `lexicon_grammaticae` | Grammar, lexicon and taxonomy |
 | `lexicon_logos` | Concept graph, inference, comparison proofs and planning |
 | `lexicon_enkyklios` | Prolog knowledge packs |
+| `lexicon_disciplina` | Conversational lessons, follow-up questions and reviewable Prolog proposals |
 | `lexicon_dialogos` | Topic history and dialogue moves |
 | `lexicon_chronos` | Dates, plans and reminders |
 | `lexicon_cosmos` | Object locations, containment and supporting event references |
 | `lexicon_memoria` | Indexed facts, confidence, replacement, conflict detection and forgetting |
 | `lexi` | Conversation, English questions and replies, passage tracking and persistent memory |
 | `lexi_test` | Experimental evaluation harness |
+
+### Lexicon Disciplina and saved lessons
+
+Teach a noun in one turn, then answer the follow-up questions. Try these lines in the CLI.
+
+```text
+A glim is a small fictional animal.
+It eats berries.
+I think it lives in forests.
+Where does a glim live?
+It lives in forests.
+What have you learned about glims?
+It eats moss.
+Actually, it eats moss.
+What changed?
+What does a glim eat?
+How do you know?
+Propose Prolog for glim.
+```
+
+Disciplina recognizes simple singular definitions for unfamiliar animals, plants, tools, instruments and vehicles, including explicitly fictional examples. Use one English word for the noun. It can ask for a diet, habitat or purpose. For example, “It is used for sorting stones.” teaches a purpose. A different answer prompts a correction request. “I think” marks a relationship as tentative. Only confirmed relationships appear in the proposed Prolog text, which requires human review. Lexi never edits the shipped packs.
+
+Memoria saves these lessons separately from the general concept graph and personal facts. It retains up to 256 nouns, each with the latest eight statements per field, including their source text, time and uncertainty. “How do you know?” recalls the source of the last field discussed. “What changed?” lists its retained values. This history covers lesson fields only. It is not a transcript.
+
+* Use `:facts` to list saved lesson names. “Resume lesson” returns to the most recently updated lesson, including after a restart.
+* “Forget the diet of a glim” deletes that field and all its revisions. Habitat and purpose work the same way.
+* “Forget the lesson about a glim” removes the whole lesson. “Clear this conversation” leaves saved lessons available.
+* Lessons stay in the local profile. Markdown fact exports omit them. Save with `:save` or exit normally.
 
 ### Lexicon Cosmos and Lexicon Memoria
 
@@ -282,7 +313,7 @@ The second one.
 
 Lexi asks which key you mean, then locates the second key in the blue bag at the library. An ordinal identifies a label supplied in the story. Lexi does not assign numbers automatically. Two objects with exactly the same owner and description still share an identifier. Older events that omitted an owner remain unqualified.
 
-Memoria owns the semantic fact index. Lexi still saves the facts, event history, conversation checkpoint and agenda together in the existing postcard format. The migration test loads a small synthetic profile written with commit `aefe48e`, adds events, and reopens it.
+Memoria owns the semantic fact index and lesson notebook. Lexi saves these with the event history, conversation checkpoint and agenda in a single Postcard profile. The migration test loads a small synthetic profile written with commit `aefe48e`, adds events, and reopens it.
 
 ```sh
 cargo test --locked -p lexicon_cosmos -p lexicon_memoria
@@ -732,8 +763,7 @@ Ask “What do you remember about me?” to review personal details.
 removes the conversation and events while keeping separately taught facts.
 Use `:save` after changes to update the file immediately.
 
-This build reads v1 through v3 Postcard files and writes v4. Back up the old
-file before upgrading if you plan to use an older build again.
+This build reads Postcard versions 1 through 5. It writes version 4 for profiles without lessons and version 5 when lessons are present. Older builds cannot open version 5. Keep a backup before teaching lessons if you plan to use an older build again.
 
 Lexi recognises simple past-tense actions such as giving, sending, buying
 and finding. It anchors today, yesterday, last night and named weekdays to

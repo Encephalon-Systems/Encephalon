@@ -4045,6 +4045,7 @@ dependencies = [
  "lexicon_chronos",
  "lexicon_cosmos",
  "lexicon_dialogos",
+ "lexicon_disciplina",
  "lexicon_enkyklios",
  "lexicon_grammaticae",
  "lexicon_logos",
@@ -4163,6 +4164,13 @@ version = "0.3.0"
 [[package]]
 name = "lexicon_dialogos"
 version = "0.3.0"
+
+[[package]]
+name = "lexicon_disciplina"
+version = "0.3.0"
+dependencies = [
+ "lexicon_memoria",
+]
 
 [[package]]
 name = "lexicon_enkyklios"

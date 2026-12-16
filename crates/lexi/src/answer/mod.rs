@@ -140,6 +140,12 @@ pub fn reply_with_mind(
     if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
         return reply;
     }
+    if let Some(reply) = ctx.lesson.respond(&mut mind.memory_mut().lessons, input,
+        |noun| lexicon.get_types(noun).is_none() && knowledge::properties("noun_kind", noun).is_empty())
+    {
+        ctx.learning = None;
+        return reply;
+    }
     if let Some((reply, next)) = ctx
         .learning
         .take()

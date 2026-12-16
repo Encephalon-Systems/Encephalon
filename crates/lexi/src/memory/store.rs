@@ -48,7 +48,7 @@ struct SaveFile {
 }
 
 const MAGIC: &str = "lexi-memory";
-const SAVE_VERSION: u32 = 4;
+const SAVE_VERSION: u32 = 5;
 
 /// The most a single save file may occupy.
 ///
@@ -264,11 +264,15 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
 fn encode(facts: &[Fact], memory: &LongTermMemory) -> Result<Vec<u8>, StoreError> {
     let save = SaveFile {
         magic: MAGIC.to_string(),
-        version: SAVE_VERSION,
+        version: if memory.lessons.names().next().is_some() { SAVE_VERSION } else { 4 },
         facts: facts.to_vec(),
     };
     // Keep the v1 prefix readable so we can check the version before decoding events.
-    postcard::to_allocvec(&(save, &memory.episodes, &memory.checkpoint, &memory.agenda))
+    if save.version == 4 {
+        return postcard::to_allocvec(&(save, &memory.episodes, &memory.checkpoint, &memory.agenda))
+            .map_err(|e| StoreError::Format(format!("could not encode: {e}")));
+    }
+    postcard::to_allocvec(&(save, &memory.episodes, &memory.checkpoint, &memory.agenda, &memory.lessons))
         .map_err(|e| StoreError::Format(format!("could not encode: {e}")))
 }
 
@@ -355,9 +359,17 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
                     let (checkpoint, tail) = postcard::take_from_bytes(rest)
                         .map_err(|e| StoreError::Format(format!("invalid conversation: {e}")))?;
                     memory.checkpoint = checkpoint;
-                    if save.version == 4 {
-                        memory.agenda = postcard::from_bytes(tail)
+                    if save.version >= 4 {
+                        let (agenda, rest) = postcard::take_from_bytes(tail)
                             .map_err(|e| StoreError::Format(format!("invalid agenda: {e}")))?;
+                        memory.agenda = agenda;
+                        if save.version == 5 {
+                            memory.lessons = postcard::from_bytes(rest)
+                                .map_err(|e| StoreError::Format(format!("invalid lessons: {e}")))?;
+                            if !memory.lessons.valid() {
+                                return Err(StoreError::Format("invalid lesson data".into()));
+                            }
+                        }
                         if !memory.agenda.valid() {
                             return Err(StoreError::Format("invalid plan".into()));
                         }

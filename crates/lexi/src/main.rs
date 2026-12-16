@@ -107,6 +107,9 @@ fn main() {
 
     println!();
     println!("Conversation details and plans are saved locally on :save or exit. Say “Clear this conversation” to remove them.");
+    if let Some(noun) = mind.memory().lessons().recent() {
+        println!("Say “Resume lesson” to continue learning about {noun}.");
+    }
     if mind.memory().has_conversation() {
         println!("Welcome back! Type :resume or ask “Where did we leave off?”");
     }
@@ -209,7 +212,11 @@ fn main() {
         match input.to_lowercase().as_str() {
             ":facts" => {
                 let facts = mind.memory().facts();
-                if facts.is_empty() {
+                let lessons = mind.memory().lessons();
+                for noun in lessons.names() {
+                    println!("  Lesson about {noun} (ask “What have you learned about {noun}?”)");
+                }
+                if facts.is_empty() && lessons.names().next().is_none() {
                     println!("{}", "(nothing remembered yet)".dimmed());
                 } else {
                     for f in facts {
@@ -468,7 +475,7 @@ fn report_save(mind: &Mind, store: &str) {
         Ok(r) => {
             println!(
                 "{}",
-                format!("(saved {} facts and {} events{} to {store})", r.written, mind.memory().event_count(), if mind.memory().has_conversation() { " plus conversation details" } else { "" }).dimmed()
+                format!("(saved {} facts and {} events, {} lessons{} to {store})", r.written, mind.memory().event_count(), mind.memory().lessons().names().count(), if mind.memory().has_conversation() { " plus conversation details" } else { "" }).dimmed()
             );
             // Eviction is never silent. A memory that quietly shrank would look
             // like Lexi forgetting at random, which is the one thing a

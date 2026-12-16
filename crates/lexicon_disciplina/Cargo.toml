@@ -1,0 +1,10 @@
+[package]
+name = "lexicon_disciplina"
+description = "Conversational teaching and lesson recall"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+lexicon_memoria.workspace = true

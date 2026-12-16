@@ -24,6 +24,7 @@ use super::text;
 /// of these for the session.
 #[derive(Debug, Clone, Default)]
 pub struct Context {
+    pub(super) lesson: lexicon_disciplina::Session,
     premises: String,
     exercise: super::conditions::Exercise,
     pub(super) story: Option<Box<super::story::Story>>,
