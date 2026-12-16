@@ -121,6 +121,19 @@ impl Context {
         })
     }
 
+    pub(super) fn document_choice(&mut self, v: &super::Validator, q: &str) -> Option<(String,String)> {
+        self.passage.as_mut().filter(|p| p.is_document())?.answer(v, q, q)
+    }
+
+    pub(super) fn multiple_choice(&mut self, raw: &str, v: &super::Validator, mind: &super::Mind) -> Option<String> {
+        if self.story.is_some() { return None; }
+        let (reply, reason) = super::options::solve(self, raw, v, mind)?;
+        self.explanation = Some(reason);
+        self.last_question = Some(raw.to_string());
+        self.last_reply = Some(reply.clone());
+        Some(reply)
+    }
+
     // Keep a word problem available for follow-up questions only in this session.
     fn read_problem(&mut self, validator: &super::Validator, input: &str) -> Option<String> {
         let (setup, question) = match input.rsplit_once(". ") {

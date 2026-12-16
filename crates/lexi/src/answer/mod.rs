@@ -14,6 +14,7 @@
 
 pub(crate) mod events;
 mod knowledge;
+mod options;
 mod goals;
 mod calendar;
 mod learning;

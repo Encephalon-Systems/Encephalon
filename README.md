@@ -300,6 +300,23 @@ Why?
 
 Lexi should answer 45 and show the calculation. The fraction reader combines shares of the same measure, checks the requested unit and requires a whole-number result.
 
+### Multiple-choice questions and follow-ups
+
+Use consecutive uppercase labels in parentheses, starting with `(A)`. Lexi checks the options against supported Prolog relations, Logos categories, passage evidence or a calculation. It returns the text of a single matching option. Try these as separate turns.
+
+```text
+What is the capital of Nepal? (A) Berlin (B) Kathmandu (C) Oslo
+Why?
+Which continent is it in? (A) Asia (B) Europe
+Which material is buoyant? (A) glass (B) cork
+I have 4 bags with 6 apples in each bag. I sold 8 apples. I bought 3 apples. How many apples do I have? (A) 24 (B) 16 (C) 19
+Why?
+```
+
+The last calculation starts with 24 apples, subtracts 8 and adds 3. Changes must use the same unit. Lexi declines unsupported choices and flags multiple matches. A unique match means the available evidence supports that option. Lexi may lack facts about the alternatives.
+
+In a dense passage, a sentence such as “The museum was built in New York in 1950” supports “Where was the museum built?” followed by “When was it built?” This depends on an explicit place and year and a single matching statement.
+
 ### Lexicon Cosmos and Lexicon Memoria
 
 Try these turns in order.

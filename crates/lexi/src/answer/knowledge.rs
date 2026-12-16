@@ -146,7 +146,14 @@ const QUESTIONS: &[Pattern] = &[
     ("tell me about ", "", "noun_kind", "Category"),
 ];
 
-pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
+pub(super) struct Fact {
+    pub noun: String,
+    pub predicate: &'static str,
+    pub label: &'static str,
+    pub values: Vec<String>,
+}
+
+pub(super) fn lookup(ctx: &Context, s: &str) -> Option<Fact> {
     let (name, predicate, label) = QUESTIONS.iter().find_map(|&(prefix, suffix, p, l)| {
         let noun = s.strip_prefix(prefix)?.strip_suffix(suffix)?;
         if noun.is_empty() || noun.starts_with("my ") {
@@ -200,6 +207,11 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
         }
         None
     })?;
+    Some(Fact { noun, predicate, label, values })
+}
+
+pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
+    let Fact { noun, predicate, label, values } = lookup(ctx, s)?;
     ctx.set_topic(&noun);
     let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u'])
         && !noun.starts_with("uni")

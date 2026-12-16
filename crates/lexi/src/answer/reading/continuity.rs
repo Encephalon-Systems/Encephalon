@@ -49,8 +49,11 @@ pub(in crate::answer) fn premises(
 
 pub(in crate::answer) fn grouped_count(v: &Validator, s: &str) -> Option<(String, String)> {
     let (statement, question) = s.split_once(". how many ")?;
-    if let Some(result) = super::fractions::total(statement, question) { return Some(result); }
-    let words: Vec<_> = statement.split_whitespace().collect();
+    if let Some(result) = super::fractions::total(statement, question) {
+        return Some(result);
+    }
+    let mut steps = statement.split(". ");
+    let words: Vec<_> = steps.next()?.split_whitespace().collect();
     let [
         "i",
         "have",
@@ -74,9 +77,37 @@ pub(in crate::answer) fn grouped_count(v: &Validator, s: &str) -> Option<(String
     if n < 0 || each < 0 {
         return None;
     }
-    let total = n.checked_mul(each)?;
-    Some((
-        format!("{total} {item}."),
-        format!("{n} × {each} = {total}."),
-    ))
+    let mut total = n.checked_mul(each)?;
+    let has_changes = steps.clone().next().is_some();
+    let mut proof = format!("{n} × {each} = {total}.");
+    for step in steps {
+        let parts: Vec<_> = step.split_whitespace().collect();
+        let ["i", verb, count, unit] = parts.as_slice() else {
+            return None;
+        };
+        if v.lexicon.singular_of(unit) != v.lexicon.singular_of(item) {
+            return None;
+        }
+        let amount = quantities::number(count)?;
+        if amount < 0 {
+            return None;
+        }
+        let before = total;
+        let sign = match *verb {
+            "bought" | "received" | "found" | "added" => {
+                total = total.checked_add(amount)?;
+                "+"
+            }
+            "sold" | "lost" | "used" | "ate" | "removed" if amount <= total => {
+                total -= amount;
+                "−"
+            }
+            _ => return None,
+        };
+        proof.push_str(&format!(" {before} {sign} {amount} = {total}."));
+    }
+    if has_changes {
+        return Some((total.to_string(), proof));
+    }
+    Some((format!("{total} {item}."), proof))
 }

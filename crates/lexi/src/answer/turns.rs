@@ -31,6 +31,10 @@ pub fn reply_to_turn(
     validator: &Validator,
     input: &str,
 ) -> String {
+    // Keep the options together even when the stem ends in a question mark.
+    if let Some(reply) = ctx.multiple_choice(input, validator, mind) {
+        return reply;
+    }
     let parts: Vec<String> = split_sentences(input)
         .into_iter()
         .flat_map(|p| split_introduction(&p))

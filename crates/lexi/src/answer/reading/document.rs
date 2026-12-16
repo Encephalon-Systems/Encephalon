@@ -2,7 +2,10 @@
 use std::collections::HashSet;
 
 #[derive(Clone, Debug)]
-pub(super) struct Document(Vec<(String, HashSet<String>)>);
+pub(super) struct Document {
+    lines: Vec<(String, HashSet<String>)>,
+    focus: Option<String>,
+}
 
 fn terms(text: &str) -> HashSet<String> {
     text.to_lowercase()
@@ -64,24 +67,77 @@ impl Document {
         if lines.len() < 2 || !lines.iter().any(|s| s.split_whitespace().count() >= 18) {
             return None;
         }
-        Some(Self(
-            lines
+        Some(Self {
+            focus: None,
+            lines: lines
                 .into_iter()
                 .map(|line| {
                     let keys = terms(&line);
                     (line, keys)
                 })
                 .collect(),
+        })
+    }
+
+    pub(super) fn answer(&mut self, q: &str) -> Option<(String, String)> {
+        let previous = self.focus.take();
+        if let Some((subject, answer, evidence)) = self.place_or_date(q, previous.as_deref()) {
+            self.focus = Some(subject);
+            return Some((answer, evidence));
+        }
+        self.retrieve(q)
+    }
+
+    // Bind "it" only after an unambiguous answer with the same subject.
+    fn place_or_date(&self, q: &str, previous: Option<&str>) -> Option<(String, String, String)> {
+        let (kind, rest) = q.split_once(" was ")?;
+        if !matches!(kind, "where" | "when") {
+            return None;
+        }
+        let (subject, verb) = rest.rsplit_once(' ')?;
+        if !matches!(
+            verb,
+            "built" | "founded" | "opened" | "established" | "created" | "born"
+        ) {
+            return None;
+        }
+        let subject = if subject == "it" { previous? } else { subject };
+        let prefix = format!("{subject} was {verb} in ");
+        let mut lines = self
+            .lines
+            .iter()
+            .filter(|(line, _)| line.to_lowercase().starts_with(&prefix));
+        let (line, _) = lines.next()?;
+        if lines.next().is_some() {
+            return None;
+        }
+        let rest = line.get(prefix.len()..)?.trim_end_matches('.');
+        let (place, year) = rest.rsplit_once(" in ")?;
+        if year.len() != 4
+            || !year.bytes().all(|c| c.is_ascii_digit())
+            || !(1..=5).contains(&place.split_whitespace().count())
+            || !place.split_whitespace().all(|word| {
+                word.starts_with(char::is_uppercase)
+                    && word.chars().all(|c| c.is_alphabetic() || c == '-')
+            })
+        {
+            return None;
+        }
+        let answer = if kind == "where" { place } else { year };
+        Some((
+            subject.to_owned(),
+            answer.to_owned(),
+            format!("The passage says “{line}”"),
         ))
     }
 
-    pub(super) fn answer(&self, q: &str) -> Option<(String, String)> {
+    fn retrieve(&self, q: &str) -> Option<(String, String)> {
         let keys = terms(q);
         if keys.is_empty() {
             return None;
         }
         let mut scores: Vec<_> = self
-            .0
+            .lines
             .iter()
             .map(|(line, words)| (keys.intersection(words).count(), line))
             .collect();

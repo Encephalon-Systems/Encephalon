@@ -106,3 +106,12 @@ python3 evaluation/compare_external.py evaluation/external_baseline.json evaluat
 | openbookqa | 12 | 0 → 0 | 1 → 1 | 0 → 0 |
 
 The dense prose reader retrieves sentences and can extract an explicit name or year. A relevant quotation may mention the expected answer without resolving the question. The arithmetic change handles fractional shares of a common measure. The retest ran without competing builds, unlike the baseline. That difference can also affect timeouts.
+
+### Multiple-choice and context retest
+
+The [options retest](external_options_retest.json) uses the same sampled questions and data hashes as the reading retest. Exact matches remained at 4 of 72 with one timeout. Reference mentions dropped from 22 to 21 because one OpenBookQA response no longer contained the expected text. Neither run answered that question exactly. The targeted tests cover option matching, pronoun follow-ups and quantity changes. Those capabilities have yet to yield an exact answer on the sampled CommonsenseQA or OpenBookQA cases.
+
+```sh
+python3 evaluation/compare_external.py evaluation/external_reading_retest.json evaluation/external_options_retest.json
+cargo test --locked -p lexi --test options --test document
+```

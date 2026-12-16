@@ -1,0 +1,147 @@
+//! Match complete options against symbolic answers. Never learn option text.
+use super::{Context, Validator, knowledge, normalize, reading};
+
+fn parse(raw: &str) -> Option<(&str, Vec<&str>)> {
+    let (stem, rest) = raw.split_once(" (A) ")?;
+    if stem.trim().is_empty() || raw.len() > 4096 {
+        return None;
+    }
+    let mut choices = Vec::new();
+    let mut start = 0;
+    for (i, _) in rest.match_indices(" (") {
+        let suffix = &rest.as_bytes()[i..];
+        if suffix.len() < 5 || suffix[3..5] != *b") " {
+            continue;
+        }
+        if choices.len() >= 7 || suffix[2] != b'B' + choices.len() as u8 {
+            return None;
+        }
+        choices.push(rest[start..i].trim());
+        start = i + 5;
+    }
+    choices.push(rest[start..].trim());
+    (choices.len() >= 2 && choices.iter().all(|s| !s.is_empty())).then_some((stem, choices))
+}
+
+fn bare(s: &str) -> &str {
+    ["the ", "a ", "an "]
+        .iter()
+        .find_map(|a| s.strip_prefix(a))
+        .unwrap_or(s)
+}
+
+pub(super) fn solve(
+    ctx: &mut Context,
+    raw: &str,
+    v: &Validator,
+    mind: &super::Mind,
+) -> Option<(String, String)> {
+    let (stem, choices) = parse(raw)?;
+    let q = normalize(stem);
+    let mut matches = Vec::new();
+    let mut topic = None;
+    let mut reason = String::new();
+    let inverse = [
+        ("which material is ", "material_property"),
+        ("which of these is ", "noun_kind"),
+        ("which one is ", "noun_kind"),
+        ("which country has the capital ", "capital_city"),
+    ]
+    .iter()
+    .find_map(|(prefix, pred)| q.strip_prefix(prefix).map(|value| (*pred, bare(value))));
+    if let Some((pred, value)) = inverse {
+        for choice in &choices {
+            let option = normalize(choice);
+            let noun = bare(&option);
+            if pred == "noun_kind" {
+                let verdict = mind.reasoner().is_a(noun, value);
+                if verdict.is_yes() {
+                    matches.push(*choice);
+                    topic = Some(noun.to_owned());
+                    reason = verdict.explain();
+                    continue;
+                }
+            }
+            if noun.len() <= 64
+                && noun.bytes().all(|c| c.is_ascii_lowercase() || c == b' ')
+                && knowledge::properties(pred, noun)
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case(value))
+            {
+                matches.push(*choice);
+                topic = Some(noun.to_owned());
+                reason = format!("Lexicon Enkyklios lists {value} for {noun} ({pred}/2).");
+            }
+        }
+    } else {
+        let values = if let Some((answer, evidence)) = ctx.document_choice(v, &q) {
+            reason = evidence;
+            vec![answer]
+        } else if let Some(fact) = knowledge::lookup(ctx, &q) {
+            reason = format!(
+                "Lexicon Enkyklios lists {} for {} ({}).",
+                fact.values.join(", "),
+                fact.noun,
+                fact.label.to_lowercase()
+            );
+            topic = Some(fact.noun);
+            fact.values
+        } else if let Some((answer, proof)) = reading::grouped_count(v, &q) {
+            reason = proof;
+            vec![answer]
+        } else if let Some(answer) = super::math::try_math(&q) {
+            reason = format!("I calculated {answer}.");
+            vec![
+                answer
+                    .rsplit_once(" = ")
+                    .map_or(answer.as_str(), |(_, value)| value)
+                    .to_owned(),
+            ]
+        } else {
+            Vec::new()
+        };
+        for choice in choices {
+            if values
+                .iter()
+                .any(|s| bare(&normalize(s)) == bare(&normalize(choice)))
+            {
+                matches.push(choice);
+            }
+        }
+    }
+    Some(match matches.as_slice() {
+        [choice] => {
+            if let Some(noun) = topic {
+                ctx.set_topic(&noun);
+            }
+            (choice.to_string(), reason)
+        }
+        [] => (
+            "I couldn't verify any of those choices.".into(),
+            if reason.is_empty() {
+                "I lack a matching fact or calculation.".into()
+            } else {
+                reason
+            },
+        ),
+        _ => (
+            "More than one choice fits.".into(),
+            format!("These options match: {}.", matches.join(", ")),
+        ),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_must_be_ordered_and_complete() {
+        assert!(parse("Pick one (A) red (C) blue").is_none());
+        assert!(parse("Pick one (A) red (B) ").is_none());
+        assert!(parse("Pick one (A) red").is_none());
+        assert!(parse("Pick one (A) red (B) blue (B) black").is_none());
+        let (_, choices) = parse("Pick one (A) Côte d’Ivoire (B) New Zealand").unwrap();
+        assert_eq!(choices, ["Côte d’Ivoire", "New Zealand"]);
+    }
+}
