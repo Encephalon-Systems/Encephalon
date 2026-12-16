@@ -160,6 +160,11 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
     {
         return None;
     }
+    // A category from one pack must not silently choose a sense (e.g.
+    // animal vs sports bat). Specific relations can still answer directly.
+    if predicate == "noun_kind" && crate::concepts::senses::readings(name).nth(1).is_some() {
+        return None;
+    }
     let atom = name.replace(' ', "_");
     let ies = atom.strip_suffix("ies").map(|stem| format!("{stem}y"));
     let (noun, values) = KB.with(|cell| {

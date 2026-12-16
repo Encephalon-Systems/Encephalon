@@ -2340,6 +2340,7 @@ impl<'a> Validator<'a> {
         } else {
             None
         };
+        let infinitive_issue = self.check_infinitive(&words, &tagged);
         let frame_issue = if has_match && !is_question && !has_unknowns {
             Self::check_function_word_frames(&words, &tagged)
         } else {
@@ -2481,6 +2482,7 @@ impl<'a> Validator<'a> {
         }
         for opt in [
             &modal_issue,
+            &infinitive_issue,
             &frame_issue,
             &pronoun_issue,
             &be_agreement_issue,
@@ -2515,7 +2517,9 @@ impl<'a> Validator<'a> {
         // Determine the grammar verdict first. The semantic "sense" stage is
         // gated behind it: only a grammatically valid sentence is worth judging
         // for meaning, and semantic findings never bleed into grammar_issues.
-        let grammar_result = if uncountable_issue.is_some() {
+        let grammar_result = if infinitive_issue.is_some() {
+            ValidationResult::Error
+        } else if uncountable_issue.is_some() {
             // An uncountable noun's -s plural is a known ERROR, not an
             // unfamiliar word: say so rather than "I don't know the word".
             ValidationResult::Error
@@ -2835,6 +2839,61 @@ impl<'a> Validator<'a> {
             }
         }
         w.strip_suffix('s').unwrap_or(w).to_string()
+    }
+
+    /// Require an infinitive-selecting verb. A stranded preposition in
+    /// "the person Mia spoke to was kind" must not trigger this check.
+    fn check_infinitive(&self, words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        for (i, pair) in words.windows(2).enumerate() {
+            if !pair[1].eq_ignore_ascii_case("to")
+                || !matches!(
+                    pair[0].to_ascii_lowercase().as_str(),
+                    "want" | "wants" | "wanted" | "hope" | "hopes" | "hoped"
+                        | "plan" | "plans" | "planned" | "try" | "tries" | "tried"
+                        | "decide" | "decides" | "decided" | "need" | "needs" | "needed"
+                        | "expect" | "expects" | "expected" | "promise" | "promises" | "promised"
+                        | "refuse" | "refuses" | "refused" | "ought"
+                )
+            {
+                continue;
+            }
+            let mut j = i + 2;
+            while j < words.len()
+                && (tags[j] == WordType::Adverb || words[j].eq_ignore_ascii_case("not"))
+            {
+                j += 1;
+            }
+            let verb = words.get(j)?.to_ascii_lowercase();
+            let base = match verb.as_str() {
+                "am" | "is" | "are" | "was" | "were" | "been" | "being" => "be".into(),
+                "did" | "does" | "done" | "doing" => "do".into(),
+                "has" | "had" | "having" => "have".into(),
+                "going" => "go".into(),
+                _ if crate::lexicon::is_simple_past_only(&verb)
+                    || crate::lexicon::is_participle_only(&verb) =>
+                {
+                    // "saw" and "found" also have independent base-verb readings.
+                    if self.lexicon.has_type(&verb, &WordType::VerbBase)
+                        || crate::lexicon::base_equals_past(&verb)
+                    {
+                        continue;
+                    }
+                    let Some(base) = crate::lexicon::base_of_irregular(&verb) else {
+                        continue;
+                    };
+                    base.to_owned()
+                }
+                _ if tags[j] == WordType::VerbSg => Self::base_of_3sg(&verb),
+                _ => continue,
+            };
+            let mut fixed = words.to_vec();
+            fixed[j] = base;
+            return Some((
+                format!("Use the base form after infinitive 'to' instead of '{verb}'."),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
     }
 
     /// KB-driven function-word frame check: consult the function-word knowledge

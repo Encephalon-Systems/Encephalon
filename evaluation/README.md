@@ -21,3 +21,9 @@ Grammar cases require the specified validator verdict. Every other case starts w
 See [category scores](results.tsv). Both runs used the same generated inputs and answer criteria. The baseline used the benchmark harness with the engines from 14c19d0.
 
 Most reserved misses involved infinitive grammar. The suite measures narrow patterns and reuses vocabulary across splits. Matching can accept a wrong reply containing the target or reject a valid paraphrase. These scores cannot establish a reading grade or predict performance in open conversation. Future development informed by these results will need fresh unseen cases.
+
+## Grammar retest after 547d8dd
+
+The same cases now score 1,593/1,600 on development and 395/400 on the original reserved split, totaling 1,988/2,000. Grammar improved from 432/500 to 495/500. The original misses informed these changes, so the new scores measure regression coverage on familiar material. The remaining misses comprise five grammar cases, five subtraction stories and two rule questions.
+
+Run the additional grammar checks with `cargo test --locked -p lexicon_grammaticae --test infinitives`. They cover alternative verb readings, modal questions, corrections and cases where a preposition could be mistaken for an infinitive marker.

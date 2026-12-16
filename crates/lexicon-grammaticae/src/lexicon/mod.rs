@@ -832,6 +832,23 @@ impl Lexicon {
                     tags[i] = WordType::ProperNoun;
                 }
             }
+            // A registered name can also be a verb ("Rose", "Will").
+            // At the start require a following finite predicate as evidence.
+            // Keep modal inversion ("Will she leave?") and imperatives intact.
+            if words.len() >= 2
+                && caps[0] == 1
+                && caps[1] == 0
+                && (content(&tags[0]) || words[0] == "will")
+                && (matches!(words[1].as_str(),
+                    "is" | "was" | "are" | "were" | "has" | "had" | "does" | "did"
+                    | "can" | "could" | "will" | "would" | "should" | "must" | "might")
+                    || (tags[1] == WordType::VerbSg
+                        && (words.get(2).is_some_and(|w| w == "to")
+                            || !self.has_type(&words[1], &WordType::NounPl))))
+                && self.has_type(&words[0], &WordType::ProperNoun)
+            {
+                tags[0] = WordType::ProperNoun;
+            }
             // A name run must not swallow the clause's PARTICIPLE.
             //
             // In TITLE CASE every word carries a capital, so the signal these
@@ -1156,7 +1173,7 @@ impl Lexicon {
         for i in 0..words.len().saturating_sub(1) {
             if matches!(words[i].as_str(),
                 "can" | "will" | "may" | "might" | "must" | "shall")
-                && !matches!(tags[i], WordType::Auxiliary)
+                && !matches!(tags[i], WordType::Auxiliary | WordType::ProperNoun)
                 && matches!(tags[i + 1], WordType::VerbBase | WordType::VerbPl)
             {
                 tags[i] = WordType::Auxiliary;
@@ -3085,6 +3102,30 @@ impl Lexicon {
             }
         });
 
+        // A determiner can make "will" look like the verb in "will the
+        // estate to ...". A following bare predicate signals inversion.
+        if words.first().is_some_and(|w| w == "will")
+            && tags.get(1) == Some(&WordType::Determiner)
+            && matches!(tags.get(2), Some(WordType::NounSg | WordType::NounPl))
+            && matches!(tags.get(3), Some(WordType::VerbBase | WordType::VerbPl))
+        {
+            tags[0] = WordType::Auxiliary;
+        }
+        // Inverted modal questions still take the base form when the
+        // spelling is also a past tense ("Can the children read?").
+        if tags.first() == Some(&WordType::Auxiliary)
+            && matches!(words[0].as_str(), "can" | "could" | "will" | "would" | "should" | "must")
+        {
+            let subject = 1 + usize::from(tags.get(1) == Some(&WordType::Determiner));
+            let verb = subject + 1;
+            if matches!(tags.get(subject), Some(WordType::ProperNoun | WordType::NounSg
+                | WordType::NounPl | WordType::PronounSubj | WordType::PronounSg3))
+                && tags.get(verb) == Some(&WordType::VerbPast)
+                && verbs::base_equals_past(&words[verb])
+            {
+                tags[verb] = WordType::VerbBase;
+            }
+        }
         Self::resolve_can(words, &mut tags);
         tags
     }
@@ -3102,6 +3143,10 @@ impl Lexicon {
                 if matches!(tags.get(2), Some(VerbPl | VerbBase)) {
                     tags[2] = VerbBase;
                 }
+                continue;
+            }
+            if i > 0 && tags[i - 1] == ProperNoun && tags.get(i + 1) == Some(&VerbBe) {
+                tags[i] = Auxiliary;
                 continue;
             }
             if i == 0 || matches!(tags[i - 1], Determiner) {

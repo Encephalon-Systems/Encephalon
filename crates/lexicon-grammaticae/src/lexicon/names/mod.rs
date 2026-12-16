@@ -174,7 +174,7 @@ const NAME_SUFFIXES: &[&str] = &["jr", "sr"];
 /// registering them would trade one mis-tag for another.
 const HOMOGRAPH_NAMES: &[&str] = &[
         // Given names.
-        "bill", "art", "dawn", "joy", "hope", "faith", "victor", "guy", "rob",
+        "will", "bill", "art", "dawn", "joy", "hope", "faith", "victor", "guy", "rob",
         "nick", "drew", "bob", "tim", "tom", "don", "chuck", "dean", "earl", "miles",
         "ruby", "pearl", "iris", "holly", "ivy", "amber", "crystal", "daisy",
         "lily", "olive", "heather", "jade",
