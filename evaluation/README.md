@@ -48,3 +48,7 @@ Run `cargo test --locked -p lexi --test long_dialogue` for a single 50-turn sess
 The first run on 6088a3c missed 18 checks. The development run passed all 50 after engine changes and correction of three expectations for the pronoun shift from “helps me relax” to “helps you relax”. This is a scripted regression test.
 
 Run `cargo test --locked -p lexi --test benchmark_2000 passages -- --ignored --nocapture` for the [12 additional passages](passages.tsv). These were written after the dialogue changes. The first run scored 2/4 on reading, 3/4 on arithmetic and 4/4 on reasoning. Lexi missed the moved bowl and the cause of the picnic cancellation. It also returned 28 pencils instead of 26 after two broke. This small, hand-written sample uses the same final-answer scoring as the other TSV benchmarks. It is too small to estimate general reading ability.
+
+## Passage retest with Cosmos and Memoria
+
+After adding explicit object relocation, single-sentence causal lookup and losses from shared counts, the same 12 passages scored 12/12. The three original misses guided development, so this is a regression score. The original 2,000 cases and 16 additional cases also passed. The Cosmos integration test checks the pencil calculation and its explanation, excludes the bowl's previous location from the current answer, and checks the picnic cause.

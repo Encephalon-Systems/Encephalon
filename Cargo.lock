@@ -4043,10 +4043,12 @@ dependencies = [
  "chrono",
  "colored 2.2.0",
  "lexicon_chronos",
+ "lexicon_cosmos",
  "lexicon_dialogos",
  "lexicon_enkyklios",
  "lexicon_grammaticae",
  "lexicon_logos",
+ "lexicon_memoria",
  "messagio",
  "once_cell",
  "postcard",
@@ -4155,6 +4157,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "lexicon_cosmos"
+version = "0.3.0"
+
+[[package]]
 name = "lexicon_dialogos"
 version = "0.3.0"
 
@@ -4190,6 +4196,13 @@ version = "0.3.0"
 dependencies = [
  "lexicon_grammaticae",
  "once_cell",
+]
+
+[[package]]
+name = "lexicon_memoria"
+version = "0.3.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

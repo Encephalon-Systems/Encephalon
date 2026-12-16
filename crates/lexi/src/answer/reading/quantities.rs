@@ -181,6 +181,16 @@ impl Quantities {
         }
         // "18 people are sitting on the bus."
         if let Some(n) = number(&ws[0]) {
+            // Intransitive losses affect the shared pool. "Two pencils
+            // broke" has no named owner. Do not debit an arbitrary person.
+            if matches!(ws.last().map(String::as_str), Some("broke" | "popped" | "disappeared"))
+                && (3..=5).contains(&ws.len())
+            {
+                let Some(unit) = Self::unit_phrase(v, &ws[..ws.len() - 1], 1) else { return false };
+                if unit.split_whitespace().count() == ws.len() - 2 {
+                    return self.change("", &unit, -n);
+                }
+            }
             let occupying = ws.iter().skip(2).any(|w| Logic::verb_at(v, w).is_some_and(|l| OCCUPY.contains(&l.as_str())));
             if occupying && ws.len() > 1 {
                 self.occupants.push((Self::unit(v, &ws[1]), n));

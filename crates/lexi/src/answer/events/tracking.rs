@@ -118,19 +118,30 @@ impl Event {
             }
             [
                 _,
-                verb @ ("put" | "placed" | "left"),
-                "a" | "an" | "the",
+                verb @ ("put" | "placed" | "left" | "moved" | "took" | "carried"),
+                "a" | "an" | "the" | "his" | "her" | "their",
                 item,
-                prep @ ("in" | "on" | "inside" | "under" | "at"),
-                "the",
+                prep @ ("in" | "on" | "inside" | "under" | "at" | "to"),
+                "the" | "his" | "her" | "their" | "a" | "an",
                 location,
-            ] if location.chars().all(char::is_alphabetic) => (
-                *verb,
-                "put",
-                *item,
-                None,
-                Some(format!("{prep} the {location}")),
-            ),
+            ] if location.chars().all(char::is_alphabetic)
+                && match *verb {
+                    "took" | "carried" => *prep == "to",
+                    "moved" => true,
+                    _ => *prep != "to",
+                } =>
+            {
+                (
+                    *verb,
+                    "put",
+                    *item,
+                    None,
+                    Some(format!(
+                        "{} the {location}",
+                        if *prep == "to" { "at" } else { prep }
+                    )),
+                )
+            }
             _ => return None,
         };
         if !object.chars().all(char::is_alphabetic) {
@@ -198,7 +209,11 @@ impl Events {
     }
 
     fn history(&self, item: &str) -> Option<Vec<usize>> {
-        let item = item.strip_prefix("the ").unwrap_or(item);
+        let item = ["the ", "her ", "his ", "their "]
+            .iter()
+            .find_map(|article| item.strip_prefix(article))
+            .unwrap_or(item);
+        let item = if item == "them" { "it" } else { item };
         let key = if item == "it" {
             self.records.get(self.focus?)?.object()
         } else {
@@ -278,12 +293,63 @@ impl Events {
         }
     }
 
+    // Replay the bounded history on demand. Forgetting, corrections and
+    // reloads therefore cannot leave stale links in a separate cache.
+    pub(super) fn spatial_path(&self, index: usize) -> Option<Vec<(String, usize)>> {
+        let mut world = lexicon_cosmos::World::default();
+        let mut ids: Vec<_> = (0..self.records.len()).collect();
+        self.chronological(&mut ids);
+        for i in ids {
+            let e = &self.records[i];
+            let item = e.object();
+            match e.base.as_str() {
+                "put" => {
+                    if let Some((relation, target)) =
+                        e.place.as_deref().and_then(|s| s.split_once(" the "))
+                    {
+                        world.place(&item, relation, target, i);
+                    } else {
+                        world.detach(&item);
+                    }
+                }
+                "give" | "lend" | "lose" | "hold" | "find" | "pick" => world.detach(&item),
+                _ => {}
+            }
+        }
+        let path = world.location(&self.records.get(index)?.object())?;
+        Some(
+            path.iter()
+                .map(|step| {
+                    (
+                        format!("{} the {}", step.relation, step.target),
+                        step.source,
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    pub(super) fn location_evidence(&self, index: usize) -> String {
+        if let Some(path) = self
+            .spatial_path(index)
+            .filter(|p| p.len() > 1 && p[0].1 == index)
+        {
+            return path
+                .iter()
+                .map(|(_, i)| self.records[*i].summary())
+                .collect::<Vec<_>>()
+                .join(". ");
+        }
+        self.records[index].summary()
+    }
+
     pub(super) fn whereabouts(&mut self, q: &str) -> Option<String> {
         let q = q.strip_suffix(" now").unwrap_or(q);
-        let (holder, item) = q
-            .strip_prefix("who has ")
-            .map(|s| (true, s))
-            .or_else(|| q.strip_prefix("where is ").map(|s| (false, s)))?;
+        let (holder, item) = q.strip_prefix("who has ").map(|s| (true, s)).or_else(|| {
+            q.strip_prefix("where is ")
+                .or_else(|| q.strip_prefix("where are "))
+                .map(|s| (false, s))
+        })?;
         let ids = self.history(item)?;
         let i = *ids.last()?;
         let event = &self.records[i];
@@ -300,7 +366,27 @@ impl Events {
             (true, "hold" | "find" | "pick") => {
                 format!("{} has the {}.", event.actor, event.object())
             }
-            (false, "put") => format!("The {} is {}.", event.object(), event.place.as_ref()?),
+            (false, "put") => {
+                let place = match self.spatial_path(i) {
+                    Some(path) if path[0].1 == i => path
+                        .into_iter()
+                        .map(|(place, _)| place)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    None if event.place.as_deref()?.contains(" the ") => {
+                        return Some(
+                            "Those locations conflict. Which placement should I use?".into(),
+                        );
+                    }
+                    _ => event.place.clone()?,
+                };
+                let be = if q.starts_with("where are ") {
+                    "are"
+                } else {
+                    "is"
+                };
+                format!("The {} {be} {place}.", event.object())
+            }
             _ => return None,
         };
         self.focus = Some(i);

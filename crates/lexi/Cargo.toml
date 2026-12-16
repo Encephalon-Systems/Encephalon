@@ -29,6 +29,8 @@ name = "lexi"
 path = "src/main.rs"
 
 [dependencies]
+lexicon_memoria.workspace = true
+lexicon_cosmos.workspace = true
 lexicon_dialogos.workspace = true
 zip = { version = "0.6.6", default-features = false, optional = true }
 lexicon_logos.workspace = true

@@ -242,15 +242,39 @@ A smaller model can therefore participate in a system where deterministic compon
 
 ## Workspace
 
-All five crates live in one Cargo workspace.
+The engines and the conversational application share one Cargo workspace.
 
 | Crate | Responsibility |
 | --- | --- |
 | `lexicon_grammaticae` | Grammar, lexicon and taxonomy |
 | `lexicon_logos` | Concept graph, inference, comparison proofs and planning |
 | `lexicon_enkyklios` | Prolog knowledge packs |
+| `lexicon_dialogos` | Topic history and dialogue moves |
+| `lexicon_chronos` | Dates, plans and reminders |
+| `lexicon_cosmos` | Object locations, containment and supporting event references |
+| `lexicon_memoria` | Indexed facts, confidence, replacement, conflict detection and forgetting |
 | `lexi` | Conversation, English questions and replies, passage tracking and persistent memory |
 | `lexi_test` | Experimental evaluation harness |
+
+### Lexicon Cosmos and Lexicon Memoria
+
+Try these turns in order.
+
+```text
+Sarah put her keys inside her purse.
+She took her purse to the library.
+Where are her keys?
+How do you know?
+```
+
+Cosmos follows “in” and “inside” links from the keys to the purse and then to the library. The explanation uses the events behind those links. A new placement replaces the old one. Moving a bag does not carry an object that was under it. Cosmos rebuilds the links from up to 32 retained events. The reader uses object descriptions as identifiers, so it cannot reliably distinguish two identical purses belonging to different people.
+
+Memoria owns the semantic fact index. Lexi still saves the facts, event history, conversation checkpoint and agenda together in the existing postcard format. The migration test loads a small synthetic profile written with commit `aefe48e`, adds events, and reopens it.
+
+```sh
+cargo test --locked -p lexicon_cosmos -p lexicon_memoria
+cargo test --locked -p lexi --test cosmos --test memory
+```
 
 ### Lexicon Logos
 

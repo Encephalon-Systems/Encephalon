@@ -34,7 +34,8 @@ impl Chain {
                 continue;
             }
             let (cause, effect) = if let Some((effect, cause)) = lower
-                .split_once(" because ")
+                .split_once(" because of ")
+                .or_else(|| lower.split_once(" because "))
                 .or_else(|| lower.split_once(" was caused by "))
             {
                 (cause, effect)

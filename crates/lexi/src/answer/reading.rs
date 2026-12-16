@@ -49,7 +49,8 @@ pub(super) use continuity::{premises, grouped_count};
 /// Answer a question about text no reader claimed as a passage — the last
 /// statement turn — with the prose reader alone.
 pub(super) fn read_prose(raw: &str, v: &Validator, q: &str) -> Option<(String, String)> {
-    clues::answer(v, &sentences(raw), q)
+    causes::Chain::parse(raw).and_then(|mut chain| chain.answer(q))
+        .or_else(|| clues::answer(v, &sentences(raw), q))
         .or_else(|| quantities::Quantities::parse(raw, v)?.answer(v, q))
         .or_else(|| logic::Logic::parse(raw, v)?.answer(v, q))
         .or_else(|| prose::Prose::parse(raw, v)?.answer(v, q))

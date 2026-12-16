@@ -263,7 +263,11 @@ impl Event {
             words.push("the".into());
         }
         words.push(self.object());
-        words.extend(self.place.clone());
+        if let Some(place) = &self.place {
+            let destination = matches!(self.verb.as_str(), "took" | "carried" | "moved")
+                && self.base == "put" && place.starts_with("at ");
+            words.push(if destination { place.replacen("at ", "to ", 1) } else { place.clone() });
+        }
         words.extend(self.time_label());
         words.join(" ")
     }
@@ -587,8 +591,14 @@ impl Events {
     pub(super) fn movements(raw: &str) -> Option<Self> {
         let mut story = Self::default();
         for sentence in raw.split(". ") {
-            let event = Event::movement(sentence, story.records.last())?;
-            story.record(event);
+            if let Some(event) = Event::movement(sentence, story.records.last()) {
+                story.record(event);
+            } else {
+                story.pronoun_action(sentence, &super::normalize(sentence))?;
+                if story.pending_actor.is_some() {
+                    return None;
+                }
+            }
         }
         (!story.records.is_empty()).then_some(story)
     }
@@ -632,7 +642,7 @@ impl Events {
             .or_else(|| self.whereabouts(q))?;
         let evidence = format!(
             "In the story, {}.",
-            self.records.get(self.focus?)?.summary()
+            self.location_evidence(self.focus?)
         );
         Some((reply, evidence))
     }
@@ -880,7 +890,7 @@ impl Events {
         self.focus.map(|i| {
             format!(
                 "You told me about this event earlier. {}",
-                self.records[i].summary() + "."
+                self.location_evidence(i) + "."
             )
         })
     }
