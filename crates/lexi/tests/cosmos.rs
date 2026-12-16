@@ -44,7 +44,7 @@ fn nested_locations_survive_profile_upgrade_and_restart() {
         "Sarah put her keys inside her purse. She took her purse to the library. Where are her keys?"
     );
     assert!(keys.contains("purse") && keys.contains("library"));
-    assert!(ask!("Why?").contains("sarah took the purse to the library"));
+    assert!(ask!("Why?").contains("sarah took sarah's purse to the library"));
     assert_eq!(count, mind.memory().event_count());
     let bowl = ask!(
         "Dana put the bowl on the table. She moved the bowl to the cupboard. Where is the bowl now?"
@@ -57,4 +57,49 @@ fn nested_locations_survive_profile_upgrade_and_restart() {
     );
     assert_eq!(total, "26.");
     assert!(ask!("Why?").contains("4 × 7 - 2 = 26"));
+}
+
+#[test]
+fn separate_owners_and_clarify_ambiguous_locations() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    for input in [
+        "Sarah put her keys inside her purse.",
+        "Sarah took her purse to the library.",
+        "Nina put her keys inside her purse.",
+        "Nina took her purse to the station.",
+    ] {
+        let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, input);
+        println!("{input} => {reply}");
+    }
+    let path = std::env::temp_dir().join(format!("owners-{}.postcard", std::process::id()));
+    mind.save(&path).unwrap();
+    mind = Mind::load(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    ctx = Context::new();
+    let mut ask = |input: &str, required: &str, excluded: &str| {
+        let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, input).to_lowercase();
+        assert!(
+            reply.contains(required) && !reply.contains(excluded),
+            "{input} => {reply}"
+        );
+    };
+    ask("Where are the keys?", "which", "station");
+    ask("By the way, what is 7 times 9?", "63", "station");
+    ask("Sarah's.", "library", "station");
+    ask("Why?", "sarah", "nina");
+    ask("Where are the keys?", "nina", "library");
+    ask("Jules’s.", "whose", "station");
+    ask("I meant Nina's keys.", "station", "library");
+    ask("Where are Nina’s keys?", "station", "library");
+    ask("Tom carried Sarah's purse to the park.", "park", "nina");
+    ask("Where are Sarah's keys?", "park", "library");
+    ask("Where are Nina's keys?", "station", "park");
+    ask("Tom handed Sarah's purse to Luke.", "luke", "nina");
+    ask("Who has Sarah's purse?", "luke", "the sarah");
+    ask("Where are Sarah's keys?", "purse", "park");
+    ask("Where are Nina's keys?", "station", "luke");
 }

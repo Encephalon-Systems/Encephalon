@@ -1,4 +1,27 @@
-use super::{Event, Events};
+use super::{Event, Events, cap};
+
+// Preserve a possessive as an ordinary object modifier in the existing
+// event format. A named owner can differ from the person moving the item.
+fn determiner(word: &str, actor: &str) -> Option<String> {
+    match word {
+        "the" | "a" | "an" => Some("the".into()),
+        "his" | "her" | "their" => Some(format!("{actor}'s")),
+        _ => {
+            let name = word
+                .strip_suffix("'s")
+                .or_else(|| word.strip_suffix("’s"))?;
+            person(name).then(|| format!("{name}'s"))
+        }
+    }
+}
+
+fn target(place: &str) -> Option<(&str, &str)> {
+    let (relation, phrase) = place.split_once(' ')?;
+    let noun = phrase
+        .strip_prefix("the ")
+        .or_else(|| phrase.contains("'s ").then_some(phrase))?;
+    Some((relation, noun))
+}
 
 fn person(word: &str) -> bool {
     word.starts_with(char::is_uppercase)
@@ -10,6 +33,17 @@ fn person(word: &str) -> bool {
 }
 
 impl Event {
+    pub(super) fn description(&self) -> String {
+        let object = self.object();
+        if object.contains("'s ") {
+            cap(&object)
+        } else if self.item.starts_with(char::is_uppercase) {
+            object
+        } else {
+            format!("the {object}")
+        }
+    }
+
     // Narrow frames for unfamiliar names and direct placement. Ordinary
     // clauses with dates, reasons or modifiers stay with the role parser.
     pub(super) fn movement(raw: &str, last: Option<&Self>) -> Option<Self> {
@@ -80,22 +114,23 @@ impl Event {
                 reason: None,
             });
         }
+        let mut modifiers = Vec::new();
         let (verb, base, object, to, place) = match words.as_slice() {
-            [
-                _,
-                verb @ ("handed" | "passed" | "gave"),
-                to,
-                "a" | "an" | "the",
-                item,
-            ]
+            [_, verb @ ("handed" | "passed" | "gave"), to, article, item]
             | [
                 _,
                 verb @ ("handed" | "passed" | "gave"),
-                "a" | "an" | "the",
+                article,
                 item,
                 "to",
                 to,
-            ] if person(to) => (*verb, "give", *item, Some((*to).to_owned()), None),
+            ] if person(to) => {
+                let owner = determiner(article, actor)?;
+                if owner != "the" {
+                    modifiers.push(owner.to_lowercase());
+                }
+                (*verb, "give", *item, Some((*to).to_owned()), None)
+            }
             [_, "gave" | "handed" | "passed", "it", "back"] | [_, "returned", "it"] => {
                 let prior = last?;
                 if !matches!(prior.base.as_str(), "give" | "lend")
@@ -119,10 +154,10 @@ impl Event {
             [
                 _,
                 verb @ ("put" | "placed" | "left" | "moved" | "took" | "carried"),
-                "a" | "an" | "the" | "his" | "her" | "their",
+                article,
                 item,
                 prep @ ("in" | "on" | "inside" | "under" | "at" | "to"),
-                "the" | "his" | "her" | "their" | "a" | "an",
+                destination,
                 location,
             ] if location.chars().all(char::is_alphabetic)
                 && match *verb {
@@ -131,13 +166,18 @@ impl Event {
                     _ => *prep != "to",
                 } =>
             {
+                let owner = determiner(article, actor)?;
+                if owner != "the" {
+                    modifiers.push(owner.to_lowercase());
+                }
+                let destination = determiner(destination, actor)?;
                 (
                     *verb,
                     "put",
                     *item,
                     None,
                     Some(format!(
-                        "{} the {location}",
+                        "{} {destination} {location}",
                         if *prep == "to" { "at" } else { prep }
                     )),
                 )
@@ -153,7 +193,7 @@ impl Event {
             base: base.into(),
             recipient: to,
             item: object.to_lowercase(),
-            modifiers: vec![],
+            modifiers,
             day: None,
             time: None,
             place,
@@ -255,27 +295,28 @@ impl Events {
             ));
         }
         self.focus = Some(latest);
-        let object = current.object();
+        let object = current.description();
         let current_step = current.summary();
         // An explicit handoff identifies the immediately preceding holder.
         if holder && matches!(current.base.as_str(), "give" | "lend") {
             return Some((
-                format!("{} had the {object} before that.", current.actor),
+                format!("{} had {object} before that.", current.actor),
                 format!("{current_step}."),
             ));
         }
         let previous = earlier.last().map(|&i| &self.records[i]);
         let answer = previous.and_then(|e| match (holder, e.base.as_str()) {
             (false, "put") => Some(format!(
-                "The {object} was {} before that.",
+                "{} was {} before that.",
+                cap(&object),
                 e.place.as_ref()?
             )),
             (true, "give" | "lend") => Some(format!(
-                "{} had the {object} before that.",
+                "{} had {object} before that.",
                 e.recipient.as_ref()?
             )),
             (true, "hold" | "find" | "pick") => {
-                Some(format!("{} had the {object} before that.", e.actor))
+                Some(format!("{} had {object} before that.", e.actor))
             }
             _ => None,
         });
@@ -285,7 +326,7 @@ impl Events {
             }
             _ => Some((
                 format!(
-                    "I don't know the earlier {} of the {object}.",
+                    "I don't know the earlier {} of {object}.",
                     if holder { "holder" } else { "location" }
                 ),
                 format!("I only know this step: {current_step}."),
@@ -304,10 +345,8 @@ impl Events {
             let item = e.object();
             match e.base.as_str() {
                 "put" => {
-                    if let Some((relation, target)) =
-                        e.place.as_deref().and_then(|s| s.split_once(" the "))
-                    {
-                        world.place(&item, relation, target, i);
+                    if let Some((relation, target)) = e.place.as_deref().and_then(target) {
+                        world.place(&item, relation, &target.to_lowercase(), i);
                     } else {
                         world.detach(&item);
                     }
@@ -317,16 +356,9 @@ impl Events {
             }
         }
         let path = world.location(&self.records.get(index)?.object())?;
-        Some(
-            path.iter()
-                .map(|step| {
-                    (
-                        format!("{} the {}", step.relation, step.target),
-                        step.source,
-                    )
-                })
-                .collect(),
-        )
+        path.iter()
+            .map(|step| Some((self.records.get(step.source)?.place.clone()?, step.source)))
+            .collect()
     }
 
     pub(super) fn location_evidence(&self, index: usize) -> String {
@@ -344,7 +376,33 @@ impl Events {
     }
 
     pub(super) fn whereabouts(&mut self, q: &str) -> Option<String> {
-        let q = q.strip_suffix(" now").unwrap_or(q);
+        let normalized = q.replace('’', "'");
+        let mut q = normalized.strip_suffix(" now").unwrap_or(&normalized);
+        let follow_up;
+        if let Some((prefix, noun)) = self.pending_owner.take() {
+            // A reply may supply just the name, a possessive, or the
+            // whole description. Only resolve names present in the history.
+            let choice = q
+                .strip_prefix("i meant ")
+                .or_else(|| q.strip_prefix("i mean "))
+                .unwrap_or(q);
+            let owner = choice.strip_suffix(&format!(" {noun}")).unwrap_or(choice);
+            let name = owner.strip_suffix("'s").unwrap_or(owner);
+            if !name.is_empty() && name.chars().all(char::is_alphabetic) {
+                let object = format!("{name}'s {noun}");
+                if self.records.iter().any(|e| e.object() == object) {
+                    follow_up = format!("{prefix}{object}");
+                    q = &follow_up;
+                } else if owner.ends_with("'s") {
+                    let reply = format!(
+                        "I don't have a record of {}. Whose {noun} did you mean?",
+                        cap(&object)
+                    );
+                    self.pending_owner = Some((prefix, noun));
+                    return Some(reply);
+                }
+            }
+        }
         let (holder, item) = q.strip_prefix("who has ").map(|s| (true, s)).or_else(|| {
             q.strip_prefix("where is ")
                 .or_else(|| q.strip_prefix("where are "))
@@ -357,14 +415,36 @@ impl Events {
             .iter()
             .any(|&j| self.records[j].object() != event.object())
         {
+            let mut owners = Vec::new();
+            for &j in &ids {
+                if let Some(owner) = self.records[j]
+                    .modifiers
+                    .first()
+                    .filter(|s| s.ends_with("'s"))
+                {
+                    let label = cap(owner);
+                    if !owners.contains(&label) {
+                        owners.push(label);
+                    }
+                }
+            }
+            if owners.len() > 1 {
+                self.focus = None;
+                self.pending_owner = Some((q.strip_suffix(item)?.to_owned(), event.item.clone()));
+                return Some(format!(
+                    "Which {} do you mean, {}?",
+                    event.item,
+                    owners.join(" or ")
+                ));
+            }
             return Some(format!("Which {} do you mean?", event.item));
         }
         let reply = match (holder, event.base.as_str()) {
             (true, "give" | "lend") => {
-                format!("{} has the {}.", event.recipient.as_ref()?, event.object())
+                format!("{} has {}.", event.recipient.as_ref()?, event.description())
             }
             (true, "hold" | "find" | "pick") => {
-                format!("{} has the {}.", event.actor, event.object())
+                format!("{} has {}.", event.actor, event.description())
             }
             (false, "put") => {
                 let place = match self.spatial_path(i) {
@@ -373,7 +453,7 @@ impl Events {
                         .map(|(place, _)| place)
                         .collect::<Vec<_>>()
                         .join(", "),
-                    None if event.place.as_deref()?.contains(" the ") => {
+                    None if target(event.place.as_deref()?).is_some() => {
                         return Some(
                             "Those locations conflict. Which placement should I use?".into(),
                         );
@@ -385,7 +465,7 @@ impl Events {
                 } else {
                     "is"
                 };
-                format!("The {} {be} {place}.", event.object())
+                format!("{} {be} {place}.", cap(&event.description()))
             }
             _ => return None,
         };

@@ -259,10 +259,7 @@ impl Event {
         if let Some(r) = &self.recipient {
             words.push(r.clone());
         }
-        if !self.item.starts_with(char::is_uppercase) {
-            words.push("the".into());
-        }
-        words.push(self.object());
+        words.push(self.description());
         if let Some(place) = &self.place {
             let destination = matches!(self.verb.as_str(), "took" | "carried" | "moved")
                 && self.base == "put" && place.starts_with("at ");
@@ -421,6 +418,7 @@ pub(super) struct Events {
     pending: Option<(Field, Vec<usize>)>,
     // An unresolved action is never included in the saved records.
     pending_actor: Option<(String, String, String)>,
+    pending_owner: Option<(String, String)>,
 }
 
 impl Events {
@@ -458,6 +456,7 @@ impl Events {
     pub(super) fn end_focus(&mut self) {
         self.focus = None;
         self.pending_actor = None;
+        self.pending_owner = None;
         self.pending = None;
         self.missing = None;
     }
@@ -640,10 +639,10 @@ impl Events {
         let reply = self
             .pronoun_action(raw, q)
             .or_else(|| self.whereabouts(q))?;
-        let evidence = format!(
-            "In the story, {}.",
-            self.location_evidence(self.focus?)
-        );
+        if self.pending_owner.is_some() {
+            return Some((reply, "Several objects match.".into()));
+        }
+        let evidence = format!("In the story, {}.", self.location_evidence(self.focus?));
         Some((reply, evidence))
     }
 
