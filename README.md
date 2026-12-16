@@ -287,6 +287,19 @@ Memoria saves these lessons separately from the general concept graph and person
 * “Forget the lesson about a glim” removes the whole lesson. “Clear this conversation” leaves saved lessons available.
 * Lessons stay in the local profile. Markdown fact exports omit them. Save with `:save` or exit normally.
 
+### Reading dense passages and adding fractions
+
+Paste a paragraph on one line, then ask a question. For passages of 384 to 16,384 bytes with multiple sentences and at least one sentence of 18 words or more, Lexi indexes the sentences by key terms. It can extract a single year or an explicit name from a matching sentence. When the evidence is weaker it may quote the closest sentence. A quote is a search result and can be incomplete. Ask “Why?” for the source or the matching rationale. This route trades the detailed event analysis of shorter stories for faster retrieval.
+
+Try this word problem as a single turn.
+
+```text
+Nora used 1/3 of a roll of paper. Sam used 1/6 of a roll of paper. There are 90 meters in a roll of paper. How many meters of paper did they use in total?
+Why?
+```
+
+Lexi should answer 45 and show the calculation. The fraction reader combines shares of the same measure, checks the requested unit and requires a whole-number result.
+
 ### Lexicon Cosmos and Lexicon Memoria
 
 Try these turns in order.

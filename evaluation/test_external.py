@@ -37,3 +37,15 @@ class ExternalCases(unittest.TestCase):
         self.assertEqual(rows, [(["Subtract."], ["-2.5"])])
         self.assertNotEqual(norm("-2.5"), norm("2.5"))
         self.assertNotEqual(norm("2.5"), norm("25"))
+
+
+class MatchedReports(unittest.TestCase):
+    def test_compare_requires_same_cases_and_disjoint_outcomes(self):
+        from evaluation.compare_external import compare
+        row = dict(sha256="abc", indices=[2, 4], exact=[2], mentions=[2], timeouts=[4])
+        before = {"stories": row}
+        after = {"stories": dict(row, timeouts=[], mentions=[2, 4])}
+        self.assertEqual(list(compare(before, after)), ["| stories | 2 | 1 → 1 | 1 → 2 | 1 → 0 |"])
+        for bad in [dict(sha256="other"), dict(indices=[2, 5]), dict(timeouts=[2])]:
+            with self.assertRaises(ValueError):
+                list(compare(before, {"stories": dict(row, **bad)}))

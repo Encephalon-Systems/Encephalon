@@ -87,3 +87,22 @@ The report lists zero-based sampled indices, normalized whole-reply matches, ref
 | OpenBookQA | 12 | 0 | 1 | 0 |
 
 The bAbI gap between whole replies and mentions warrants manual review of sentence-length answers. SQuAD and CoQA need a separate timing run with a longer limit and no competing builds. For future changes to the dataset readers, run `python3 -m unittest evaluation.test_external`.
+
+### Reading and fraction retest
+
+The [reading retest](external_reading_retest.json) uses the same question indices, data hashes, debug profile and ten-second per-case limit. The pilot informed development, so these are regression results. Run the comparison from the repository root.
+
+```sh
+python3 evaluation/compare_external.py evaluation/external_baseline.json evaluation/external_reading_retest.json
+```
+
+| Dataset | Cases | Exact | Mentions | Timeouts |
+| --- | ---: | ---: | ---: | ---: |
+| babi | 12 | 2 → 2 | 11 → 12 | 1 → 0 |
+| squad | 12 | 0 → 1 | 0 → 6 | 9 → 0 |
+| coqa | 12 | 0 → 0 | 0 → 2 | 10 → 1 |
+| commonsenseqa | 12 | 0 → 0 | 0 → 0 | 1 → 0 |
+| gsm8k | 12 | 0 → 1 | 0 → 1 | 0 → 0 |
+| openbookqa | 12 | 0 → 0 | 1 → 1 | 0 → 0 |
+
+The dense prose reader retrieves sentences and can extract an explicit name or year. A relevant quotation may mention the expected answer without resolving the question. The arithmetic change handles fractional shares of a common measure. The retest ran without competing builds, unlike the baseline. That difference can also affect timeouts.

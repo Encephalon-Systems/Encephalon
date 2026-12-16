@@ -2,6 +2,7 @@
 //! separate from remembered facts and autobiographical events.
 mod causes;
 mod clues;
+mod document;
 mod comparisons;
 mod perspective;
 fn cap(text: &str) -> String {
@@ -15,6 +16,7 @@ mod locations;
 mod logic;
 mod prose;
 mod quantities;
+mod fractions;
 
 pub(super) fn count_question(text: &str, question: &str) -> bool {
     question.starts_with("how many ")
@@ -62,6 +64,7 @@ fn sentences(raw: &str) -> Vec<String> {
 
 #[derive(Clone, Debug)]
 enum Reader {
+    Document(document::Document),
     Plan(Plan),
     Perspective(perspective::Perspective),
     Motivation(super::goals::Motives),
@@ -75,9 +78,16 @@ enum Reader {
 
 impl Passage {
     pub fn parse(raw: &str, v: &Validator) -> Option<Self> {
-        if raw.len() > 16384 || raw.contains('?') || !raw.trim_end_matches('.').contains('.') {
+        if raw.len() > 16384 || raw.ends_with('?') || !raw.trim_end_matches('.').contains('.') {
             return None;
         }
+        if let Some(doc) = document::Document::parse(raw) {
+            return Some(Self {
+                reader: Some(Reader::Document(doc)),
+                movements: None, world: None, logic: None, prose: None, quantities: None,
+            });
+        }
+        if raw.contains('?') { return None; }
         // The specialised readers are all-or-nothing over the whole text, so
         // they keep their old 4 KiB cap; only the tolerant reader, which reads
         // one sentence at a time, takes a longer story.
@@ -94,12 +104,16 @@ impl Passage {
             })
     }
 
+    pub(super) fn is_document(&self) -> bool {
+        matches!(self.reader, Some(Reader::Document(_)))
+    }
+
     pub fn topic(&self) -> Option<String> {
         match &self.reader {
             Some(Reader::Plan(p)) => Some(p.name.clone()),
             Some(Reader::Order(_)) => Some("the comparisons".into()),
             Some(Reader::Story(s)) => s.topic(),
-            Some(Reader::Vocabulary(_)) => Some("the passage".into()),
+            Some(Reader::Vocabulary(_) | Reader::Document(_)) => Some("the passage".into()),
             Some(Reader::Perspective(_) | Reader::Mystery(_) | Reader::Motivation(_) | Reader::Chain(_) | Reader::Locations(_)) | None => Some("the story".into()),
         }
     }
@@ -170,6 +184,7 @@ impl Reader {
 
     fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
         match self {
+            Self::Document(doc) => doc.answer(q),
             Self::Plan(p) => p.answer(q),
             Self::Perspective(world) => world.answer(q),
             Self::Motivation(m) => m.answer(q),

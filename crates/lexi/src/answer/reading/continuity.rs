@@ -49,6 +49,7 @@ pub(in crate::answer) fn premises(
 
 pub(in crate::answer) fn grouped_count(v: &Validator, s: &str) -> Option<(String, String)> {
     let (statement, question) = s.split_once(". how many ")?;
+    if let Some(result) = super::fractions::total(statement, question) { return Some(result); }
     let words: Vec<_> = statement.split_whitespace().collect();
     let [
         "i",
