@@ -128,7 +128,7 @@ impl Model {
         Some(Self { vocab, weights })
     }
 
-    fn next(&self, context: &[usize]) -> Option<usize> {
+    fn logits(&self, context: &[usize]) -> Vec<f32> {
         let mut input = vec![0.0; 768];
         for (id, row) in context.iter().zip(input.chunks_exact_mut(64)) {
             self.weights[0].accumulate(id * 64, 1.0, row);
@@ -149,6 +149,32 @@ impl Model {
             input = output;
         }
         input
+    }
+
+    // Both approved questions share the same prefix. Rank only the verb
+    // at the branch point. The engine supplies the actual activity and name.
+    pub(crate) fn interest_verb(&self, named: bool) -> Option<&'static str> {
+        let mut context = [0usize; 12];
+        let id = |word: &str| self.vocab.iter().position(|s| s == word);
+        let prompt = [
+            "i'm", "person", ".", "i", "like", "hobby", ".", "<reply>", "what", "do", "you",
+        ];
+        for word in &prompt[if named { 0 } else { 3 }..] {
+            context.rotate_left(1);
+            context[11] = id(word)?;
+        }
+        let scores = self.logits(&context);
+        let enjoy = scores[id("enjoy")?];
+        let like = scores[id("like")?];
+        (enjoy.is_finite() && like.is_finite()).then_some(if enjoy > like {
+            "enjoy"
+        } else {
+            "like"
+        })
+    }
+
+    fn next(&self, context: &[usize]) -> Option<usize> {
+        self.logits(context)
             .iter()
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(b.1))
@@ -274,6 +300,12 @@ mod packed_tests {
             .map(|m| m.packed.len() + 4 * m.scales.len())
             .sum();
         assert_eq!(bytes, 5_690_052);
+    }
+    #[test]
+    fn interest_ranking_matches_shipped_prompts() {
+        let m = model().unwrap();
+        assert_eq!(m.interest_verb(false), Some("enjoy"));
+        assert_eq!(m.interest_verb(true), Some("like"));
     }
     #[test]
     fn odd_offset_across_scale_boundary() {

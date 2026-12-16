@@ -351,6 +351,10 @@ impl Context {
             "why" | "why is that" | "how do you know" | "explain that"
         ) {
             reason.unwrap_or_else(|| "Which claim would you like me to explain?".into())
+        } else if let Some((reply, evidence)) = super::social::reading(input.trim()) {
+            self.checkpoint.small_talk.end_follow_up();
+            self.explanation = Some(evidence);
+            reply
         } else if let Some(reply) = self.read_problem(validator, input) {
             reply
         } else if let Some(reply) = super::inference::analyze(validator, &lower) {

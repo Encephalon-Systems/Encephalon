@@ -1,0 +1,39 @@
+"""Run with python3 -m unittest evaluation.test_external from the workspace root."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from evaluation.external import cases, norm
+
+
+class ExternalCases(unittest.TestCase):
+    def rows(self, name, obj):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / name
+            path.write_text(json.dumps(obj))
+            return list(cases(path))
+
+    def test_coqa_replays_questions_without_gold(self):
+        rows = self.rows("coqa", {"data": [{
+            "story": "Two birds flew.",
+            "questions": [{"input_text": "How many?"}, {"input_text": "Did they fly?"}],
+            "answers": [{"input_text": "2"}, {"input_text": "yes"}],
+            "additional_answers": {"reader": [{"input_text": "two"}, {"input_text": "yes"}]},
+        }]})
+        self.assertEqual(rows[0], (["Two birds flew.", "How many?"], ["2", "two"]))
+        self.assertEqual(rows[1][0], ["Two birds flew.", "How many?", "Did they fly?"])
+
+    def test_choices_use_label_not_position(self):
+        rows = self.rows("commonsenseqa", {
+            "question": {"stem": "Where?", "choices": [
+                {"label": "B", "text": "home"}, {"label": "A", "text": "school"}]},
+            "answerKey": "A",
+        })
+        self.assertEqual(rows, [(["Where? (B) home (A) school"], ["school"])])
+
+    def test_math_keeps_only_the_final_answer(self):
+        rows = self.rows("gsm8k", {"question": "Subtract.", "answer": "solution\n#### -2.5"})
+        self.assertEqual(rows, [(["Subtract."], ["-2.5"])])
+        self.assertNotEqual(norm("-2.5"), norm("2.5"))
+        self.assertNotEqual(norm("2.5"), norm("25"))

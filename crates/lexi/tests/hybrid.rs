@@ -144,3 +144,26 @@ What's my name?",
         "{reopened}"
     );
 }
+
+#[test]
+fn reading_selects_only_supported_activity_facts() {
+    use lexi::answer::{Context, Mind, reply_to_turn};
+    use lexicon_grammaticae::{Lexicon, Validator, init_patterns};
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let mut mind = Mind::new();
+    let mut ctx = Context::new();
+    let mut ask = |input| reply_to_turn(&mut ctx, &mut mind, &lex, &v, input);
+    let answer = ask("Omar likes rowing. Maya likes hiking. Can you tell me what Omar likes?");
+    assert!(answer.contains("Omar likes rowing."), "{answer}");
+    assert!(!answer.contains("hiking"));
+    let why = ask("How do you know?");
+    assert!(why.contains("Omar likes rowing."), "{why}");
+    let answer = ask("Omar likes rowing. Maya likes hiking. Who likes hiking?");
+    assert!(answer.contains("Maya likes hiking."), "{answer}");
+    let unclear = ask("Omar likes rowing. Maya likes hiking. Who likes it?");
+    assert!(unclear.contains("More than one"), "{unclear}");
+    assert_eq!(mind.memory().event_count(), 0);
+}

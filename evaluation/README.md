@@ -52,3 +52,38 @@ Run `cargo test --locked -p lexi --test benchmark_2000 passages -- --ignored --n
 ## Passage retest with Cosmos and Memoria
 
 After adding explicit object relocation, single-sentence causal lookup and losses from shared counts, the same 12 passages scored 12/12. The three original misses guided development, so this is a regression score. The original 2,000 cases and 16 additional cases also passed. The Cosmos integration test checks the pencil calculation and its explanation, excludes the bowl's previous location from the current answer, and checks the picnic cause.
+
+## External QA pilot
+
+Use Python 3.10+ and locally obtained data under each publisher's terms. Keep the files outside the checkout. The runner expects these exact local names without extensions.
+
+| File | Source and split |
+| --- | --- |
+| babi | [bAbI tasks 1–20 v1.2](https://dl.fbaipublicfiles.com/babi/tasks_1-20_v1-2.tar.gz), English test tasks 1, 2, 3, 6, 11 and 20 pooled |
+| squad | [SQuAD 1.1 dev](https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json) |
+| coqa | [CoQA dev](https://downloads.cs.stanford.edu/nlp/data/coqa/coqa-dev-v1.0.json) |
+| commonsenseqa | [CommonsenseQA dev](https://s3.amazonaws.com/commensenseqa/dev_rand_split.jsonl) |
+| gsm8k | [GSM8K test](https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl) |
+| openbookqa | [OpenBookQA Main test](https://ai2-public-datasets.s3.amazonaws.com/open-book-qa/OpenBookQA-V1-Sep2018.zip) |
+
+```sh
+cargo build --locked -p lexi --example external_qa
+python3 evaluation/external.py /path/to/data target/debug/examples/external_qa /tmp/retest.json
+```
+
+The [pilot baseline](external_baseline.json) used the engines at 8896e1f before the Lingua changes. Treat bAbI as previously explored. An earlier batch attempt on bAbI and SQuAD led to process isolation and time limits. Keep later runs separate from the baseline. The script refuses to overwrite an existing report.
+
+The pilot samples 12 question indices per dataset with seed 5601. Each process starts with empty memory. The ten-second wall clock limit includes startup and all preceding turns. Two processes can run concurrently. The debug build and competing workloads affect timeout rates. For CoQA, Lexi receives the passage and questions through the selected turn, using its own answers. For multiple choice the prompt includes all choices and scoring expects the correct choice text. GSM8K expects the final number. The engine never receives the reference field or a worked solution.
+
+The report lists zero-based sampled indices, normalized whole-reply matches, reference mentions and timeouts. Normalization folds case, collapses whitespace and removes most punctuation while preserving signs and decimal points. A full sentence can miss an exact match even when correct. Mentions can include guesses or copied choices. These are diagnostic measures on tiny samples, unsuitable for leaderboard comparisons or estimating a reading grade.
+
+| Pilot at 8896e1f | Sampled | Whole reply | Reference mentioned | Timed out |
+| --- | ---: | ---: | ---: | ---: |
+| bAbI | 12 | 2 | 11 | 1 |
+| SQuAD | 12 | 0 | 0 | 9 |
+| CoQA | 12 | 0 | 0 | 10 |
+| CommonsenseQA | 12 | 0 | 0 | 1 |
+| GSM8K | 12 | 0 | 0 | 0 |
+| OpenBookQA | 12 | 0 | 1 | 0 |
+
+The bAbI gap between whole replies and mentions warrants manual review of sentence-length answers. SQuAD and CoQA need a separate timing run with a longer limit and no competing builds. For future changes to the dataset readers, run `python3 -m unittest evaluation.test_external`.

@@ -450,9 +450,6 @@ impl SmallTalk {
 
     pub fn respond(&mut self, raw: &str, lower: &str) -> Option<String> {
         let awaiting = self.awaiting.take();
-        if let Some(answer) = super::social::reading(raw) {
-            return Some(answer);
-        }
         if let Some((person, item)) = super::social::outing(raw) {
             let question = super::social::outing_question(&person, &item);
             self.awaiting = Some(FollowUp::Outing(person, item));

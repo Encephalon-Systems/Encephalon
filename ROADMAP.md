@@ -16,3 +16,8 @@ The numbered order reflects the proposed development cycle. The first two work t
 
 - Cosmos counts named objects through nested containers and can explain a single hypothetical move without saving it. Automatic identity tracking for repeated descriptions, physical changes, navigation and beliefs remain open.
 - Enkyklios now includes buildings, ecology, clothing and infrastructure alongside expansions to the other eight domains. Try “What room might you find in a museum?”, “What lives in a coral reef?”, “What does a scarf cover?” and “What is the purpose of an aqueduct?” The Rust dialogue tests in `crates/lexi/tests/world_packs.rs` exercise all twelve domains.
+
+## Progress on steps 5 and 6
+
+- The [external QA pilot](evaluation/README.md#external-qa-pilot) covers six datasets. Preserve its baseline separately from retests. Investigate long-passage timeouts before increasing sample sizes.
+- Lingua ranks two possible verbs for a follow-up in one inference pass. The symbolic engine binds names and activities, resolves indirect questions across several activity facts, and supplies evidence. Broader intent ranking and explanations remain open.

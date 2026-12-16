@@ -201,9 +201,6 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
         None
     })?;
     ctx.set_topic(&noun);
-    ctx.explanation = Some(format!(
-        "I looked up {noun} in Lexicon Enkyklios using Scryer Prolog ({predicate}/2)."
-    ));
     let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u'])
         && !noun.starts_with("uni")
         && noun != "ukulele"
@@ -221,7 +218,14 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
         format!("{} and {last}", values.join(", "))
     };
     let value_article = if list.starts_with(['a','e','i','o','u']) { "an" } else { "a" };
+    ctx.explanation = Some(format!(
+        "Lexicon Enkyklios lists {list} for {noun} under {} (Scryer Prolog {predicate}/2).",
+        label.to_lowercase()
+    ));
     Some(match predicate {
+        "material_property" => format!("{} can be {list}.", cap(&noun)),
+        "studies" => format!("{} is the study of {list}.", cap(&noun)),
+        "primary_function" => format!("One function of the {noun} is {list}."),
         "capital_city" => format!("The capital of {} is {}.", cap(&noun), list.split_whitespace().map(cap).collect::<Vec<_>>().join(" ")),
         "building_room" => format!("You might find {value_article} {list} in {article} {noun}."),
         "typical_inhabitant" => format!("{} {list} can live in {article} {noun}.", cap(value_article)),
