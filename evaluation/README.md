@@ -115,3 +115,34 @@ The [options retest](external_options_retest.json) uses the same sampled questio
 python3 evaluation/compare_external.py evaluation/external_reading_retest.json evaluation/external_options_retest.json
 cargo test --locked -p lexi --test options --test document
 ```
+
+## Conversation efficiency
+
+On Linux, build the CLI and run the probe from the repository root.
+
+```sh
+cargo build --locked -p lexi
+python3 evaluation/efficiency.py target/debug/lexi --runs 3 > /tmp/lexi-run.json
+python3 -m unittest evaluation.test_efficiency
+```
+
+Each run starts a separate plain-mode process with a temporary memory file. It measures launch to the first prompt, each question to the next prompt, and total wall and CPU time through save and exit. Peak resident memory comes from Linux `wait4`. CPU percentage uses one logical core as 100%. The binary size and the size of the shipped Lingua dialogue archive are separate. The machine's filesystem cache can remain warm between runs. Use the same host and build profile for comparisons. For deployment estimates, use a release build and pass `target/release/lexi`.
+
+If Linux exposes a readable package counter, pass `--energy-uj /sys/class/powercap/intel-rapl:0/energy_uj` with the path for your machine. The measurement includes every workload on that CPU package during the run, including idle energy, and allows one counter wrap. It excludes power outside that package. Without a counter, each run reports `null` for package joules. CPU time alone does not establish energy use.
+
+### First optimization
+
+The baseline used commit `f24ee54`. Both versions scanned the Prolog files and indexed their subjects. Previously Scryer consulted all the projected noun facts on the first hit. It now consults one relation at a time, keeping facts from all packs that define it. A new relation pays its own loading cost, so conversations touching many relations can save less time.
+
+Medians from three fresh processes per version on the same Linux host, using an unoptimized debug build with debug symbols disabled. All six eight-turn reply streams had the same SHA-256 digest. No energy counter was available.
+
+| Metric | Baseline | On demand |
+| --- | ---: | ---: |
+| Startup (ms) | 1447.2 | 1398.6 |
+| Conversation including startup (ms) | 5299.8 | 3953.2 |
+| CPU time (ms) | 5287.4 | 3935.9 |
+| Peak RSS (MiB) | 118.5 | 117.0 |
+| First capital lookup (ms) | 3597.2 | 2185.3 |
+| Follow-up asking for the continent (ms) | 10.6 | 74.8 |
+| Repeated capital lookup (ms) | 2.8 | 3.2 |
+| Material comparison (ms) | 15.8 | 72.5 |

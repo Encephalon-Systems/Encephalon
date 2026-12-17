@@ -10,10 +10,10 @@ use crate::prolog::PrologEngine;
 
 /// A projection of trusted packs for lexical lookups. Accept only simple,
 /// single-line binary facts with an atom subject and an atom or integer value.
-/// Group clauses before consulting once, without executing pack front ends or
+/// Consult each predicate on demand, without executing pack front ends or
 /// changing the process working directory.
 pub struct NounFacts {
-    source: String,
+    pending: std::collections::BTreeMap<String, String>,
     subjects: std::collections::HashSet<(String, String)>,
     engine: Option<PrologEngine>,
 }
@@ -63,7 +63,7 @@ impl NounFacts {
             }
         }
         Ok(Self {
-            source: groups.into_values().collect(),
+            pending: groups,
             subjects,
             engine: None,
         })
@@ -78,11 +78,12 @@ impl NounFacts {
         {
             return Ok(Vec::new());
         }
-        let db = self.engine.get_or_insert_with(|| {
-            let mut db = PrologEngine::new();
-            db.consult_module_str("noun_facts", std::mem::take(&mut self.source));
-            db
-        });
+        // Consult each relation once, keeping clauses from every contributing
+        // pack together. Separate source names preserve earlier consultations.
+        let db = self.engine.get_or_insert_with(PrologEngine::new);
+        if let Some(source) = self.pending.remove(predicate) {
+            db.consult_module_str(&format!("noun_facts_{predicate}"), source);
+        }
         Ok(db
             .query_all(format!("{predicate}({noun},Value)."))?
             .into_iter()
@@ -997,6 +998,30 @@ mod loading_tests {
 
     fn serialized() -> std::sync::MutexGuard<'static, ()> {
         LOADING.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn noun_relations_load_once_and_coexist_across_packs() {
+        let _serial = serialized();
+        let mut facts = NounFacts::load(
+            &knowledge_root(),
+            &["capital_city", "made_of", "continent"],
+        ).unwrap();
+        assert!(facts.values("made_of", "unknown_noun").unwrap().is_empty());
+        assert!(facts.engine.is_none());
+        assert_eq!(facts.pending.len(), 3);
+        for (predicate, noun, expected, pending) in [
+            ("capital_city", "nepal", "Kathmandu", 2),
+            ("made_of", "scarf", "wool", 1),
+            ("made_of", "kettle", "steel", 1),
+            ("continent", "nepal", "Asia", 0),
+            ("capital_city", "nepal", "Kathmandu", 0),
+        ] {
+            let answers = facts.values(predicate, noun).unwrap();
+            assert_eq!(answers.len(), 1);
+            assert!(crate::prolog::term_to_display(&answers[0]).eq_ignore_ascii_case(expected));
+            assert_eq!(facts.pending.len(), pending);
+        }
     }
 
     /// Every way of naming the same thing must load the same thing — and

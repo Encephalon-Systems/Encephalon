@@ -21,3 +21,7 @@ The numbered order reflects the proposed development cycle. The first two work t
 
 - The [external QA pilot](evaluation/README.md#external-qa-pilot) covers six datasets. Preserve its baseline separately from retests. Investigate long-passage timeouts before increasing sample sizes.
 - Lingua ranks two possible verbs for a follow-up in one inference pass. The symbolic engine binds names and activities, resolves indirect questions across several activity facts, and supplies evidence. Broader intent ranking and explanations remain open.
+
+## Progress on step 7
+
+- Added a [Linux conversation benchmark](evaluation/README.md#conversation-efficiency) and measured on-demand Prolog relation loading. Release-mode profiling, full-screen terminal measurements and hardware energy readings remain open.
