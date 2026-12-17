@@ -375,7 +375,8 @@ pub fn reply_in_context(
         return reply;
     }
     ctx.turn(input, validator, |ctx, lower| {
-        ctx.sense_follow_up(lower, None)
+        knowledge::respond(ctx, lower)
+            .or_else(|| ctx.sense_follow_up(lower, None))
             .unwrap_or_else(|| answer_turn(ctx, lexicon, validator, input, lower, None, None))
     })
 }

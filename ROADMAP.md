@@ -68,3 +68,26 @@ The first [dialogue retest](evaluation/phase2.md#post-evaluation-dialogue-retest
 - Grouped word problems support a single owner, additions, subtractions and a final equal division into whole shares. Try “Lena has 4 boxes of 6 pencils each. She used 3 pencils. She shared the rest equally among 3 friends. How many pencils did each friend get?” Ask “Why?” for the calculation.
 
 The [targeted checks](crates/lexi/tests/options.rs) cover mismatched units, conflicting claims, invalid division and unrelated actors. The Phase 2 external scores remain historical measurements.
+
+### Dialogos conversation milestone
+
+Try this sequence in a single CLI session.
+
+```text
+What does a barometer measure?
+And a thermometer?
+No, I meant a rain gauge.
+Where does a beaver shelter?
+Back to the barometer, what does it measure?
+Hold that thought.
+What is a petal part of?
+What is the role of it?
+End detour.
+And a stopwatch?
+```
+
+Dialogos keeps the last successful Enkyklios relation for each of eight recent topics and looks up fresh evidence for related questions. “Remind me about the barometer” retrieves that relation. A new topic clears the list.
+
+“Hold that thought” opens one temporary side conversation. “End detour” restores the main discussion, including pending object choices and unfinished lessons. The side conversation uses the session reader without access to saved memory. It supports ordinary single questions and follow-ups. Finish the detour before teaching persistent lessons. “What were my options?” repeats an object, event or word-sense choice and “Never mind” cancels it.
+
+The [conversation tests](crates/lexi/tests/dialogos.rs) exercise explicit returns, corrections, detours and clarification. These are scripted checks. Open-ended topic shifts and implicit references still need independent evaluation.

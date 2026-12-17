@@ -24,6 +24,8 @@ use super::text;
 /// of these for the session.
 #[derive(Debug, Clone, Default)]
 pub struct Context {
+    // One disposable thread. The outer context and its pending prompts stay untouched.
+    pub(super) detour: Option<Box<Context>>,
     pub(super) lesson: lexicon_disciplina::Session,
     residence: Option<String>,
     pub(super) recent_plan: Option<String>,
@@ -46,7 +48,7 @@ pub struct Context {
     pub(super) events: super::events::Events,
 
     /// The last subject successfully looked up ("volcano", "happy", "helium").
-    topics: lexicon_dialogos::Topics,
+    pub(super) topics: lexicon_dialogos::Topics,
     /// The last thesaurus relation asked for, so a bare "an antonym" can follow
     /// "a synonym for happy".
     relation: Option<Relation>,
@@ -206,6 +208,13 @@ impl Context {
         question
     }
 
+    pub(super) fn pending_prompt(&self) -> Option<String> {
+        self.events.choices()
+            .or_else(|| self.choice.as_ref().map(|c| c.prompt()))
+            .or_else(|| self.checkpoint.goal.as_ref().map(|goal| goal.question()))
+            .or_else(|| self.checkpoint.small_talk.repeat_prompt())
+    }
+
     pub(super) fn select_meaning(&mut self, label: &str) -> Option<String> {
         self.choice.as_mut()?.answer(label)
     }
@@ -259,12 +268,66 @@ impl Context {
         use lexicon_dialogos::Move;
         match lexicon_dialogos::classify(&lower) {
             Move::ListTopics => return self.topics.menu(),
+            Move::RepeatOptions => {
+                return self
+                    .events
+                    .choices()
+                    .or_else(|| self.choice.as_ref().map(|c| c.prompt()))
+                    .unwrap_or_else(|| "There are no choices waiting.".into());
+            }
+            Move::CancelChoice if self.events.choices().is_some() || self.choice.is_some() => {
+                self.events.end_focus();
+                self.choice = None;
+                self.explanation = None;
+                return "Okay, I've cancelled that question.".into();
+            }
+            Move::Recap(name) => {
+                let topic = if matches!(name, "it" | "that") {
+                    self.topic()
+                } else {
+                    self.topics.previous(Some(name))
+                };
+                if let Some((noun, relation)) =
+                    topic.and_then(|n| Some((n.to_owned(), self.topics.relation(n)?)))
+                {
+                    if let Some(reply) = super::knowledge::revisit(self, &noun, relation) {
+                        self.last_reply = Some(reply.clone());
+                        return reply;
+                    }
+                }
+            }
+            Move::Parallel(name) if self.choice.is_none() && self.events.choices().is_none() => {
+                if let Some(relation) = self.topic().and_then(|n| self.topics.relation(n)) {
+                    if let Some(reply) = super::knowledge::revisit(self, name, relation) {
+                        self.last_reply = Some(reply.clone());
+                        self.last_question = Some(input.to_owned());
+                        return reply;
+                    }
+                }
+            }
             Move::RepeatPrompt => {
-                return self.checkpoint.goal.as_ref().map(|goal| goal.question())
-                    .or_else(|| self.checkpoint.small_talk.repeat_prompt())
+                return self
+                    .pending_prompt()
                     .unwrap_or_else(|| "I don't have a question waiting for you.".into());
             }
             Move::Return(name) => {
+                let follow = name.and_then(|n| n.split_once(", ")).filter(|(_, q)| {
+                    matches!(
+                        q.split_whitespace().next(),
+                        Some(
+                            "what"
+                                | "where"
+                                | "when"
+                                | "how"
+                                | "which"
+                                | "who"
+                                | "why"
+                                | "does"
+                                | "is"
+                        )
+                    )
+                });
+                let name = follow.map(|(n, _)| n).or(name);
                 let Some(topic) = self.topics.previous(name).map(str::to_owned) else {
                     return format!("Which earlier topic did you mean? {}", self.topics.menu());
                 };
@@ -274,9 +337,13 @@ impl Context {
                 self.premises.clear();
                 self.explanation = None;
                 self.set_topic(&topic);
+                if let Some((_, q)) = follow {
+                    return self.turn(&format!("{q}?"), validator, respond);
+                }
                 return format!("Back to {topic}. What would you like to know?");
             }
             Move::Change => {
+                self.choice = None;
                 self.map = Default::default();
                 self.topics.clear();
                 self.events.end_focus();

@@ -172,6 +172,10 @@ pub(super) fn lookup(ctx: &Context, s: &str) -> Option<Fact> {
         }
         Some((noun, p, l))
     })?;
+    named_fact(ctx, name, predicate, label)
+}
+
+fn named_fact(ctx: &Context, name: &str, predicate: &'static str, label: &'static str) -> Option<Fact> {
     let name = match name {
         "it" | "its" | "they" => ctx.topic()?,
         n => ["the ", "a ", "an "]
@@ -225,8 +229,18 @@ pub(super) fn respond(ctx: &mut Context, s: &str) -> Option<String> {
     if let Some(answer) = super::practical::respond(ctx, s) {
         return Some(answer);
     }
-    let Fact { noun, predicate, label, values } = lookup(ctx, s)?;
+    render(ctx, lookup(ctx, s)?)
+}
+
+pub(super) fn revisit(ctx: &mut Context, name: &str, predicate: &'static str) -> Option<String> {
+    let label = QUESTIONS.iter().find(|entry| entry.2 == predicate)?.3;
+    render(ctx, named_fact(ctx, name, predicate, label)?)
+}
+
+fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
+    let Fact { noun, predicate, label, values } = fact;
     ctx.set_topic(&noun);
+    ctx.topics.remember_relation(predicate);
     let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u'])
         && !noun.starts_with("uni")
         && noun != "ukulele"

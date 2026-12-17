@@ -573,20 +573,32 @@ impl Events {
         Some(format!("Thanks. {}.", e.summary()))
     }
 
-    fn select(&mut self, field: Field, ids: Vec<usize>) -> String {
-        if ids.len() == 1 {
-            return self.answer(ids[0], field);
+    pub(super) fn choices(&self) -> Option<String> {
+        if let Some((_, objects)) = &self.pending_object {
+            return Some(format!("Which do you mean, {}?", objects.join(" or ")));
         }
+        let (_, ids) = self.pending.as_ref()?;
+        Some(self.event_prompt(ids))
+    }
+
+    fn event_prompt(&self, ids: &[usize]) -> String {
         let options = ids
             .iter()
             .enumerate()
             .map(|(i, id)| format!("{} ({})", self.records[*id].summary(), i + 1))
             .collect::<Vec<_>>();
-        self.focus = None;
-        self.pending = Some((field, ids));
         format!("Which event do you mean? {}", options.join(" or "))
     }
 
+    fn select(&mut self, field: Field, ids: Vec<usize>) -> String {
+        if ids.len() == 1 {
+            return self.answer(ids[0], field);
+        }
+        let prompt = self.event_prompt(&ids);
+        self.focus = None;
+        self.pending = Some((field, ids));
+        prompt
+    }
     // A self-contained passage has its own temporary event history.
     pub(super) fn movements(raw: &str) -> Option<Self> {
         let mut story = Self::default();

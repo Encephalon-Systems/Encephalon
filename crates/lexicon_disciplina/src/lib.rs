@@ -80,6 +80,13 @@ fn prompt(n: &str, l: &Lesson) -> String {
 }
 
 impl Session {
+    /// Reconstruct the next question without consuming a pending lesson.
+    pub fn pending_prompt(&self, book: &Notebook) -> Option<String> {
+        let noun = self.focus.as_deref()?;
+        let next = prompt(noun, book.get(noun)?);
+        (!next.is_empty()).then(|| format!("About {noun} — {}", next.trim()))
+    }
+
     /// Unrelated turns release pronoun focus. Explicit resumption restores it.
     pub fn respond(
         &mut self,

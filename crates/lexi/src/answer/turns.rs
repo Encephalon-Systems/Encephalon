@@ -31,6 +31,49 @@ pub fn reply_to_turn(
     validator: &Validator,
     input: &str,
 ) -> String {
+    use lexicon_dialogos::Move;
+    let lower = normalize(input);
+    let control = lexicon_dialogos::classify(&lower);
+    if !ctx.in_story() {
+        match control {
+            Move::Pause if ctx.detour.is_some() => {
+                return "We're already on a detour. Say “end detour” to return.".into();
+            }
+            Move::Pause => {
+                ctx.detour = Some(Box::new(Context::new()));
+                return "I'll hold our place. This detour is temporary. Say “end detour” to return.".into();
+            }
+            Move::Resume if ctx.detour.take().is_some() => {
+                let reminder = ctx
+                    .lesson
+                    .pending_prompt(mind.memory().lessons())
+                    .or_else(|| ctx.pending_prompt())
+                    .or_else(|| ctx.topic().map(|n| format!("We were discussing {n}.")))
+                    .unwrap_or_else(|| "Where would you like to pick up?".into());
+                return format!("We're back. {reminder}");
+            }
+            Move::Resume => return "There's no paused conversation.".into(),
+            Move::RepeatPrompt if ctx.detour.is_none() => {
+                if let Some(prompt) = ctx.lesson.pending_prompt(mind.memory().lessons()) {
+                    return prompt;
+                }
+            }
+            _ => {}
+        }
+        if lower == "clear this conversation" {
+            ctx.detour = None;
+        } else if let Some(side) = ctx.detour.as_deref_mut() {
+            if lower.starts_with("remember ")
+                || lower.starts_with("forget ")
+                || lower.starts_with(':')
+            {
+                return "End the detour before changing your saved conversation.".into();
+            }
+            // This route has no mutable access to Mind. Dropping the side
+            // context discards its questions, claims, focus and explanations.
+            return super::reply_in_context(side, lexicon, validator, input);
+        }
+    }
     // Keep the options together even when the stem ends in a question mark.
     if let Some(reply) = ctx.multiple_choice(input, validator, mind) {
         return reply;
@@ -40,11 +83,13 @@ pub fn reply_to_turn(
         .flat_map(|p| split_introduction(&p))
         .collect();
     if parts.len() < 2 {
-        if let lexicon_dialogos::Move::Aside(q) = lexicon_dialogos::classify(&normalize(input)) {
+        if let Move::Aside(q) = control {
             // A side question gets no mutable access to the active profile.
             let mut scratch = Context::new();
-            return super::knowledge::respond(&mut scratch, q)
-                .unwrap_or_else(|| super::reply_in_context(&mut scratch, lexicon, validator, &format!("{q}?")));
+            if let Some(topic) = ctx.topic() {
+                scratch.set_topic(topic);
+            }
+            return super::reply_in_context(&mut scratch, lexicon, validator, &format!("{q}?"));
         }
         return reply_with_mind(ctx, mind, lexicon, validator, input);
     }

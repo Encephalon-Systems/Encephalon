@@ -1,12 +1,25 @@
 //! Session-only dialogue control. The host decides how to answer a move.
 #[derive(Debug, Clone, Default)]
-pub struct Topics(Vec<String>);
+pub struct Topics(Vec<Topic>);
+
+#[derive(Debug, Clone)]
+struct Topic {
+    name: String,
+    // Store only the relation key. The host retrieves fresh evidence.
+    relation: Option<&'static str>,
+}
 
 #[derive(Debug, PartialEq)]
 pub enum Move<'a> {
     Aside(&'a str),
     Return(Option<&'a str>),
     ListTopics,
+    Pause,
+    Resume,
+    RepeatOptions,
+    CancelChoice,
+    Recap(&'a str),
+    Parallel(&'a str),
     RepeatPrompt,
     Change,
     Ordinary,
@@ -18,6 +31,8 @@ pub fn classify(s: &str) -> Move<'_> {
     for prefix in [
         "by the way, ",
         "quick question, ",
+        "on a side note, ",
+        "before we continue, ",
         "quick question: ",
         "as an aside, ",
         "one more thing, ",
@@ -43,8 +58,20 @@ pub fn classify(s: &str) -> Move<'_> {
         }
     }
     match s {
+        "hold that thought" | "pause this conversation" | "let's take a detour" => Move::Pause,
+        "back to where we were"
+        | "resume the conversation"
+        | "end detour"
+        | "back to our conversation" => Move::Resume,
         "what topics have we discussed" | "list recent topics" | "what have we talked about" => {
             Move::ListTopics
+        }
+        "what were my options"
+        | "repeat the choices"
+        | "what are my choices"
+        | "which ones again" => Move::RepeatOptions,
+        "never mind" | "nevermind" | "cancel that question" | "skip that question" => {
+            Move::CancelChoice
         }
         "what were you asking me"
         | "what was your question"
@@ -55,7 +82,39 @@ pub fn classify(s: &str) -> Move<'_> {
             Move::Return(None)
         }
         _ => {
-            for prefix in ["back to ", "let's go back to ", "return to "] {
+            for prefix in [
+                "what did you say about ",
+                "remind me about ",
+                "what did we say about ",
+            ] {
+                if let Some(name) = s.strip_prefix(prefix) {
+                    return Move::Recap(name.strip_prefix("the ").unwrap_or(name));
+                }
+            }
+            for prefix in [
+                "and what about ",
+                "what about ",
+                "how about ",
+                "no, i meant ",
+                "i meant ",
+                "and ",
+            ] {
+                if let Some(name) = s.strip_prefix(prefix) {
+                    return Move::Parallel(name);
+                }
+            }
+            for prefix in [
+                "back to ",
+                "let's go back to ",
+                "return to ",
+                "going back to ",
+                "can we go back to ",
+                "could we go back to ",
+                "can we return to ",
+                "could we return to ",
+                "let's revisit ",
+                "let's return to ",
+            ] {
                 if let Some(topic) = s.strip_prefix(prefix) {
                     return Move::Return(Some(topic.strip_prefix("the ").unwrap_or(topic)));
                 }
@@ -67,17 +126,32 @@ pub fn classify(s: &str) -> Move<'_> {
 
 impl Topics {
     pub fn current(&self) -> Option<&str> {
-        self.0.last().map(String::as_str)
+        self.0.last().map(|entry| entry.name.as_str())
+    }
+    pub fn remember_relation(&mut self, relation: &'static str) {
+        if let Some(entry) = self.0.last_mut() {
+            entry.relation = Some(relation);
+        }
+    }
+    pub fn relation(&self, name: &str) -> Option<&'static str> {
+        self.0
+            .iter()
+            .find(|entry| entry.name.eq_ignore_ascii_case(name))?
+            .relation
     }
     pub fn mention(&mut self, topic: String) {
         if topic.is_empty() || topic.len() > 256 {
             return;
         }
-        self.0.retain(|t| !t.eq_ignore_ascii_case(&topic));
+        let relation = self.relation(&topic);
+        self.0.retain(|t| !t.name.eq_ignore_ascii_case(&topic));
         if self.0.len() == 8 {
             self.0.remove(0);
         }
-        self.0.push(topic);
+        self.0.push(Topic {
+            name: topic,
+            relation,
+        });
     }
     pub fn menu(&self) -> String {
         if self.0.is_empty() {
@@ -88,7 +162,7 @@ impl Topics {
             .iter()
             .rev()
             .enumerate()
-            .map(|(i, name)| format!("{}. {name}", i + 1))
+            .map(|(i, name)| format!("{}. {}", i + 1, name.name))
             .collect::<Vec<_>>();
         format!(
             "Most recent first — {}. Say “back to topic 1” or name a topic.",
@@ -102,10 +176,10 @@ impl Topics {
                 let number = name.strip_prefix("topic ")?.parse::<usize>().ok()?;
                 self.0.get(self.0.len().checked_sub(number)?)
             }
-            Some(name) => newest.find(|t| t.eq_ignore_ascii_case(name)),
+            Some(name) => newest.find(|t| t.name.eq_ignore_ascii_case(name)),
             None => newest.nth(1),
         }
-        .map(String::as_str)
+        .map(|entry| entry.name.as_str())
     }
     pub fn clear(&mut self) {
         self.0.clear();
@@ -127,6 +201,32 @@ mod tests {
         assert_eq!(topics.current(), Some("Topic8"));
         topics.clear();
         assert_eq!(topics.current(), None);
+    }
+    #[test]
+    fn relations_follow_topics_until_eviction() {
+        let mut t = Topics::default();
+        t.mention("clock".into());
+        t.remember_relation("measures");
+        t.mention("pear".into());
+        t.remember_relation("grows_on");
+        t.mention("Clock".into());
+        assert_eq!(t.relation("clock"), Some("measures"));
+        assert_eq!(t.relation("pear"), Some("grows_on"));
+        for i in 0..8 {
+            t.mention(format!("other{i}"));
+        }
+        assert_eq!(t.relation("clock"), None);
+    }
+
+    #[test]
+    fn polite_returns() {
+        for q in [
+            "could we return to the kite",
+            "can we go back to the kite",
+            "let's revisit the kite",
+        ] {
+            assert_eq!(classify(q), Move::Return(Some("kite")));
+        }
     }
     #[test]
     fn interruptions_are_questions() {
