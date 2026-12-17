@@ -84,8 +84,9 @@ pub(super) fn outing(raw: &str) -> Option<(String, String)> {
     let text = raw.trim_end_matches(['.', '!']);
     let (verb, person) = text
         .strip_prefix("I went ")
+        .or_else(|| text.strip_prefix("I tried "))
         .and_then(|s| s.split_once(" with "))
-        .or_else(|| text.split_once(" and I went ").map(|(p, v)| (v, p)))?;
+        .or_else(|| text.split_once(" and I went ").or_else(|| text.split_once(" and I tried ")).map(|(p, v)| (v, p)))?;
     if !name(person) || !activity(verb) {
         return None;
     }
@@ -94,6 +95,12 @@ pub(super) fn outing(raw: &str) -> Option<(String, String)> {
 
 pub(super) fn outing_question(person: &str, verb: &str) -> String {
     let fallback = format!("How was {verb} with {person}?");
+    #[cfg(feature = "lingua")]
+    if name(person) && activity(verb) {
+        if let Some(word) = crate::lingua::model().and_then(|model| model.shared_activity_verb()) {
+            return format!("Did you and {person} {word} {verb}?");
+        }
+    }
     let Some(reply) = generate(&format!("I went {verb} with {person}.")) else {
         return fallback;
     };

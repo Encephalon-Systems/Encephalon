@@ -93,6 +93,20 @@ pub(super) fn respond(
     raw: &str,
     s: &str,
 ) -> Option<String> {
+    use lexicon_chronos::TimeRange;
+    if let Some(range) = s.strip_prefix("how long from ").or_else(|| s.strip_prefix("how many minutes from ")) {
+        return Some(format!("{} minutes.", TimeRange::parse(range)?.minutes()));
+    }
+    if let Some(ranges) = s.strip_prefix("how much do ").or_else(|| s.strip_prefix("do "))
+        .and_then(|s| s.strip_suffix(" overlap")) {
+        let (a, b) = ranges.split_once(" and ")?;
+        let minutes = TimeRange::parse(a)?.overlap(TimeRange::parse(b)?);
+        return Some(if minutes == 0 {
+            "No, those times do not overlap.".into()
+        } else {
+            format!("They overlap for {minutes} minutes.")
+        });
+    }
     if let Some(rest) = s
         .strip_prefix("when are the next ")
         .or_else(|| s.strip_prefix("what are the next "))

@@ -135,6 +135,13 @@ impl Notebook {
     pub fn get(&self, noun: &str) -> Option<&Lesson> {
         self.lessons.get(noun)
     }
+    /// Classify from the current definition so corrections immediately move a lesson.
+    pub fn by_fiction(&self, fictional: bool) -> impl Iterator<Item = &str> {
+        self.lessons.iter().filter_map(move |(name, lesson)| {
+            let definition = lesson.current(Field::Definition)?;
+            (!definition.tentative && lesson.fictional() == fictional).then_some(name.as_str())
+        })
+    }
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.lessons.keys().map(String::as_str)
     }

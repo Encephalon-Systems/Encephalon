@@ -160,6 +160,17 @@ impl Model {
         self.rank_pair(&prompt[if named { 0 } else { 3 }..], "enjoy", "like")
     }
 
+    pub(crate) fn shared_activity_verb(&self) -> Option<&'static str> {
+        self.rank_pair(
+            &[
+                "i", "went", "hobby", "with", "person", ".", "<reply>", "did", "you", "and",
+                "person",
+            ],
+            "enjoy",
+            "like",
+        )
+    }
+
     pub(crate) fn alternative_question(&self) -> Option<&'static str> {
         let prefix = ["i", "dislike", "hobby", ".", "<reply>", "what"];
         Some(match self.rank_pair(&prefix, "would", "do")? {
@@ -310,6 +321,10 @@ mod packed_tests {
     }
     #[test]
     fn interest_ranking_matches_shipped_prompts() {
+        assert!(matches!(
+            model().unwrap().shared_activity_verb(),
+            Some("like" | "enjoy")
+        ));
         let m = model().unwrap();
         assert_eq!(m.alternative_question(), Some("What would you rather do?"));
         assert_eq!(m.interest_verb(false), Some("enjoy"));

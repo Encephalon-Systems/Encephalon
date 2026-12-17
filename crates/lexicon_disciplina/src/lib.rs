@@ -169,6 +169,79 @@ impl Session {
                 return Some(reason);
             }
         }
+        if matches!(q, "list fictional lessons" | "list other lessons") {
+            let fictional = q == "list fictional lessons";
+            let names = book.by_fiction(fictional).collect::<Vec<_>>();
+            self.focus = previous;
+            let label = if fictional {
+                "Fictional lessons"
+            } else {
+                "Other user-taught lessons"
+            };
+            let items = if names.is_empty() {
+                "none".into()
+            } else {
+                names.join(", ")
+            };
+            return Some(format!(
+                "{label} with confirmed descriptions include {items}."
+            ));
+        }
+        if let Some(name) = q.strip_prefix("where did you learn about ") {
+            let n = resolve(name)?;
+            let lesson = book.get(&n)?;
+            let definition = lesson.current(Definition)?;
+            let scope = if lesson.fictional() {
+                "a fictional lesson"
+            } else {
+                "a personal lesson"
+            };
+            let certainty = if definition.tentative {
+                " Tentative."
+            } else {
+                ""
+            };
+            self.focus = Some(n);
+            return Some(format!(
+                "You taught me this as {scope}.{certainty} You said “{}”",
+                definition.source
+            ));
+        }
+        for (prefix, field, action) in [
+            ("what is the diet pattern for ", Diet, "eat"),
+            ("what is the habitat pattern for ", Habitat, "live in"),
+            ("what is the purpose pattern for ", Purpose, "are used for"),
+        ] {
+            if let Some(name) = q.strip_prefix(prefix) {
+                let n = resolve(name)?;
+                let lesson = book.get(&n)?;
+                let mut groups = book.evidence(&n, field);
+                if let Some(c) = lesson.current(field).filter(|c| !c.tentative) {
+                    groups.entry(&c.value).or_default().confirmed.push(&n);
+                }
+                let total: usize = groups.values().map(|g| g.confirmed.len()).sum();
+                let majority = groups
+                    .iter()
+                    .find(|(_, g)| g.confirmed.len() >= 2 && g.confirmed.len() * 2 > total);
+                let Some((value, group)) = majority else {
+                    return Some("There is no clear pattern among confirmed examples.".into());
+                };
+                let mut reply = format!(
+                    "{} of {total} confirmed examples with that description {action} {value}.",
+                    group.confirmed.len()
+                );
+                for (other, examples) in &groups {
+                    if other != value && !examples.confirmed.is_empty() {
+                        reply.push_str(&format!(
+                            " Exceptions for {other} include {}.",
+                            examples.confirmed.join(", ")
+                        ));
+                    }
+                }
+                self.focus = Some(n);
+                return Some(reply);
+            }
+        }
         if let Some(name) = q.strip_prefix("which lessons are similar to ") {
             let n = resolve(name)?;
             let related = book.related(&n);

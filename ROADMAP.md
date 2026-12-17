@@ -169,3 +169,11 @@ See the [conversation tests](crates/lexi/tests/semantica.rs).
 5. **Cosmos** answers “Would the coin move if I moved the bag?” using current placements. A coin inside a case inside the bag travels with it. “Why?” traces both placements. Without a containment chain the answer is uncertain.
 
 The [combined dialogue test](crates/lexi/tests/dialogos.rs) switches between these examples and resumes a question in main.
+
+### Steps 6–10 — time, lesson boundaries, exceptions and follow-ups
+
+6. **Chronos** answers “How long from 08:45 to 10:20?” and “How much do 08:45 to 10:20 and 09:50 to 11:30 overlap?” Use same-day 24-hour times. Touching endpoints share zero minutes.
+7. **Memoria** separates explicitly fictional lessons from other personal lessons by current description. “List fictional lessons” and “List other lessons” omit tentative definitions. “Where did you learn about a nellik?” quotes the teaching turn. Personal lessons stay separate from general knowledge, and hypothetical branches remain temporary.
+8. **Disciplina** summarizes diet, habitat and purpose patterns for matching descriptions. Ask “What is the diet pattern for a nellik?” A pattern needs at least two confirmed examples and a strict majority. Lexi names exceptions and recomputes after corrections. The existing stricter rule for predicting a missing trait still requires agreement.
+9. **Lingua** ranks “enjoy” and “like” for shared activity questions. Rust supplies the participant and activity, including “Eli and I tried swimming.” The shipped weights are unchanged.
+10. **Evaluation** records the [first run and regression results](evaluation/phase4.md). These checks cover specific forms of English.

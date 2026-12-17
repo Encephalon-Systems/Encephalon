@@ -225,3 +225,29 @@ mod calendar_sweep {
         }
     }
 }
+
+/// Half-open local time range on one day. Never guess an overnight rollover.
+#[derive(Clone, Copy, Debug)]
+pub struct TimeRange {
+    start: chrono::NaiveTime,
+    end: chrono::NaiveTime,
+}
+
+impl TimeRange {
+    pub fn parse(s: &str) -> Option<Self> {
+        let (start, end) = s.split_once(" to ")?;
+        let parse = |t: &str| chrono::NaiveTime::parse_from_str(t, "%H:%M").ok();
+        let (start, end) = (parse(start)?, parse(end)?);
+        (end > start).then_some(Self { start, end })
+    }
+
+    pub fn minutes(self) -> i64 {
+        (self.end - self.start).num_minutes()
+    }
+
+    pub fn overlap(self, other: Self) -> i64 {
+        (self.end.min(other.end) - self.start.max(other.start))
+            .num_minutes()
+            .max(0)
+    }
+}

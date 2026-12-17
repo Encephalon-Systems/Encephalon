@@ -166,7 +166,11 @@ impl Context {
         let (answer, evidence) = super::reading::grouped_count(validator, &problem)
             .or_else(|| super::reading::read_prose(setup, validator, &q))
             .unwrap_or_else(|| (
-                "The passage doesn't say enough to decide.".into(),
+                if input.contains(". ") {
+                    "The passage doesn't say enough to decide.".into()
+                } else {
+                    "Our conversation doesn't say enough to decide.".into()
+                },
                 "I couldn't establish the requested count from those statements.".into(),
             ));
         self.premises.clear();
