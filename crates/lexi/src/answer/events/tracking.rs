@@ -430,6 +430,24 @@ impl Events {
     /// Work on a fresh replay. Hypothetical placements have no saved event.
     pub(in crate::answer) fn spatial_question(&self, q: &str) -> Option<(String, String)> {
         let q = q.replace('’', "'");
+        if let Some((item, container)) = q.strip_prefix("would ")
+            .and_then(|s| s.split_once(" move if i moved ")) {
+            let world = self.world();
+            let key = item.strip_prefix("the ").unwrap_or(item);
+            let parent = container.strip_prefix("the ").unwrap_or(container);
+            if key == parent || !world.entities().any(|k| k == parent)
+                || !world.entities().any(|k| k == key) {
+                return None;
+            }
+            let Some(path) = world.carried_with(key, parent) else {
+                return Some(("I can't tell whether it would move.".into(),
+                    format!("I have no chain of placements inside {container}.")));
+            };
+            let proof = path.into_iter().map(|i| self.records[i].summary())
+                .collect::<Vec<_>>().join(". ");
+            return Some((format!("Yes, {item} would move with {container}."),
+                format!("{proof}. Moving a container carries its contents.")));
+        }
         if let Some(container) = q
             .strip_prefix("how many objects are in ")
             .or_else(|| q.strip_prefix("how many things are in "))

@@ -212,6 +212,30 @@ impl Exercise {
             return Some(reply);
         }
         if !self.sources.is_empty() {
+            // Evaluate explicit paired assumptions without changing the exercise.
+            if let Some((premises, goal)) =
+                q.strip_prefix("if ").and_then(|s| s.split_once(", would "))
+            {
+                let (subject, predicate) = goal.split_once(" be ")?;
+                let mut branch = self.clone();
+                let mut keys = Vec::new();
+                for premise in premises.split(" and ") {
+                    let key = literal(premise)?.key;
+                    if keys.contains(&key) || keys.len() == 2 {
+                        return Some((
+                            "Please give one or two distinct assumptions.".into(),
+                            "Each premise needs a single value.".into(),
+                        ));
+                    }
+                    keys.push(key);
+                    branch.revise(premise)?;
+                }
+                let (answer, proof) = branch.answer(&format!("is {subject} {predicate}"))?;
+                return Some((
+                    format!("{answer} (Assuming {premises}.)"),
+                    format!("Assuming {premises}. {proof}"),
+                ));
+            }
             if let Some(assumption) = q.strip_prefix("what if ") {
                 let query = self.last_query.as_deref()?;
                 let mut branch = self.clone();

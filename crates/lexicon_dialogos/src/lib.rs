@@ -25,6 +25,13 @@ pub enum Move<'a> {
     Ordinary,
 }
 
+/// Explicit thread names keep these commands distinct from noun recall.
+pub fn side_topic(s: &str) -> Option<&str> {
+    let name = s.strip_prefix("switch to thread ")?;
+    (!name.is_empty() && name.len() <= 48 && name.chars().all(|c| c.is_alphanumeric() || c == ' '))
+        .then_some(name)
+}
+
 /// Input is a normalized single utterance. Only question-shaped interruptions
 /// should be answered outside the ongoing task.
 pub fn classify(s: &str) -> Move<'_> {

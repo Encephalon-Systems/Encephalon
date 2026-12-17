@@ -35,6 +35,8 @@ use super::text;
 pub struct Context {
     // One disposable thread. The outer context and its pending prompts stay untouched.
     pub(super) detour: Option<Box<Context>>,
+    pub(super) side_topics: std::collections::BTreeMap<String, Box<Context>>,
+    pub(super) active_side: Option<String>,
     pub(super) lesson: lexicon_disciplina::Session,
     residence: Option<String>,
     pub(super) recent_plan: Option<String>,

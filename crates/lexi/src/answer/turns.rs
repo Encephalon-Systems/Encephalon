@@ -35,6 +35,58 @@ pub fn reply_to_turn(
     let lower = normalize(input);
     let control = lexicon_dialogos::classify(&lower);
     if !ctx.in_story() {
+        if lower == "clear this conversation" {
+            ctx.side_topics.clear();
+            ctx.active_side = None;
+        }
+        if lower == "list threads" {
+            let mut names: Vec<_> = ctx.side_topics.keys().cloned().collect();
+            names.extend(ctx.active_side.clone());
+            names.sort();
+            names.insert(0, "main".into());
+            return format!("Conversation threads include {}.", names.join(", "));
+        }
+        if lower == "close thread" {
+            if let Some(name) = ctx.active_side.take() {
+                ctx.detour = None;
+                return format!("Closed {name}. We're back in the main conversation.");
+            }
+            return "There is no active named thread to close.".into();
+        }
+        if let Some(name) = lexicon_dialogos::side_topic(&lower) {
+            if ctx.detour.is_some() && ctx.active_side.is_none() {
+                return "End the detour before switching threads.".into();
+            }
+            if name == "main" && ctx.active_side.is_none() {
+                return "We're already in the main conversation.".into();
+            }
+            if name != "main" && ctx.active_side.as_deref() != Some(name)
+                && !ctx.side_topics.contains_key(name)
+                && ctx.side_topics.len() + usize::from(ctx.active_side.is_some()) >= 4
+            {
+                return "Four temporary threads are open. Switch to one and say “close thread” first.".into();
+            }
+            if let Some(old) = ctx.active_side.take() {
+                if let Some(side) = ctx.detour.take() {
+                    ctx.side_topics.insert(old, side);
+                }
+            }
+            if name == "main" {
+                return "We're back in the main conversation.".into();
+            }
+            let side = ctx.side_topics.remove(name).unwrap_or_default();
+            ctx.active_side = Some(name.into());
+            ctx.detour = Some(side);
+            return format!("We're in the temporary thread {name}.");
+        }
+        if matches!(control, Move::Resume) {
+            if let Some(name) = ctx.active_side.take() {
+                if let Some(side) = ctx.detour.take() {
+                    ctx.side_topics.insert(name, side);
+                    return "We're back in the main conversation.".into();
+                }
+            }
+        }
         match control {
             Move::Pause if ctx.detour.is_some() => {
                 return "We're already on a detour. Say “end detour” to return.".into();

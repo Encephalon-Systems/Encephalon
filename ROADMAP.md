@@ -160,4 +160,12 @@ The [Phase 3 evaluation](evaluation/phase3.md) checks transfer amounts, supporti
 1. **Semantica** treats “Tom borrowed three books from Sarah” as a loan from Sarah to Tom. “Sarah gifted Tom five books” is a separate gift. Ask “How many books did Tom borrow?” to isolate the loan. A receipt question can match both events and require clarification. These rules cover named participants and explicit counts.
 3. **Grammaticae** recognizes introductory reasons on supported transfers, as in “Because he needed them, Tom borrowed three books from Sarah.” Try “Any idea how many books Tom borrowed from Sarah?” For two supported movement clauses, “Maya put the coin in the bag before she gave Eli the bag” uses the same timeline as “Maya gave Eli the bag after Maya put the coin in the bag.”
 
-See the [conversation tests](crates/lexi/tests/semantica.rs). Topic switching and resumption (step 2) remain separate work.
+See the [conversation tests](crates/lexi/tests/semantica.rs).
+
+### Steps 2, 4 and 5 — interrupted conversations and hypothetical reasoning
+
+2. **Dialogos** keeps up to four temporary named threads alongside the main conversation. Say “Switch to thread packing” to create or reopen one. “List threads” shows the names. “Switch to thread main” parks the current thread. “Close thread” discards the active side thread and returns to main. Named threads use the temporary conversation handler and expire on clearing the conversation or exiting.
+4. **Logos** can evaluate one or two explicit assumptions against an existing rule exercise. After “If Alice is ready and Beth is calm, then Carl is happy”, ask “If Alice is ready and Beth is calm, would Carl be happy?” Then ask “Is Carl happy?” The first answer explains the hypothetical proof. The second still requires actual evidence.
+5. **Cosmos** answers “Would the coin move if I moved the bag?” using current placements. A coin inside a case inside the bag travels with it. “Why?” traces both placements. Without a containment chain the answer is uncertain.
+
+The [combined dialogue test](crates/lexi/tests/dialogos.rs) switches between these examples and resumes a question in main.

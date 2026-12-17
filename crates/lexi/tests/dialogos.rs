@@ -105,3 +105,49 @@ fn interrupted_conversation_keeps_the_right_question() {
     assert_eq!(mind.memory().event_count(), 2);
     assert_eq!(mind.memory().len(), 0);
 }
+
+#[test]
+fn separate_threads_and_hypotheses() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    for (input, expected) in [
+        ("What does a barometer measure?", "air pressure"),
+        ("Switch to thread rules.", "temporary"),
+        (
+            "If Alice is ready and Beth is calm, then Carl is happy.",
+            "premise",
+        ),
+        (
+            "If Alice is ready and Beth is calm, would Carl be happy?",
+            "yes",
+        ),
+        ("Why?", "assuming"),
+        ("Is Carl happy?", "not enough"),
+        ("Switch to thread packing.", "temporary"),
+        ("Maya put the coin in the case.", "case"),
+        ("Maya put the case in the bag.", "bag"),
+        ("Would the coin move if I moved the bag?", "yes"),
+        ("Why?", "case"),
+        ("Switch to thread rules.", "rules"),
+        ("Is Carl happy?", "not enough"),
+        ("List threads.", "packing"),
+        ("Switch to thread packing.", "packing"),
+        ("Maya put the coin in the drawer.", "drawer"),
+        ("Would the coin move if I moved the bag?", "can't tell"),
+        ("Switch to thread three.", "temporary"),
+        ("Switch to thread four.", "temporary"),
+        ("Switch to thread five.", "four temporary"),
+        ("Close thread.", "closed four"),
+        ("Switch to thread five.", "temporary"),
+        ("Switch to thread main.", "main"),
+        ("What does it measure?", "air pressure"),
+    ] {
+        let answer = reply_to_turn(&mut ctx, &mut mind, &lex, &v, input);
+        println!("{input} => {answer}");
+        assert!(answer.to_lowercase().contains(expected));
+    }
+    assert_eq!(mind.memory().event_count(), 0);
+}

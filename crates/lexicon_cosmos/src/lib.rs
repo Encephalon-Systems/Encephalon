@@ -87,6 +87,22 @@ impl World {
         Some(items)
     }
 
+    /// A move carries an item only along an uninterrupted containment path.
+    /// Return the supporting placements, excluding the container's own location.
+    pub fn carried_with(&self, item: &str, container: &str) -> Option<Vec<usize>> {
+        let mut proof = Vec::new();
+        for step in self.location(item)? {
+            if !matches!(step.relation.as_str(), "in" | "inside") {
+                break;
+            }
+            proof.push(step.source);
+            if step.target == container {
+                return Some(proof);
+            }
+        }
+        None
+    }
+
     /// Only containment travels with its parent. A book under a bag
     /// does not move when the bag is carried away. Reject circular paths.
     pub fn location<'a>(&'a self, item: &str) -> Option<Vec<&'a Step>> {
