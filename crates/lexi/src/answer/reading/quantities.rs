@@ -56,7 +56,7 @@ struct Count {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Quantities {
-    transfers: Vec<lexicon_semantica::Transfer>,
+    transfers: Vec<(lexicon_semantica::Transfer, usize)>,
     /// (owner, unit) -> count. The owner "" is a pool nobody holds: "There
     /// are 4 boxes", "A pizza is cut into 8 slices".
     ledger: HashMap<(String, String), Count>,
@@ -328,7 +328,7 @@ impl Quantities {
                         c.changes.push(delta);
                     }
                 }
-                q.transfers.push(t);
+                q.transfers.push((t, q.sentences.len()));
                 q.sentences.push(s.trim().to_string());
                 continue;
             }
@@ -380,15 +380,18 @@ impl Quantities {
             let mut hits = self
                 .transfers
                 .iter()
-                .filter(|t| query.matches(&t.actor, &t.recipient, t.action.lemma(), &t.object));
-            let t = hits.next()?;
+                .filter(|(t, _)| {
+                    query.context_matches(t.place.as_deref(), t.time.as_deref())
+                        && query.matches(&t.actor, &t.recipient, t.action.lemma(), &t.object)
+                });
+            let (t, source) = hits.next()?;
             if hits.next().is_some() {
                 return Some((
                     "Which transfer do you mean?".into(),
                     "Several transfers match those details.".into(),
                 ));
             }
-            return Some((format!("{}.", t.quantity()), self.sentences.join(" ")));
+            return Some((format!("{}.", t.quantity()), self.sentences.get(*source)?.clone()));
         }
         let ws = words(q);
         if ws.len() < 3 || ws[0] != "how" || ws[1] != "many" {

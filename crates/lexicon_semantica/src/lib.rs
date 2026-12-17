@@ -44,6 +44,8 @@ pub struct Transfer {
     pub object: String,
     pub surface: String,
     quantity: i64,
+    pub place: Option<String>,
+    pub time: Option<String>,
     pub tense: Tense,
     pub voice: Voice,
     /// Initially verbatim. The host may resolve references using its lexicon.
@@ -104,6 +106,60 @@ fn named(word: &str) -> bool {
         )
 }
 
+pub const TIMES: &[&str] = &[
+    "yesterday",
+    "today",
+    "tonight",
+    "last night",
+    "last week",
+    "this morning",
+    "this afternoon",
+    "this evening",
+    "last month",
+    "on monday",
+    "on tuesday",
+    "on wednesday",
+    "on thursday",
+    "on friday",
+    "on saturday",
+    "on sunday",
+];
+
+/// Shared suffix grammar for statements and questions. Preserve the
+/// preposition so "near the school" cannot match "at the school".
+pub fn split_context(text: &str) -> (&str, Option<&str>, Option<&str>) {
+    let lower = text.to_ascii_lowercase();
+    let time = TIMES.iter().find_map(|&label| {
+        let prefix = lower.strip_suffix(label)?.strip_suffix(' ')?;
+        Some(&text[prefix.len() + 1..])
+    });
+    let body = time.map_or(text, |t| &text[..text.len() - t.len() - 1]);
+    for marker in [" at ", " in ", " near "] {
+        if let Some((core, site)) = body.rsplit_once(marker) {
+            let noun = site.strip_prefix("the ").unwrap_or(site);
+            if !noun.is_empty()
+                && noun.chars().all(char::is_alphabetic)
+                && !matches!(
+                    noun,
+                    "all"
+                        | "total"
+                        | "half"
+                        | "case"
+                        | "fact"
+                        | "secret"
+                        | "return"
+                        | "advance"
+                        | "least"
+                        | "most"
+                )
+            {
+                return (core, Some(&body[core.len() + 1..]), time);
+            }
+        }
+    }
+    (body, None, time)
+}
+
 impl Transfer {
     pub fn quantity(&self) -> i64 {
         self.quantity
@@ -128,6 +184,7 @@ impl Transfer {
             Some(_) => return None,
             None => (text, None),
         };
+        let (main, place, time) = split_context(main);
         let words: Vec<_> = main.split_whitespace().collect();
         let (actor, verb, recipient, count, item, voice) = match words.as_slice() {
             [a, v, r, n, u] | [a, v, n, u, "to", r] => (*a, *v, *r, *n, *u, Voice::Active),
@@ -164,6 +221,8 @@ impl Transfer {
             object: singular(&surface),
             surface,
             quantity,
+            place: place.map(str::to_owned),
+            time: time.map(str::to_owned),
             tense: Tense::Past,
             voice,
             reason,

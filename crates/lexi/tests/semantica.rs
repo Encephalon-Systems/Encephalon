@@ -49,4 +49,16 @@ fn shared_transfer_roles_survive_replay_and_do_not_invent_balances() {
         }
     }
     assert_eq!(mind.memory().event_count(), 2);
+    let first = "Maya gave Eli four pears at the park yesterday.";
+    let second = "Six pears were given to Eli by Maya at the library today.";
+    let _ = ask!(first);
+    let _ = ask!(second);
+    assert_eq!(ask!("How many pears did Eli receive at the park?"), "4.");
+    assert_eq!(ask!("How many pears did Eli receive today?"), "6.");
+    assert!(ask!("Why?").contains("library"));
+    assert!(ask!("How many pears did Eli receive?").contains("which event"));
+    let story = format!("{first} {second} How many pears did Eli receive at the park yesterday?");
+    assert_eq!(ask!(&story), "4.");
+    let proof = ask!("Why?");
+    assert!(proof.contains("park") && !proof.contains("library"));
 }

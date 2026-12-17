@@ -37,11 +37,14 @@ pub(super) struct Amount<'a> {
     recipient: Option<&'a str>,
     verb: Option<&'a str>,
     object: String,
+    place: Option<&'a str>,
+    time: Option<&'a str>,
 }
 
 impl<'a> Amount<'a> {
     pub(super) fn parse(q: &'a str, v: &Validator) -> Option<Self> {
         let (item, body) = q.strip_prefix("how many ")?.split_once(" did ")?;
+        let (body, place, time) = lexicon_semantica::split_context(body);
         let words = body.split_whitespace().collect::<Vec<_>>();
         let (actor, recipient, verb) = match words.as_slice() {
             [r, "receive" | "get"] => (None, Some(*r), None),
@@ -52,11 +55,21 @@ impl<'a> Amount<'a> {
             _ => return None,
         };
         Some(Self {
+            place,
+            time,
             actor,
             recipient,
             verb,
             object: v.lexicon.singular_of(item),
         })
+    }
+
+    pub(super) fn context_matches(&self, place: Option<&str>, time: Option<&str>) -> bool {
+        self.place
+            .is_none_or(|p| place.is_some_and(|v| v.eq_ignore_ascii_case(p)))
+            && self
+                .time
+                .is_none_or(|t| time.is_some_and(|v| v.eq_ignore_ascii_case(t)))
     }
 
     pub(super) fn matches(&self, actor: &str, recipient: &str, verb: &str, object: &str) -> bool {

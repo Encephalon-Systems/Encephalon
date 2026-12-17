@@ -29,24 +29,7 @@ const COLORS: &[&str] = &[
     "red", "orange", "yellow", "green", "blue", "purple", "pink", "black", "white", "gray", "grey",
     "brown", "gold", "silver", "violet",
 ];
-const TIMES: &[&str] = &[
-    "yesterday",
-    "today",
-    "tonight",
-    "last night",
-    "last week",
-    "this morning",
-    "this afternoon",
-    "this evening",
-    "last month",
-    "on monday",
-    "on tuesday",
-    "on wednesday",
-    "on thursday",
-    "on friday",
-    "on saturday",
-    "on sunday",
-];
+use lexicon_semantica::TIMES;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Event {
@@ -97,9 +80,9 @@ impl Event {
             base: t.action.lemma().into(),
             verb: t.action.past().into(),
             reason: t.reason,
-            day: None,
-            time: None,
-            place: None,
+            day: t.time.as_deref().and_then(day),
+            time: t.time,
+            place: t.place,
         }
     }
 
@@ -722,6 +705,7 @@ impl Events {
             .filter_map(|(i, e)| {
                 let recipient = e.recipient.as_deref()?;
                 (matches!(e.base.as_str(), "give" | "send" | "lend")
+                    && query.context_matches(e.place.as_deref(), e.time_label().as_deref())
                     && query.matches(
                         &e.actor,
                         recipient,

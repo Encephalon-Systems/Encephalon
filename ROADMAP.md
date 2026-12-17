@@ -140,3 +140,11 @@ What might a flen eat?
 ```
 
 Lexi suggests seeds, identifies its examples and still acknowledges that the flen's actual diet is unknown. Correcting the zorb's diet produces disagreement. Derived suggestions stay out of saved claims and proposed Prolog entries.
+
+### Steps 7–9 — place, time and evidence for transfers
+
+7. **Place** — Quantified transfers and amount questions share a suffix parser for simple locations such as “at the park” or “near the school”. The preposition matters. The event location says where the exchange happened, without asserting where the object is now.
+8. **Time** — A trailing time such as “yesterday” or “on Monday” can narrow an amount question. Saved events use the existing Chronos calendar anchor. Passage questions match the wording within the story. When both details occur, put the place first.
+9. **Evidence** — For a single matching passage transfer, “Why?” uses the supporting sentence. Calculated balances still use the full calculation history.
+
+Try “Maya gave Eli four pears at the park yesterday. Six pears were given to Eli by Maya at the library today. How many pears did Eli receive at the park yesterday?” Then ask “Why?”
