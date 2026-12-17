@@ -860,6 +860,16 @@ impl Events {
         }
         if pronoun {
             if let Some(i) = self.focus.filter(|i| ids.contains(i)) {
+                let focused = &self.records[i];
+                // A subject pronoun identifies an actor, not which of their objects.
+                if matches!(s.split_whitespace().nth(2), Some("he" | "she" | "they"))
+                    && s.starts_with("where did ") && !s.split_whitespace().any(|w| w == "it")
+                {
+                    ids.retain(|&j| self.records[j].actor == focused.actor);
+                    if ids.iter().any(|&j| self.records[j].object() != focused.object()) {
+                        return Some(self.select(field, ids));
+                    }
+                }
                 return Some(self.answer(i, field));
             }
         }

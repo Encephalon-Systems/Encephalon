@@ -1,6 +1,34 @@
 //! Date and appointment language. Chronos owns dates and plan state.
 use lexicon_chronos::{Agenda, Date, resolve};
 
+/// Translate relative moves to the same form used for named appointments.
+pub(super) fn reschedule(s: &str, recent: Option<&str>, agenda: &Agenda) -> Option<String> {
+    let rest = super::after(s, &["push ", "move ", "bring "])?;
+    let (target, span, direction) = if s.starts_with("bring ") {
+        let (target, span) = rest.split_once(" forward ")?;
+        (target, span, "earlier")
+    } else if let Some((target, span)) = rest.split_once(" back ") {
+        (target, span, "later")
+    } else {
+        let (target, span) = rest.split_once(' ')?;
+        if target != "it" || !s.starts_with("move ") {
+            return None;
+        }
+        (target, span, "")
+    };
+    let title = if target == "it" {
+        recent?.to_lowercase()
+    } else {
+        target.strip_prefix("my ")?.to_owned()
+    };
+    let span = span.strip_prefix("by ").unwrap_or(span);
+    let change = format!("{span} {direction}");
+    let change = change.trim();
+    let plan = agenda.plans().iter().find(|p| p.matches_title(&title))?;
+    lexicon_chronos::shift(plan.date()?, change)?;
+    Some(format!("move my {title} {change}"))
+}
+
 fn label(day: Date) -> String {
     day.format("%A, %Y-%m-%d").to_string()
 }
@@ -58,7 +86,13 @@ pub(super) fn check_in(agenda: &mut Agenda, today: Date) -> Option<(String, Stri
     ))
 }
 
-pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> Option<String> {
+pub(super) fn respond(
+    agenda: &mut Agenda,
+    recent: &mut Option<String>,
+    today: Date,
+    raw: &str,
+    s: &str,
+) -> Option<String> {
     if let Some(rest) = s
         .strip_prefix("when are the next ")
         .or_else(|| s.strip_prefix("what are the next "))
@@ -274,6 +308,7 @@ pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> O
     if !agenda.schedule(&title, date) {
         return Some("I couldn't add that plan. Try removing an older one first.".into());
     }
+    *recent = Some(title.clone());
     Some(format!("I'll remember your {title} on {}.", label(date)))
 }
 
@@ -311,8 +346,13 @@ impl super::Context {
                 return Some(reply);
             }
         }
-        if let Some(reply) = super::calendar::respond(&mut self.agenda, today, input.trim(), lower)
-        {
+        if let Some(reply) = super::calendar::respond(
+            &mut self.agenda,
+            &mut self.recent_plan,
+            today,
+            input.trim(),
+            lower,
+        ) {
             if lower.contains("interview") && lower.starts_with("i have ") {
                 if let Some(prompt) = self.checkpoint.small_talk.respond(input.trim(), lower) {
                     return Some(format!("{reply} {prompt}"));

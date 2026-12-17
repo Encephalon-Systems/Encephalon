@@ -61,3 +61,9 @@ These eight hand-written conversations supplement the external scores. Each line
 | Total | 144 | 3 | 42 | 0 |
 
 The new sample produced three exact matches, all on bAbI. The gap between mentions and exact matches warrants reviewing full-sentence answers before drawing conclusions about comprehension. None of the 72 new multiple-choice and math questions even contained the expected answer. Prioritize examining choice selection and multi-step arithmetic alongside the four dialogue misses. Treat repeat runs on these cases as regression checks.
+
+## Post-evaluation dialogue retest
+
+After the four missed cases guided changes to the English rules, all eight dialogues reached their intended final outcome on replay. The original scores above remain the baseline. The city answer used the corrected location, the rehearsal moved to March 1, the coin question prompted clarification and the deduction identified hunger as missing evidence. The rehearsal example requires a reference date before February 28, 2028.
+
+[Additional regression checks](../crates/lexi/tests/generalization.rs) vary names, objects, places, inference questions and date changes. These checks exercise known patterns. The 144 external questions have not been rescored for this change.

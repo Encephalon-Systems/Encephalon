@@ -168,7 +168,22 @@ impl Exercise {
     }
 
     pub fn respond(&mut self, raw: &str) -> Option<(String, String)> {
-        let q = super::normalize(raw);
+        let mut q = super::normalize(raw);
+        if !self.sources.is_empty() {
+            if let Some(clause) = super::after(
+                &q,
+                &[
+                    "can we conclude that ",
+                    "can i conclude that ",
+                    "does it follow that ",
+                    "does that mean ",
+                    "can we infer that ",
+                ],
+            ) {
+                let (name, property) = clause.split_once(" is ")?;
+                q = format!("is {name} {property}");
+            }
+        }
         if !self.sources.is_empty() && q.starts_with("why is ") {
             let query = q.strip_prefix("why ")?;
             let reply = self.answer(query)?;

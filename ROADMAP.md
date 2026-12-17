@@ -56,3 +56,7 @@ The first three steps have initial implementations. [Example conversations](READ
 ### Step 10 evaluation
 
 The [independent evaluation](evaluation/phase2.md) separates the pilot retest from 144 new questions and records eight conversation checks. Reserve a new sample for future first-run measurements.
+
+## Generalization follow-up
+
+The first [dialogue retest](evaluation/phase2.md#post-evaluation-dialogue-retest) covers the four earlier misses. Residence answers use a capitalized place name within the current session. “Forget where I live” clears that detail. “Push it back” moves a recently scheduled plan later and “bring it forward” moves it earlier. Name the plan after changing topics. Further evaluation should use new conversations and investigate multiple-choice reasoning and arithmetic.

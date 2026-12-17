@@ -25,6 +25,8 @@ use super::text;
 #[derive(Debug, Clone, Default)]
 pub struct Context {
     pub(super) lesson: lexicon_disciplina::Session,
+    residence: Option<String>,
+    pub(super) recent_plan: Option<String>,
     premises: String,
     exercise: super::conditions::Exercise,
     map: lexicon_cosmos::navigation::Map,
@@ -114,6 +116,7 @@ impl Context {
         self.checkpoint.small_talk.resume().or_else(|| {
             super::calendar::respond(
                 &mut self.agenda,
+                &mut None,
                 lexicon_chronos::today(),
                 ":plans",
                 ":plans",
@@ -207,6 +210,31 @@ impl Context {
         self.choice.as_mut()?.answer(label)
     }
 
+    // Keep a volunteered place local to this conversation.
+    fn residence_turn(&mut self, input: &str, q: &str) -> Option<String> {
+        let query = q.strip_suffix(" now").unwrap_or(q);
+        if matches!(query, "where do i live" | "which city do i live in" | "what city do i live in"
+            | "which town do i live in" | "what town do i live in" | "where am i living") {
+            return Some(self.residence.as_ref().map(|p| format!("You told me you live in {p}."))
+                .unwrap_or_else(|| "I don't know where you live.".into()));
+        }
+        if matches!(q,"forget my city" | "forget where i live" | "forget my location") && !input.contains('?') {
+            self.residence = None;
+            return Some("I've cleared your location from this conversation.".into());
+        }
+        let statement = q.strip_prefix("actually, ").or_else(|| q.strip_prefix("correction: ")).unwrap_or(q);
+        let place = super::after(statement, &["i live in ", "i now live in ", "i moved to "])?;
+        let raw = input.trim().trim_end_matches(['.', '!']);
+        let name = raw.get(raw.len().checked_sub(place.len())?..)?;
+        if name.to_lowercase() != place || place.len() > 64 || name.split_whitespace().count() > 4
+            || !name.split(' ').all(|part| part.starts_with(char::is_uppercase)
+                && part.chars().all(|c| c.is_alphabetic() || c == '-' || c == '\'')) {
+            return None;
+        }
+        self.residence = Some(name.to_owned());
+        Some(format!("I'll remember that you live in {name} for this conversation."))
+    }
+
     /// Record one ordinary turn, regardless of which answer route handled it.
     /// Reviewing a turn must not overwrite it.
     pub(super) fn turn(
@@ -216,6 +244,7 @@ impl Context {
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
         let lower = super::normalize(input);
+        let recent_plan = self.recent_plan.take();
         if let Some((answer, evidence)) = self.exercise.respond(input).or_else(|| super::navigation::respond(&mut self.map, input)) {
             self.explanation = Some(evidence);
             self.last_reply = Some(answer.clone());
@@ -323,7 +352,20 @@ impl Context {
         if !matches!(lower.as_str(), "why" | "how do you know" | "why is that") {
             self.scenario = None;
         }
-        if let Some(reply) = self.calendar_turn(input, &lower, lexicon_chronos::today()) {
+        if let Some(reply) = self.residence_turn(input, &lower) {
+            return reply;
+        }
+        let today = lexicon_chronos::today();
+        if recent_plan.is_none() && ["push it back ", "bring it forward "].iter().any(|p| lower.starts_with(p)) {
+            return "Which plan do you want to move?".into();
+        }
+        if let Some(change) = super::calendar::reschedule(&lower, recent_plan.as_deref(), &self.agenda) {
+            if input.trim_end().ends_with('?') {
+                return "Please name the plan and the change you want.".into();
+            }
+            lower = change;
+        }
+        if let Some(reply) = self.calendar_turn(input, &lower, today) {
             return reply;
         }
         if lower == "clear this conversation" {
