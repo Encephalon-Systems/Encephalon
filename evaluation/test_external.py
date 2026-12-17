@@ -49,3 +49,16 @@ class MatchedReports(unittest.TestCase):
         for bad in [dict(sha256="other"), dict(indices=[2, 5]), dict(timeouts=[2])]:
             with self.assertRaises(ValueError):
                 list(compare(before, {"stories": dict(row, **bad)}))
+
+    def test_excludes_whole_passages_and_samples_distinct_prompts(self):
+        from evaluation.external import fresh_indices
+        pool = [([text, "question"], ["answer"])
+                for text in ["old story", "old  story", "a", "b", "a"]]
+        prior = dict(sha256="abc", indices=[0])
+        ids = fresh_indices(pool, prior, "abc", 2, 17)
+        self.assertEqual(ids, fresh_indices(pool, prior, "abc", 2, 17))
+        self.assertEqual({pool[i][0][0] for i in ids}, {"a", "b"})
+        with self.assertRaises(ValueError):
+            fresh_indices(pool, prior, "changed", 2, 17)
+        with self.assertRaises(ValueError):
+            fresh_indices(pool, prior, "abc", 3, 17)

@@ -52,3 +52,7 @@ The first three steps have initial implementations. [Example conversations](READ
 - **Memoria** searches current lessons by exact diet, habitat or purpose. Try “Which ones eat berries?”, “Which ones live in forests?” or “Which ones are used for cutting paper?” Results mark tentative claims and exclude superseded or forgotten values. Broader memory consolidation remains open.
 - **Chronos** answers “When are the next three Thursdays after 2024-02-22?” and “What are the next 2 Mondays?” The first occurrence falls strictly after the reference date, which defaults to today. Use digits for up to 12 occurrences. This calculation leaves the agenda unchanged. Saving recurring appointments remains open.
 - **Lingua** ranks two approved follow-ups for a disliked activity in one inference pass using the existing weights. The symbolic engine decides when to ask. Broader intent ranking remains open.
+
+### Step 10 evaluation
+
+The [independent evaluation](evaluation/phase2.md) separates the pilot retest from 144 new questions and records eight conversation checks. Reserve a new sample for future first-run measurements.

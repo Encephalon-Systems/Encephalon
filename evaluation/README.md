@@ -168,3 +168,7 @@ For the full-screen comparison we alternated three runs of each release binary o
 | Help batch (ms) | 592.3 | 257.5 |
 
 In all three new runs the footer reported the forced save failure and no history file was created. The prior version wrote a history file and showed a successful save indicator even on failure.
+
+## Phase 2 evaluation
+
+[Results and reproduction commands](phase2.md) cover 144 new questions, 72 pilot retests and eight conversation checks.

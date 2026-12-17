@@ -69,20 +69,44 @@ def norm(text):
     return clean(re.sub(r"[^\w.-]+", " ", text.casefold()).strip(" ."))
 
 
+def fresh_indices(pool, previous, digest, count, seed):
+    """Use one question per distinct first turn, excluding all pilot first turns."""
+    if previous["sha256"] != digest:
+        raise ValueError("Dataset changed since the pilot")
+    blocked = {clean(pool[i][0][0]) for i in previous["indices"]}
+    groups = {}
+    for i, (turns, _) in enumerate(pool):
+        key = clean(turns[0])
+        if key not in blocked:
+            groups.setdefault(key, []).append(i)
+    rng = random.Random(seed)
+    return [rng.choice(group) for group in rng.sample(list(groups.values()), count)]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
     parser.add_argument("runner")
     parser.add_argument("output", type=Path)
     parser.add_argument("--count", type=int, default=12)
+    parser.add_argument("--exclude", type=Path, help="Prior report whose prompts and passages to exclude")
+    parser.add_argument("--seed", type=int, default=5601)
     args = parser.parse_args()
+    previous = json.loads(args.exclude.read_text()) if args.exclude else None
+    if args.output.exists():
+        parser.error("output report already exists")
     if args.count < 1:
         parser.error("count must be positive")
     report = {}
     for name in DATA:
         path = args.directory / name
         pool = list(cases(path))
-        ids = random.Random(5601).sample(range(len(pool)), args.count)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if previous is None:
+            ids = random.Random(args.seed).sample(range(len(pool)), args.count)
+        else:
+            ids = fresh_indices(pool, previous[name], digest, args.count, args.seed)
+
         def run(i):
             stream = "\t".join(map(clean, pool[i][0])) + "\n"
             try:
@@ -105,7 +129,7 @@ def main():
                 if any(f" {a} " in f" {reply} " for a in refs):
                     mentions.append(i)
         print(name, len(hits), "/", len(ids), "timeouts", len(timeouts), flush=True)
-        report[name] = dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        report[name] = dict(sha256=digest,
                             indices=ids, exact=hits, mentions=mentions, timeouts=timeouts)
     with args.output.open("x") as out:
         json.dump(report, out, indent=2)
