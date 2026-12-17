@@ -1631,6 +1631,23 @@ NAME and the tests run in parallel, so two tests sharing a key race on one file.
 That is what made `a_legacy_possessive_name_fact_is_migrated_on_load` fail only
 in the workspace run.
 
+## The TUI (crates/lexi/src/ui)
+
+`lexi` opens a full-screen TUI on a terminal and the line REPL otherwise
+(`--plain`, or a pipe — `tests/hybrid.rs` reads the plain format). Both render
+the same `ui::session::Session` output, so they can disagree on looks, never on
+content. Three things to know:
+
+- **The palette is chosen for the BACKGROUND.** Colours are hard-coded RGB, so
+  a grey that is quiet on black vanishes on white. `LEXI_THEME=light|dark`
+  decides, else `COLORFGBG`, else dark. Change a colour in BOTH palettes.
+- **Look at it, don't guess.** `LEXI_TUI_SHOTS=<dir> cargo test --release -p
+  lexi --bin lexi shots` drives a real session and dumps every cell;
+  `python3 crates/lexi/tools/render_shots.py <dir>` draws them as PNGs in both
+  palettes. Every layout fix in the polish pass was found that way.
+- **The TUI mutes fds 1 and 2** while it is up, so `LEXI_*_TRACE` output is
+  invisible there. Trace with `--plain`.
+
 ## The tokenizer (crates/lexi/src/tokenizer)
 
 A HuggingFace tokenizer's DATA in RON, so the agent tokenizes without the
