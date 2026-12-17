@@ -1482,7 +1482,10 @@ impl Lexicon {
             matches!(t, WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast)
         };
         for i in 1..words.len() {
-            if matches!(words[i].as_str(), "yesterday" | "today" | "tomorrow" | "tonight")
+            // `now` too: "I feel better now." / "I feel good now." rejected —
+            // `now` took its noun reading ("the now") as an object, which
+            // also stopped 0-link making `better` the predicate adjective.
+            if matches!(words[i].as_str(), "yesterday" | "today" | "tomorrow" | "tonight" | "now")
                 && (verb_tag(&tags[i - 1])
                     || (i >= 2 && tags[i - 1] == WordType::Adjective && verb_tag(&tags[i - 2])))
                 && matches!(tags[i], WordType::NounSg)
@@ -1546,6 +1549,46 @@ impl Lexicon {
                 && tags[n - 1] == WordType::Adverb
             {
                 tags[n - 1] = WordType::Preposition;
+            }
+        }
+
+        // 0-embwh. An EMBEDDED wh-subject keeps one tag whatever its verb's
+        //    tense. "Nobody knows what happened." tagged `what` QuestionWord
+        //    and validated; "Nobody knows what happens." took the PronounSubj
+        //    reading before the present-tense verb and rejected — same
+        //    construction, opposite verdict, decided by tense. CLAUDE.md
+        //    recorded it as a RESOLUTION bug not to be papered over with
+        //    patterns for both tags, so the tag is made to agree instead:
+        //    between a finite matrix verb and a 3sg verb it is the question
+        //    word, exactly as its past twin.
+        for i in 1..words.len().saturating_sub(1) {
+            if matches!(words[i].as_str(), "what" | "who")
+                && tags[i] == WordType::PronounSubj
+                && matches!(tags[i - 1], WordType::VerbSg | WordType::VerbPl
+                    | WordType::VerbPast | WordType::VerbBase)
+                && tags[i + 1] == WordType::VerbSg
+            {
+                tags[i] = WordType::QuestionWord;
+            }
+        }
+
+        //    Its sibling with a SUBJECT: in an embedded wh-clause the word
+        //    after the subject pronoun is the clause's verb. "I know what you
+        //    MEAN." read `mean` as its adjective-primary reading and rejected —
+        //    rule 2b promotes it in "What does this mean?", which needs a
+        //    do-operator, so the embedded clause had nothing. Only mid-sentence
+        //    (the wh-word must follow something), only at the end of the clause,
+        //    and only for a word that can be a verb.
+        for i in 3..words.len() {
+            let clause_ends = matches!(tags.get(i + 1),
+                None | Some(WordType::Preposition | WordType::Adverb | WordType::Conjunction));
+            if tags[i - 2] == WordType::QuestionWord
+                && matches!(tags[i - 1], WordType::PronounSubj | WordType::PronounSg3)
+                && matches!(tags[i], WordType::Adjective | WordType::NounSg | WordType::NounPl)
+                && clause_ends
+                && can_be_verb(&words[i])
+            {
+                tags[i] = verb_form(&words[i]);
             }
         }
 
@@ -2974,6 +3017,15 @@ impl Lexicon {
                         "see", "hear", "watch", "feel",
                     ];
                     let bare = |t: &WordType| matches!(t, WordType::VerbBase | WordType::VerbPl);
+                    // After a verb that takes one ("Did they go eat LUNCH?"),
+                    // the object follows the SECOND bare verb.
+                    let v = if BARE_VERB_TAKERS.contains(&words[v].as_str())
+                        && tags.get(v + 1).is_some_and(bare)
+                    {
+                        v + 1
+                    } else {
+                        v
+                    };
                     if bare(&tags[v])
                         && tags.get(v + 1).is_some_and(bare)
                         && !BARE_VERB_TAKERS.contains(&words[v].as_str())

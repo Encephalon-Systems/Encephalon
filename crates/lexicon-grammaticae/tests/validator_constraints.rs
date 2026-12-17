@@ -1815,3 +1815,59 @@ fn whom_is_not_a_subject_and_want_is_not_an_operator() {
         assert!(v.is_valid(s), "{s}");
     }
 }
+
+/// Tagging behind four everyday rejects. `now` after verb + adjective took
+/// its noun reading (and so blocked 0-link from making `better` adjectival);
+/// an embedded wh-subject was tagged by its verb's TENSE; an embedded
+/// clause's verb took an adjective reading (`mean`); and after go/come/help
+/// + bare verb the object was still read as a third verb.
+#[test]
+fn embedded_clauses_time_words_and_serial_verbs_tag_right() {
+    let lex = build();
+    for (s, w, t) in [
+        ("I feel better now.", "now", WordType::Adverb),
+        ("I feel better now.", "better", WordType::Adjective),
+        ("Nobody knows what happens.", "what", WordType::QuestionWord),
+        ("Nobody knows what happened.", "what", WordType::QuestionWord),
+        ("I know what you mean.", "mean", WordType::VerbPl),
+        ("When did they go eat lunch?", "lunch", WordType::NounSg),
+        // Controls.
+        ("Now is the time.", "now", WordType::NounSg),
+        ("I know what he wants.", "what", WordType::QuestionWord),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}
+
+#[test]
+fn embedded_clauses_time_words_and_serial_verbs_validate() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "I feel better now.",
+        "I feel good now.",
+        "Nobody knows what happens.",
+        "I know what happens.",
+        "I know what you mean.",
+        "What happens next?",
+        "Who came first?",
+        "Did he go eat?",
+        "Will he go eat?",
+        "Did you help clean?",
+        "When did they go eat lunch?",
+        "I know what people like.",
+        "Now is the time.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Nobody knows what happen.",
+        "I know what happen here.",
+        "Will he see go?",
+        "Does he goes eat?",
+        "Did he went eat?",
+        "Whom came first?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

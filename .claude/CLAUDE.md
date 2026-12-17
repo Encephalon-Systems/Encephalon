@@ -1531,13 +1531,14 @@ pronoun filler was already right (it agrees with its own next finite verb);
 `embedded_wh_subject_plural` now mirrors the validator check — same trigger,
 same span — so the generator cannot emit a sentence that check must reject.
 
-Residual, deliberately NOT patched with patterns: `Nobody knows what happens.`
-still rejects while `Nobody knows what happened.` passes, because `what` retags
-to PronounSubj before a present-tense embedded verb and stays QuestionWord
-before a past one. Same construction, different tag by tense — that is a
-RESOLUTION bug, and per the note under prose_scan, authoring patterns for both
-tags would paper over it. The pairing is printed at the end of
-`probe_embedded_wh.rs`.
+FIXED (2026-12-17), and fixed the way this note asked — in RESOLUTION, not
+with patterns for both tags: `Nobody knows what happens.` rejected while
+`Nobody knows what happened.` passed, because `what` took PronounSubj before a
+present-tense embedded verb and QuestionWord before a past one. Rule 0-embwh
+gives an embedded wh-subject one tag (QuestionWord) whatever the tense, and
+the existing patterns then accept it. The agreement half came with it:
+`check_embedded_wh_subject_agreement` rejects "Nobody knows what happen."
+(`who` is left alone — "I know who are coming" agrees with its referents).
 
 ## The August log wave (patterns/log_august.rs)
 
@@ -1785,6 +1786,20 @@ found three leaks the wave opened, two closed:
   fronted verb takes a clause (`CLAUSE_TAKERS`) or object + bare verb. The
   lesson: a new accept-only fallback is a probe of every "rejected because
   nothing matched" — run the negative ratchet before trusting it.
+- **A third round of everyday rejects** (2026-12-17), each a tag problem or a
+  one-frame gap: an embedded clause's verb read by its adjective reading ("I
+  know what you MEAN." — rule 2b's promotion needed a do-operator, so a new
+  sibling handles wh-word + subject pronoun + verb-capable word at clause
+  end); go/come/help + bare verb in questions ("Did he go eat?", frames
+  `soc_*_vv_*`, licensed only when go/come/help is FOLLOWED by a word — "Will
+  he see go?" leaked on mere presence), and rule 2b now looks for the object
+  after the SECOND bare verb ("…go eat LUNCH?"); the question adjunct peel
+  runs from three words and also strips first/last ("What happens next?",
+  "Who came first?"). The generator fills the first of two adjacent bare-verb
+  slots with "go" on aux seeds, mirroring the frames. Left alone on purpose:
+  `will` before `you` tags VerbBase ("will" = bequeath), and ordinary "Will
+  you…?" validates THROUGH patterns authored against that tag, so retagging
+  it would trade "Will you come see it?" for many — measure before touching.
 - Open, pre-existing, found on the way: "Who knows/thinks/said she likes
   it?" (and "Who thinks they can go?") rejects (with or without "that") while "Who knows he left?" passes.
   Tags are right — no frame has a wh-SUBJECT + verb + a full clause with an

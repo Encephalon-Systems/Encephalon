@@ -406,6 +406,16 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                 continue;
             }
         }
+        // Two bare verbs side by side are a serial "go eat" / "come see"
+        // (patterns/social_questions.rs licenses only go/come/help there), so
+        // on the aux seeds the first one is filled with "go".
+        if aux_fills
+            && matches!(t, VerbBase | VerbPl)
+            && matches!(next, Some(VerbBase) | Some(VerbPl))
+        {
+            out.push("go".to_string());
+            continue;
+        }
         let word = match t {
             // An adverb slot immediately before an adjective is a DEGREE
             // position ("is very big"), not a manner one: the validator rejects

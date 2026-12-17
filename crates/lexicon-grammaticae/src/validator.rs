@@ -2110,11 +2110,12 @@ impl<'a> Validator<'a> {
         // accept when what is left matches a QUESTION pattern. Accept-only, and
         // every question check below still judges the WHOLE sentence, so "Did
         // he walked to the store?" is rejected exactly as "Did he walked?" is.
-        if !has_match && is_question && !has_unknowns && words.len() >= 4 {
+        // Three words is enough: "What happens next?" peels to "What happens".
+        if !has_match && is_question && !has_unknowns && words.len() >= 3 {
             let mut end = words.len();
             for _ in 0..3 {
                 match Self::trailing_adjunct_start(&words[..end], &tagged[..end]) {
-                    Some(start) if start >= 3 => end = start,
+                    Some(start) if start >= 2 => end = start,
                     _ => break,
                 }
                 if !self.lexicon.match_question_pattern(&words[..end]).is_empty() {
@@ -2428,6 +2429,7 @@ impl<'a> Validator<'a> {
         };
         let serial_verb_issue = if has_match && !is_question && !has_unknowns {
             Self::check_serial_finite_verbs(&words, &tagged)
+                .or_else(|| Self::check_embedded_wh_subject_agreement(&words, &tagged))
         } else {
             None
         };
@@ -3484,6 +3486,40 @@ impl<'a> Validator<'a> {
         ))
     }
 
+    /// An embedded `what` that is its clause's SUBJECT is singular: "Nobody
+    /// knows what happens.", never "…what happen.", which validated. It is the
+    /// subject when it sits right after a finite matrix verb and right before
+    /// a verb; a plural/base form there, ending the clause (end, preposition,
+    /// adverb, determiner, conjunction), is the agreement error. `who` is left
+    /// alone — "I know who are coming" takes plural agreement from its
+    /// referents — and so is a noun homograph read as a verb, because the
+    /// clause must END after it ("I know what people like" is untouched: the
+    /// word after `what` is a noun).
+    fn check_embedded_wh_subject_agreement(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 1..words.len().saturating_sub(1) {
+            if words[i] != "what"
+                || !matches!(tags[i - 1], VerbSg | VerbPl | VerbPast | VerbBase)
+                || !matches!(tags[i + 1], VerbPl | VerbBase)
+            {
+                continue;
+            }
+            let ends_clause = matches!(tags.get(i + 2),
+                None | Some(Preposition | Adverb | Determiner | Conjunction));
+            if !ends_clause {
+                continue;
+            }
+            return Some((
+                format!("'what' is the subject of '{}' and takes a singular verb", words[i + 1]),
+                None,
+            ));
+        }
+        None
+    }
+
     /// `whom` is an OBJECT form, so it cannot be the subject of its own
     /// question: "Whom shall dance tonight?" needs `who`. It is the subject
     /// when a verb follows it with no subject of its own in between — a modal
@@ -3527,7 +3563,7 @@ impl<'a> Validator<'a> {
         use WordType::*;
         const PARTICLES: &[&str] = &[
             "up", "down", "out", "off", "away", "back", "over", "home", "there",
-            "here", "together", "aside", "again",
+            "here", "together", "aside", "again", "first", "last",
         ];
         let n = words.len();
         if n == 0 {

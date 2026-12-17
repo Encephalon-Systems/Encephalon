@@ -76,6 +76,27 @@ pub fn load(lexicon: &mut Lexicon) {
                 }
             }
         }
+        // Did he go eat? / Will you come see it? / Did you help clean?
+        // go/come/help + a bare verb, the one English shape with two bare
+        // verbs side by side. `licensed` requires one of the three.
+        let vv_tails: [fn() -> Vec<Slot>; 3] = [
+            || vec![r(VerbBase), r(VerbBase)],
+            || vec![r(VerbBase), r(VerbBase), Slot::sub(Category::NounPhrase)],
+            || vec![r(VerbBase), r(VerbBase), r(PronounObj)],
+        ];
+        for (ti, tail) in vv_tails.iter().enumerate() {
+            for (oi, op) in operators.iter().enumerate() {
+                if si == 1 && *op == VerbSg {
+                    continue;
+                }
+                add(format!("soc_do_vv_{si}{oi}{ti}"),
+                    [vec![r(op.clone())], subj(), tail()].concat());
+                add(format!("soc_wh_do_vv_{si}{oi}{ti}"),
+                    [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), tail()].concat());
+            }
+            add(format!("soc_modal_vv_{si}{ti}"),
+                [vec![Slot::opt(QuestionWord), r(Auxiliary)], subj(), tail()].concat());
+        }
         // What are you talking about?   (stranded preposition after a progressive)
         add(format!("soc_wh_be_ing_stranded_{si}"),
             [vec![r(QuestionWord), r(VerbBe)], subj(), vec![r(VerbIng), r(Preposition)]].concat());
@@ -117,7 +138,20 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
         words.get(i).is_some_and(|w| set.iter().any(|s| w.eq_ignore_ascii_case(s)))
     };
     let has = |w: &str| words.iter().any(|x| x.eq_ignore_ascii_case(w));
-    if name.starts_with("soc_wh_made_") {
+    // go/come/help must be FOLLOWED by something — the bare verb it takes —
+    // or "Will he see go?" passes on the word merely being present.
+    let serial = || {
+        words.iter().enumerate().any(|(j, w)| {
+            ["go", "come", "help"].iter().any(|v| w.eq_ignore_ascii_case(v)) && j + 1 < words.len()
+        })
+    };
+    if name.starts_with("soc_do_vv_") {
+        is(0, &DO_FORMS) && serial()
+    } else if name.starts_with("soc_wh_do_vv_") {
+        (is(1, &DO_FORMS) || is(2, &DO_FORMS)) && serial()
+    } else if name.starts_with("soc_modal_vv_") {
+        (is(0, &MODALS) || is(1, &MODALS)) && serial()
+    } else if name.starts_with("soc_wh_made_") {
         // What made you leave?
         is(1, &CAUSATIVES)
     } else if name.starts_with("soc_do_v_obj_") || name.starts_with("soc_do_v_adj_") {
