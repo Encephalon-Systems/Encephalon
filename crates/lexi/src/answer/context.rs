@@ -61,7 +61,7 @@ pub struct Context {
     relation: Option<Relation>,
     // Session only. Never persist the transcript in long-term memory.
     last_question: Option<String>,
-    last_reply: Option<String>,
+    pub(super) last_reply: Option<String>,
     pub(super) explanation: Option<String>,
     pub(super) previous: Vec<String>,
     related_index: usize,

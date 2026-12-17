@@ -1631,6 +1631,38 @@ NAME and the tests run in parallel, so two tests sharing a key race on one file.
 That is what made `a_legacy_possessive_name_fact_is_migrated_on_load` fail only
 in the workspace run.
 
+## Lingua and the hybrid (crates/lexi/src/lingua.rs, answer/social.rs)
+
+Lingua is a tiny CPU network (73-word vocabulary, 12-token window, 4-bit
+weights, `experiments/lingua/dialogue4.npz`) trained on 16 SOCIAL reply types,
+four phrasings each ("I feel tired" -> "Would you like to take a break?"). Code
+copies the one name and one activity (`activities.txt`) into its slots.
+
+**The hybrid is RULES FIRST, LINGUA WHERE THEY ARE SILENT.**
+`social::phrase` runs after the whole rule pipeline in `reply_with_mind`; it
+fires only when the rules' reply is a last resort (`answer::is_last_resort`:
+the grammar-only acknowledgements) or the neutral "Tell me more about that."
+On Lingua's own 64 prompts that took silent turns from 15 to 1. Three rules:
+
+- **Lexi decides, Lingua words.** `Model::reply` refuses unknown words and
+  rejects a reply that drops or swaps a name or activity, or flips a dislike.
+  So the model can change how a turn is answered, never what it is about.
+- **A model's sentence is ATTRIBUTED.** "why?" says Lingua phrased it and what
+  the rules' fallback was. Never pass model output off as a rule's.
+- **The grammar engine is NOT the gate — yet.** It was meant to be: the
+  validator rejects 11 of Lingua's 16 replies, all ordinary English, and the
+  controls fail too ("Did you and John enjoy the game?"). Gerund objects
+  ("enjoy rowing"), "about" tagged Adverb, a trailing vocative (", Ada?"),
+  "Nice to meet you", a coordinated subject after "did", a stranded
+  preposition ("excited about?"), "would you rather do". Battery:
+  `crates/lexicon-grammaticae/examples/probe_lingua_replies.rs`. Fix those and
+  the validator can become a second check on Lingua's output.
+
+Elsewhere Lingua only picks between strings Rust already wrote (the interest
+verb and the dislike question are constants of a fixed prompt), which is why
+it needed a real job. Pinned: `tests/lingua_hybrid.rs`, stub-verified, with a
+`not(feature = "lingua")` arm where the hybrid is a no-op.
+
 ## The TUI (crates/lexi/src/ui)
 
 `lexi` opens a full-screen TUI on a terminal and the line REPL otherwise
