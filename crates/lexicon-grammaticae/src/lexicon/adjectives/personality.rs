@@ -24,6 +24,9 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         "intelligent", "smart", "brilliant", "clever", "wise",
         "creative", "imaginative", "innovative", "artistic",
         "funny", "humorous", "witty", "amusing", "entertaining",
+        // "Rowing is fun." `fun` was absent from the lexicon entirely (found
+        // when the engine rejected Lingua's replies).
+        "fun",
         "optimistic", "positive", "hopeful", "cheerful", "joyful",
         "reliable", "dependable", "trustworthy", "responsible",
         "ambitious", "driven", "motivated", "determined", "persistent",

@@ -1,5 +1,8 @@
 //! Lexi decides the dialogue act and owns all state. Lingua receives only
 //! the relevant slots. Reject changes to participants, polarity or question.
+
+use lexicon_grammaticae::Validator;
+
 pub(super) fn activity(word: &str) -> bool {
     include_str!("../../../../experiments/lingua/activities.txt")
         .split_whitespace()
@@ -30,22 +33,37 @@ fn is_silence(reply: &str) -> bool {
 /// activity, and rejects one that flips a dislike into enthusiasm, so the
 /// model can change the WORDING of a turn but never what it is about.
 ///
+/// The second check is the grammar engine: every sentence of the reply must
+/// validate, or the rules' fallback stands. That became possible only once the
+/// engine stopped rejecting ordinary small talk (patterns/social_questions.rs
+/// in the engine); before it, 11 of Lingua's 16 replies failed.
+///
 /// Returns the reply to use and, when Lingua wrote it, the explanation "why?"
 /// gives — a model's sentence is never passed off as a rule's.
-pub(super) fn phrase(input: &str, rules: String) -> (String, Option<String>) {
+pub(super) fn phrase(input: &str, rules: String, validator: &Validator) -> (String, Option<String>) {
     if !is_silence(&rules) {
         return (rules, None);
     }
-    match generate(input) {
+    match generate(input).filter(|reply| grammatical(validator, reply)) {
         Some(reply) => {
             let why = format!(
                 "My rules had nothing to say to that, so Lingua, my small language model, phrased the reply. \
-                 I checked that it keeps your names, activities and yes-or-no; my fallback was “{rules}”"
+                 I checked that it keeps your names, activities and yes-or-no, and my grammar engine \
+                 accepted every sentence of it; my fallback was “{rules}”"
             );
             (reply, Some(why))
         }
         None => (rules, None),
     }
+}
+
+/// Whether the engine accepts every sentence of `reply`.
+fn grammatical(validator: &Validator, reply: &str) -> bool {
+    let sentences = lexicon_grammaticae::utils::split_sentences(reply);
+    !sentences.is_empty()
+        && sentences.iter().all(|s| {
+            matches!(validator.validate(s.trim()).result, lexicon_grammaticae::validator::ValidationResult::Valid)
+        })
 }
 
 pub(super) fn interest(item: &str, name: Option<&str>) -> String {
@@ -177,4 +195,26 @@ pub(super) fn reading(raw: &str) -> Option<(String, String)> {
         .filter(|r| r == &expected)
         .unwrap_or_else(|| format!("According to the passage, {expected}"));
     Some((answer, format!("The passage says “{fact}.”")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::grammatical;
+    use lexicon_grammaticae::{init_patterns, Lexicon, Validator};
+
+    /// The second check on Lingua: every sentence must validate. Both
+    /// directions, so a gate that always said yes (or no) fails.
+    #[test]
+    fn lingua_replies_are_judged_sentence_by_sentence() {
+        let mut lex = Lexicon::new();
+        lex.load_all();
+        init_patterns(&mut lex);
+        let v = Validator::new(&lex);
+        assert!(grammatical(&v, "Nice to meet you, Ada. How often do you practice rowing?"));
+        assert!(grammatical(&v, "Did you and Ada enjoy rowing?"));
+        // One bad sentence sinks the reply, wherever it sits.
+        assert!(!grammatical(&v, "Nice to meet you, Ada. How often does you practice rowing?"));
+        assert!(!grammatical(&v, "Did you and Ada enjoyed rowing?"));
+        assert!(!grammatical(&v, ""));
+    }
 }

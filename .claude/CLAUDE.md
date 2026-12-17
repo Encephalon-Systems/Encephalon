@@ -1287,6 +1287,12 @@ is the direction to keep taking:
   next word is a plural verb and the token has a plural-noun reading.
   "Parks refused to move." is untouched: VerbPast is number-neutral and carries
   no evidence, which is exactly when the name should win.
+  **The same guard is needed in the CAPS pass**, which runs first: a later
+  rule there (registered name at position 0 before is/was/ARE/were/…, added
+  for "Will" and "Rose") promoted `parks` before 0-pn's guard could decline,
+  and `planets_and_tom_are_names_where_capitalised` went red the day after it was written.
+  A new rule that promotes a name must ask the agreement question too;
+  `examples/probe_parks.rs` prints every fact both rules read.
 
 ### FIXED: a clause-initial modifier read as the predicate (rule 0-modfr)
 
@@ -1649,19 +1655,108 @@ On Lingua's own 64 prompts that took silent turns from 15 to 1. Three rules:
   So the model can change how a turn is answered, never what it is about.
 - **A model's sentence is ATTRIBUTED.** "why?" says Lingua phrased it and what
   the rules' fallback was. Never pass model output off as a rule's.
-- **The grammar engine is NOT the gate — yet.** It was meant to be: the
-  validator rejects 11 of Lingua's 16 replies, all ordinary English, and the
-  controls fail too ("Did you and John enjoy the game?"). Gerund objects
-  ("enjoy rowing"), "about" tagged Adverb, a trailing vocative (", Ada?"),
-  "Nice to meet you", a coordinated subject after "did", a stranded
-  preposition ("excited about?"), "would you rather do". Battery:
-  `crates/lexicon-grammaticae/examples/probe_lingua_replies.rs`. Fix those and
-  the validator can become a second check on Lingua's output.
+- **The grammar engine is the SECOND check.** `social::grammatical` requires
+  every sentence of Lingua's reply to validate, or the rules' fallback
+  stands; pinned both ways by `social::tests`. It could not be the gate at
+  first: the engine rejected 11 of Lingua's 16 replies, all ordinary English,
+  controls failing too ("Did you and John enjoy the game?"). Now 16/16 — see
+  "The small-talk wave" below. Battery:
+  `crates/lexicon-grammaticae/examples/probe_lingua_replies.rs`.
 
 Elsewhere Lingua only picks between strings Rust already wrote (the interest
 verb and the dislike question are constants of a fixed prompt), which is why
 it needed a real job. Pinned: `tests/lingua_hybrid.rs`, stub-verified, with a
 `not(feature = "lingua")` arm where the hybrid is a no-op.
+
+### The small-talk wave (patterns/social_questions.rs)
+
+Triage first (`examples/probe_lingua_triage.rs`: each reject + one-slot
+controls), and it split cleanly. FOUR were tagging, fixed in the resolver
+with tag tests (`small_talk_tagging`):
+
+- **0-gerund**: an -ing word after a GERUND-TAKING verb (a closed list, by
+  lemma) or after `about` is a noun when nothing it could govern follows —
+  "Ada likes rowing", "about rowing". "She likes rowing." passed only through
+  a pronoun-subject gerund pattern. "avoids eating the cake" and "is rowing"
+  keep VerbIng. The first cut fired after ANY verb, and the zero ratchet
+  caught what that cost: `been` tags VerbPast, so "He had been eating."
+  rejected. The verb must also not sit in a verb chain. The ASPECTUAL verbs
+  (keep, start, begin, stop, quit, finish) are deliberately NOT on the list:
+  their -ing is the clause's own verb phrase, and with them "He keeps
+  running to the store." read `running` as a noun. A side effect remains for
+  the verbs that are on it: the pronoun-subject `ger_*` patterns no longer
+  see a sentence-final gerund (it is NounSg now), so "She likes rowing."
+  validates through the transitive frames instead. No verdict moved.
+- **`about` before `it`/`you`/a gerund** stayed an Adverb: the opens-an-NP
+  test knew object pronouns, but `it` and `you` register as SUBJECT ones.
+- **0-strand**: a sentence-final about/around/through/across in a
+  wh-question is a stranded preposition ("What are you excited about?").
+- **`fun` was not in the lexicon at all** ("Rowing is fun." Unknown).
+- `did`/`do`/`has`… are function words for the name rules, CHECKED FIRST:
+  "Did Ada and Bo" made `did` a first name, because `name_content` let a
+  content tag bypass the list.
+
+The rest had correct tags and no frame. `social_questions.rs` composes a
+plain or COORDINATED subject with do-, modal-, rather-, causative-made and
+stranded-progressive question frames; and the validator strips a TRAILING
+vocative (one or two proper nouns, or "my" + noun, after the last comma),
+accept-only, re-validating the head with its terminal mark restored.
+
+**A slot names a TAG, so an operator slot is any finite verb.** The first cut
+validated "What wanted they like about music?" and "What liked you eat?" —
+the do-frame's operator was `VerbPast`, the causative's any past verb.
+Slots cannot name a word, so `social_questions::licensed` checks the literal
+operator (do/does/did, make/let, a modal, "to") and the three matchers that
+can return these frames (`match_question_pattern`, `match_pattern`,
+`match_non_error_pattern`) drop a match it refuses — the same lexical check
+the modal frames already had. Coordinated subject × "does" is not authored
+at all: it is the error, not a frame. Two consequences:
+
+- **The generator had to learn it too.** Its do-support fill fired only
+  before a PRONOUN, so "did the boy and the dog eat" was never built and the
+  coordinated frames became unsatisfiable. `instantiate` now also writes a
+  do-form in operator position (sentence-initial, or after the wh-word and
+  its adverb) before any noun-phrase subject + bare verb — aux seeds only.
+- **Do not license more than the error requires.** Requiring the word
+  "rather" in the rather-frames cost the ratchet two patterns (the generator
+  fills adverbs with quickly/soon/…), and modal + subject + ANY adverb +
+  base verb is English ("Will you quickly check?"). Only the modal is checked.
+
+The negative probe (`examples/probe_lingua_neg.rs`, run against HEAD too)
+found three leaks the wave opened, two closed:
+
+- **"Ada like music." already validated** — the vocative guard in the
+  agreement walk treated ANY opening ProperNoun + plural verb as an address
+  ("John, come here" with the comma dropped). Now it needs the comma mask
+  to show a comma. The gerund fix only exposed it as "Ada like rowing.".
+  Trade: "John come here." rejects, as "Wait my friend!" already did — and
+  the ratchet's `render` now writes the comma for a leading name + one of
+  the generator's plural/base verb fillers (a copy of its pool, so keep the
+  two in step), so `voc_proper_imper_adv` instantiates as "Martin, eat
+  quickly.".
+  The first cut closed only the bare sentence: "Ada like music, Bo.",
+  "…, my friend." and "Yesterday, Ada like music." still validated, through
+  `comma_structure`. Two causes, both worth knowing:
+  - **A re-matched SPAN has no mask of its own length**, and "no mask" read
+    as permissive. The guard now has three cases: a mask for this length
+    (read it); a mask for ANOTHER length (`comma_mask_present` — a comma
+    segment or peeled clause, and a segment cut AT commas cannot hold
+    name + comma + verb, so no address); no mask at all (unchanged).
+    Trade: the matcher collapses a two-token name run, which changes the
+    length, so an addressed "Mary Ann, come here." takes the span reading
+    and leans on the leading-vocative peel.
+  - **`CapsHintGuard` CLEARED on drop**, and `validate` re-enters itself
+    (both vocative peels call `is_valid`), so the outer sentence lost its
+    masks for everything after the first peel. It now RESTORES the previous
+    masks — at top level that is still "nothing". Any new code that keeps a
+    guard must drop guards in reverse order of creation, which `let` scoping
+    gives for free.
+- `check_inverted_copula_agreement` steps over a wh-ADVERB ("How often does
+  you…") and reads "he AND Ada" as plural — the coordinated frames made
+  "Do he and Ada like it?" a false reject otherwise.
+- Open: "What do you like about, Ada?" validates — `about` + name reads as
+  a PP across the comma, and `resolve_with_context` sees no token index to
+  ask `comma_after`. A punctuation error only.
 
 ## The TUI (crates/lexi/src/ui)
 

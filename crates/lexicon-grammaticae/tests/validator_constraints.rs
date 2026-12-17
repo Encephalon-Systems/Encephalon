@@ -1619,3 +1619,84 @@ fn imperatives_take_a_to_infinitive_and_an_object_case_object() {
     assert!(v.is_valid("My mom is a teacher."));
     assert!(v.is_valid("My dad is here."));
 }
+
+/// The engine rejected 11 of Lingua's 16 small-talk replies, all ordinary
+/// English (examples/probe_lingua_triage.rs pairs each with controls). Four
+/// were TAGGING: a gerund object read as a verb, `about` before `it` or a
+/// gerund left an adverb, a stranded `about` never a preposition, and `fun`
+/// absent from the lexicon. Asserted as tags, since the frames below would
+/// otherwise mask them.
+#[test]
+fn small_talk_tagging() {
+    let lex = build();
+    for (s, w, t) in [
+        ("Ada likes rowing.", "rowing", WordType::NounSg),
+        ("What do you enjoy about rowing?", "rowing", WordType::NounSg),
+        ("What do you enjoy about it?", "about", WordType::Preposition),
+        ("What are you excited about?", "about", WordType::Preposition),
+        ("Rowing is fun.", "fun", WordType::Adjective),
+        ("Did Ada and Bo enjoy it?", "did", WordType::VerbPast),
+        // Controls: a gerund that takes its own object, and a progressive,
+        // keep the verb reading.
+        ("He avoids eating the cake.", "eating", WordType::VerbIng),
+        ("She is rowing.", "rowing", WordType::VerbIng),
+        ("He talked about leaving the city.", "leaving", WordType::VerbIng),
+        // An aspectual verb's -ing is its own verb phrase, not an object.
+        ("He keeps running to the store.", "running", WordType::VerbIng),
+        ("She stopped talking to him.", "talking", WordType::VerbIng),
+        ("They started running.", "running", WordType::VerbIng),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}
+
+/// The other seven had correct tags and no frame (patterns/social_questions.rs
+/// plus the trailing vocative). Each new frame is paired with the agreement
+/// error it must still reject.
+#[test]
+fn small_talk_questions_validate_and_still_agree() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "How did rowing go?",
+        "What do you like about rowing, Ada?",
+        "Nice to meet you, Ada. ",
+        "How often do you practice rowing?",
+        "Did you and Ada enjoy rowing?",
+        "What do you and Ada like about rowing?",
+        "What made you want to try rowing?",
+        "What are you talking about?",
+        "Would you like to take a break?",
+        "What would you rather do?",
+        "Do he and Ada like it?",
+        "John, come here.",
+    ] {
+        assert!(v.is_valid(s.trim()), "{s}");
+    }
+    for s in [
+        "Does you and Ada like it?",
+        "Did you and Ada enjoyed it?",
+        "What do he enjoy about music?",
+        "How does rowing goes?",
+        "How often does you practice music?",
+        "How often do he practice music?",
+        "Would you rather stays?",
+        "What are he talking about?",
+        "Nice to meet he, Ada.",
+        // A name with no comma after it is the SUBJECT, not an addressee, so
+        // it agrees: this validated through the vocative guard.
+        "Ada like music.",
+        "Ada like rowing.",
+        // ...and still not once a comma elsewhere sends the clause through a
+        // re-match of a SPAN, where the guard used to see no mask at all.
+        "Ada like music, Bo.",
+        "Ada like music, my friend.",
+        "Yesterday, Ada like music.",
+        // The frames' operator and causative slots are tags; the WORD must be
+        // a do-form / make-let. Both of these validated through them.
+        "What wanted they like about music?",
+        "What liked you eat?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

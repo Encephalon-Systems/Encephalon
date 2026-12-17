@@ -2228,10 +2228,9 @@ impl<'a> Validator<'a> {
                         //
                         // Re-entrant, but safely: this path is gated on nothing
                         // having matched AND a short nominal head, recursion
-                        // strips one comma per level, and the hint masks the
-                        // nested call installs and clears are length-guarded, so
-                        // the remaining resolves here (shorter segments) ignore
-                        // them either way.
+                        // strips one comma per level, and the nested call's
+                        // hint guard RESTORES this sentence's masks when it
+                        // returns, so everything after it still sees them.
                         let ok = self.is_valid(tail.trim());
                         if ok {
                             if !has_match {
@@ -2254,6 +2253,35 @@ impl<'a> Validator<'a> {
                                 vocative_bad_clause = true;
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Trailing VOCATIVE: "What do you like about rowing, Ada?" / "Nice to
+        // meet you, my friend." The mirror of the leading case, and narrower,
+        // because a short phrase after the last comma is far more often an
+        // apposition or a list item than an address. The address must be one
+        // or two proper nouns, or "my" + a noun; the clause before it must
+        // validate ON ITS OWN, with the sentence's terminal mark restored so a
+        // question is still judged as one. Accept-only.
+        if !has_match && !has_unknowns {
+            if let Some((head, tail)) = sentence.rsplit_once(',') {
+                let tail_words = expand_contractions(split_words(&downcase_atom(tail)));
+                let n = tagged.len();
+                let k = tail_words.len();
+                let ttags = if (1..=2).contains(&k) && k < n { &tagged[n - k..] } else { &[][..] };
+                let address = !ttags.is_empty()
+                    && (ttags.iter().all(|t| *t == WordType::ProperNoun)
+                        || (k == 2
+                            && tail_words[0] == "my"
+                            && matches!(ttags[1], WordType::NounSg | WordType::NounPl)));
+                if address {
+                    let mark = sentence.trim_end().chars().last().filter(|c| matches!(c, '?' | '!' | '.'));
+                    let clause = format!("{}{}", head.trim(), mark.map(String::from).unwrap_or_default());
+                    if split_words(&clause).len() >= 2 && self.is_valid(&clause) {
+                        pattern_matches.push("vocative_trailing".to_string());
+                        has_match = true;
                     }
                 }
             }
@@ -3297,8 +3325,9 @@ impl<'a> Validator<'a> {
     ) -> Option<(String, Option<String>)> {
         use WordType::*;
         let mut op = usize::from(tags.first() == Some(&QuestionWord));
-        // "What ELSE do they want?" — the operator follows the exclusion.
-        if op == 1 && words.get(1).is_some_and(|w| w == "else") {
+        // "What ELSE do they want?" — the operator follows the exclusion, and
+        // in "How OFTEN does he…" it follows the wh-adverb.
+        if op == 1 && (words.get(1).is_some_and(|w| w == "else") || tags.get(1) == Some(&Adverb)) {
             op = 2;
         }
         if words.len() < op + 2 {
@@ -3312,6 +3341,8 @@ impl<'a> Validator<'a> {
         let s = op + 1;
         // (plural, first person singular)
         let (plural, first) = match tags[s] {
+            // "Do he and Ada like it?" — a coordinated subject is plural.
+            PronounSubj | PronounSg3 if words.get(s + 1).is_some_and(|w| w == "and") => (true, false),
             PronounSubj | PronounSg3 => match words[s].to_lowercase().as_str() {
                 "i" => (false, true),
                 "he" | "she" | "it" => (false, false),

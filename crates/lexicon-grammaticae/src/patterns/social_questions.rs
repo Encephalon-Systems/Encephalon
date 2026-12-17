@@ -1,0 +1,137 @@
+// patterns/social_questions.rs - The questions people ask in small talk.
+//
+// Found by validating Lingua's replies (examples/probe_lingua_triage.rs): every
+// one is ordinary English and every one rejected with correct tags, so these
+// are missing CONSTRUCTIONS, not tagging bugs. Each frame below was rejected
+// together with its plain-noun control ("How did the game go?" passed, "How
+// did rowing go?" did not; "What do you enjoy?" passed, "...about music?" did
+// not). Subjects are composed noun phrases, so the matcher's agreement walk
+// still pairs each operator with its subject; the negative cases are pinned in
+// tests/validator_constraints.rs.
+
+use crate::lexicon::{Category, Lexicon, PatternPurpose, Slot, WordType};
+use super::r;
+
+pub fn load(lexicon: &mut Lexicon) {
+    use WordType::*;
+    // A main verb after an operator tags VerbBase or VerbPl by word.
+    let bases = [VerbBase, VerbPl];
+    // An object: a composed noun phrase, or an object pronoun ("enjoy it").
+    let objects: [fn() -> Slot; 2] = [|| Slot::sub(Category::NounPhrase), || r(PronounObj)];
+    // A subject: one noun phrase, or two coordinated ("you and Ada").
+    let subjects: [fn() -> Vec<Slot>; 2] = [
+        || vec![Slot::sub(Category::NounPhrase)],
+        || vec![Slot::sub(Category::NounPhrase), r(Conjunction), Slot::sub(Category::NounPhrase)],
+    ];
+    // The do-operator: do (VerbPl), does (VerbSg), did (VerbPast).
+    let operators = [VerbPl, VerbSg, VerbPast];
+
+    let mut frames: Vec<(String, Vec<Slot>)> = Vec::new();
+    let mut add = |name: String, slots: Vec<Slot>| frames.push((name, slots));
+
+    for (si, subj) in subjects.iter().enumerate() {
+        for (oi, op) in operators.iter().enumerate() {
+            // A coordinated subject is plural, so "does" cannot front it:
+            // "Does you and Ada like it?" is the error, not a frame.
+            if si == 1 && *op == VerbSg {
+                continue;
+            }
+            for (vi, v) in bases.iter().enumerate() {
+                let tag = format!("{si}{oi}{vi}");
+                // How did rowing go? / What do you and Ada like?
+                add(format!("soc_wh_do_v_{tag}"),
+                    [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), vec![r(v.clone())]].concat());
+                for (bi, obj) in objects.iter().enumerate() {
+                    // Did you and Ada enjoy it?
+                    add(format!("soc_do_v_obj_{tag}{bi}"),
+                        [vec![r(op.clone())], subj(), vec![r(v.clone()), obj()]].concat());
+                    // How often do you practice music?
+                    add(format!("soc_wh_do_v_obj_{tag}{bi}"),
+                        [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), vec![r(v.clone()), obj()]].concat());
+                    // What do you enjoy about music?
+                    add(format!("soc_wh_do_v_pp_{tag}{bi}"),
+                        [vec![r(QuestionWord), r(op.clone())], subj(), vec![r(v.clone()), r(Preposition), obj()]].concat());
+                }
+            }
+        }
+        for (vi, v) in bases.iter().enumerate() {
+            // Would you rather stay? / What would you rather do?
+            add(format!("soc_modal_rather_{si}{vi}"),
+                [vec![Slot::opt(QuestionWord), r(Auxiliary)], subj(), vec![r(Adverb), r(v.clone())]].concat());
+            for (wi, w) in bases.iter().enumerate() {
+                // What would you like to do?
+                add(format!("soc_wh_modal_v_to_v_{si}{vi}{wi}"),
+                    [vec![r(QuestionWord), r(Auxiliary)], subj(), vec![r(v.clone()), r(Preposition), r(w.clone())]].concat());
+                for (bi, obj) in objects.iter().enumerate() {
+                    // Would you like to take a break?
+                    add(format!("soc_modal_v_to_v_obj_{si}{vi}{wi}{bi}"),
+                        [vec![r(Auxiliary)], subj(), vec![r(v.clone()), r(Preposition), r(w.clone()), obj()]].concat());
+                }
+            }
+        }
+        // What are you talking about?   (stranded preposition after a progressive)
+        add(format!("soc_wh_be_ing_stranded_{si}"),
+            [vec![r(QuestionWord), r(VerbBe)], subj(), vec![r(VerbIng), r(Preposition)]].concat());
+    }
+
+    // What made you happy? / What made you leave? / What made you want to try it?
+    // Wh-subject + causative + object pronoun + complement.
+    add("soc_wh_made_adj".into(), vec![r(QuestionWord), r(VerbPast), r(PronounObj), r(Adjective)]);
+    for (vi, v) in bases.iter().enumerate() {
+        add(format!("soc_wh_made_v_{vi}"), vec![r(QuestionWord), r(VerbPast), r(PronounObj), r(v.clone())]);
+        for (bi, obj) in objects.iter().enumerate() {
+            add(format!("soc_wh_made_v_obj_{vi}{bi}"),
+                vec![r(QuestionWord), r(VerbPast), r(PronounObj), r(v.clone()), obj()]);
+            for (wi, w) in bases.iter().enumerate() {
+                add(format!("soc_wh_made_v_to_v_obj_{vi}{wi}{bi}"),
+                    vec![r(QuestionWord), r(VerbPast), r(PronounObj), r(v.clone()), r(Preposition), r(w.clone()), obj()]);
+            }
+        }
+    }
+
+    for (name, slots) in frames {
+        lexicon.add_pattern_with_purpose(&name, slots, PatternPurpose::Question);
+    }
+}
+
+const DO_FORMS: [&str; 3] = ["do", "does", "did"];
+const MODALS: [&str; 9] = ["can", "could", "will", "would", "should", "may", "might", "must", "shall"];
+const CAUSATIVES: [&str; 5] = ["make", "makes", "made", "let", "lets"];
+
+/// Whether a match of one of these frames is licensed by its WORDS, not just
+/// its tags. A slot can only name a part of speech, so the operator slot of a
+/// do-frame accepts any finite verb ("What wanted they like about music?",
+/// "What liked you eat?" both validated) and the causative slot any past verb.
+/// `Lexicon::match_question_pattern` drops a match this refuses, the same way
+/// it already checks the modal frames lexically. Names outside this module
+/// pass untouched.
+pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
+    let is = |i: usize, set: &[&str]| {
+        words.get(i).is_some_and(|w| set.iter().any(|s| w.eq_ignore_ascii_case(s)))
+    };
+    let has = |w: &str| words.iter().any(|x| x.eq_ignore_ascii_case(w));
+    if name.starts_with("soc_wh_made_") {
+        // What made you leave?
+        is(1, &CAUSATIVES)
+    } else if name.starts_with("soc_do_v_obj_") {
+        // Did you and Ada enjoy it?
+        is(0, &DO_FORMS)
+    } else if name.starts_with("soc_wh_do_v_") {
+        // How did rowing go? / How OFTEN do you practice? (optional adverb)
+        is(1, &DO_FORMS) || is(2, &DO_FORMS)
+    } else if name.starts_with("soc_modal_rather_") {
+        // Would you rather stay? / What would you rather do? Any adverb is
+        // English here ("Will you quickly check?"), so only the modal is
+        // checked — requiring "rather" left the coordinated-subject frames
+        // with no instance the generator could build.
+        is(0, &MODALS) || is(1, &MODALS)
+    } else if name.starts_with("soc_wh_modal_v_to_v_") {
+        // What would you like to do?
+        is(1, &MODALS) && has("to")
+    } else if name.starts_with("soc_modal_v_to_v_") {
+        // Would you like to take a break?
+        is(0, &MODALS) && has("to")
+    } else {
+        true
+    }
+}

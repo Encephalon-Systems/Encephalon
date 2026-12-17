@@ -216,7 +216,7 @@ pub fn reply_with_mind(
         answer_turn(ctx, lexicon, validator, input, lower, Some(mind.memory()), Some(mind.graph()))
     });
     // The hybrid: rules first, Lingua only where they were silent.
-    let (reply, phrased) = social::phrase(input, reply);
+    let (reply, phrased) = social::phrase(input, reply, validator);
     if let Some(why) = phrased {
         ctx.explanation = Some(why);
         ctx.last_reply = Some(reply.clone());

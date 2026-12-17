@@ -359,8 +359,28 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         // A finite verb slot before "pronoun + finite verb" is DO-SUPPORT
         // inversion ("which boy do they like?") — the matcher's wh-route wants a
         // real do-form there, not a lexical verb.
-        let do_support = matches!(next, Some(PronounSubj) | Some(PronounSg3))
-            && matches!(types.get(i + 2), Some(VerbPl) | Some(VerbBase));
+        //
+        // Also before a NOUN-PHRASE or coordinated subject when the slot is
+        // the question's operator — sentence-initial, or right after the
+        // wh-word (and its adverb: "how OFTEN do …"). The small-talk frames
+        // (patterns/social_questions.rs) only license a literal do-form there,
+        // and "did the boy and the dog eat" has no pronoun right after `did`.
+        let operator_position = i == 0
+            || matches!(prev, Some(QuestionWord))
+            || (matches!(prev, Some(Adverb)) && matches!(prev2, Some(QuestionWord)));
+        let np_subject_then_bare_verb = || {
+            let mut j = i + 1;
+            while matches!(types.get(j), Some(PronounSubj | PronounSg3 | Determiner
+                | Adjective | Ordinal | Number | NounSg | NounPl | ProperNoun
+                | Apostrophe | Conjunction))
+            {
+                j += 1;
+            }
+            j > i + 1 && matches!(types.get(j), Some(VerbPl) | Some(VerbBase))
+        };
+        let do_support = (matches!(next, Some(PronounSubj) | Some(PronounSg3))
+            && matches!(types.get(i + 2), Some(VerbPl) | Some(VerbBase)))
+            || (operator_position && np_subject_then_bare_verb());
         // When the NEXT VerbPast slot is a tag-question do-operator (it sits right
         // before a clause-final subject pronoun — "they left, did they"), THIS
         // slot is the lexical statement verb, not a perfect "had": emitting "had"
@@ -619,8 +639,22 @@ fn is_negative_detector(name: &str, purpose: &PatternPurpose) -> bool {
 }
 
 /// Render the final sentence string, adding the punctuation its purpose needs.
+///
+/// A leading name directly before a plural/base verb is written as an ADDRESS,
+/// with its comma: the matcher's vocative guard reads the comma mask, so
+/// "Martin eat quickly." is a subject failing agreement, and only
+/// "Martin, eat quickly." is the imperative those patterns describe. Mirrors
+/// the guard's trigger exactly, as `embedded_wh_subject_plural` mirrors its
+/// check.
 fn render(words: &[String], purpose: &PatternPurpose) -> String {
-    let body = words.join(" ");
+    let addressed = words.len() >= 2
+        && words[0].chars().next().is_some_and(char::is_uppercase)
+        && matches!(words[1].as_str(), "eat" | "run" | "see" | "like" | "play" | "go");
+    let body = if addressed {
+        format!("{}, {}", words[0], words[1..].join(" "))
+    } else {
+        words.join(" ")
+    };
     match purpose {
         PatternPurpose::Question | PatternPurpose::EchoQuestion => format!("{}?", body),
         _ => format!("{}.", body),

@@ -69,8 +69,14 @@ thread_local! {
 
 /// RAII guard installing every hint `resolve_sentence` reads off the ORIGINAL
 /// text — capitalization (proper-noun inference) and comma positions (the
-/// vocative rule). Both are cleared on drop, so a stale mask can never leak
-/// into later, unrelated resolves (e.g. the realizer's two-token pool probes).
+/// vocative rule). On drop it RESTORES whatever was installed before it, which
+/// at top level is nothing, so a stale mask can never leak into later,
+/// unrelated resolves (e.g. the realizer's two-token pool probes).
+///
+/// Restore, not clear: `validate` re-enters itself (the vocative peels judge a
+/// clause with `is_valid`), and clearing there wiped the OUTER sentence's
+/// masks for everything the outer call did afterwards — so a check that
+/// reads the comma mask silently saw "no mask" for the rest of the sentence.
 ///
 /// Deliberately ONE guard taking the raw sentence rather than one guard per
 /// mask: every hint here exists because the validator's pipeline destroys the
@@ -78,30 +84,36 @@ thread_local! {
 /// hints and not others prints tags the engine never sees. That is the exact
 /// failure mode CLAUDE.md records for the diagnostic examples, and giving the
 /// guard the sentence makes it unrepresentable.
-pub struct CapsHintGuard;
+pub struct CapsHintGuard {
+    prev_caps: Vec<u8>,
+    prev_comma: Vec<bool>,
+}
 
 impl CapsHintGuard {
     /// Install the hints for `sentence`, given in its ORIGINAL case and
     /// punctuation (i.e. before `downcase_atom`/`split_words`).
     pub fn install_for(sentence: &str) -> Self {
-        CAPS_HINT.with(|h| *h.borrow_mut() = caps_mask(sentence));
-        COMMA_HINT.with(|h| *h.borrow_mut() = comma_mask(sentence));
-        CapsHintGuard
+        CapsHintGuard {
+            prev_caps: CAPS_HINT.with(|h| std::mem::replace(&mut *h.borrow_mut(), caps_mask(sentence))),
+            prev_comma: COMMA_HINT.with(|h| std::mem::replace(&mut *h.borrow_mut(), comma_mask(sentence))),
+        }
     }
 
     /// Install a capitalization mask alone. Retained for callers that have a
     /// mask but not the sentence; prefer `install_for`, which cannot forget a
     /// hint.
     pub fn install(mask: Vec<u8>) -> Self {
-        CAPS_HINT.with(|h| *h.borrow_mut() = mask);
-        CapsHintGuard
+        CapsHintGuard {
+            prev_caps: CAPS_HINT.with(|h| std::mem::replace(&mut *h.borrow_mut(), mask)),
+            prev_comma: COMMA_HINT.with(|h| h.borrow().clone()),
+        }
     }
 }
 
 impl Drop for CapsHintGuard {
     fn drop(&mut self) {
-        CAPS_HINT.with(|h| h.borrow_mut().clear());
-        COMMA_HINT.with(|h| h.borrow_mut().clear());
+        CAPS_HINT.with(|h| *h.borrow_mut() = std::mem::take(&mut self.prev_caps));
+        COMMA_HINT.with(|h| *h.borrow_mut() = std::mem::take(&mut self.prev_comma));
     }
 }
 
@@ -116,6 +128,19 @@ pub fn comma_after(i: usize, total: usize) -> bool {
         let m = h.borrow();
         m.len() == total && m.get(i).copied().unwrap_or(false)
     })
+}
+
+/// Whether a comma mask for a `total`-token sentence is installed at all, so a
+/// caller can tell "no comma here" from "nobody said where the commas are".
+pub fn comma_mask_installed(total: usize) -> bool {
+    COMMA_HINT.with(|h| h.borrow().len() == total)
+}
+
+/// Whether ANY comma mask is installed. When one is, but not for the caller's
+/// length, the caller is re-matching a SPAN of a sentence whose commas are
+/// known (a comma segment, a peeled clause) — not judging text with no hints.
+pub fn comma_mask_present() -> bool {
+    COMMA_HINT.with(|h| !h.borrow().is_empty())
 }
 
 /// Build the "token was followed by a comma" mask for `sentence`, aligned with
@@ -808,7 +833,10 @@ impl Lexicon {
                 matches!(w, "the" | "a" | "an" | "and" | "or" | "but" | "of" | "in"
                     | "on" | "at" | "to" | "for" | "with" | "by" | "from" | "as"
                     | "is" | "was" | "were" | "are" | "be" | "been" | "that"
-                    | "this" | "these" | "those" | "not" | "no")
+                    | "this" | "these" | "those" | "not" | "no"
+                    // A do/have operator is never part of a name: "Did Ada and
+                    // Bo enjoy it?" made `did` a first name before `Ada`.
+                    | "do" | "does" | "did" | "has" | "have" | "had")
             };
             // Position 0 is the exception to "any part of speech": its capital
             // is the sentence's, not a name's, so an ADVERB there joins a name
@@ -818,7 +846,10 @@ impl Lexicon {
                 i == 0 && tags[0] == WordType::Adverb && !self.has_type(&words[0], &WordType::ProperNoun)
             };
             let name_content = |i: usize, tags: &[WordType]| {
-                content(&tags[i])
+                // A function word is never part of a name, whatever its tag —
+                // `did` is a content-tagged VerbPast, so the list must be
+                // consulted first, not only for adverbs and determiners.
+                !function_word(&words[i]) && content(&tags[i])
                     || (matches!(tags[i], WordType::Adverb | WordType::Determiner
                         | WordType::Preposition)
                         && !function_word(&words[i])
@@ -835,7 +866,16 @@ impl Lexicon {
             // A registered name can also be a verb ("Rose", "Will").
             // At the start require a following finite predicate as evidence.
             // Keep modal inversion ("Will she leave?") and imperatives intact.
+            //
+            // AGREEMENT vetoes it, exactly as in rule 0-pn: a name is singular,
+            // so before "are"/"were" a word with a plural-noun reading is that
+            // plural ("Parks are open on Sunday."). Without this the rule
+            // promoted `parks` here, before 0-pn's own guard ever ran.
+            let plural_subject = words.len() >= 2
+                && matches!(words[1].as_str(), "are" | "were")
+                && self.has_type(&words[0], &WordType::NounPl);
             if words.len() >= 2
+                && !plural_subject
                 && caps[0] == 1
                 && caps[1] == 0
                 && (content(&tags[0]) || words[0] == "will")
@@ -1449,6 +1489,63 @@ impl Lexicon {
                 && self.has_type(&words[i], &WordType::Adverb)
             {
                 tags[i] = WordType::Adverb;
+            }
+        }
+
+        // 0-gerund. A gerund OBJECT is a noun phrase. "Ada likes rowing." and
+        //    "Do you enjoy rowing?" left the -ing word VerbIng, which only a
+        //    pronoun-subject gerund pattern accepted, so "She likes rowing."
+        //    passed and "Ada likes rowing." rejected. Retagged only when nothing
+        //    that could be the gerund's OWN object follows (end of clause, a
+        //    preposition or a conjunction), so "avoids eating the cake" keeps
+        //    its verb reading. Never after a copula or auxiliary — "is rowing"
+        //    is a progressive.
+        //
+        //    Narrow on purpose, and the zero ratchet is why: a bare "previous
+        //    word is a verb" test fired after `been` (which tags VerbPast), so
+        //    "He had been eating." lost its progressive. The verb must TAKE a
+        //    gerund object (a closed list, by lemma) and must not itself sit
+        //    in a verb chain; the preposition is `about` only, the one that
+        //    asks what someone likes about an activity.
+        //
+        //    NOT the aspectual verbs (keep, start, begin, stop, quit, finish):
+        //    their -ing is the clause's own verb phrase, not an object, and
+        //    including them made "running" a noun in "He keeps running to the
+        //    store." and "She stopped talking to him.".
+        const GERUND_TAKERS: [&str; 16] = [
+            "like", "love", "enjoy", "hate", "dislike", "prefer", "practice",
+            "practise", "avoid", "miss", "mind", "try", "consider", "recommend",
+            "suggest", "imagine",
+        ];
+        let is_verb = |t: &WordType| matches!(t, WordType::VerbBase | WordType::VerbPl
+            | WordType::VerbSg | WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary);
+        for i in 1..words.len() {
+            let takes_gerund = is_verb(&tags[i - 1])
+                && !matches!(tags[i - 1], WordType::VerbBe | WordType::Auxiliary)
+                && !(i >= 2 && is_verb(&tags[i - 2]))
+                && GERUND_TAKERS.contains(
+                    &crate::roles::verb_lemma(self, &words[i - 1], &tags[i - 1]).as_str());
+            if tags[i] == WordType::VerbIng
+                && (takes_gerund || words[i - 1] == "about")
+                && words.get(i + 1).is_none_or(|_| matches!(tags[i + 1],
+                    WordType::Preposition | WordType::Conjunction))
+            {
+                tags[i] = WordType::NounSg;
+            }
+        }
+
+        // 0-strand. A preposition STRANDED at the end of a wh-question:
+        //    "What are you excited about?" / "What are you talking about?".
+        //    `about`/`around`/`through` load Adverb-first and only turn
+        //    Preposition before a noun phrase, of which a stranded one has
+        //    none; `of` ("afraid of?") was fine because it has no adverb reading.
+        if let (Some(WordType::QuestionWord), Some(last)) = (tags.first(), words.last()) {
+            let n = words.len();
+            if n >= 3
+                && matches!(last.as_str(), "about" | "around" | "through" | "across")
+                && tags[n - 1] == WordType::Adverb
+            {
+                tags[n - 1] = WordType::Preposition;
             }
         }
 
@@ -3217,11 +3314,16 @@ impl Lexicon {
             ["through", "across", "about", "around", "throughout", "amid"];
         if PREP_ADV_HOMOGRAPHS.contains(&word) {
             if let Some(next) = next_word {
+                // `it` and `you` are registered as SUBJECT pronouns, and a
+                // gerund ("about rowing") as VerbIng, so both were missed:
+                // "What do you like about it?" left `about` an Adverb.
                 let opens_np = self.has_type(next, &WordType::Determiner)
                     || self.has_type(next, &WordType::Adjective)
                     || self.has_type(next, &WordType::PronounObj)
+                    || matches!(next, "it" | "you")
                     || matches!(self.get_type_dynamic(next),
-                        WordType::NounSg | WordType::NounPl | WordType::ProperNoun);
+                        WordType::NounSg | WordType::NounPl | WordType::ProperNoun
+                        | WordType::VerbIng);
                 if opens_np {
                     return WordType::Preposition;
                 }
@@ -4044,6 +4146,7 @@ impl Lexicon {
     pub fn match_pattern(&self, words: &[String]) -> Vec<String> {
         let resolved = self.resolve_sentence(words);
         let mut matches = self.matches_in(words, &resolved, 0..self.patterns.len());
+        matches.retain(|(name, _)| crate::patterns::social_questions::licensed(name, words));
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
@@ -4064,6 +4167,7 @@ impl Lexicon {
         let candidates = (0..self.patterns.len())
             .filter(|&i| !self.patterns[i].name.starts_with("error_"));
         let mut matches = self.matches_in(words, resolved, candidates);
+        matches.retain(|(name, _)| crate::patterns::social_questions::licensed(name, words));
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }
@@ -4076,6 +4180,9 @@ impl Lexicon {
     /// Match question patterns
     pub fn match_question_pattern(&self, words: &[String]) -> Vec<String> {
         let mut matches = self.match_by_purpose(words, PatternPurpose::Question);
+        // The small-talk frames name their operator by part of speech only, so
+        // "What wanted they like?" fit the do-frame. Check the literal word.
+        matches.retain(|name| crate::patterns::social_questions::licensed(name, words));
         // These frames require a modal and, for a partitive, the literal
         // "of". Generic auxiliary/preposition slots would accept other words.
         if matches.is_empty() && matches!(words.first().map(String::as_str),
@@ -4258,7 +4365,20 @@ impl Lexicon {
         let mut vocative_pending = matches!(
             slots.first().map(|s| &s.word_type), Some(WordType::ProperNoun))
             && matches!(slots.get(1).map(|s| &s.word_type),
-                Some(WordType::VerbPl) | Some(WordType::VerbBase));
+                Some(WordType::VerbPl) | Some(WordType::VerbBase))
+            // When the comma mask says there is NO comma after the name, it is
+            // the subject, not an addressee: "Ada like music." validated
+            // through this guard. A mask for a DIFFERENT length means this is
+            // a span of a larger sentence — a comma segment or a peeled clause
+            // ("Ada like music, Bo." re-matched "ada like music" here) — and a
+            // span that runs name + verb has no comma between them, since
+            // segments are cut AT commas. Only with no mask at all (a bare
+            // resolve, no original text) does it stay as it was.
+            && if comma_mask_installed(words.len()) {
+                comma_after(0, words.len())
+            } else {
+                !comma_mask_present()
+            };
 
         // Irrealis mood licenses the past subjunctive `were` with a singular subject
         // ("If I were you", "I wish she were here"). Detected from a trigger word.
