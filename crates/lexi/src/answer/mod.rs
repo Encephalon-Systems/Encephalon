@@ -442,6 +442,28 @@ fn answer_turn(
             return ctx.ask_meaning(word, choice);
         }
     }
+    // "What is a wolf?" — a short explanation, with the full dictionary entry
+    // kept as the evidence for "why?". "define …" asks for the entry itself,
+    // and the science tables keep their own answers.
+    if !lower.starts_with("define ") {
+        let target = text::query_target(&lower)
+            .or_else(|| (!lower.contains(char::is_whitespace)).then(|| lower.clone()));
+        if let Some(word) = target.filter(|w| !w.is_empty() && w.chars().all(|c| c.is_alphabetic() || c == '-')) {
+            if science::try_science(&word).is_none() {
+                // "tell me about whales" → whale, as the fallback below does.
+                let explained = dictionary::explain(lexicon, validator, &word, graph).or_else(|| {
+                    singular_candidates(&word)
+                        .into_iter()
+                        .find_map(|sg| dictionary::explain(lexicon, validator, &sg, graph))
+                });
+                if let Some((short, full)) = explained {
+                    remember_subject(ctx, &lower);
+                    ctx.explanation = Some(full);
+                    return short;
+                }
+            }
+        }
+    }
     if let Some(r) = answer(lexicon, input) {
         remember_subject(ctx, &lower);
         return r;

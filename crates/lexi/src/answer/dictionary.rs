@@ -2,6 +2,7 @@
 // dictionary/thesaurus KB.
 
 use lexicon_grammaticae::lexicon::{Lexicon, WordType};
+use lexicon_grammaticae::validator::Validator;
 
 /// Which thesaurus relation a query is asking for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +74,197 @@ pub fn try_definition(lexicon: &Lexicon, target: &str) -> Option<String> {
     Some(format!("{} — {}{}", word, body.join("; "), relations))
 }
 
+/// A SHORT explanation of a concept — what a person would say when asked
+/// "what is a wolf?" — paired with the full dictionary entry, which becomes
+/// the turn's evidence ("why?"). The full entry lists every sense with its
+/// part of speech and four relation lists; as a reply to a plain question it
+/// is a data dump, and for "a wolf" it even led with the VERB ("eat greedily").
+///
+/// Lexi decides every fact: the noun sense (the article in "what is A wolf"
+/// rules out the verb), the gloss, the taxonomy parent and one inherited
+/// property, all from the engine and the concept graph. Lexicon Grammaticae
+/// then JUDGES every sentence before it is said, as it judges Lingua's small
+/// talk (`social::grammatical`): a sentence the engine rejects is not spoken,
+/// and Lingua only chooses among the phrasings the engine accepted
+/// (`lingua::Model::fact_join`). "why?" reports both. None when the word has
+/// no real gloss or no description sentence passes, so the caller falls back
+/// to the full entry.
+pub fn explain(
+    lexicon: &Lexicon,
+    validator: &Validator,
+    target: &str,
+    graph: Option<&crate::concepts::ConceptGraph>,
+) -> Option<(String, String)> {
+    let grammatical = |sentence: &str| {
+        matches!(validator.validate(sentence).result, lexicon_grammaticae::validator::ValidationResult::Valid)
+    };
+    explain_checked(lexicon, &grammatical, target, graph)
+}
+
+/// `explain` with the grammar verdict passed in, so a test can veto chosen
+/// sentences and see that a vetoed sentence is never said.
+fn explain_checked(
+    lexicon: &Lexicon,
+    grammatical: &dyn Fn(&str) -> bool,
+    target: &str,
+    graph: Option<&crate::concepts::ConceptGraph>,
+) -> Option<(String, String)> {
+    let full = try_definition(lexicon, target)?;
+    let word = target.split_whitespace().last().unwrap_or(target);
+    let real = |(_, g): &(WordType, String)| {
+        !lexicon_grammaticae::lexicon::thesaurus::is_placeholder_gloss(word, g)
+    };
+    let defs: Vec<(WordType, String)> = lexicon.lookup(word)?.definitions().into_iter().filter(real).collect();
+    // "What is a wolf?" asks about the thing: a noun sense wins when there
+    // is one, whatever order the entry lists them in.
+    let is_noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
+    let glosses: Vec<&str> = if defs.iter().any(|(t, _)| is_noun(t)) {
+        defs.iter().filter(|(t, _)| is_noun(t)).map(|(_, g)| g.as_str()).collect()
+    } else {
+        defs.iter().map(|(_, g)| g.as_str()).take(1).collect()
+    };
+    let mut why = format!("From the dictionary:\n{full}");
+    let mut rejected: Vec<String> = Vec::new();
+
+    // The description sentence: the merged gloss first, then each gloss
+    // alone, and the first the engine accepts is the one said.
+    let mut descriptions = vec![merge_glosses(glosses.first()?, glosses.get(1).copied())];
+    descriptions.extend(glosses.iter().map(|g| g.to_string()));
+    descriptions.dedup();
+    let mut short = None;
+    for gloss in &descriptions {
+        let sentence = format!("{} is {gloss}.", subject_for(word, gloss));
+        if !doubles_a_word(&sentence) && grammatical(&sentence) {
+            short = Some(sentence);
+            break;
+        }
+        rejected.push(sentence);
+    }
+    let mut short = short?;
+
+    if let Some(graph) = graph {
+        let reasoner = crate::reasoning::Reasoner::new(graph);
+        let gloss_words: Vec<String> =
+            short.to_lowercase().split(|c: char| !c.is_alphanumeric()).map(str::to_string).collect();
+        let kind = graph.ancestors(word).into_iter().next().filter(|k| !gloss_words.contains(k));
+        // One property, from the NEAREST category that states any, and said
+        // of that category ("like all mammals") because that is its source.
+        let inherited: Vec<_> = reasoner.properties(word).into_iter().filter(|p| !p.direct).collect();
+        let trait_of = inherited.first().map(|first| {
+            let props: Vec<&str> =
+                inherited.iter().filter(|p| p.from == first.from).take(2).map(|p| p.property.as_str()).collect();
+            (lexicon_grammaticae::lexicon::plural_form(&first.from), props.join(" and "))
+        });
+        // Every phrasing of the remaining facts, each a candidate the engine
+        // must accept before Lingua may choose it.
+        let mut options: Vec<(&'static str, Vec<String>)> = Vec::new();
+        match (&kind, &trait_of) {
+            (Some(kind), Some((cats, props))) => {
+                options.push(("and", vec![format!("It is a kind of {kind}, and like all {cats} it is {props}.")]));
+                options.push((".", vec![format!("It is a kind of {kind}."), format!("Like all {cats}, it is {props}.")]));
+            }
+            (Some(kind), None) => options.push((".", vec![format!("It is a kind of {kind}.")])),
+            (None, Some((cats, props))) => options.push((".", vec![format!("Like all {cats}, it is {props}.")])),
+            (None, None) => {}
+        }
+        let (passed, failed): (Vec<_>, Vec<_>) =
+            options.into_iter().partition(|(_, sentences)| sentences.iter().all(|s| grammatical(s)));
+        // Name only the sentences the engine itself refused: a two-sentence
+        // phrasing fails when either half does, and blaming both misreports
+        // the verdict on the half that passed.
+        rejected.extend(failed.into_iter().flat_map(|(_, s)| s).filter(|s| !grammatical(s)));
+        let chosen = match passed.as_slice() {
+            [] => None,
+            [only] => Some((only, false)),
+            several => {
+                let (join, by_lingua) = fact_join();
+                let pick = several.iter().find(|(j, _)| *j == join).unwrap_or(&several[0]);
+                Some((pick, by_lingua))
+            }
+        };
+        if let Some(((join, sentences), by_lingua)) = chosen {
+            short.push(' ');
+            short.push_str(&sentences.join(" "));
+            why.push_str("\nThe kind and the property come from the taxonomy.");
+            if by_lingua {
+                why.push_str(&format!(
+                    " The grammar engine accepted both phrasings; Lingua chose to join them with “{join}”."
+                ));
+            }
+        }
+    }
+    if !rejected.is_empty() {
+        why.push_str(&format!(
+            "\nThe grammar engine rejected, so I did not say: {}",
+            rejected.iter().map(|s| format!("“{s}”")).collect::<Vec<_>>().join("; ")
+        ));
+    }
+    Some((short, why))
+}
+
+/// "A wolf" / "An owl" for a gloss that opens with an article (a count noun),
+/// the bare word otherwise ("Courage is the ability to …").
+fn subject_for(word: &str, gloss: &str) -> String {
+    if gloss.starts_with("a ") || gloss.starts_with("an ") {
+        format!("{} {word}", if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" })
+    } else {
+        capitalize(word)
+    }
+}
+
+/// Two glosses that open the same way ("a wild carnivorous mammal that hunts
+/// in packs" / "… of the dog family") are one description said twice: keep the
+/// shared opening once and both endings, a prepositional ending first so it
+/// stays attached to the noun ("of the dog family that hunts in packs").
+///
+/// Only when BOTH endings are whole post-modifiers — a preposition or relative
+/// word opens each. Otherwise the endings overlap ("forward-facing eyes" /
+/// "eyes", "leaping" / "jumping") and gluing them doubles words, so the first
+/// gloss stands alone.
+fn merge_glosses(first: &str, second: Option<&str>) -> String {
+    let Some(second) = second else { return first.to_string() };
+    let (a, b): (Vec<&str>, Vec<&str>) = (first.split_whitespace().collect(), second.split_whitespace().collect());
+    let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    if shared < 3 || shared == a.len() || shared == b.len() {
+        return first.to_string();
+    }
+    const PREPS: [&str; 7] = ["of", "in", "with", "from", "for", "on", "by"];
+    const RELATIVES: [&str; 4] = ["that", "which", "who", "whose"];
+    let opens_modifier = |w: &str| PREPS.contains(&w) || RELATIVES.contains(&w);
+    if !opens_modifier(a[shared]) || !opens_modifier(b[shared]) {
+        return first.to_string();
+    }
+    let (rest_a, rest_b) = (a[shared..].join(" "), b[shared..].join(" "));
+    let (one, two) = if PREPS.contains(&b[shared]) && !PREPS.contains(&a[shared]) {
+        (rest_b, rest_a)
+    } else {
+        (rest_a, rest_b)
+    };
+    format!("{} {one} {two}", a[..shared].join(" "))
+}
+
+/// A sentence that repeats a word back to back ("fish fish") came from
+/// mis-joined glosses; it is never said, whatever the grammar engine thinks.
+fn doubles_a_word(sentence: &str) -> bool {
+    let words: Vec<String> = sentence
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
+        .collect();
+    words.windows(2).any(|w| !w[0].is_empty() && w[0] == w[1])
+}
+
+/// Lingua's preferred join between the phrasings the engine accepted, and
+/// whether Lingua made the choice: without the model (or the `lingua`
+/// feature) it is "." and nobody is credited, so "why?" never attributes a
+/// rule's choice to the model.
+fn fact_join() -> (&'static str, bool) {
+    #[cfg(feature = "lingua")]
+    if let Some(word) = crate::lingua::model().and_then(|m| m.fact_join()) {
+        return (word, true);
+    }
+    (".", false)
+}
+
 /// Append a `label: a, b, c` line to `out` when `words` is non-empty, capping a
 /// long list (hyponyms can run to dozens) and marking the overflow with "…".
 fn push_relation(out: &mut String, label: &str, words: &[String]) {
@@ -136,6 +328,74 @@ pub fn pos_label(t: &WordType) -> &'static str {
         Ordinal => "ordinal",
         Interjection => "interj",
         _ => "word",
+    }
+}
+
+#[cfg(test)]
+mod consult_tests {
+    use super::explain_checked;
+    use crate::concepts::ConceptGraph;
+    use lexicon_grammaticae::Lexicon;
+
+    /// The grammar engine is consulted on EVERY sentence: one it refuses is
+    /// never said, "why?" names it, and Lingua chooses only among survivors.
+    #[test]
+    fn a_sentence_the_grammar_engine_refuses_is_not_said() {
+        let mut lex = Lexicon::new();
+        lex.load_all();
+        let graph = ConceptGraph::new();
+        let all = |_: &str| true;
+        let (short, _) = explain_checked(&lex, &all, "wolf", Some(&graph)).unwrap();
+        assert!(short.contains("kind of canine") && short.contains("mammals"), "{short}");
+
+        // Veto the one-sentence join: only the two-sentence phrasing is left,
+        // whatever Lingua prefers.
+        let no_and = |s: &str| !s.contains(", and like");
+        let (short, why) = explain_checked(&lex, &no_and, "wolf", Some(&graph)).unwrap();
+        assert!(short.contains("It is a kind of canine. Like all mammals,"), "{short}");
+        assert!(why.contains("rejected") && why.contains(", and like all mammals"), "{why}");
+        assert!(!why.contains("Lingua chose"), "only one phrasing survived: {why}");
+
+        // Veto every phrasing of the second fact: the description stands alone,
+        // and "why?" names each refused sentence — only the refused ones.
+        let no_kind = |s: &str| !s.contains("kind of");
+        let (short, why) = explain_checked(&lex, &no_kind, "wolf", Some(&graph)).unwrap();
+        assert!(!short.contains("kind of"), "{short}");
+        assert!(!why.contains("“Like all mammals, it is"), "a sentence that passed is not blamed: {why}");
+
+        // Veto the description itself: nothing is composed, so the caller
+        // falls back to the full entry.
+        let none = |_: &str| false;
+        assert!(explain_checked(&lex, &none, "wolf", Some(&graph)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod merge_tests {
+    use super::merge_glosses;
+    #[test]
+    fn glosses_sharing_an_opening_merge_and_others_do_not() {
+        assert_eq!(
+            merge_glosses("a wild carnivorous mammal that hunts in packs", Some("a wild carnivorous mammal of the dog family")),
+            "a wild carnivorous mammal of the dog family that hunts in packs"
+        );
+        // A gloss that is a prefix of the other adds nothing.
+        assert_eq!(merge_glosses("a very large marine mammal that breathes", Some("a very large marine mammal")),
+            "a very large marine mammal that breathes");
+        // Overlapping endings would double a word: the first gloss stands.
+        assert_eq!(
+            merge_glosses("a nocturnal bird of prey with large forward-facing eyes", Some("a nocturnal bird of prey with large eyes")),
+            "a nocturnal bird of prey with large forward-facing eyes"
+        );
+        assert_eq!(
+            merge_glosses("a tailless amphibian with long hind legs for leaping", Some("a tailless amphibian with long hind legs for jumping")),
+            "a tailless amphibian with long hind legs for leaping"
+        );
+        assert!(super::doubles_a_word("A shark is a cartilaginous fish fish."));
+        assert!(!super::doubles_a_word("A wolf is a wild mammal."));
+        // Under three shared words is not the same description.
+        assert_eq!(merge_glosses("a sweet fruit", Some("a sweet person")), "a sweet fruit");
+        assert_eq!(merge_glosses("a tool", None), "a tool");
     }
 }
 

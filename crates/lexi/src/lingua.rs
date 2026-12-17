@@ -179,6 +179,14 @@ impl Model {
         })
     }
 
+    /// How a short explanation joins its second fact to its first: "and"
+    /// (one sentence) or "." (two). Ranked at the branch point after "it is a
+    /// hobby", the placeholder standing for the concept as it does in
+    /// training. The engine supplies every fact; this is wording only.
+    pub(crate) fn fact_join(&self) -> Option<&'static str> {
+        self.rank_pair(&["what", "is", "it", "?", "<reply>", "it", "is", "a", "hobby", ","], "and", ".")
+    }
+
     fn rank_pair(&self, prefix: &[&str], a: &'static str, b: &'static str) -> Option<&'static str> {
         let mut context = [0usize; 12];
         let id = |word: &str| self.vocab.iter().position(|s| s == word);

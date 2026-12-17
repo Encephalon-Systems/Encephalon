@@ -1852,10 +1852,40 @@ rejected; now 36, none newly rejected. Battery: `benchmark_prose_*` in
 
 Open, pre-existing: "I know which books are good.", "Do you know what the
 boys are doing?", "Like it or not." reject; the engine ACCEPTS a doubled noun
-("a cartilaginous fish fish with sharp teeth"); "A
+("a cartilaginous fish fish with sharp teeth" — found by Lexi, below); "A
 book is a written or printed work of pages bound together." rejects. The 36
 benchmark residue includes "Who liked to read?", "Where will Jason go?",
 "Was it going to rain?", "Max has 3 more marbles than Lee.".
+
+## Explaining a concept (lexi answer/dictionary.rs `explain`)
+
+"What is a wolf?" used to print every sense — the VERB first — and four
+relation lists. Now: "A wolf is a wild carnivorous mammal of the dog family
+that hunts in packs. It is a kind of canine. Like all mammals, it is
+warm-blooded and live-bearing." The full entry is the "why?" evidence;
+"define X" still asks which sense; science and Enkyklios answers keep their
+routes. Pinned: `turns.rs::a_concept_is_explained_not_dumped`.
+
+- **Lexi composes, Lexicon Grammaticae judges, Lingua words — in that
+  order.** Every candidate sentence is validated by the engine; a refused
+  one is never said, and "why?" names exactly the refused ones. Lingua
+  (`Model::fact_join`) chooses only between phrasings the engine ACCEPTED,
+  and is credited only when it did choose. If no description sentence
+  passes, the caller falls back to the full entry. `explain_checked` takes
+  the verdict as a closure so `consult_tests` can veto sentences; it fails
+  with either consultation stubbed.
+- **Lingua cannot write the content.** Its vocabulary is 73 social words;
+  "wolf", "canine" and "hunts" are not in it. Its job here is the join word
+  ("and" vs "."), ranked at a branch point like `interest_verb`. Real
+  rephrasing would need retraining with a larger vocabulary.
+- **The engine was wrong too, and consulting it is how that showed**:
+  sentence-initial and post-copular `like` had no preposition reading (rule
+  0-like), `prey` had no noun reading. A consultation is a probe of the
+  engine — treat its refusals of ordinary English as bug reports.
+- Gloss merging joins two glosses only when both endings are whole
+  post-modifiers ("of the dog family" / "that hunts in packs"); otherwise
+  they overlap and doubled words ("eyes eyes") — which the engine ACCEPTED,
+  so `doubles_a_word` refuses them regardless of its verdict.
 
 ## The TUI (crates/lexi/src/ui)
 

@@ -25,6 +25,7 @@ fn turns() {
         ("some_does_not_settle_all", some_does_not_settle_all),
         ("remember_me_is_answered_from_memory", remember_me_is_answered_from_memory),
         ("feeling_today_is_a_statement", feeling_today_is_a_statement),
+        ("a_concept_is_explained_not_dumped", a_concept_is_explained_not_dumped),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -188,4 +189,29 @@ fn remember_me_is_answered_from_memory(lex: &Lexicon) {
 fn feeling_today_is_a_statement(lex: &Lexicon) {
     let r = talk(lex, &["I feel sad today."]);
     assert!(!r[0].contains("doesn't parse"), "{}", r[0]);
+}
+
+/// "What is a wolf?" used to print every sense — the VERB first ("eat greedily
+/// and quickly") — plus four relation lists. Now a short explanation, the full
+/// entry kept for "why?".
+fn a_concept_is_explained_not_dumped(lex: &Lexicon) {
+    let r = talk(lex, &["What is a wolf?", "why?"]);
+    // The noun sense, both noun glosses merged, the taxonomy and a property.
+    assert!(r[0].starts_with("a wolf is a wild carnivorous mammal of the dog family that hunts in packs."), "{}", r[0]);
+    assert!(r[0].contains("kind of canine") && r[0].contains("like all mammals"), "{}", r[0]);
+    for dump in ["eat greedily", "synonyms", "broader", "(noun)", "devour"] {
+        assert!(!r[0].contains(dump), "{dump}: {}", r[0]);
+    }
+    // The full entry is the evidence.
+    assert!(r[1].contains("from the dictionary") && r[1].contains("eat greedily"), "{}", r[1]);
+    // An uncountable noun takes no article; a plural finds its singular.
+    let r = talk(lex, &["What is courage?", "tell me about whales"]);
+    assert!(r[0].starts_with("courage is the ability"), "{}", r[0]);
+    assert!(r[1].starts_with("a whale is a very large marine mammal"), "{}", r[1]);
+    // Controls: "define" still asks which sense, science keeps its table, and
+    // a knowledge-pack answer is untouched.
+    let r = talk(lex, &["define wolf", "What is helium?", "What is a hammer?"]);
+    assert!(r[0].contains("which meaning"), "{}", r[0]);
+    assert!(r[1].contains("element 2"), "{}", r[1]);
+    assert_eq!(r[2], "a hammer is a hand tool.");
 }

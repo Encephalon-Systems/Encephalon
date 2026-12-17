@@ -263,7 +263,9 @@ fn short_followups_use_the_current_turn_and_clear_on_reset() {
     assert!(ask("And sad?").starts_with("Synonyms for \"sad\""));
     assert!(ask("An antonym").starts_with("Antonyms for \"sad\""));
     ask("What is a dog?");
-    assert!(ask("And a cat?").starts_with("cat —"));
+    // The follow-up still reaches the definition route, now as a short
+    // explanation rather than the raw entry (dictionary::explain).
+    assert!(ask("And a cat?").starts_with("A cat is"));
 
     ask("A gizmo is a dog.");
     let chain = ask("Is it an animal?");
@@ -343,7 +345,7 @@ fn clarification_keeps_readings_separate_and_expires_on_topic_change() {
     assert!(r[9].contains("water"));
     assert!(r[10].contains("noun") && r[10].contains("verb"));
     assert!(r[11].contains("noun sense"));
-    assert!(r[12].starts_with("dog —"));
+    assert!(r[12].starts_with("A dog is"), "{}", r[12]);
     assert!(r[13].contains("Which word"));
 }
 
