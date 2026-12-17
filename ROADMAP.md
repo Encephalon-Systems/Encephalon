@@ -148,3 +148,7 @@ Lexi suggests seeds, identifies its examples and still acknowledges that the fle
 9. **Evidence** — For a single matching passage transfer, “Why?” uses the supporting sentence. Calculated balances still use the full calculation history.
 
 Try “Maya gave Eli four pears at the park yesterday. Six pears were given to Eli by Maya at the library today. How many pears did Eli receive at the park yesterday?” Then ask “Why?”
+
+### Step 10 — evaluation
+
+The [Phase 3 evaluation](evaluation/phase3.md) checks transfer amounts, supporting evidence, ambiguity and missing information in conversation and passage reading. Keep these cases in the regression suite and use fresh examples for future first-run measurements.
