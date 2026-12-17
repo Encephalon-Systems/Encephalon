@@ -1960,3 +1960,37 @@ fn benchmark_prose_validates() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// Found when Lexi began consulting the engine on its own explanations
+/// (lexi answer/dictionary.rs): "Like all mammals, it is warm-blooded." and
+/// "An owl is a nocturnal bird of prey with large eyes." were refused.
+#[test]
+fn like_as_a_preposition_and_prey_as_a_noun() {
+    let lex = build();
+    for (s, w, t) in [
+        ("Like all mammals, it is warm-blooded.", "like", WordType::Preposition),
+        ("Like his father, he is tall.", "like", WordType::Preposition),
+        ("He is like his father.", "like", WordType::Preposition),
+        ("Like me, she reads.", "me", WordType::PronounObj),
+        ("An owl is a bird of prey with large eyes.", "prey", WordType::NounSg),
+        // Controls: the verb stays a verb.
+        ("I like his father.", "like", WordType::VerbPl),
+        ("They like all mammals.", "like", WordType::VerbPl),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+    let v = validator(&lex);
+    for s in [
+        "Like all mammals, it is warm-blooded and live-bearing.",
+        "Like his father, he is tall.",
+        "He is like his father.",
+        "An owl is a nocturnal bird of prey with large forward-facing eyes.",
+        "The wolf hunts its prey.",
+        "I like his father.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["He are like his father.", "Like all mammals, it are warm-blooded.", "Like all mammals, him is warm-blooded."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

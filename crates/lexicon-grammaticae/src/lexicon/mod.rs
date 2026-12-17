@@ -1648,6 +1648,36 @@ impl Lexicon {
             }
         }
 
+        // 0-like. `like` is a PREPOSITION in two places the verb reading cannot
+        //    be: right after a be-form before a noun phrase ("He is LIKE his
+        //    father") — a copula takes no finite verb — and opening a fronted
+        //    phrase closed by a comma before the clause ("LIKE all mammals, it
+        //    is warm-blooded"). Verbs load first, so both read `like` VerbPl and
+        //    rejected. Only with a comma after the phrase, so "Like all
+        //    mammals." and the imperative "Like it or not" are untouched.
+        let np_start = |t: Option<&WordType>| matches!(t, Some(WordType::Determiner | WordType::PronounObj
+            | WordType::ProperNoun | WordType::NounSg | WordType::NounPl | WordType::Adjective));
+        for i in 0..words.len() {
+            if words[i] != "like" || !self.has_type("like", &WordType::Preposition) {
+                continue;
+            }
+            let after_be = i >= 1 && tags[i - 1] == WordType::VerbBe && np_start(tags.get(i + 1));
+            let fronted = i == 0
+                && np_start(tags.get(1))
+                && (1..words.len().saturating_sub(2)).any(|k| {
+                    comma_after(k, words.len())
+                        && matches!(tags[k + 1], WordType::PronounSubj | WordType::PronounSg3
+                            | WordType::Determiner | WordType::ProperNoun)
+                });
+            if after_be || fronted {
+                tags[i] = WordType::Preposition;
+                // "Like ME, she reads": the object of the preposition.
+                if fronted && tags[1] == WordType::PronounSubj {
+                    tags[1] = WordType::PronounObj;
+                }
+            }
+        }
+
         // 0-bepast. A clause-final word after a be-form, tagged as a noun but
         //    with a registered past reading, is a participle: "How many slices
         //    are LEFT?", "The cake was left." — `left` gained a noun reading

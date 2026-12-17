@@ -464,6 +464,11 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         // plural as a verb.
         // Verb-only before, so "How many objects…" and "Two slices fell."
         // read the plural as a verb.
+        // Verb-only before, so "a bird of prey" read `prey` as a verb and
+        // "a bird of prey with large eyes" rejected.
+        ("prey", noun("an animal that is hunted and killed by another for food",
+            &["quarry", "game", "victim"],
+            &[])),
         ("object", noun("a material thing that can be seen and touched",
             &["thing", "item", "article"],
             &[])),
