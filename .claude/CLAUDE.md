@@ -1689,6 +1689,9 @@ with tag tests (`small_talk_tagging`):
   validates through the transitive frames instead. No verdict moved.
 - **`about` before `it`/`you`/a gerund** stayed an Adverb: the opens-an-NP
   test knew object pronouns, but `it` and `you` register as SUBJECT ones.
+  The gerund counts after `about` ONLY — the first cut let any of the
+  homographs take one, and "She walked around singing." read `around` as a
+  preposition (`only_about_takes_a_gerund_as_its_object`).
 - **0-strand**: a sentence-final about/around/through/across in a
   wh-question is a stranded preposition ("What are you excited about?").
 - **`fun` was not in the lexicon at all** ("Rowing is fun." Unknown).
@@ -1717,6 +1720,16 @@ at all: it is the error, not a frame. Two consequences:
   coordinated frames became unsatisfiable. `instantiate` now also writes a
   do-form in operator position (sentence-initial, or after the wh-word and
   its adverb) before any noun-phrase subject + bare verb — aux seeds only.
+- **The older question patterns have the same hole**, and a per-pattern
+  filter cannot reach them all: "Where went he go?" validated through
+  `q_wh_verbpast_sg3_verbpl` and two others. `check_lexical_operator` judges
+  it on the WORDS instead, and only where the reading is forced — a fronted
+  non-operator verb, then he/she, then a BARE verb. An embedded clause after
+  he/she would carry -s ("Who said he LEFT?"), so the bare form can only be
+  a main verb under an operator. With I/we/they/you the string is also an
+  embedded clause ("Who said they like it?"), so "Where went they go?" is
+  deliberately left alone. `come` is exempt ("How come he left?"); the
+  causatives need no exemption because they take an OBJECT pronoun.
 - **Do not license more than the error requires.** Requiring the word
   "rather" in the rather-frames cost the ratchet two patterns (the generator
   fills adverbs with quickly/soon/…), and modal + subject + ANY adverb +
@@ -1754,6 +1767,11 @@ found three leaks the wave opened, two closed:
 - `check_inverted_copula_agreement` steps over a wh-ADVERB ("How often does
   you…") and reads "he AND Ada" as plural — the coordinated frames made
   "Do he and Ada like it?" a false reject otherwise.
+- Open, pre-existing, found on the way: "Who knows/thinks/said she likes
+  it?" rejects (with or without "that") while "Who knows he left?" passes.
+  Tags are right — no frame has a wh-SUBJECT + verb + a full clause with an
+  object. A pattern job; it needs its own negative probe for agreement
+  inside the clause.
 - Open: "What do you like about, Ada?" validates — `about` + name reads as
   a PP across the comma, and `resolve_with_context` sees no token index to
   ask `comma_after`. A punctuation error only.

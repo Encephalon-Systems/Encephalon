@@ -1700,3 +1700,39 @@ fn small_talk_questions_validate_and_still_agree() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// Question patterns name the operator by TAG, so any finite verb fronted
+/// over he/she validated ("Where went he go?"). Judged only where a bare verb
+/// after he/she rules out an embedded clause; the controls are the clause
+/// readings and the object-pronoun causative that must stay valid.
+#[test]
+fn a_lexical_verb_is_not_a_do_operator() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in ["Where went he go?", "What wanted she eat?", "Why ran he leave?"] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Where did he go?",
+        "Who said he left?",
+        "Who said they like it?",
+        "How come he left?",
+        "What made him leave?",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+}
+
+/// A gerund after a prep/adverb homograph opens a noun phrase only after
+/// `about` ("about rowing"); after around/through it is a participial adjunct.
+#[test]
+fn only_about_takes_a_gerund_as_its_object() {
+    let lex = build();
+    for (s, w, t) in [
+        ("What do you enjoy about rowing?", "about", WordType::Preposition),
+        ("She walked around singing.", "around", WordType::Adverb),
+        ("He came through smiling.", "through", WordType::Adverb),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}

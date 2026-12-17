@@ -3317,13 +3317,17 @@ impl Lexicon {
                 // `it` and `you` are registered as SUBJECT pronouns, and a
                 // gerund ("about rowing") as VerbIng, so both were missed:
                 // "What do you like about it?" left `about` an Adverb.
+                // The gerund counts after `about` ONLY: "walked around
+                // singing" / "came through smiling" are an adverb particle
+                // and a participial adjunct, not a preposition + object.
+                let dynamic = self.get_type_dynamic(next);
                 let opens_np = self.has_type(next, &WordType::Determiner)
                     || self.has_type(next, &WordType::Adjective)
                     || self.has_type(next, &WordType::PronounObj)
                     || matches!(next, "it" | "you")
-                    || matches!(self.get_type_dynamic(next),
-                        WordType::NounSg | WordType::NounPl | WordType::ProperNoun
-                        | WordType::VerbIng);
+                    || matches!(dynamic,
+                        WordType::NounSg | WordType::NounPl | WordType::ProperNoun)
+                    || (word == "about" && dynamic == WordType::VerbIng);
                 if opens_np {
                     return WordType::Preposition;
                 }

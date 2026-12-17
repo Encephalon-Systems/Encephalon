@@ -2387,6 +2387,7 @@ impl<'a> Validator<'a> {
                 // subject precedes its copula — see the comment on the check.
                 Self::check_wh_copula_agreement(&words, &tagged)
                     .or_else(|| Self::check_inverted_copula_agreement(&words, &tagged))
+                    .or_else(|| Self::check_lexical_operator(&words, &tagged))
                     .or_else(|| Self::check_embedded_copula_agreement(&words, &tagged))
             } else {
                 Self::check_be_agreement(&words, &tagged)
@@ -3389,6 +3390,51 @@ impl<'a> Validator<'a> {
             _ => return None,
         };
         Some(Self::be_fix(words, op, &verb, &subject, corrected))
+    }
+
+    /// An ordinary verb fronted as if it were do-support: "Where went he
+    /// go?", "What wanted she eat?". Question patterns name the operator by
+    /// TAG (VerbPast/VerbSg/VerbPl), so every finite verb fits the slot and
+    /// these validated through `q_wh_verbpast_sg3_verbpl` and its kin.
+    ///
+    /// Judged only where the reading is forced. The subject must be `he` or
+    /// `she` and the next word a BARE verb: a finite clause after them would
+    /// carry -s ("Who said he LEFT?", "Who knows she LIKES it?"), so a bare
+    /// form there can only be the main verb under an operator. With I/we/
+    /// they/you the same string is an embedded clause ("Who said they like
+    /// it?") and nothing is said. `come` is exempt for "How come he left?",
+    /// and the causatives/perception verbs are not special-cased because
+    /// they take an OBJECT pronoun ("What made him leave?"), which this never
+    /// reads.
+    fn check_lexical_operator(
+        words: &[String],
+        tags: &[WordType],
+    ) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        let mut op = usize::from(tags.first() == Some(&QuestionWord));
+        if op == 1 && (words.get(1).is_some_and(|w| w == "else") || tags.get(1) == Some(&Adverb)) {
+            op = 2;
+        }
+        let verb = words.get(op)?.to_lowercase();
+        let subject = words.get(op + 1)?.to_lowercase();
+        let operator_word = matches!(verb.as_str(),
+            "do" | "does" | "did" | "have" | "has" | "had" | "come"
+            | "can" | "could" | "will" | "would" | "shall" | "should"
+            | "may" | "might" | "must" | "need" | "dare" | "ought");
+        if operator_word
+            || !matches!(tags[op], VerbPast | VerbSg | VerbPl)
+            || !matches!(subject.as_str(), "he" | "she")
+            || !matches!(tags.get(op + 2), Some(VerbBase | VerbPl))
+        {
+            return None;
+        }
+        let corrected = if tags[op] == VerbPast { "did" } else { "does" };
+        let mut fixed = words.to_vec();
+        fixed[op] = corrected.to_string();
+        Some((
+            format!("'{verb}' cannot invert with its subject — a question uses do-support ('{corrected} {subject} …')"),
+            Some(Self::recapitalize(&fixed)),
+        ))
     }
 
     fn be_fix(words: &[String], at: usize, be: &str, subject: &str, corrected: &str) -> (String, Option<String>) {
