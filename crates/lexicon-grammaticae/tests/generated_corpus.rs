@@ -374,9 +374,11 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             || wh_phrase_end;
         let np_subject_then_bare_verb = || {
             let mut j = i + 1;
+            // A Preposition too: "does the box OF chocolates fit" is a
+            // subject with a PP (social_questions `soc_do_pps_`).
             while matches!(types.get(j), Some(PronounSubj | PronounSg3 | Determiner
                 | Adjective | Ordinal | Number | NounSg | NounPl | ProperNoun
-                | Apostrophe | Conjunction))
+                | Apostrophe | Conjunction | Preposition))
             {
                 j += 1;
             }
@@ -407,6 +409,36 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         if let Some(a) = aux {
             if aux_fills {
                 out.push(a.to_string());
+                continue;
+            }
+        }
+        // The literal words some social_questions frames license, on the aux
+        // seeds: "Who DID NOT come?", "Is it GOING to rain?", "Are ALL the
+        // apples red?".
+        if aux_fills {
+            let base_at = |k: usize| matches!(types.get(k), Some(VerbBase) | Some(VerbPl));
+            if i == 1 && matches!(t, VerbPast | VerbSg) && types[0] == QuestionWord
+                && matches!(next, Some(Adverb)) && base_at(i + 2)
+            {
+                out.push(if *t == VerbPast { "did" } else { "does" }.to_string());
+                continue;
+            }
+            if i == 2 && *t == Adverb && types[0] == QuestionWord
+                && matches!(prev, Some(VerbPast | VerbSg)) && base_at(i + 1)
+            {
+                out.push("not".to_string());
+                continue;
+            }
+            if *t == VerbIng && matches!(next, Some(Preposition)) && base_at(i + 2)
+                && types[..i].contains(&VerbBe)
+            {
+                out.push("going".to_string());
+                continue;
+            }
+            if i == 1 && *t == Determiner && types[0] == VerbBe
+                && matches!(next, Some(Determiner | Preposition))
+            {
+                out.push("all".to_string());
                 continue;
             }
         }

@@ -108,6 +108,42 @@ pub fn load(lexicon: &mut Lexicon) {
             add(format!("soc_modal_vv_{si}{ti}"),
                 [vec![Slot::opt(QuestionWord), r(Auxiliary)], subj(), tail()].concat());
         }
+        for (vi, v) in bases.iter().enumerate() {
+            // Where will John go? / Will the boy eat it? (a modal question with
+            // a NOUN-PHRASE subject; only pronoun-subject ones existed)
+            add(format!("soc_modalq_{si}{vi}"),
+                [vec![Slot::opt(QuestionWord), r(Auxiliary)], subj(), vec![r(v.clone())]].concat());
+            for (bi, obj) in objects.iter().enumerate() {
+                add(format!("soc_modalq_obj_{si}{vi}{bi}"),
+                    [vec![Slot::opt(QuestionWord), r(Auxiliary)], subj(), vec![r(v.clone()), obj()]].concat());
+            }
+            // Is it going to rain? / Was he going to leave the house?
+            add(format!("soc_be_going_{si}{vi}"),
+                [vec![Slot::opt(QuestionWord), r(VerbBe)], subj(), vec![r(VerbIng), r(Preposition), r(v.clone())]].concat());
+            for (bi, obj) in objects.iter().enumerate() {
+                add(format!("soc_be_going_obj_{si}{vi}{bi}"),
+                    [vec![Slot::opt(QuestionWord), r(VerbBe)], subj(),
+                     vec![r(VerbIng), r(Preposition), r(v.clone()), obj()]].concat());
+            }
+            // Does she have a library card? (a noun-noun compound object)
+            for (oi, op) in operators.iter().enumerate() {
+                if si == 1 && *op == VerbSg {
+                    continue;
+                }
+                for (ni, n) in [NounSg, NounPl].iter().enumerate() {
+                    let cmp = || vec![r(v.clone()), r(Determiner), r(NounSg), r(n.clone())];
+                    add(format!("soc_do_v_obj_cmp_{si}{oi}{vi}{ni}"), [vec![r(op.clone())], subj(), cmp()].concat());
+                    add(format!("soc_wh_do_v_obj_cmp_{si}{oi}{vi}{ni}"),
+                        [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), cmp()].concat());
+                }
+            }
+        }
+        // Was Ella awake and happy? / Was Ella awake and full of energy?
+        add(format!("soc_be_adj_and_{si}"),
+            [vec![r(VerbBe)], subj(), vec![r(Adjective), r(Conjunction), r(Adjective)]].concat());
+        add(format!("soc_be_adj_and_pp_{si}"),
+            [vec![r(VerbBe)], subj(),
+             vec![r(Adjective), r(Conjunction), r(Adjective), r(Preposition), Slot::sub(Category::NounPhrase)]].concat());
         // What is Daniel carrying? / What are the children eating?
         // (only the PRONOUN-subject progressive question existed)
         add(format!("soc_wh_be_ing_{si}"),
@@ -149,6 +185,42 @@ pub fn load(lexicon: &mut Lexicon) {
         // How many dogs are there? / How many slices are left?
         add(format!("soc_whn_be_adv_{ni}"), [whp(), vec![r(Adverb)]].concat());
         add(format!("soc_whn_be_past_{ni}"), [whp(), vec![r(VerbPast)]].concat());
+    }
+
+    // What is the passage (mostly) about? — a stranded preposition after a
+    // be + noun-phrase question.
+    add("soc_wh_be_strand".into(),
+        vec![r(QuestionWord), r(VerbBe), Slot::sub(Category::NounPhrase), Slot::opt(Adverb), r(Preposition)]);
+    // Are all (of) the apples red? — a quantifier before the subject.
+    add("soc_be_quant_adj".into(),
+        vec![r(VerbBe), r(Determiner), Slot::sub(Category::NounPhrase), r(Adjective)]);
+    add("soc_be_quant_of_adj".into(),
+        vec![r(VerbBe), r(Determiner), r(Preposition), Slot::sub(Category::NounPhrase), r(Adjective)]);
+    // Does the box of chocolates fit (in the box)? — a subject with a PP.
+    for (oi, op) in operators.iter().enumerate() {
+        for (vi, v) in bases.iter().enumerate() {
+            let pps = || vec![Slot::sub(Category::NounPhrase), r(Preposition), Slot::sub(Category::NounPhrase), r(v.clone())];
+            add(format!("soc_do_pps_{oi}{vi}"), [vec![r(op.clone())], pps()].concat());
+            add(format!("soc_wh_do_pps_{oi}{vi}"),
+                [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], pps()].concat());
+        }
+    }
+    // Wh-SUBJECT questions: Who understood fractions? / Who wanted to go? /
+    // Who did not come? / Who did not understand fractions?
+    for (ti, t) in [VerbPast, VerbSg].iter().enumerate() {
+        for (bi, obj) in objects.iter().enumerate() {
+            add(format!("soc_whsubj_v_obj_{ti}{bi}"), vec![r(QuestionWord), r(t.clone()), obj()]);
+        }
+        for (vi, v) in bases.iter().enumerate() {
+            add(format!("soc_whsubj_to_{ti}{vi}"), vec![r(QuestionWord), r(t.clone()), r(Preposition), r(v.clone())]);
+            add(format!("soc_whsubj_not_{ti}{vi}"), vec![r(QuestionWord), r(t.clone()), r(Adverb), r(v.clone())]);
+            for (bi, obj) in objects.iter().enumerate() {
+                add(format!("soc_whsubj_to_obj_{ti}{vi}{bi}"),
+                    vec![r(QuestionWord), r(t.clone()), r(Preposition), r(v.clone()), obj()]);
+                add(format!("soc_whsubj_not_obj_{ti}{vi}{bi}"),
+                    vec![r(QuestionWord), r(t.clone()), r(Adverb), r(v.clone()), obj()]);
+            }
+        }
     }
 
     // What made you happy? / What made you leave? / What made you want to try it?
@@ -211,7 +283,26 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
             w.ends_with("est") || ["best", "worst", "first", "last", "most", "least"].contains(&w.as_str())
         })
     };
-    if name.starts_with("soc_whn_") {
+    const QUANTS: [&str; 10] = ["all", "both", "some", "any", "none", "most", "many", "few", "several", "each"];
+    let nominative = |w: &str| ["i", "he", "she", "we", "they"].contains(&w);
+    if name.starts_with("soc_whsubj_") {
+        // Only who/what can be the subject ("Where understood fractions?"),
+        // and an object is never nominative ("Who saw he?").
+        is(0, &["who", "what"])
+            && !words.iter().skip(2).any(|w| nominative(w))
+            && (!name.starts_with("soc_whsubj_to_") || is(2, &["to"]))
+            && (!name.starts_with("soc_whsubj_not_") || (is(1, &["does", "did"]) && is(2, &["not"])))
+    } else if name.starts_with("soc_modalq_") {
+        is(0, &MODALS) || is(1, &MODALS)
+    } else if name.starts_with("soc_be_going_") {
+        words.windows(2).any(|w| w[0] == "going" && w[1] == "to")
+    } else if name.starts_with("soc_be_quant_") {
+        is(1, &QUANTS) && (!name.starts_with("soc_be_quant_of_") || is(2, &["of"]))
+    } else if name.starts_with("soc_do_pps_") {
+        is(0, &DO_FORMS)
+    } else if name.starts_with("soc_wh_do_pps_") {
+        is(1, &DO_FORMS) || is(2, &DO_FORMS)
+    } else if name.starts_with("soc_whn_") {
         wh_phrase()
             && (!name.starts_with("soc_whn_be_the_adj_") || superlative())
             && (!name.starts_with("soc_whn_do_v_") || words.iter().take(4).any(|w| DO_FORMS.contains(&w.as_str())))

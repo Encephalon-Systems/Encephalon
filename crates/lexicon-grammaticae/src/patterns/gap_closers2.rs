@@ -116,17 +116,19 @@ pub fn load(lexicon: &mut Lexicon) {
     ], s.clone());
 
     // ── Comparative ellipsis ("than she did") ───────────────────────────────
-    // "He ate more food than she did." → [PronounSubj, VerbPast, Adverb,
-    //  NounSg, Preposition, PronounSubj, VerbPast] — "more" tags Adverb and
-    // "than" tags Preposition. (This shape only became reachable once "food"
-    // was scrubbed from the verb sublexicon; it used to tag VerbBase.)
+    // "He ate more food than she did." → [PronounSubj, VerbPast, Adjective,
+    //  NounSg, Preposition, PronounSubj, VerbPast] — "more" before a noun is
+    // its quantity modifier (rule 0-more; it used to tag Adverb, and these two
+    // patterns were authored against that) and "than" tags Preposition. (This
+    // shape only became reachable once "food" was scrubbed from the verb
+    // sublexicon; it used to tag VerbBase.)
     lexicon.add_pattern_with_purpose("compell_more_nsg_than_subj_did", vec![
-        r(PronounSubj), r(VerbPast), r(Adverb), r(NounSg), r(Preposition),
+        r(PronounSubj), r(VerbPast), r(Adjective), r(NounSg), r(Preposition),
         r(PronounSubj), r(VerbPast)
     ], s.clone());
     // "He ate more apples than she did."
     lexicon.add_pattern_with_purpose("compell_more_npl_than_subj_did", vec![
-        r(PronounSubj), r(VerbPast), r(Adverb), r(NounPl), r(Preposition),
+        r(PronounSubj), r(VerbPast), r(Adjective), r(NounPl), r(Preposition),
         r(PronounSubj), r(VerbPast)
     ], s.clone());
     // "He ate as many apples as she did." → [PronounSubj, VerbPast, Adverb,

@@ -229,9 +229,18 @@ pub fn uncountable_singular_of(word: &str) -> Option<&'static str> {
         .find(|sg| !sg.ends_with('s') && (w == format!("{sg}s") || w == format!("{sg}es")))
 }
 
-/// True for a noun whose one form serves both numbers (see [`INVARIANT_NOUNS`]).
+/// Partitive nouns that agree with what they stand for: "The rest ARE green"
+/// (the apples) and "The rest IS history" are both English. Read like the
+/// invariant nouns by agreement, but they still pluralise ("rests" in music),
+/// so they are NOT in [`INVARIANT_NOUNS`] and `takes_no_regular_plural` never
+/// sees them.
+const NUMBER_NEUTRAL_PARTITIVES: &[&str] = &["rest", "remainder"];
+
+/// True for a noun whose one form serves both numbers (see [`INVARIANT_NOUNS`]
+/// and [`NUMBER_NEUTRAL_PARTITIVES`]).
 pub fn is_invariant_noun(word: &str) -> bool {
-    INVARIANT_NOUNS.contains(&word.to_lowercase().as_str())
+    let w = word.to_lowercase();
+    INVARIANT_NOUNS.contains(&w.as_str()) || NUMBER_NEUTRAL_PARTITIVES.contains(&w.as_str())
 }
 
 /// Generate the plural form of a singular noun.

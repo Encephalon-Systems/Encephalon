@@ -1994,3 +1994,93 @@ fn like_as_a_preposition_and_prey_as_a_noun() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// The last 24 rejects among the benchmarks' own sentences (grade-5 + bAbI).
+#[test]
+fn benchmark_residue_tags_right() {
+    let lex = build();
+    for (s, w, t) in [
+        ("None were absent today.", "none", WordType::PronounSubj),
+        ("None of the students were absent today.", "none", WordType::Determiner),
+        ("Are all of the apples red?", "all", WordType::Determiner),
+        ("Max has 3 more marbles than Lee.", "more", WordType::Adjective),
+        ("At first he made many mistakes.", "first", WordType::NounSg),
+        ("What does happy mean?", "happy", WordType::NounSg),
+        ("What does happy mean?", "does", WordType::VerbSg),
+        ("Was the student absent today?", "today", WordType::Adverb),
+        ("Why did the sky turn brown?", "turn", WordType::VerbBase),
+        ("Why did the sky turn brown?", "brown", WordType::Adjective),
+        // Controls.
+        ("She is more beautiful.", "more", WordType::Adverb),
+        ("The meeting is today.", "today", WordType::NounSg),
+        ("Did the man hit the ball?", "man", WordType::NounSg),
+        // A word right after a determiner is not the do-question's main verb.
+        ("Did the dog of the girl run?", "girl", WordType::NounSg),
+        ("Did the dog of the girl run?", "run", WordType::VerbPl),
+        ("What does this mean?", "mean", WordType::VerbBase),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}
+
+#[test]
+fn benchmark_residue_validates() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Are all of the apples red?",
+        "Are all the apples red?",
+        "At first he made many mistakes.",
+        "Does Priya have a library card?",
+        "Does the box of chocolates fit in the box?",
+        "Max has 3 more marbles than Lee.",
+        "None of the students were absent today.",
+        "The rest are green.",
+        "The rest is history.",
+        "Was Ella awake and full of energy?",
+        "Was any student absent today?",
+        "Was it going to rain?",
+        "What did Ana do after she added the eggs?",
+        "What does discombobulated mean?",
+        "What is the passage mostly about?",
+        "Where will jason go?",
+        "Where will John go?",
+        "Who did not understand fractions?",
+        "Who liked to read?",
+        "Who understood fractions?",
+        "Why did the leaves turn brown?",
+        "Did the dog of the girl run?",
+        "He ate more food than she did.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Is all the apples red?",
+        "Is all of the apples red?",
+        "Do the box of chocolates fit?",
+        "Does the boxes of chocolates fit?",
+        "Were Ella awake and happy?",
+        "Are it going to rain?",
+        "What are the passage about?",
+        "Where will John goes?",
+        "Who do not come?",
+        "Who did not came?",
+        "Who understand fractions?",
+        "Where understood fractions?",
+        "Who saw he?",
+        "Who liked to reads?",
+        "What did Ana do after she add the eggs?",
+        "A rest are good.",
+        "Did the dog of the girl ran?",
+        // Each pins one lexical licence check in social_questions.rs: they
+        // validate with it stubbed out.
+        "Who did never come?",
+        "Who ran quickly go?",
+        "Ought the boy eat it?",
+        "Are the the apples red?",
+        "Is it eating to run?",
+        "Was he running to leave the house?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

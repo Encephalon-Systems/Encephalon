@@ -1853,9 +1853,36 @@ rejected; now 36, none newly rejected. Battery: `benchmark_prose_*` in
 Open, pre-existing: "I know which books are good.", "Do you know what the
 boys are doing?", "Like it or not." reject; the engine ACCEPTS a doubled noun
 ("a cartilaginous fish fish with sharp teeth" — found by Lexi, below); "A
-book is a written or printed work of pages bound together." rejects. The 36
-benchmark residue includes "Who liked to read?", "Where will Jason go?",
-"Was it going to rain?", "Max has 3 more marbles than Lee.".
+book is a written or printed work of pages bound together." rejects.
+
+**The residue is now ZERO** (2026-12-17): all 3,668 benchmark sentences
+validate. Pinned by `benchmark_residue_*`, every mechanism stub-verified.
+- Tagging: a quantifier before "of" is a Determiner ("none/all OF the");
+  `more` before a noun is its modifier (Adjective — two `compell_more_*`
+  patterns in gap_closers2.rs were authored against the old Adverb tag and
+  were moved with it); "at first/last"; "what does X mean" (a MENTIONED
+  word is the subject); a clause-final time word after be + adjective;
+  "did the sky TURN BROWN" (compound subject split back into verb + adj);
+  and rule 2b never takes a word right after a determiner for the main
+  verb ("Did the dog of the GIRL run?") — except the clause's last word,
+  because a bare demonstrative tags Determiner ("what does all of THIS
+  MEAN"; `august_log_resolution_fixes` caught that).
+- `rest`/`remainder` agree with what they stand for ("The rest are/is"),
+  via `is_invariant_noun` but NOT `takes_no_regular_plural` — "rests" is
+  still a word.
+- Frames in social_questions.rs: modal + NP subject, be + going + to,
+  compound object, PP-modified do-subject, coordinated predicate adjective,
+  quantifier subject, stranded "about" after be + NP, and wh-SUBJECT
+  questions. Each has a `licensed` word check, and each check has a
+  negative that leaks without it — "Ought the boy eat it?" for the modal
+  one, since `ought` is the one non-modal Auxiliary and needs "to".
+- `question_trailing_subordination`: the question twin of
+  `trailing_subordination` ("What did Ana do after she added the eggs?").
+- Open, pre-existing (they validate on committed HEAD): "Where has John
+  go?" and "Has the boy eat it?" (the `logq_*` does-frames take any
+  VerbSg operator), "Are these of the apples?" (the adjunct peel reads "of
+  the apples" as a PP), "Is it going to rains?", "What did Ana do after
+  she?".
 
 ## Explaining a concept (lexi answer/dictionary.rs `explain`)
 

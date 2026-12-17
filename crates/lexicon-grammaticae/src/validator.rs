@@ -2126,6 +2126,23 @@ impl<'a> Validator<'a> {
             }
         }
 
+        // The QUESTION twin of trailing subordination: "What did Ana do after
+        // she added the eggs?", "What did Tom do before he ate breakfast?".
+        // The head is a question ("What did Ana do"), the tail an ordinary
+        // clause; both must stand alone. Split at a subordinator past the
+        // question's opening two words, so the wh-word or operator is never
+        // taken for one. Accept-only, and the whole-sentence question checks
+        // below still run.
+        if !has_match && is_question && !has_unknowns && words.len() >= 5 {
+            if let Some(split) = (2..words.len() - 2).find(|&k| Self::SUBORDINATORS.contains(&words[k].as_str())) {
+                let (head, tail) = (&words[..split], &words[split + 1..]);
+                if !self.lexicon.match_question_pattern(head).is_empty() && self.clause_is_valid(tail) {
+                    pattern_matches.push("question_trailing_subordination".to_string());
+                    has_match = true;
+                }
+            }
+        }
+
         // Noun-phrase / title fragment. Section headings and captions are
         // verbless noun phrases ("Abolitionist Fame and Flight to England",
         // "Writing Incidents in the Life of a Slave Girl", "Freedom and Twelve
@@ -3398,6 +3415,13 @@ impl<'a> Validator<'a> {
                 let mut i = s;
                 while i < words.len() && matches!(tags[i], Determiner | Adjective | Number | Ordinal) {
                     i += 1;
+                }
+                // "Are all OF the apples red?" — the partitive's head decides.
+                if i > s && words.get(i).is_some_and(|w| w == "of") {
+                    i += 1;
+                    while i < words.len() && matches!(tags[i], Determiner | Adjective | Number | Ordinal) {
+                        i += 1;
+                    }
                 }
                 let start = i;
                 while i < words.len() && matches!(tags[i], NounSg | NounPl | ProperNoun) {

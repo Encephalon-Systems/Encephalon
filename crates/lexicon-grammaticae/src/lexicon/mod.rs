@@ -1648,6 +1648,62 @@ impl Lexicon {
             }
         }
 
+        // 0-more. `more` before a noun is the quantity modifier, not the
+        //    degree adverb: "Max has (3) MORE marbles (than Lee)." read
+        //    Adverb + noun and rejected, while "more beautiful" keeps it.
+        for i in 0..words.len().saturating_sub(1) {
+            if words[i] == "more"
+                && tags[i] == WordType::Adverb
+                && matches!(tags[i + 1], WordType::NounPl | WordType::NounSg)
+            {
+                tags[i] = WordType::Adjective;
+            }
+        }
+        // 0-atfirst. "AT FIRST he made mistakes." — `first`/`last` after a
+        //    clause-initial `at` is the object of the preposition, as "At
+        //    NIGHT he…" is; the adverb reading left the PP without one.
+        if words.len() >= 3
+            && words[0] == "at"
+            && matches!(words[1].as_str(), "first" | "last")
+            && tags[1] == WordType::Adverb
+        {
+            tags[1] = WordType::NounSg;
+        }
+        // 0-mention. "What does HAPPY mean?" asks about a WORD, so whatever
+        //    sits between the operator and a final `mean` is the subject,
+        //    whatever its own part of speech. `does` took its noun reading
+        //    (the plural of doe) and the sentence had no operator.
+        if words.len() == 4
+            && words[0] == "what"
+            && matches!(words[1].as_str(), "do" | "does" | "did")
+            && words[3] == "mean"
+        {
+            tags[1] = match words[1].as_str() {
+                "do" => WordType::VerbPl,
+                "does" => WordType::VerbSg,
+                _ => WordType::VerbPast,
+            };
+            tags[2] = WordType::NounSg;
+            tags[3] = WordType::VerbBase;
+        }
+        // 0-timeend. A clause-final deictic time word after a predicate
+        //    adjective is its adverbial ("Was the student absent TODAY?",
+        //    "None of the students were absent today."). 0-deictic covers
+        //    this after a LINKING verb; after be + subject + adjective the
+        //    copula is not adjacent, and the noun reading was a stray
+        //    second complement.
+        if let Some(last) = words.len().checked_sub(1) {
+            if last >= 2
+                && matches!(words[last].as_str(), "yesterday" | "today" | "tomorrow" | "tonight" | "now")
+                && tags[last - 1] == WordType::Adjective
+                && tags[last] == WordType::NounSg
+                && tags[..last - 1].contains(&WordType::VerbBe)
+                && self.has_type(&words[last], &WordType::Adverb)
+            {
+                tags[last] = WordType::Adverb;
+            }
+        }
+
         // 0-like. `like` is a PREPOSITION in two places the verb reading cannot
         //    be: right after a be-form before a noun phrase ("He is LIKE his
         //    father") — a copula takes no finite verb — and opening a fronted
@@ -2548,9 +2604,25 @@ impl Lexicon {
         // participle rule read `resumed` as an adjective and the sentence had no
         // verb at all. A quantifier before a finite verb is the subject
         // whichever of the three tags it happens to carry.
+        // A partitive quantifier ("NONE of the students", "Are ALL of the
+        // apples…") is the determiner of its phrase, as "SOME of" already
+        // tags; `none` and `all` arrived NounSg there.
+        for i in 0..words.len().saturating_sub(1) {
+            if QUANTIFIERS.contains(&words[i].as_str())
+                && words[i + 1] == "of"
+                && matches!(tags[i], WordType::NounSg | WordType::Adverb | WordType::Adjective)
+                && (i == 0 || matches!(tags[i - 1], WordType::VerbBe | WordType::Auxiliary
+                    | WordType::VerbSg | WordType::VerbPl | WordType::VerbPast))
+            {
+                tags[i] = WordType::Determiner;
+            }
+        }
+        // `none` is a registered NOUN as well, so "None were absent." never
+        // reached the rule below.
         if words.len() >= 2
             && QUANTIFIERS.contains(&words[0].as_str())
-            && matches!(tags[0], WordType::Determiner | WordType::Adjective | WordType::Adverb)
+            && (matches!(tags[0], WordType::Determiner | WordType::Adjective | WordType::Adverb)
+                || (words[0] == "none" && tags[0] == WordType::NounSg))
         {
             // The follower may already carry its finite reading, or it may have
             // been read as an attributive ADJECTIVE — which is what happens to a
@@ -3112,6 +3184,46 @@ impl Lexicon {
                 // "Did he PUT it…", "Does the dog FIT in the box?" tagged the
                 // invariant past (put/fit/hit/cut spell both alike), and the
                 // past form after a do-operator is an error by construction.
+                // "Why did the sky TURN brown?" read "sky turn" as a compound
+                // and `brown` as the verb. When the clause ENDS on a verb-
+                // tagged word with an adjective reading and the noun before
+                // it, past the subject's head, has a verb reading, that noun
+                // is the main verb and the last word its complement. Not
+                // the head itself ("Did the MAN hit…"), and only an adjective
+                // last word, so "Does the car wash work?" keeps its compound.
+                if tags[subj] == WordType::Determiner {
+                    let mut h = subj + 1;
+                    while h < words.len() && tags[h] == WordType::Adjective {
+                        h += 1;
+                    }
+                    let last = words.len() - 1;
+                    if last >= h + 2
+                        && is_main_verb_tag(&tags[last])
+                        && !tags[subj + 1..last].iter().any(is_main_verb_tag)
+                        && matches!(tags[last - 1], WordType::NounSg | WordType::NounPl)
+                        && self.has_type(&words[last - 1], &WordType::VerbBase)
+                        && self.has_type(&words[last], &WordType::Adjective)
+                    {
+                        tags[last - 1] = WordType::VerbBase;
+                        tags[last] = WordType::Adjective;
+                    }
+                }
+                // A word right after a determiner heads a noun phrase and is
+                // never the main verb: "Did the dog of the GIRL run?" took
+                // `girl` (verb-listed) for it and made `run` its object. Such a
+                // word, verb-tagged, is the noun; the promotion below then
+                // finds the real verb. Not the LAST word: a bare demonstrative
+                // tags Determiner, and in "what does all of THIS MEAN" the
+                // clause-final word is the only verb there is.
+                for k in subj + 1..words.len() - 1 {
+                    if tags[k - 1] == WordType::Determiner && is_main_verb_tag(&tags[k]) {
+                        tags[k] = if words[k].ends_with('s') && !self.has_type(&words[k], &WordType::NounSg) {
+                            WordType::NounPl
+                        } else {
+                            WordType::NounSg
+                        };
+                    }
+                }
                 if let Some(v) = (subj + 1..words.len()).find(|&i| is_main_verb_tag(&tags[i])) {
                     if tags[v] == WordType::VerbPast && self.has_type(&words[v], &WordType::VerbBase) {
                         tags[v] = WordType::VerbBase;
@@ -3182,7 +3294,8 @@ impl Lexicon {
                         // it, and that no verb follows the subject; nothing but
                         // the verb reading can be right after that.
                         let promotable = (is_noun(&tags[i]) || tags[i] == WordType::Adjective)
-                            && can_be_verb(&words[i]);
+                            && can_be_verb(&words[i])
+                            && (tags[i - 1] != WordType::Determiner || i + 1 == words.len());
                         if promotable {
                             tags[i] = verb_form(&words[i]);
                             break;
