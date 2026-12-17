@@ -28,6 +28,17 @@ pub fn weekday(date: Date, name: &str, future: bool) -> Option<Date> {
     }
 }
 
+/// The first occurrence is strictly after the anchor, even on the same weekday.
+pub fn weekly_after(anchor: Date, name: &str, count: usize) -> Option<Vec<Date>> {
+    if !(1..=12).contains(&count) {
+        return None;
+    }
+    let first = weekday(anchor.succ_opt()?, name, true)?;
+    (0..count)
+        .map(|i| first.checked_add_days(Days::new(7 * i as u64)))
+        .collect()
+}
+
 fn interval(phrase: &str) -> Option<Days> {
     let (count, unit) = phrase.split_once(' ')?;
     let names = [

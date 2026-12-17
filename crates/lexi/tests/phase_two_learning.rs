@@ -28,12 +28,26 @@ fn revisit_topics_and_compare_revised_lessons() {
     ask("I think it lives in forests.");
     ask("A zorb is a fictional animal.");
     ask("It eats berries.");
+    assert!(ask("Which ones eat berries?").contains("glim, zorb"));
+    assert!(ask("Which ones live in forests?").contains("glim (uncertain)"));
     let comparison = ask("Compare a glim and a zorb.");
     assert!(comparison.contains("diet for both") && comparison.contains("possibly forests"));
     assert!(comparison.contains("unknown for zorb"));
     ask("Actually, a zorb eats moss.");
+    assert!(!ask("Which ones eat berries?").contains("zorb"));
+    assert!(ask("Which ones eat moss?").contains("zorb"));
     let revised = ask("Compare glims with zorbs.");
     assert!(revised.contains("berries for glim") && revised.contains("moss for zorb"));
     ask("Forget the diet of a zorb.");
     assert!(!ask("Compare glim and zorb.").contains("moss"));
+    assert!(ask("Which ones eat moss?").contains("no exact match"));
+    let dates = ask("When are the next three Thursdays after 2024-02-22?");
+    assert!(
+        dates.contains("2024-02-29")
+            && dates.contains("2024-03-07")
+            && dates.ends_with("2024-03-14.")
+    );
+    let year = ask("What are the next 2 Mondays after 2024-12-30?");
+    assert!(year.contains("2025-01-06") && year.ends_with("2025-01-13."));
+    assert!(!ask(":plans").contains("2025-01-06"));
 }

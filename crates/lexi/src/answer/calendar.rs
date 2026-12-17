@@ -59,6 +59,26 @@ pub(super) fn check_in(agenda: &mut Agenda, today: Date) -> Option<(String, Stri
 }
 
 pub(super) fn respond(agenda: &mut Agenda, today: Date, raw: &str, s: &str) -> Option<String> {
+    if let Some(rest) = s
+        .strip_prefix("when are the next ")
+        .or_else(|| s.strip_prefix("what are the next "))
+    {
+        let (count, rest) = rest.split_once(' ')?;
+        let count = match count {
+            "two" => 2,
+            "three" => 3,
+            "four" => 4,
+            _ => count.parse().ok()?,
+        };
+        let (days, anchor) = rest.split_once(" after ").unwrap_or((rest, "today"));
+        let anchor = resolve(today, anchor)?;
+        let dates = lexicon_chronos::weekly_after(anchor, days.strip_suffix('s')?, count)?;
+        return Some(format!(
+            "After {}, the dates are {}.",
+            label(anchor),
+            dates.into_iter().map(label).collect::<Vec<_>>().join(", ")
+        ));
+    }
     if matches!(
         s,
         "what day is it" | "what's today's date" | "what is today's date" | "what day is it today"

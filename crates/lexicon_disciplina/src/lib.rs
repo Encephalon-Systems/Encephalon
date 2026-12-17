@@ -96,6 +96,33 @@ impl Session {
         let normalized = raw.trim_end_matches(['.', '?', '!']).to_ascii_lowercase();
         let q = normalized.as_str();
         let resolve = |s: &str| subject(book, s, previous.as_deref()).map(str::to_owned);
+        for (prefix, field) in [
+            ("which of my lessons mention eating ", Diet),
+            ("which ones eat ", Diet),
+            ("which ones live in ", Habitat),
+            ("which ones are used for ", Purpose),
+        ] {
+            if let Some(value) = q.strip_prefix(prefix).filter(|v| phrase(v)) {
+                if book.names().next().is_none() {
+                    return None;
+                }
+                let names: Vec<_> = book
+                    .matching(field, value)
+                    .map(|(name, tentative)| {
+                        if tentative {
+                            format!("{name} (uncertain)")
+                        } else {
+                            name.to_owned()
+                        }
+                    })
+                    .collect();
+                return Some(if names.is_empty() {
+                    "I found no exact match in your current lessons.".into()
+                } else {
+                    format!("Your current lessons match {}.", names.join(", "))
+                });
+            }
+        }
         // Compare current claims on demand so corrections and forgetting take effect immediately.
         if let Some(pair) = q.strip_prefix("compare ") {
             let (a, b) = pair

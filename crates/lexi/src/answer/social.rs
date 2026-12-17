@@ -33,14 +33,10 @@ pub(super) fn interest(item: &str, name: Option<&str>) -> String {
 }
 
 pub(super) fn alternative(item: &str) -> String {
+    #[cfg(feature = "lingua")]
     if activity(item) {
-        if let Some(reply) = generate(&format!("I dislike {item}.")) {
-            if matches!(
-                reply.as_str(),
-                "What would you rather do?" | "What do you prefer?"
-            ) {
-                return reply;
-            }
+        if let Some(question) = crate::lingua::model().and_then(|m| m.alternative_question()) {
+            return question.into();
         }
     }
     format!("What would you prefer instead of {item}?")

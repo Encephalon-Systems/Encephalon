@@ -154,23 +154,30 @@ impl Model {
     // Both approved questions share the same prefix. Rank only the verb
     // at the branch point. The engine supplies the actual activity and name.
     pub(crate) fn interest_verb(&self, named: bool) -> Option<&'static str> {
-        let mut context = [0usize; 12];
-        let id = |word: &str| self.vocab.iter().position(|s| s == word);
         let prompt = [
             "i'm", "person", ".", "i", "like", "hobby", ".", "<reply>", "what", "do", "you",
         ];
-        for word in &prompt[if named { 0 } else { 3 }..] {
+        self.rank_pair(&prompt[if named { 0 } else { 3 }..], "enjoy", "like")
+    }
+
+    pub(crate) fn alternative_question(&self) -> Option<&'static str> {
+        let prefix = ["i", "dislike", "hobby", ".", "<reply>", "what"];
+        Some(match self.rank_pair(&prefix, "would", "do")? {
+            "would" => "What would you rather do?",
+            _ => "What do you prefer?",
+        })
+    }
+
+    fn rank_pair(&self, prefix: &[&str], a: &'static str, b: &'static str) -> Option<&'static str> {
+        let mut context = [0usize; 12];
+        let id = |word: &str| self.vocab.iter().position(|s| s == word);
+        for word in prefix {
             context.rotate_left(1);
             context[11] = id(word)?;
         }
         let scores = self.logits(&context);
-        let enjoy = scores[id("enjoy")?];
-        let like = scores[id("like")?];
-        (enjoy.is_finite() && like.is_finite()).then_some(if enjoy > like {
-            "enjoy"
-        } else {
-            "like"
-        })
+        let (x, y) = (scores[id(a)?], scores[id(b)?]);
+        (x.is_finite() && y.is_finite()).then_some(if x > y { a } else { b })
     }
 
     fn next(&self, context: &[usize]) -> Option<usize> {
@@ -304,6 +311,7 @@ mod packed_tests {
     #[test]
     fn interest_ranking_matches_shipped_prompts() {
         let m = model().unwrap();
+        assert_eq!(m.alternative_question(), Some("What would you rather do?"));
         assert_eq!(m.interest_verb(false), Some("enjoy"));
         assert_eq!(m.interest_verb(true), Some("like"));
     }

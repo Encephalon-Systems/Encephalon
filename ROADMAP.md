@@ -46,3 +46,9 @@ The first three steps have initial implementations. [Example conversations](READ
 - **Dialogos** keeps up to eight distinct topics in the session. Ask “What topics have we discussed?” and use “Back to topic 2.” to resume the second most recent one. The numbers change as you revisit topics.
 - **Enkyklios** adds laboratory instruments, civic resources and kitchen utensils. Try “What can I use a pipette for?”, “What is a ballot used for?” and “What can I use a ladle for?”
 - **Disciplina** compares two taught nouns with “Compare a glim and a zorb.” It reads current descriptions, diets, habitats and purposes from your lessons. An uncertain claim stays uncertain. Missing details appear as unknown when the other lesson has a value.
+
+### First pass on steps 7–9
+
+- **Memoria** searches current lessons by exact diet, habitat or purpose. Try “Which ones eat berries?”, “Which ones live in forests?” or “Which ones are used for cutting paper?” Results mark tentative claims and exclude superseded or forgotten values. Broader memory consolidation remains open.
+- **Chronos** answers “When are the next three Thursdays after 2024-02-22?” and “What are the next 2 Mondays?” The first occurrence falls strictly after the reference date, which defaults to today. Use digits for up to 12 occurrences. This calculation leaves the agenda unchanged. Saving recurring appointments remains open.
+- **Lingua** ranks two approved follow-ups for a disliked activity in one inference pass using the existing weights. The symbolic engine decides when to ask. Broader intent ranking remains open.

@@ -76,6 +76,17 @@ impl Notebook {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.lessons.keys().map(String::as_str)
     }
+    /// Find exact matches in current claims only. Keep uncertainty attached to each result.
+    pub fn matching<'a>(
+        &'a self,
+        field: Field,
+        value: &'a str,
+    ) -> impl Iterator<Item = (&'a str, bool)> {
+        self.lessons.iter().filter_map(move |(name, lesson)| {
+            let claim = lesson.current(field)?;
+            (claim.value == value).then_some((name.as_str(), claim.tentative))
+        })
+    }
     pub fn recent(&self) -> Option<&str> {
         self.recent.as_deref()
     }
