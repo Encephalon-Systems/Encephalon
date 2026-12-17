@@ -14,6 +14,7 @@
 
 pub(crate) mod events;
 mod knowledge;
+mod semantica;
 mod navigation;
 mod options;
 mod practical;

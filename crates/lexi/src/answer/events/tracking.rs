@@ -70,6 +70,7 @@ fn person(word: &str) -> bool {
 impl Event {
     pub(super) fn description(&self) -> String {
         let object = self.object();
+        if self.amount().is_some() { return object; }
         if object.contains("'s ") {
             cap(&object)
         } else if self.item.starts_with(char::is_uppercase) {

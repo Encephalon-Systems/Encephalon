@@ -87,6 +87,29 @@ pub(super) fn cap(s: &str) -> String {
 }
 
 impl Event {
+    fn from_transfer(t: lexicon_semantica::Transfer) -> Self {
+        // Retain the existing postcard layout. A count is a numeric modifier.
+        Self {
+            modifiers: vec![t.quantity().to_string()],
+            actor: t.actor,
+            recipient: Some(t.recipient),
+            item: t.surface,
+            base: t.action.lemma().into(),
+            verb: t.action.past().into(),
+            reason: t.reason,
+            day: None,
+            time: None,
+            place: None,
+        }
+    }
+
+    fn amount(&self) -> Option<i64> {
+        let [n] = self.modifiers.as_slice() else {
+            return None;
+        };
+        n.parse().ok()
+    }
+
     fn parse(v: &Validator, raw: &str, lower: &str) -> Option<Self> {
         if lower.starts_with("analyze ")
             || lower.starts_with("analyse ")
@@ -356,6 +379,7 @@ enum Field {
     Summary,
     Reason,
     Confirm,
+    Quantity,
 }
 use Field::*;
 
@@ -484,7 +508,9 @@ impl Events {
         let value = match field {
             Actor => Some(e.actor.clone()),
             Recipient => e.recipient.clone(),
+            Item if e.amount().is_some() => Some(e.object()),
             Item => Some(format!("the {}", e.object())),
+            Quantity => Some(e.amount().map_or_else(|| "The amount was not specified".into(), |n| n.to_string())),
             Time => e.time_label(),
             Place => e.place.clone(),
             Color => e.color(),
@@ -687,7 +713,39 @@ impl Events {
         format!("Got it. {summary}.")
     }
 
+    pub(super) fn transferred(&mut self, v: &Validator, q: &str) -> Option<(String, String)> {
+        let query = super::semantica::Amount::parse(q, v)?;
+        let ids: Vec<_> = self
+            .records
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| {
+                let recipient = e.recipient.as_deref()?;
+                (matches!(e.base.as_str(), "give" | "send" | "lend")
+                    && query.matches(
+                        &e.actor,
+                        recipient,
+                        &e.base,
+                        &v.lexicon.singular_of(&e.item),
+                    ))
+                .then_some(i)
+            })
+            .collect();
+        let first = self.records.get(*ids.first()?)?;
+        let evidence = if ids.len() == 1 {
+            format!("You told me that {}.", first.summary())
+        } else {
+            "Several transfers match those details.".into()
+        };
+        self.end_focus();
+        Some((self.select(Quantity, ids), evidence))
+    }
+
     pub fn respond(&mut self, v: &Validator, raw: &str, s: &str) -> Option<String> {
+        if let Some(frame)=super::semantica::transfer(raw,v) {
+            self.end_focus();
+            return Some(self.record(Event::from_transfer(frame)));
+        }
         let missing = self.missing.take();
         if let Some(reply) = self.pronoun_action(raw, s) {
             return Some(reply);

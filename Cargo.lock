@@ -4224,6 +4224,7 @@ dependencies = [
  "lexicon_grammaticae",
  "lexicon_logos",
  "lexicon_memoria",
+ "lexicon_semantica",
  "libc",
  "messagio",
  "once_cell",
@@ -4389,6 +4390,10 @@ version = "0.3.0"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "lexicon_semantica"
+version = "0.3.0"
 
 [[package]]
 name = "libc"

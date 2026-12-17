@@ -2,7 +2,7 @@
 # for Prolog knowledge. The libraries do not depend on the agent.
 [workspace]
 resolver = "3"
-members = ["crates/lexicon_disciplina", "crates/lexicon_cosmos", "crates/lexicon_memoria", "crates/lexicon_dialogos", "crates/lexicon_chronos", "crates/lexicon_logos", "crates/lexicon-grammaticae", "crates/lexi", "crates/lexi_test", "crates/lexicon_enkyklios"]
+members = ["crates/lexicon_semantica", "crates/lexicon_disciplina", "crates/lexicon_cosmos", "crates/lexicon_memoria", "crates/lexicon_dialogos", "crates/lexicon_chronos", "crates/lexicon_logos", "crates/lexicon-grammaticae", "crates/lexi", "crates/lexi_test", "crates/lexicon_enkyklios"]
 
 [workspace.package]
 version = "0.3.0"
@@ -13,6 +13,7 @@ repository = "https://codeberg.org/VulpesPhantasma/lexicon_grammaticae"
 
 # Single source of truth for shared versions, so the two crates cannot drift.
 [workspace.dependencies]
+lexicon_semantica = { path = "crates/lexicon_semantica", version = "0.3.0" }
 lexicon_memoria = { path = "crates/lexicon_memoria", version = "0.3.0" }
 lexicon_cosmos = { path = "crates/lexicon_cosmos", version = "0.3.0" }
 lexicon_disciplina = { path = "crates/lexicon_disciplina", version = "0.3.0" }

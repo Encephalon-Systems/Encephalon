@@ -91,3 +91,7 @@ Dialogos keeps the last successful Enkyklios relation for each of eight recent t
 “Hold that thought” opens one temporary side conversation. “End detour” restores the main discussion, including pending object choices and unfinished lessons. The side conversation uses the session reader without access to saved memory. It supports ordinary single questions and follow-ups. Finish the detour before teaching persistent lessons. “What were my options?” repeats an object, event or word-sense choice and “Never mind” cancels it.
 
 The [conversation tests](crates/lexi/tests/dialogos.rs) exercise explicit returns, corrections, detours and clarification. These are scripted checks. Open-ended topic shifts and implicit references still need independent evaluation.
+
+## Phase 3 — Lexicon Semantica
+
+The [first shared representation](README.md#lexicon-semantica) covers quantified transfers. Event recall and the passage quantity reader consume the same roles. Next, extend the representation to locations, time expressions and evidence provenance, then connect those roles to Cosmos, Chronos and Logos. Keep uncertainty explicit when an actor or recipient is ambiguous.

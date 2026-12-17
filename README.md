@@ -125,6 +125,7 @@ The dependency direction is intentional:
 ```text
 Lexi
  ├── Lexicon Grammaticae
+ ├── Lexicon Semantica
  ├── Lexicon Logos
  ├── Lexicon Chronos
  └── Lexicon Enkyklios
@@ -284,6 +285,7 @@ The engines and the conversational application share one Cargo workspace.
 | Crate | Responsibility |
 | --- | --- |
 | `lexicon_grammaticae` | Grammar, lexicon and taxonomy |
+| `lexicon_semantica` | Shared transfer roles and changes in possession |
 | `lexicon_logos` | Concept graph, inference, comparison proofs and planning |
 | `lexicon_enkyklios` | Prolog knowledge packs |
 | `lexicon_disciplina` | Conversational lessons, follow-up questions and reviewable Prolog proposals |
@@ -416,6 +418,23 @@ Memoria owns the semantic fact index and lesson notebook. Lexi saves these with 
 cargo test --locked -p lexicon_cosmos -p lexicon_memoria
 cargo test --locked -p lexi --test cosmos --test memory
 ```
+
+### Lexicon Semantica
+
+[Semantica](crates/lexicon_semantica/src/lib.rs) represents a counted transfer as an actor, action, recipient, object, quantity, tense, voice and optional reason. Grammaticae supplies noun normalization. Lexi uses these roles for event recall and passage arithmetic. Try these turns in order.
+
+```text
+Sarah gave Tom three apples because he was hungry.
+How many apples did Tom receive?
+Why did Sarah give Tom apples?
+How many apples does Tom have?
+```
+
+Tom received three. His total is unknown until the story supplies a starting count. In a separate word problem, try “Tom had 2 apples. Sarah had 10 apples. Three apples were given to Tom by Sarah. How many apples does Tom have?” The result is five. Ask “Why?” to see the arithmetic.
+
+The first version handles past-tense *gave*, *lent* and *sent*, including “Sarah gave three apples to Tom” and “Tom was given three apples by Sarah.” Both participants need single capitalized names. The object needs one noun and a positive integer in digits or words through twenty. A loan changes possession, with no automatic return. Lexi uses its name dictionary as a heuristic for *he* and *she* in reasons. Unresolved pronouns stay in the frame when the names provide no clear distinction.
+
+Saved events encode counts in the existing modifier list. Earlier records with missing counts cannot recover those values. Self-contained arithmetic problems stay separate from saved events. Run `cargo test --release --locked -p lexicon_semantica` and `cargo test --release --locked -p lexi --test semantica` to check both layers.
 
 ### Lexicon Logos
 

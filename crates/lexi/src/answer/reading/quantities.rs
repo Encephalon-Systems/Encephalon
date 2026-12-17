@@ -27,10 +27,7 @@ use lexicon_grammaticae::lexicon::WordType;
 
 use super::logic::Logic;
 
-const SMALL: &[&str] = &[
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
-    "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
-];
+pub(super) use lexicon_semantica::number;
 /// Verbs that take a count AWAY from their subject.
 const TAKE_AWAY: &[&str] = &["give", "lose", "eat", "use", "spend", "sell", "drop", "break", "lend", "pay", "throw", "pop"];
 /// Verbs that ADD to their subject's count.
@@ -40,10 +37,6 @@ const STATE: &[&str] = &["have", "own", "hold", "contain", "carry", "keep"];
 /// Verbs that OCCUPY a place, one each: "18 people are sitting on the bus"
 /// fill 18 of its seats.
 const OCCUPY: &[&str] = &["sit", "stand", "ride", "sleep", "park", "stay"];
-
-pub(super) fn number(w: &str) -> Option<i64> {
-    w.parse().ok().or_else(|| SMALL.iter().position(|s| *s == w).map(|n| n as i64))
-}
 
 /// A count: a base (a number, or another owner's count plus a difference)
 /// and the changes made to it since, each with the sentence that made it.
@@ -63,6 +56,7 @@ struct Count {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Quantities {
+    transfers: Vec<lexicon_semantica::Transfer>,
     /// (owner, unit) -> count. The owner "" is a pool nobody holds: "There
     /// are 4 boxes", "A pizza is cut into 8 slices".
     ledger: HashMap<(String, String), Count>,
@@ -325,6 +319,19 @@ impl Quantities {
         let mut last_owner = String::new();
         let mut read = 0;
         for s in split_sentences(raw) {
+            if let Some(t) = super::super::semantica::transfer(&s, v) {
+                last_owner = t.actor.to_lowercase();
+                q.last_state = false;
+                // Apply opposite changes only to explicitly stated balances.
+                for (owner, delta) in t.possession_changes() {
+                    if let Some(c) = q.ledger.get_mut(&(owner.to_lowercase(), t.object.clone())) {
+                        c.changes.push(delta);
+                    }
+                }
+                q.transfers.push(t);
+                q.sentences.push(s.trim().to_string());
+                continue;
+            }
             let ws = words(&s);
             // Coordinated clauses ("Tom eats 3 slices and Ann eats 2
             // slices") are read one at a time.
@@ -338,7 +345,7 @@ impl Quantities {
         if std::env::var_os("LEXI_QUANTITY_TRACE").is_some() {
             eprintln!("QUANTITY ledger {:?} occupants {:?}", q.ledger, q.occupants);
         }
-        (read > 0 && !q.ledger.is_empty()).then_some(q)
+        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty()).then_some(q)
     }
 
     /// The value of a count, with its working, or None if it rests on
@@ -362,12 +369,27 @@ impl Quantities {
         };
         for d in &c.changes {
             n = n.checked_add(*d)?;
+            if n < 0 { return None; }
             work.push_str(&format!(" {} {}", if *d < 0 { "-" } else { "+" }, d.unsigned_abs()));
         }
         Some((n, work))
     }
 
     pub(super) fn answer(&self, v: &Validator, q: &str) -> Option<(String, String)> {
+        if let Some(query) = super::super::semantica::Amount::parse(q, v) {
+            let mut hits = self
+                .transfers
+                .iter()
+                .filter(|t| query.matches(&t.actor, &t.recipient, t.action.lemma(), &t.object));
+            let t = hits.next()?;
+            if hits.next().is_some() {
+                return Some((
+                    "Which transfer do you mean?".into(),
+                    "Several transfers match those details.".into(),
+                ));
+            }
+            return Some((format!("{}.", t.quantity()), self.sentences.join(" ")));
+        }
         let ws = words(q);
         if ws.len() < 3 || ws[0] != "how" || ws[1] != "many" {
             return None;

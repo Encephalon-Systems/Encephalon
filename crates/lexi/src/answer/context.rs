@@ -489,6 +489,10 @@ impl Context {
             self.checkpoint.small_talk.end_follow_up();
             self.explanation = Some(evidence);
             reply
+        } else if let Some((answer, evidence)) = self.passage.is_none()
+            .then(|| self.events.transferred(validator,&lower)).flatten() {
+            self.explanation=Some(evidence);
+            answer
         } else if let Some(reply) = self.read_problem(validator, input) {
             reply
         } else if let Some(reply) = super::inference::analyze(validator, &lower) {
