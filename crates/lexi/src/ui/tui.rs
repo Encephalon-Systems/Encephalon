@@ -54,16 +54,75 @@ use super::wrap::wrap;
 // Theme
 // ---------------------------------------------------------------------------
 
-const VIOLET: Color = Color::Rgb(180, 142, 240);
-const VIOLET_DIM: Color = Color::Rgb(105, 88, 140);
-const SAGE: Color = Color::Rgb(134, 201, 145);
-const TEAL: Color = Color::Rgb(110, 200, 210);
-const AMBER: Color = Color::Rgb(230, 180, 90);
-const ROSE: Color = Color::Rgb(235, 110, 120);
-const DIM: Color = Color::Rgb(128, 128, 145);
-const FAINT: Color = Color::Rgb(75, 75, 92);
-const INK: Color = Color::Rgb(22, 20, 30);
-const SELECTED: Color = Color::Rgb(48, 42, 66);
+/// The colours, by ROLE. The theme hard-codes RGB, so it must be chosen for
+/// the terminal's background: a grey that is quiet on black is invisible on
+/// white. `LEXI_THEME=light|dark` decides; otherwise `COLORFGBG` (set by many
+/// terminals) is read, and dark is the default.
+struct Palette {
+    violet: Color,
+    /// Borders and gutters: the input box, the command list, a detail view's `│`.
+    line: Color,
+    green: Color,
+    teal: Color,
+    amber: Color,
+    rose: Color,
+    dim: Color,
+    faint: Color,
+    /// Text on a violet badge.
+    ink: Color,
+    selected: Color,
+}
+
+const DARK: Palette = Palette {
+    violet: Color::Rgb(180, 142, 240),
+    line: Color::Rgb(70, 160, 175),
+    green: Color::Rgb(72, 200, 120),
+    teal: Color::Rgb(110, 200, 210),
+    amber: Color::Rgb(230, 180, 90),
+    rose: Color::Rgb(235, 110, 120),
+    dim: Color::Rgb(190, 190, 205),
+    faint: Color::Rgb(145, 145, 162),
+    ink: Color::Rgb(22, 20, 30),
+    selected: Color::Rgb(48, 42, 66),
+};
+
+const LIGHT: Palette = Palette {
+    violet: Color::Rgb(112, 64, 196),
+    line: Color::Rgb(40, 128, 142),
+    green: Color::Rgb(10, 125, 60),
+    teal: Color::Rgb(14, 116, 130),
+    amber: Color::Rgb(166, 98, 0),
+    rose: Color::Rgb(190, 40, 60),
+    dim: Color::Rgb(88, 88, 104),
+    faint: Color::Rgb(128, 128, 142),
+    ink: Color::Rgb(255, 255, 255),
+    selected: Color::Rgb(230, 222, 246),
+};
+
+static LIGHT_THEME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn pal() -> &'static Palette {
+    if LIGHT_THEME.load(std::sync::atomic::Ordering::Relaxed) {
+        &LIGHT
+    } else {
+        &DARK
+    }
+}
+
+/// Whether the terminal has a light background, from the environment.
+fn light_background(theme: Option<&str>, colorfgbg: Option<&str>) -> bool {
+    match theme.map(str::to_ascii_lowercase).as_deref() {
+        Some("light") => return true,
+        Some("dark") => return false,
+        _ => {}
+    }
+    // "fg;bg" or "fg;default;bg": the LAST field is the background's ANSI
+    // index, and 7 / 15 are the two whites.
+    colorfgbg
+        .and_then(|v| v.rsplit(';').next())
+        .and_then(|bg| bg.trim().parse::<u8>().ok())
+        .is_some_and(|bg| matches!(bg, 7 | 15))
+}
 
 fn fg(c: Color) -> Style {
     Style::new().fg(c)
@@ -72,14 +131,14 @@ fn fg(c: Color) -> Style {
 fn tone(t: Tone) -> Style {
     match t {
         Tone::Plain => Style::new(),
-        Tone::Dim => fg(DIM),
+        Tone::Dim => fg(pal().dim),
         Tone::Bold => Style::new().add_modifier(Modifier::BOLD),
-        Tone::Accent => fg(TEAL),
-        Tone::Heading => fg(VIOLET).add_modifier(Modifier::BOLD),
-        Tone::Good => fg(SAGE),
-        Tone::Warn => fg(AMBER),
-        Tone::Bad => fg(ROSE),
-        Tone::Symbol => fg(SAGE).add_modifier(Modifier::BOLD),
+        Tone::Accent => fg(pal().teal),
+        Tone::Heading => fg(pal().violet).add_modifier(Modifier::BOLD),
+        Tone::Good => fg(pal().green),
+        Tone::Warn => fg(pal().amber),
+        Tone::Bad => fg(pal().rose),
+        Tone::Symbol => fg(pal().green).add_modifier(Modifier::BOLD),
     }
 }
 
@@ -95,6 +154,13 @@ type Term = Terminal<CrosstermBackend<Box<dyn Write>>>;
 // ---------------------------------------------------------------------------
 
 pub fn run(store: String) {
+    LIGHT_THEME.store(
+        light_background(
+            std::env::var("LEXI_THEME").ok().as_deref(),
+            std::env::var("COLORFGBG").ok().as_deref(),
+        ),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     let (writer, quiet) = terminal_writer();
     let mut terminal = match setup(writer) {
         Ok(t) => t,
@@ -675,10 +741,9 @@ impl App {
         let area = f.area();
         let (input_lines, cursor_row, cursor_col) = self.input_layout(area.width.saturating_sub(4) as usize);
         let shown_rows = input_lines.len().clamp(1, 5);
-        let [header, body, rule, input, footer] = Layout::vertical([
+        let [header, body, input, footer] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Min(1),
-            Constraint::Length(1),
             Constraint::Length(shown_rows as u16 + 2),
             Constraint::Length(1),
         ])
@@ -686,19 +751,13 @@ impl App {
 
         self.draw_header(f, header);
         self.draw_transcript(f, body);
-        // The line between what was said and what is being typed.
-        f.render_widget(
-            Paragraph::new(Span::styled("─".repeat(rule.width as usize), fg(FAINT))),
-            rule,
-        );
 
         // Input box.
         let thinking = matches!(self.status, Status::Thinking);
         let block = Block::bordered()
             .border_type(BorderType::Rounded)
-            .border_style(fg(if thinking { FAINT } else { VIOLET_DIM }))
-            .title(Line::from(Span::styled(" you ", fg(SAGE).add_modifier(Modifier::BOLD))))
-            .title_bottom(Line::from(Span::styled(" ⏎ send ", fg(FAINT))).right_aligned());
+            .border_style(fg(if thinking { pal().faint } else { pal().line }))
+            .title(Line::from(Span::styled(" you ", fg(pal().green).add_modifier(Modifier::BOLD))));
         let inner = block.inner(input);
         f.render_widget(block, input);
         let first_row = cursor_row.saturating_sub(shown_rows - 1);
@@ -711,7 +770,7 @@ impl App {
             ));
         }
 
-        self.draw_palette(f, body, rule);
+        self.draw_palette(f, body, input);
         self.draw_footer(f, footer);
     }
 
@@ -719,10 +778,18 @@ impl App {
     /// and the cursor's row and column.
     fn input_layout(&self, width: usize) -> (Vec<Line<'static>>, usize, usize) {
         let usable = width.saturating_sub(2).max(1);
-        let prompt = Span::styled("› ", fg(SAGE).add_modifier(Modifier::BOLD));
+        let prompt = Span::styled("› ", fg(pal().green).add_modifier(Modifier::BOLD));
         if self.input.is_empty() {
-            let hint = "Ask something, teach me a fact, or type : for commands";
-            return (vec![Line::from(vec![prompt, Span::styled(hint, fg(FAINT))])], 0, 2);
+            // The longest hint that fits, so it is never cut mid-word.
+            let hint = [
+                "Ask something, teach me a fact, or type : for commands",
+                "Ask, teach, or type : for commands",
+                "type : for commands",
+            ]
+            .into_iter()
+            .find(|h| h.chars().count() <= usable)
+            .unwrap_or("");
+            return (vec![Line::from(vec![prompt, Span::styled(hint, fg(pal().faint))])], 0, 2);
         }
         let mut rows: Vec<String> = vec![String::new()];
         let (mut col, mut cursor) = (0usize, (0usize, 2usize));
@@ -757,21 +824,28 @@ impl App {
     }
 
     fn draw_header(&self, f: &mut Frame, area: Rect) {
-        let left = Line::from(vec![
-            Span::styled(" ✦ lexi ", Style::new().bg(VIOLET).fg(INK).add_modifier(Modifier::BOLD)),
-            Span::styled("  grammar · memory · reasoning", fg(DIM)),
-        ]);
+        let badge = Span::styled(" ✦ lexi ", Style::new().bg(pal().violet).fg(pal().ink).add_modifier(Modifier::BOLD));
+        let subtitle = Span::styled("  grammar · memory · reasoning", fg(pal().dim));
+        let counts = format!("{} · {} ", plural(self.facts, "fact"), plural(self.events, "event"));
+        let named = format!("{} · {counts}", self.store_name);
+        // Most to least informative. The counts outrank the subtitle: they
+        // change, the subtitle never does.
+        let width = area.width as usize;
+        let fits = |l: usize, r: &str| l + 2 + r.chars().count() <= width;
+        let with_sub = badge.width() + subtitle.width();
+        let (left, right) = if fits(with_sub, &named) {
+            (Line::from(vec![badge, subtitle]), named)
+        } else if fits(with_sub, &counts) {
+            (Line::from(vec![badge, subtitle]), counts)
+        } else if fits(badge.width(), &counts) {
+            (Line::from(vec![badge]), counts)
+        } else {
+            (Line::from(vec![badge]), String::new())
+        };
         let left_width = (left.width() as u16).min(area.width);
         f.render_widget(Paragraph::new(left), Rect { width: left_width, ..area });
-        // The longest right-hand text that still fits beside the title.
-        let room = area.width.saturating_sub(left_width + 2) as usize;
-        let counts = format!("{} facts · {} events ", self.facts, self.events);
-        let right = [format!("{} · {counts}", self.store_name), counts]
-            .into_iter()
-            .find(|r| r.chars().count() <= room)
-            .unwrap_or_default();
         f.render_widget(
-            Paragraph::new(Span::styled(right, fg(DIM))).alignment(Alignment::Right),
+            Paragraph::new(Span::styled(right, fg(pal().dim))).alignment(Alignment::Right),
             Rect { x: area.x + left_width, width: area.width - left_width, ..area },
         );
     }
@@ -786,17 +860,17 @@ impl App {
             let start = out.len();
             match item {
                 Item::Welcome => {
-                    let bar = || vec![Span::styled("▌ ", fg(VIOLET))];
+                    let bar = || vec![Span::styled("▌ ", fg(pal().line))];
                     out.push(Line::default());
                     out.push(Line::from(vec![
-                        Span::styled("▌ ", fg(VIOLET)),
-                        Span::styled("✦ lexi", fg(VIOLET).add_modifier(Modifier::BOLD)),
-                        Span::styled(format!("  {}", env!("CARGO_PKG_VERSION")), fg(FAINT)),
+                        Span::styled("▌ ", fg(pal().line)),
+                        Span::styled("✦ lexi", fg(pal().violet).add_modifier(Modifier::BOLD)),
+                        Span::styled(format!("  {}", env!("CARGO_PKG_VERSION")), fg(pal().faint)),
                     ]));
                     out.extend(wrap(
                         &plain(
                             "I check grammar, remember what you teach me, and reason about it — showing my working.",
-                            fg(DIM),
+                            fg(pal().dim),
                         ),
                         width,
                         &bar(),
@@ -804,12 +878,12 @@ impl App {
                     ));
                     out.extend(wrap(
                         &[
-                            ("try  ".to_string(), fg(FAINT)),
-                            ("is a dog a mammal?".to_string(), fg(TEAL)),
-                            ("  ·  ".to_string(), fg(FAINT)),
-                            (":know wolf".to_string(), fg(TEAL)),
-                            ("  ·  ".to_string(), fg(FAINT)),
-                            (":help".to_string(), fg(TEAL)),
+                            ("try  ".to_string(), fg(pal().faint)),
+                            ("is a dog a mammal?".to_string(), fg(pal().teal)),
+                            ("  ·  ".to_string(), fg(pal().faint)),
+                            (":know wolf".to_string(), fg(pal().teal)),
+                            ("  ·  ".to_string(), fg(pal().faint)),
+                            (":help".to_string(), fg(pal().teal)),
                         ],
                         width,
                         &bar(),
@@ -821,7 +895,7 @@ impl App {
                     out.extend(wrap(
                         &plain(text, Style::new().add_modifier(Modifier::BOLD)),
                         width,
-                        &[Span::styled("› ", fg(SAGE).add_modifier(Modifier::BOLD))],
+                        &[Span::styled("› ", fg(pal().green).add_modifier(Modifier::BOLD))],
                         &[Span::raw("  ")],
                     ));
                     out.push(Line::default());
@@ -829,30 +903,31 @@ impl App {
                 Item::Entry(Entry::Reply(text)) => out.extend(wrap(
                     &plain(text, Style::new()),
                     width,
-                    &[Span::styled("◆ ", fg(VIOLET).add_modifier(Modifier::BOLD))],
+                    &[Span::styled("◆ ", fg(pal().violet).add_modifier(Modifier::BOLD))],
                     &[Span::raw("  ")],
                 )),
                 Item::Entry(Entry::Aside(text)) => out.extend(wrap(
-                    &plain(text, fg(DIM).add_modifier(Modifier::ITALIC)),
+                    &plain(text, fg(pal().dim).add_modifier(Modifier::ITALIC)),
                     width,
-                    &[Span::styled("  ↳ ", fg(FAINT))],
+                    &[Span::styled("  ↳ ", fg(pal().faint))],
                     &[Span::raw("    ")],
                 )),
                 Item::Entry(Entry::Detail(lines)) => {
                     for l in lines {
                         let segs: Vec<(String, Style)> = l.iter().map(|s| (s.text.clone(), tone(s.tone))).collect();
+                        let hang = " ".repeat(detail_hang(l));
                         out.extend(wrap(
                             &segs,
                             width,
-                            &[Span::styled("  │ ", fg(VIOLET_DIM))],
-                            &[Span::styled("  │   ", fg(VIOLET_DIM))],
+                            &[Span::styled("  │ ", fg(pal().line))],
+                            &[Span::styled("  │ ", fg(pal().line)), Span::raw(hang)],
                         ));
                     }
                 }
                 Item::Entry(Entry::Note(text, t)) => out.extend(wrap(
-                    &plain(text, if *t == Tone::Plain { fg(DIM) } else { tone(*t) }),
+                    &plain(text, if *t == Tone::Plain { fg(pal().dim) } else { tone(*t) }),
                     width,
-                    &[Span::styled("  · ", fg(FAINT))],
+                    &[Span::styled("  · ", fg(pal().faint))],
                     &[Span::raw("    ")],
                 )),
             }
@@ -897,15 +972,17 @@ impl App {
             .take(rows)
             .map(|(i, (name, arg, what))| {
                 let chosen = i == sel;
-                let base = if chosen { Style::new().bg(SELECTED) } else { Style::new() };
+                let base = if chosen { Style::new().bg(pal().selected) } else { Style::new() };
                 let pad = name_w.saturating_sub(name.len() + arg.len() + 1) + 2;
                 let room = (width as usize).saturating_sub(2 + 2 + name_w + 2);
-                let what = ellipsize(what, room);
+                // Padded to the row's end, so a selected row is highlighted
+                // across the whole list and not just under its text.
+                let what = format!("{:<room$}", ellipsize(what, room));
                 Line::from(vec![
-                    Span::styled(if chosen { "▸ " } else { "  " }, base.fg(VIOLET)),
-                    Span::styled(*name, base.fg(TEAL).add_modifier(Modifier::BOLD)),
-                    Span::styled(format!(" {arg}{}", " ".repeat(pad)), base.fg(DIM)),
-                    Span::styled(what, base.fg(if chosen { Color::Reset } else { DIM })),
+                    Span::styled(if chosen { "▸ " } else { "  " }, base.fg(pal().violet)),
+                    Span::styled(*name, base.fg(pal().teal).add_modifier(Modifier::BOLD)),
+                    Span::styled(format!(" {arg}{}", " ".repeat(pad)), base.fg(pal().dim)),
+                    Span::styled(what, base.fg(if chosen { Color::Reset } else { pal().dim })),
                 ])
                 .style(base)
             })
@@ -915,9 +992,18 @@ impl App {
             Paragraph::new(lines).block(
                 Block::bordered()
                     .border_type(BorderType::Rounded)
-                    .border_style(fg(VIOLET_DIM))
-                    .title(Span::styled(" commands ", fg(DIM)))
-                    .title_bottom(Line::from(Span::styled(" tab complete · esc close ", fg(FAINT))).right_aligned()),
+                    .border_style(fg(pal().line))
+                    .title(Span::styled(
+                        // Say when the list is longer than the box, or the
+                        // commands past the eighth are simply invisible.
+                        if palette.len() > rows {
+                            format!(" commands · {}/{} ", sel + 1, palette.len())
+                        } else {
+                            " commands ".to_string()
+                        },
+                        fg(pal().dim),
+                    ))
+                    .title_bottom(Line::from(Span::styled(" tab complete · esc close ", fg(pal().faint))).right_aligned()),
             ),
             rect,
         );
@@ -930,10 +1016,10 @@ impl App {
             &[("enter", " send"), (":", " commands"), ("↑↓", " history"), ("pgup/pgdn", " scroll"), ("ctrl+c", " quit")]
         };
         let status = match &self.status {
-            Status::SaveFailed => Span::styled("! save failed ", fg(ROSE)),
-            Status::Ready => Span::styled("● ready ", fg(SAGE)),
-            Status::Thinking => Span::styled("◌ thinking… ", fg(AMBER)),
-            Status::Flash(msg, _) => Span::styled(format!("✓ {msg} "), fg(SAGE)),
+            Status::SaveFailed => Span::styled("! save failed ", fg(pal().rose)),
+            Status::Ready => Span::styled("● ready ", fg(pal().green)),
+            Status::Thinking => Span::styled("◌ thinking… ", fg(pal().amber)),
+            Status::Flash(msg, _) => Span::styled(format!("✓ {msg} "), fg(pal().green)),
         };
         let room = (area.width as usize).saturating_sub(status.width() + 2);
         let mut spans = vec![Span::raw(" ")];
@@ -941,7 +1027,7 @@ impl App {
         if self.scroll > 0 {
             let up = format!("▲ {} lines up  ", self.scroll);
             used += up.chars().count();
-            spans.push(Span::styled(up, fg(AMBER)));
+            spans.push(Span::styled(up, fg(pal().amber)));
         }
         for (i, (k, label)) in pairs.iter().enumerate() {
             let sep = if i == 0 { "" } else { " · " };
@@ -950,13 +1036,30 @@ impl App {
                 break;
             }
             used += w;
-            spans.push(Span::styled(sep, fg(FAINT)));
-            spans.push(Span::styled(*k, fg(DIM).add_modifier(Modifier::BOLD)));
-            spans.push(Span::styled(*label, fg(FAINT)));
+            spans.push(Span::styled(sep, fg(pal().faint)));
+            spans.push(Span::styled(*k, fg(pal().dim).add_modifier(Modifier::BOLD)));
+            spans.push(Span::styled(*label, fg(pal().faint)));
         }
         f.render_widget(Paragraph::new(Line::from(status)).alignment(Alignment::Right), area);
         f.render_widget(Paragraph::new(Line::from(spans)), Rect { width: (used as u16).min(area.width), ..area });
     }
+}
+
+/// How far a wrapped detail line's continuation is indented: under the
+/// VALUE of a labelled row ("is:      A wolf is…"), else two past the row's
+/// own indentation ("  · warm-blooded…").
+fn detail_hang(line: &super::out::Line) -> usize {
+    use unicode_width::UnicodeWidthStr;
+    match line.first() {
+        Some(first) if first.tone == Tone::Bold && line.len() > 1 => first.text.width(),
+        Some(first) => first.text.len() - first.text.trim_start().len() + 2,
+        None => 0,
+    }
+}
+
+/// "1 fact", "2 facts".
+fn plural(n: usize, noun: &str) -> String {
+    if n == 1 { format!("1 {noun}") } else { format!("{n} {noun}s") }
 }
 
 /// `text` cut to `cols` columns, with an ellipsis when anything was cut.
@@ -973,17 +1076,20 @@ fn draw_splash(f: &mut Frame, frame: usize, elapsed: Duration) {
     let area = f.area();
     let y = area.y + area.height / 2;
     let lines = vec![
-        Line::from(Span::styled(" ✦ lexi ", Style::new().bg(VIOLET).fg(INK).add_modifier(Modifier::BOLD))),
+        Line::from(Span::styled(" ✦ lexi ", Style::new().bg(pal().violet).fg(pal().ink).add_modifier(Modifier::BOLD))),
         Line::default(),
         Line::from(vec![
-            Span::styled(SPINNER[frame % SPINNER.len()], fg(VIOLET)),
-            Span::styled(" loading the lexicon and patterns", fg(DIM)),
+            Span::styled(SPINNER[frame % SPINNER.len()], fg(pal().violet)),
+            Span::styled(" loading the lexicon and patterns", fg(pal().dim)),
         ]),
-        Line::from(Span::styled(format!("{:.1}s", elapsed.as_secs_f32()), fg(FAINT))),
+        Line::from(Span::styled(format!("{:.1}s", elapsed.as_secs_f32()), fg(pal().faint))),
     ];
     let rect = Rect { x: area.x, y: y.saturating_sub(2), width: area.width, height: 4.min(area.height) };
     f.render_widget(Paragraph::new(lines).alignment(Alignment::Center), rect);
 }
+
+#[cfg(test)]
+mod shots;
 
 #[cfg(test)]
 mod tests {
@@ -1058,6 +1164,18 @@ mod tests {
             Some(Action::Submit(t)) => assert_eq!(t, ":facts"),
             _ => panic!("an argument-free command runs on enter"),
         }
+    }
+
+    #[test]
+    fn the_theme_follows_the_terminal_background() {
+        assert!(!light_background(None, None), "dark is the default");
+        assert!(light_background(None, Some("0;15")));
+        assert!(light_background(None, Some("0;default;7")));
+        assert!(!light_background(None, Some("15;0")));
+        assert!(!light_background(None, Some("garbage")));
+        // An explicit choice beats the terminal's report.
+        assert!(light_background(Some("LIGHT"), Some("15;0")));
+        assert!(!light_background(Some("dark"), Some("0;15")));
     }
 
     #[test]

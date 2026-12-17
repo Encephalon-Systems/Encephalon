@@ -42,7 +42,10 @@ pub fn wrap(
         let mut keep_leading = true;
         let mut pending: Vec<Span<'static>> = Vec::new();
 
-        for (tok, style, space) in tokens(&paragraph) {
+        let toks = tokens(&paragraph);
+        // Width of everything from token `i` to the paragraph's end.
+        let rest_w = |i: usize| toks[i..].iter().map(|(t, _, _)| t.width()).sum::<usize>();
+        for (i, (tok, style, space)) in toks.iter().cloned().enumerate() {
             if space {
                 if !content {
                     if keep_leading {
@@ -56,7 +59,17 @@ pub fn wrap(
             }
             let pending_w: usize = pending.iter().map(|s| s.width()).sum();
             let w = tok.width();
-            if content && cw + pending_w + w > width {
+            // A gap of two or more spaces separates COLUMNS ("example    what
+            // it does"). A column that will not finish on this line starts the
+            // next one whole, instead of leaving its first word stranded at
+            // the right edge.
+            // Only when the next line starts further LEFT: under a label's
+            // hanging indent the column would begin at the same place, and
+            // moving it down would just leave the label alone on its line.
+            let column_break = pending_w >= 2
+                && cw + pending_w + rest_w(i) > width
+                && prefix_width(rest) < cw + pending_w;
+            if content && (cw + pending_w + w > width || column_break) {
                 out.push(Line::from(std::mem::replace(&mut cur, rest.to_vec())));
                 cw = prefix_width(rest);
                 pending.clear();
@@ -142,6 +155,20 @@ mod tests {
         let segs = vec![("  abcdefghij".to_string(), Style::default())];
         let lines = wrap(&segs, 6, &[], &[]);
         assert_eq!(text(&lines), vec!["  abcd", "efghij"]);
+    }
+
+    #[test]
+    fn a_column_that_does_not_fit_moves_down_whole() {
+        let segs = vec![("  :resume    pick up a conversation".to_string(), Style::default())];
+        let lines = wrap(&segs, 24, &[], &[Span::raw("    ")]);
+        assert_eq!(text(&lines), vec!["  :resume", "    pick up a", "    conversation"]);
+        // One space is not a column gap: ordinary prose still fills the line.
+        let segs = vec![("pick up a conversation".to_string(), Style::default())];
+        assert_eq!(text(&wrap(&segs, 12, &[], &[]))[0], "pick up a");
+        // Under a label's hanging indent the value stays beside its label.
+        let segs = vec![("is:  a canine and a mammal".to_string(), Style::default())];
+        let lines = wrap(&segs, 16, &[], &[Span::raw("     ")]);
+        assert_eq!(text(&lines), vec!["is:  a canine", "     and a", "     mammal"]);
     }
 
     #[test]

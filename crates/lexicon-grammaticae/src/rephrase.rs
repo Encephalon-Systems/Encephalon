@@ -35,7 +35,8 @@ pub fn direct_question(raw: &str) -> Option<String> {
     if !matches!(wh, "where" | "who" | "when" | "what" | "how" | "which") {
         return None;
     }
-    for aux in ["is", "are", "was", "were"] {
+    // `am` too: "do you know who I am" is "who am I", not "who I am".
+    for aux in ["am", "is", "are", "was", "were"] {
         if let Some(subject) = tail.strip_suffix(&format!(" {aux}")) {
             return Some(format!("{wh} {aux} {subject}?"));
         }
@@ -110,6 +111,15 @@ mod tests {
             direct_question("Do you know where the scarf is?").as_deref(),
             Some("where is the scarf?")
         );
+    }
+
+    /// Found talking to Lexi: "Do you know who I am?" became "who i am?",
+    /// which no frame reads, and was answered from the last statement ("My
+    /// name.") instead of from memory.
+    #[test]
+    fn first_person_copula_is_inverted() {
+        assert_eq!(direct_question("Do you know who I am?").as_deref(), Some("who am i?"));
+        assert_eq!(direct_question("Do you know where we are?").as_deref(), Some("where are we?"));
     }
 }
 

@@ -210,6 +210,12 @@ pub fn reply_with_mind(
 
         answer_turn(ctx, lexicon, validator, input, lower, Some(mind.memory()), Some(mind.graph()))
     });
+    // The hybrid: rules first, Lingua only where they were silent.
+    let (reply, phrased) = social::phrase(input, reply);
+    if let Some(why) = phrased {
+        ctx.explanation = Some(why);
+        ctx.last_reply = Some(reply.clone());
+    }
     mind.memory_mut()
         .set_conversation(&ctx.events.records, &ctx.checkpoint, &ctx.agenda);
     if let Some(noun) = after(&normalize(input), &["i bought a ", "i bought an "]) {
@@ -854,6 +860,19 @@ fn join_clauses(parts: &[&str]) -> String {
         [one] => one.to_string(),
         [rest @ .., last] => format!("{} and {}", rest.join(", "), last),
     }
+}
+
+/// Whether `reply` is a LAST RESORT: the rule pipeline recognised nothing and
+/// could only remark that the input was grammatical. Those are the turns the
+/// hybrid hands to Lingua (`social::phrase`). The unfamiliar-words reply is
+/// deliberately absent — unknown words are exactly where a model's guess is
+/// worth least — and so is the parse failure, since an ungrammatical turn is
+/// answered about its grammar.
+pub fn is_last_resort(reply: &str) -> bool {
+    matches!(
+        reply,
+        "Noted — a valid statement." | "That's a well-formed question." | "A valid exclamation!" | "Understood."
+    )
 }
 
 pub fn acknowledge(result: &ValidationResult, input: &str) -> Option<String> {

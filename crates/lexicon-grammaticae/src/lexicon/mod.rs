@@ -1431,12 +1431,20 @@ impl Lexicon {
         //    control "…that I read quickly was good." passed. A copula is
         //    excluded: "The meeting is today." is a predicate, and the noun
         //    reading serves it.
+        //
+        //    The same holds one word further on, after a LINKING verb's
+        //    predicate adjective: "I feel sad today", "She seems tired today".
+        //    The noun reading there is a stray second complement, and the
+        //    sentence rejected while "I feel sad." and "I am sad today." passed
+        //    (found talking to Lexi; battery `examples/probe_linking_time.rs`).
+        //    The copula is excluded here too, for the same reason as above.
+        let verb_tag = |t: &WordType| {
+            matches!(t, WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast)
+        };
         for i in 1..words.len() {
             if matches!(words[i].as_str(), "yesterday" | "today" | "tomorrow" | "tonight")
-                && matches!(
-                    tags[i - 1],
-                    WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast
-                )
+                && (verb_tag(&tags[i - 1])
+                    || (i >= 2 && tags[i - 1] == WordType::Adjective && verb_tag(&tags[i - 2])))
                 && matches!(tags[i], WordType::NounSg)
                 && self.has_type(&words[i], &WordType::Adverb)
             {

@@ -17,6 +17,37 @@ fn generate(_prompt: &str) -> Option<String> {
     }
 }
 
+/// The replies that mean the rules found nothing to SAY: the grammar-only
+/// acknowledgements, and the neutral "tell me more" a first-person remark gets
+/// when no reflection fits ("I tried rowing today").
+fn is_silence(reply: &str) -> bool {
+    super::is_last_resort(reply) || reply == "Tell me more about that."
+}
+
+/// THE HYBRID SEAM. The rules answer first; only when they had nothing to
+/// say does Lingua phrase the reply. Lexi still decides: `Model::reply`
+/// refuses unknown words, rejects a reply that drops or swaps a name or an
+/// activity, and rejects one that flips a dislike into enthusiasm, so the
+/// model can change the WORDING of a turn but never what it is about.
+///
+/// Returns the reply to use and, when Lingua wrote it, the explanation "why?"
+/// gives — a model's sentence is never passed off as a rule's.
+pub(super) fn phrase(input: &str, rules: String) -> (String, Option<String>) {
+    if !is_silence(&rules) {
+        return (rules, None);
+    }
+    match generate(input) {
+        Some(reply) => {
+            let why = format!(
+                "My rules had nothing to say to that, so Lingua, my small language model, phrased the reply. \
+                 I checked that it keeps your names, activities and yes-or-no; my fallback was “{rules}”"
+            );
+            (reply, Some(why))
+        }
+        None => (rules, None),
+    }
+}
+
 pub(super) fn interest(item: &str, name: Option<&str>) -> String {
     let plain = format!("What do you like about {item}?");
     if !activity(item) {
