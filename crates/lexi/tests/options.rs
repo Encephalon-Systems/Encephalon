@@ -45,3 +45,74 @@ fn select_only_supported_choices() {
     }
     assert_eq!(mind.memory().event_count(), 0);
 }
+
+#[test]
+fn choices_use_the_current_problem_and_exact_units() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let mut mind = Mind::new();
+    let mut ctx = Context::new();
+    let mut ask = |s: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, s);
+    assert_eq!(
+        ask("Which tool is used for draining pasta? (A) ladle (B) colander"),
+        "colander"
+    );
+    let text = "The Atlas Museum was founded by Nina Bell in 1984. The Harbor Museum was founded by Theo Moss in 1991.";
+    ask(text);
+    assert_eq!(ask("Who founded the Atlas Museum?"), "Nina Bell");
+    assert_eq!(ask("When was it founded?"), "1984");
+    assert!(ask("Why?").contains("Nina Bell"));
+    assert_eq!(
+        ask(&format!(
+            "{text} Who founded the Harbor Museum? (A) Nina Bell (B) Theo Moss"
+        )),
+        "Theo Moss"
+    );
+    assert_eq!(
+        ask(
+            "The bridge was designed by Rosa Green in 1927. Who designed the bridge? (A) Rosa Green (B) Theo Moss"
+        ),
+        "Rosa Green"
+    );
+    ask("The park was opened by Sam West in 1930. The park was opened by Jo North in 1931.");
+    assert!(ask("Who opened the park?").contains("conflicting"));
+    let setup = "Lena has 4 boxes of 6 pencils each. She used 3 pencils.";
+    assert_eq!(
+        ask(&format!("{setup} How many pencils does Lena have left?")),
+        "21"
+    );
+    let sharing = format!(
+        "{setup} She shared the rest equally among 3 friends. How many pencils did each friend get?"
+    );
+    assert_eq!(ask(&sharing), "7");
+    let proof = ask("Why?");
+    assert!(
+        proof.contains("4 × 6 = 24")
+            && proof.contains("24 − 3 = 21")
+            && proof.contains("21 ÷ 3 = 7"),
+        "{proof}"
+    );
+    assert_eq!(
+        ask(&format!(
+            "{sharing} (A) 7 pens (B) 7 pencils (C) 21 pencils"
+        )),
+        "7 pencils"
+    );
+    for invalid in ["0 friends", "4 friends", "3 teams"]
+        .map(|r| sharing.replace("3 friends", r))
+        .into_iter()
+        .chain([
+            sharing.replace("She used", "Owen used"),
+            sharing.replace("3 pencils", "3 apples"),
+            sharing.replace("3 pencils", "25 pencils"),
+        ])
+    {
+        assert!(
+            ask(&format!("{invalid} (A) 7 (B) 21")).contains("couldn't verify"),
+            "{invalid}"
+        );
+    }
+    assert_eq!(mind.memory().event_count(), 0);
+}

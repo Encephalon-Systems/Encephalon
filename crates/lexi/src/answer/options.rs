@@ -41,7 +41,13 @@ pub(super) fn solve(
     let mut matches = Vec::new();
     let mut topic = None;
     let mut reason = String::new();
+    let mut count_unit = None;
     let inverse = [
+        ("which tool is used for ", "everyday_use"),
+        ("which item is used for ", "everyday_use"),
+        ("which of these is used for ", "everyday_use"),
+        ("which instrument measures ", "measures"),
+        ("which of these measures ", "measures"),
         ("which material is ", "material_property"),
         ("which of these is ", "noun_kind"),
         ("which one is ", "noun_kind"),
@@ -90,6 +96,27 @@ pub(super) fn solve(
                 topic = Some(item.clone());
             }
             items
+        } else if let Some((text, question)) = stem.rsplit_once(". ") {
+            // A self-contained problem must not borrow evidence from an earlier passage.
+            let answer = reading::grouped_count(v, &q)
+                .inspect(|_| {
+                    count_unit = q
+                        .rsplit_once(". how many ")
+                        .and_then(|(_, tail)| tail.split_whitespace().next());
+                })
+                .or_else(|| {
+                    let query = normalize(question);
+                    if reading::count_question(text, &query) {
+                        return None;
+                    }
+                    reading::Passage::parse(text, v)?.answer(v, question, &query)
+                });
+            if let Some((answer, proof)) = answer {
+                reason = proof;
+                vec![answer]
+            } else {
+                Vec::new()
+            }
         } else if let Some((answer, evidence)) = ctx.document_choice(v, &q) {
             reason = evidence;
             vec![answer]
@@ -102,9 +129,6 @@ pub(super) fn solve(
             );
             topic = Some(fact.noun);
             fact.values
-        } else if let Some((answer, proof)) = reading::grouped_count(v, &q) {
-            reason = proof;
-            vec![answer]
         } else if let Some(answer) = super::math::try_math(&q) {
             reason = format!("I calculated {answer}.");
             vec![
@@ -117,10 +141,21 @@ pub(super) fn solve(
             Vec::new()
         };
         for choice in choices {
-            if values
-                .iter()
-                .any(|s| bare(&normalize(s)) == bare(&normalize(choice)))
-            {
+            let canonical = |s: &str| {
+                let normalized = normalize(s);
+                let text = bare(&normalized);
+                if let Some(unit) = count_unit {
+                    if let Some((n, u)) = text.split_once(' ') {
+                        if n.parse::<u64>().is_ok()
+                            && v.lexicon.singular_of(u) == v.lexicon.singular_of(unit)
+                        {
+                            return n.to_owned();
+                        }
+                    }
+                }
+                text.to_owned()
+            };
+            if values.iter().any(|s| canonical(s) == canonical(choice)) {
                 matches.push(choice);
             }
         }

@@ -57,14 +57,47 @@ fn terms(text: &str) -> HashSet<String> {
         .collect()
 }
 
+const ACTIONS: &[&str] = &[
+    "founded",
+    "built",
+    "opened",
+    "created",
+    "established",
+    "designed",
+    "invented",
+    "published",
+    "written",
+];
+
+fn attribution(line: &str) -> Option<(&str, &str, &str, &str)> {
+    let (subject, rest) = line.trim_end_matches('.').split_once(" was ")?;
+    let (action, rest) = rest.split_once(" by ")?;
+    let (agent, year) = rest.rsplit_once(" in ")?;
+    if !ACTIONS.contains(&action)
+        || subject.is_empty()
+        || year.len() != 4
+        || !year.bytes().all(|b| b.is_ascii_digit())
+        || !(1..=5).contains(&agent.split_whitespace().count())
+        || !agent.split_whitespace().all(|w| {
+            w.starts_with(char::is_uppercase) && w.chars().all(|c| c.is_alphabetic() || c == '-')
+        })
+    {
+        return None;
+    }
+    Some((subject, action, agent, year))
+}
+
 impl Document {
     pub(super) fn parse(raw: &str) -> Option<Self> {
         // Leave sequences of short event statements to the time-aware readers.
-        if raw.len() < 384 {
+        if !raw.contains(" by ") && (raw.len() < 384 || !raw.trim_end_matches('.').contains('.')) {
             return None;
         }
         let lines = super::sentences(raw);
-        if lines.len() < 2 || !lines.iter().any(|s| s.split_whitespace().count() >= 18) {
+        let dense = lines.len() >= 2
+            && raw.len() >= 384
+            && lines.iter().any(|s| s.split_whitespace().count() >= 18);
+        if lines.is_empty() || (!dense && !lines.iter().all(|s| attribution(s).is_some())) {
             return None;
         }
         Some(Self {
@@ -81,11 +114,47 @@ impl Document {
 
     pub(super) fn answer(&mut self, q: &str) -> Option<(String, String)> {
         let previous = self.focus.take();
+        if let Some((subject, answer, evidence)) = self.attributed(q, previous.as_deref()) {
+            self.focus = Some(subject);
+            return Some((answer, evidence));
+        }
         if let Some((subject, answer, evidence)) = self.place_or_date(q, previous.as_deref()) {
             self.focus = Some(subject);
             return Some((answer, evidence));
         }
         self.retrieve(q)
+    }
+
+    fn attributed(&self, q: &str, previous: Option<&str>) -> Option<(String, String, String)> {
+        let (who, action, subject) = if let Some(rest) = q.strip_prefix("who ") {
+            let (verb, name) = rest.split_once(' ')?;
+            (true, if verb == "wrote" { "written" } else { verb }, name)
+        } else {
+            let rest = q
+                .strip_prefix("when was ")
+                .or_else(|| q.strip_prefix("in what year was "))?;
+            let (name, verb) = rest.rsplit_once(' ')?;
+            (false, verb, name)
+        };
+        let subject = if subject == "it" { previous? } else { subject };
+        let mut hits = self.lines.iter().filter_map(|(line, _)| {
+            let (name, verb, agent, year) = attribution(line)?;
+            (name.to_lowercase() == subject && verb == action)
+                .then_some((line, if who { agent } else { year }))
+        });
+        let (line, answer) = hits.next()?;
+        if hits.any(|(_, other)| other != answer) {
+            return Some((
+                subject.into(),
+                "The passage gives conflicting answers.".into(),
+                "More than one answer matches that subject and action.".into(),
+            ));
+        }
+        Some((
+            subject.into(),
+            answer.into(),
+            format!("The passage says “{line}”"),
+        ))
     }
 
     // Bind "it" only after an unambiguous answer with the same subject.
@@ -143,7 +212,8 @@ impl Document {
             .collect();
         scores.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
         let (score, line) = scores[0];
-        if score < 2 || score * 3 < keys.len() || scores[1].0 == score {
+        if score < 2 || score * 3 < keys.len() || scores.get(1).is_some_and(|next| next.0 == score)
+        {
             return None;
         }
         let evidence = format!("The passage says “{line}”");

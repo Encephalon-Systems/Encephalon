@@ -60,3 +60,11 @@ The [independent evaluation](evaluation/phase2.md) separates the pilot retest fr
 ## Generalization follow-up
 
 The first [dialogue retest](evaluation/phase2.md#post-evaluation-dialogue-retest) covers the four earlier misses. Residence answers use a capitalized place name within the current session. “Forget where I live” clears that detail. “Push it back” moves a recently scheduled plan later and “bring it forward” moves it earlier. Name the plan after changing topics. Further evaluation should use new conversations and investigate multiple-choice reasoning and arithmetic.
+
+### Reading and arithmetic follow-up
+
+- Multiple-choice questions can use evidence from the passage in the same turn, match instruments to measurements and match tools to their uses. Ambiguous or unsupported options still require clarification or more evidence.
+- Short passages can link a named work or institution to an agent and a year. Try “The Atlas was written by Rae Bell in 1942. The Compass was written by Lou Ling in 1961.” Ask “Who wrote the Compass?” and “In what year was it written?”
+- Grouped word problems support a single owner, additions, subtractions and a final equal division into whole shares. Try “Lena has 4 boxes of 6 pencils each. She used 3 pencils. She shared the rest equally among 3 friends. How many pencils did each friend get?” Ask “Why?” for the calculation.
+
+The [targeted checks](crates/lexi/tests/options.rs) cover mismatched units, conflicting claims, invalid division and unrelated actors. The Phase 2 external scores remain historical measurements.

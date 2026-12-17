@@ -78,7 +78,7 @@ enum Reader {
 
 impl Passage {
     pub fn parse(raw: &str, v: &Validator) -> Option<Self> {
-        if raw.len() > 16384 || raw.ends_with('?') || !raw.trim_end_matches('.').contains('.') {
+        if raw.len() > 16384 || raw.ends_with('?') {
             return None;
         }
         if let Some(doc) = document::Document::parse(raw) {
@@ -87,7 +87,7 @@ impl Passage {
                 movements: None, world: None, logic: None, prose: None, quantities: None,
             });
         }
-        if raw.contains('?') { return None; }
+        if raw.contains('?') || !raw.trim_end_matches('.').contains('.') { return None; }
         // The specialised readers are all-or-nothing over the whole text, so
         // they keep their old 4 KiB cap; only the tolerant reader, which reads
         // one sentence at a time, takes a longer story.
