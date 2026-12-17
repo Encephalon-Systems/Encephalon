@@ -12,6 +12,21 @@ pub struct Literal {
 #[derive(Debug, Clone, Default)]
 pub struct Rules(Vec<(Vec<Literal>, Literal, usize)>);
 
+/// Expand a two-way alternative into implications. Give each implication
+/// a distinct proof ID, even if they came from the same sentence.
+pub fn alternatives(a: Literal, b: Literal, exclusive: bool) -> Vec<(Literal, Literal)> {
+    let opposite = |x: &Literal| Literal {
+        key: x.key.clone(),
+        positive: !x.positive,
+    };
+    let mut rules = vec![(opposite(&a), b.clone()), (opposite(&b), a.clone())];
+    if exclusive {
+        rules.push((a.clone(), opposite(&b)));
+        rules.push((b, opposite(&a)));
+    }
+    rules
+}
+
 impl Rules {
     /// An empty list of requirements represents an asserted fact.
     pub fn add(&mut self, requirements: Vec<Literal>, result: Literal, source: usize) {
@@ -132,6 +147,27 @@ mod tests {
             positive: true,
         }
     }
+    #[test]
+    fn disjunction_requires_evidence_and_explicit_exclusivity() {
+        for exclusive in [false, true] {
+            let mut rules = Rules::default();
+            for (id, (need, result)) in alternatives(lit("a"), lit("b"), exclusive)
+                .into_iter()
+                .enumerate()
+            {
+                rules.add(vec![need], result, id);
+            }
+            assert_eq!(rules.prove(&lit("b")), Evidence::default());
+            rules.add(vec![], lit("a"), 4);
+            assert_eq!(rules.prove(&lit("b")).opposition.is_some(), exclusive);
+            let mut no_a = lit("a");
+            no_a.positive = false;
+            rules.replace_fact(no_a, 5);
+            rules.add(vec![lit("b")], lit("c"), 6);
+            assert_eq!(rules.prove(&lit("c")).support, Some(vec![5, 0, 6]));
+        }
+    }
+
     #[test]
     fn corrections_recompute_dependent_proofs() {
         let mut rules = Rules::default();

@@ -136,8 +136,10 @@ pub fn reply_with_mind(
     validator: &Validator,
     input: &str,
 ) -> String {
-    use lexicon_grammaticae::rephrase::{active_voice, direct_question};
-    let rewritten = direct_question(input).or_else(|| active_voice(input));
+    use lexicon_grammaticae::rephrase::{active_voice, direct_question, ordered_actions};
+    let rewritten = direct_question(input).or_else(|| active_voice(input)).or_else(|| {
+        ordered_actions(input).filter(|story| events::Events::movements(story).is_some())
+    });
     let input = rewritten.as_deref().unwrap_or(input);
     ctx.restore(mind.memory());
     // Story turns must also bypass pending learning and post-turn teaching.

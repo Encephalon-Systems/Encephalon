@@ -82,9 +82,10 @@ pub fn active_voice(raw: &str) -> Option<String> {
             "given" | "handed" | "passed" if proper(rest.strip_prefix("to ")?) => {
                 if verb == "given" { "gave" } else { verb }
             }
-            "placed" | "put" | "left" => {
+            "placed" | "put" | "left" | "moved" | "carried" => {
                 let (prep, place) = rest.split_once(" the ")?;
-                if !matches!(prep, "on" | "in" | "under" | "inside" | "at")
+                if !(matches!(prep, "on" | "in" | "under" | "inside" | "at")
+                    || (prep == "to" && matches!(verb, "moved" | "carried")))
                     || !place.chars().all(char::is_alphabetic)
                 {
                     return None;
@@ -118,8 +119,14 @@ mod tests {
     /// name.") instead of from memory.
     #[test]
     fn first_person_copula_is_inverted() {
-        assert_eq!(direct_question("Do you know who I am?").as_deref(), Some("who am i?"));
-        assert_eq!(direct_question("Do you know where we are?").as_deref(), Some("where are we?"));
+        assert_eq!(
+            direct_question("Do you know who I am?").as_deref(),
+            Some("who am i?")
+        );
+        assert_eq!(
+            direct_question("Do you know where we are?").as_deref(),
+            Some("where are we?")
+        );
     }
 }
 
@@ -178,4 +185,89 @@ fn coordinated_condition_and_indirect_question() {
         Some("is mia glad?")
     );
     assert!(direct_question("Do you know if Mia is glad or Ben is sad?").is_none());
+}
+
+/// Normalize two completed actions in chronological order. The host still
+/// validates both actions transactionally before accepting a scene.
+pub fn ordered_actions(raw: &str) -> Option<String> {
+    let text = raw.trim().trim_end_matches(['.', '!']);
+    if text.len() > 512 || text.contains(['?', '.', ';', '"']) {
+        return None;
+    }
+    let (reverse, rest) = text
+        .strip_prefix("After ")
+        .map(|s| (false, s))
+        .or_else(|| text.strip_prefix("Before ").map(|s| (true, s)))?;
+    let (first, second) = rest.split_once(", ")?;
+    let normalize = |clause: &str| {
+        active_voice(clause)
+            .unwrap_or_else(|| clause.to_owned())
+            .trim_end_matches('.')
+            .to_owned()
+    };
+    let first = normalize(first);
+    let mut second = normalize(second);
+    let (subject, action) = second.split_once(' ')?;
+    if matches!(subject, "he" | "she" | "they") {
+        use crate::lexicon::gender::{Gender, gender_of};
+        let names: Vec<_> = first
+            .split_whitespace()
+            .filter(|w| w.starts_with(char::is_uppercase))
+            .collect();
+        let actor = match names.as_slice() {
+            [name] => *name,
+            [a, b] if subject != "they" && gender_of(a)? != gender_of(b)? => {
+                let gender = if subject == "he" {
+                    Gender::Male
+                } else {
+                    Gender::Female
+                };
+                if gender_of(a)? == gender { *a } else { *b }
+            }
+            _ => return None,
+        };
+        second = format!("{actor} {action}");
+    }
+    if reverse {
+        Some(format!("{second}. {first}."))
+    } else {
+        Some(format!("{first}. {second}."))
+    }
+}
+
+/// Bare "or" permits both alternatives. Only an explicit exclusion
+/// licenses the reverse inference from one true alternative.
+pub fn alternatives(s: &str) -> Option<(&str, String, bool)> {
+    let body = s.strip_prefix("either ")?;
+    let exclusive = body.ends_with(", but not both");
+    let body = body.strip_suffix(", but not both").unwrap_or(body);
+    let (left, right) = body.split_once(" or ")?;
+    if right.contains(" or ") || right.is_empty() {
+        return None;
+    }
+    let (subject, _) = left.split_once(" is ")?;
+    let right = if right.contains(" is ") {
+        right.to_owned()
+    } else {
+        format!(
+            "{subject} is {}",
+            right.strip_prefix("is ").unwrap_or(right)
+        )
+    };
+    Some((left, right, exclusive))
+}
+
+#[test]
+fn ordered_and_alternative_clauses() {
+    assert_eq!(
+        ordered_actions("Before Maya carried the bag to the park, she put the key in the bag.")
+            .unwrap(),
+        "Maya put the key in the bag. Maya carried the bag to the park."
+    );
+    assert!(ordered_actions("After Sam gave Alex the bag, they left.").is_none());
+    assert_eq!(
+        alternatives("either lina is calm or happy, but not both").unwrap(),
+        ("lina is calm", "lina is happy".into(), true)
+    );
+    assert!(alternatives("either lina is calm or happy or tired").is_none());
 }

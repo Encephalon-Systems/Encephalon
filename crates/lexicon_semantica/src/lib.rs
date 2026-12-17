@@ -247,3 +247,12 @@ mod tests {
         }
     }
 }
+
+/// A single physical consequence of a narrated event. Custody describes
+/// possession only. It makes no claim about ownership or the person's location.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpatialChange<'a> {
+    Placed { relation: &'a str, target: &'a str },
+    HeldBy(&'a str),
+    Unknown,
+}

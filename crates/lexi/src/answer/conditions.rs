@@ -1,6 +1,6 @@
 //! Translate a small conditional exercise into Logos literals. Never store
 //! assumptions in the user's profile.
-use lexicon_grammaticae::rephrase::{conditional, state_phrase};
+use lexicon_grammaticae::rephrase::{alternatives, conditional, state_phrase};
 use lexicon_logos::conditions::{Literal, Rules};
 #[derive(Clone, Debug, Default)]
 pub(super) struct Exercise {
@@ -50,6 +50,22 @@ impl Exercise {
             return None;
         }
         let s = super::normalize(raw);
+        if let Some((left, right, exclusive)) = alternatives(&s) {
+            let (a, b) = (literal(left)?, literal(&right)?);
+            if a.key == b.key {
+                return None;
+            }
+            let implications = lexicon_logos::conditions::alternatives(a, b, exclusive);
+            if self.sources.len() + implications.len() > 32 {
+                return None;
+            }
+            for (need, result) in implications {
+                self.rules.add(vec![need], result, self.sources.len());
+                self.sources
+                    .push(format!("{}.", raw.trim().trim_end_matches(['.', '!'])));
+            }
+            return Some(());
+        }
         let (needs, out) = if let Some((parts, right)) = conditional(&s) {
             let needs = parts
                 .iter()
@@ -218,7 +234,7 @@ impl Exercise {
                 }
             }
         }
-        if self.sources.is_empty() && conditional(&q).is_none() {
+        if self.sources.is_empty() && conditional(&q).is_none() && !q.starts_with("either ") {
             return None;
         }
         let mut next = self.clone();

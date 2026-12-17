@@ -95,3 +95,25 @@ The [conversation tests](crates/lexi/tests/dialogos.rs) exercise explicit return
 ## Phase 3 — Lexicon Semantica
 
 The [first shared representation](README.md#lexicon-semantica) covers quantified transfers. Event recall and the passage quantity reader consume the same roles. Next, extend the representation to locations, time expressions and evidence provenance, then connect those roles to Cosmos, Chronos and Logos. Keep uncertainty explicit when an actor or recipient is ambiguous.
+
+### Steps 1–3 — ordered actions, elimination and possession
+
+1. **Grammaticae** orders two movement clauses introduced by “before” or “after”. The reader accepts the result only when it can interpret both actions. Supported passive placements and handoffs use the same event reader as active sentences.
+2. **Logos** uses elimination when an alternative is explicitly ruled out. “Either A or B” allows both. Adding “but not both” makes the alternatives exclusive. Consequences can feed later conditional rules.
+3. **Cosmos** replays Semantica placement and custody changes. A person holding a container also holds its nested contents. This inference stops when the object is removed, and it does not establish ownership.
+
+Try these [conversation checks](crates/lexi/tests/phase_three.rs) in order.
+
+```text
+After Maya put the coin in the bag, she gave the bag to Eli.
+Who has the coin?
+Why?
+New topic.
+Either Mia is ready or Ben is ready.
+If Ben is ready, then Jo is happy.
+Mia is not ready.
+Is Jo happy?
+Why?
+```
+
+The ordered scene is temporary. Separate event statements still use the profile's event history. Further work includes richer temporal clauses, reasoning with default rules and exceptions, and tracking individual witnesses to handoffs.

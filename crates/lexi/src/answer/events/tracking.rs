@@ -70,7 +70,9 @@ fn person(word: &str) -> bool {
 impl Event {
     pub(super) fn description(&self) -> String {
         let object = self.object();
-        if self.amount().is_some() { return object; }
+        if self.amount().is_some() {
+            return object;
+        }
         if object.contains("'s ") {
             cap(&object)
         } else if self.item.starts_with(char::is_uppercase) {
@@ -408,17 +410,19 @@ impl Events {
         for i in ids {
             let e = &self.records[i];
             let item = e.object();
-            match e.base.as_str() {
-                "put" => {
-                    if let Some((relation, target)) = e.place.as_deref().and_then(target) {
-                        world.place(&item, relation, &target.to_lowercase(), i);
-                    } else {
-                        world.detach(&item);
-                    }
-                }
-                "give" | "lend" | "lose" | "hold" | "find" | "pick" => world.detach(&item),
-                _ => {}
-            }
+            use lexicon_semantica::SpatialChange::*;
+            let change = match e.base.as_str() {
+                "put" => e
+                    .place
+                    .as_deref()
+                    .and_then(target)
+                    .map_or(Unknown, |(relation, target)| Placed { relation, target }),
+                "give" | "lend" => e.recipient.as_deref().map_or(Unknown, HeldBy),
+                "hold" | "find" | "pick" => HeldBy(&e.actor),
+                "lose" => Unknown,
+                _ => continue,
+            };
+            world.apply(&item, change, i);
         }
         world
     }
@@ -502,7 +506,11 @@ impl Events {
                 proof.push(format!("I assumed you moved {item} to {dest}"));
             } else {
                 let e = self.records.get(step.source)?;
-                places.push(e.place.clone()?);
+                places.push(if step.relation == "with" {
+                    format!("with {}", step.target)
+                } else {
+                    e.place.clone()?
+                });
                 proof.push(e.summary());
             }
         }
@@ -516,7 +524,14 @@ impl Events {
         let world = self.world();
         let path = world.location(&self.records.get(index)?.object())?;
         path.iter()
-            .map(|step| Some((self.records.get(step.source)?.place.clone()?, step.source)))
+            .map(|step| {
+                let place = if step.relation == "with" {
+                    format!("with {}", step.target)
+                } else {
+                    self.records.get(step.source)?.place.clone()?
+                };
+                Some((place, step.source))
+            })
             .collect()
     }
 
@@ -602,6 +617,23 @@ impl Events {
             return Some(self.ask_object(q.strip_suffix(item)?.to_owned(), options));
         }
         let reply = match (holder, event.base.as_str()) {
+            (true, "put") => {
+                let world = self.world();
+                if let Some(person) = world.holder(&event.object()) {
+                    format!("{} has {}.", cap(person), event.description())
+                } else {
+                    let path = self.spatial_path(i)?;
+                    let places = path
+                        .into_iter()
+                        .map(|(place, _)| place)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!(
+                        "I don't know who has {}. Its last recorded location was {places}.",
+                        event.description()
+                    )
+                }
+            }
             (true, "give" | "lend") => {
                 format!("{} has {}.", event.recipient.as_ref()?, event.description())
             }
