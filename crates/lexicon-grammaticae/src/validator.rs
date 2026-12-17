@@ -3359,12 +3359,28 @@ impl<'a> Validator<'a> {
         if op == 1 && (words.get(1).is_some_and(|w| w == "else") || tags.get(1) == Some(&Adverb)) {
             op = 2;
         }
+        // "How many marbles DOES Max have?", "Which book IS she reading?" — the
+        // operator follows a wh-PHRASE (patterns/social_questions.rs).
+        let mut after_wh_phrase = false;
+        if op == 1 && words.get(1).is_some_and(|w| w == "many" || w == "much") {
+            op = 2;
+        }
+        if op >= 1 && op + 1 < words.len() && matches!(tags[op], NounSg | NounPl) {
+            op += 1;
+            after_wh_phrase = true;
+        }
         if words.len() < op + 2 {
             return None;
         }
         let verb = words[op].to_lowercase();
         let is_do = matches!(verb.as_str(), "do" | "does");
         if tags[op] != VerbBe && !is_do {
+            return None;
+        }
+        // After a wh-phrase a be-form is inverted only before a progressive;
+        // otherwise the phrase is the SUBJECT ("Which dogs are the best?") and
+        // what follows is a predicate, which need not agree in number.
+        if after_wh_phrase && !is_do && !tags[op + 1..].contains(&VerbIng) {
             return None;
         }
         let s = op + 1;
@@ -3740,6 +3756,18 @@ impl<'a> Validator<'a> {
             // The copula must come straight after the subject; anything else
             // between them is a different construction this check cannot judge.
             if j >= tags.len() || tags[j] != VerbBe {
+                continue;
+            }
+            // A MATRIX wh-phrase with the be-form inverted before its own
+            // subject: "Which books IS she reading?", "How many objects is
+            // Daniel carrying?" — the noun is the fronted object, not the
+            // copula's subject. Only a noun head, and only when a subject and
+            // an -ing verb follow; a pronoun after the wh-word is the subject.
+            if i == 0
+                && matches!(tags[h], NounSg | NounPl)
+                && matches!(tags.get(j + 1), Some(PronounSubj | PronounSg3 | ProperNoun | Determiner))
+                && tags[j + 1..].contains(&VerbIng)
+            {
                 continue;
             }
             let be = words[j].to_lowercase();

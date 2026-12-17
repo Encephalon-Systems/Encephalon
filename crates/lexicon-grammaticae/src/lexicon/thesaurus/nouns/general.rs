@@ -460,6 +460,19 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("church", noun("a building used for public Christian worship",
             &["chapel", "cathedral", "temple"],
             &[])),
+        // Verb-only before ("to nest"), so "Birds build nests." read the
+        // plural as a verb.
+        // Verb-only before, so "How many objects…" and "Two slices fell."
+        // read the plural as a verb.
+        ("object", noun("a material thing that can be seen and touched",
+            &["thing", "item", "article"],
+            &[])),
+        ("slice", noun("a thin, flat piece cut from something larger",
+            &["piece", "portion", "sliver"],
+            &[])),
+        ("nest", noun("a structure built by a bird or animal to lay eggs or shelter its young",
+            &["den", "lair", "roost"],
+            &[])),
         ("fence", noun("a barrier enclosing an area, made of posts and wire or wood",
             &["barrier", "railing", "palisade"],
             &[])),

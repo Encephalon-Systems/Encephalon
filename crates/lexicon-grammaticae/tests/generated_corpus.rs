@@ -365,9 +365,13 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         // wh-word (and its adverb: "how OFTEN do …"). The small-talk frames
         // (patterns/social_questions.rs) only license a literal do-form there,
         // and "did the boy and the dog eat" has no pronoun right after `did`.
+        let wh_phrase_end = matches!(prev, Some(NounSg | NounPl))
+            && (matches!(prev2, Some(QuestionWord))
+                || (matches!(prev2, Some(Determiner)) && i >= 3 && types[i - 3] == QuestionWord));
         let operator_position = i == 0
             || matches!(prev, Some(QuestionWord))
-            || (matches!(prev, Some(Adverb)) && matches!(prev2, Some(QuestionWord)));
+            || (matches!(prev, Some(Adverb)) && matches!(prev2, Some(QuestionWord)))
+            || wh_phrase_end;
         let np_subject_then_bare_verb = || {
             let mut j = i + 1;
             while matches!(types.get(j), Some(PronounSubj | PronounSg3 | Determiner
@@ -415,6 +419,35 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         {
             out.push("go".to_string());
             continue;
+        }
+        // A wh-PHRASE opener (patterns/social_questions.rs): a sentence-initial
+        // QuestionWord directly on a noun is "which", and on Determiner + noun
+        // it is "how many"/"how much" — the frames license nothing else.
+        if i == 0 && *t == QuestionWord {
+            if matches!(next, Some(NounSg | NounPl)) {
+                out.push("which".to_string());
+                continue;
+            }
+            if matches!(next, Some(Determiner)) && matches!(types.get(2), Some(NounSg | NounPl)) {
+                out.push("how".to_string());
+                continue;
+            }
+        }
+        // "Who is the TALLEST?": the + adjective as a question's predicate is
+        // licensed only as a superlative (social_questions::licensed).
+        if *t == Adjective && i + 1 == types.len() && i >= 2
+            && matches!(prev, Some(Determiner)) && matches!(prev2, Some(VerbBe))
+            && types[0] == QuestionWord
+        {
+            out.push(pick(&["biggest", "oldest", "smallest"], i));
+            continue;
+        }
+        if i == 1 && *t == Determiner && types[0] == QuestionWord {
+            match types.get(2) {
+                Some(NounPl) => { out.push("many".to_string()); continue; }
+                Some(NounSg) => { out.push("much".to_string()); continue; }
+                _ => {}
+            }
         }
         let word = match t {
             // An adverb slot immediately before an adjective is a DEGREE

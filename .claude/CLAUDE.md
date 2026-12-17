@@ -1812,6 +1812,51 @@ found three leaks the wave opened, two closed:
   a PP across the comma, and `resolve_with_context` sees no token index to
   ask `comma_after`. A punctuation error only.
 
+## The benchmarks as a CORPUS (2026-12-17)
+
+The invariance probes came back clean — `examples/probe_invariance_wide.rs`
+(families A–G over stdin, incl. title case and contractions) found 0
+violations in ~43k pairs over the test literals and the benchmark prose. The
+bugs were found the plain way instead: **validate the grade-5 and bAbI
+benchmarks' own sentences** (3,668 distinct, all ordinary English). 145
+rejected; now 36, none newly rejected. Battery: `benchmark_prose_*` in
+`validator_constraints.rs`. What it took:
+
+- **`afterwards` was the PLURAL of a bulk noun** (`afterward`), 93 of the 145.
+  The generated plural beat the adverb. `nouns::rules::ADVERB_NOT_PLURAL`
+  stops it (`sideways` too); `bulk_vocab::classify` now files `afterward` as
+  an adverb. Other -wards adverbs were never affected — their stems are not
+  bulk nouns. Worth a sweep: any bulk noun whose generated plural is a real
+  word of another part of speech.
+- **Verb-only stems**: feather, hump, nest, object, slice, prey had no noun
+  reading, so every plural object read as an -s verb. Measured before adding
+  rules: two candidate resolver rules for the same symptom changed NO tag
+  once the nouns existed, and were removed — the symptom was vocabulary.
+- **0-whn**: the noun of a wh-PHRASE ("which BOOK is…", "how many OBJECTS
+  is…") is a noun, unconditionally, as a determiner's is. Not after `what`
+  before -s verb + is/was/has/does — that is a free relative ("What MATTERS
+  is love"). `much` before a do-operator is the degree adverb; rule 2b now
+  steps over a wh-phrase, so the invariant past after it is base. 0-bepast:
+  a clause-final past-capable noun after be is the participle ("are LEFT").
+- `patterns/social_questions.rs` gained the wh-phrase frames (be + -ing, do +
+  bare verb, be + adj/adv/past/superlative) and the stranded preposition
+  after an object ("Who did Bill give the apple TO?"). `licensed` checks the
+  words (which/what/whose + noun, how + many/much; a superlative after "the";
+  no nominative before the stranded preposition), and the generator writes
+  which/how many/much and a superlative to match — the ratchet caught the
+  superlative frames unsatisfiable until it did.
+- Two agreement checks read the fronted noun as the subject ("How many
+  objects IS Daniel carrying?"): `check_embedded_copula_agreement` (the
+  ORDER trigger — wh, noun, be — is also a matrix wh-phrase question) and
+  `check_inverted_copula_agreement`, which now steps over the phrase.
+
+Open, pre-existing: "I know which books are good.", "Do you know what the
+boys are doing?", "Like it or not." reject; the engine ACCEPTS a doubled noun
+("a cartilaginous fish fish with sharp teeth"); "A
+book is a written or printed work of pages bound together." rejects. The 36
+benchmark residue includes "Who liked to read?", "Where will Jason go?",
+"Was it going to rain?", "Max has 3 more marbles than Lee.".
+
 ## The TUI (crates/lexi/src/ui)
 
 `lexi` opens a full-screen TUI on a terminal and the line REPL otherwise

@@ -1592,6 +1592,76 @@ impl Lexicon {
             }
         }
 
+        // 0-whn. The noun of a wh-PHRASE. "Which book is she reading?",
+        //    "Which box is the lightest?" and "How many objects is Daniel
+        //    carrying?" read the noun as a verb (verbs load first), while
+        //    "Which mountain is the highest?" — no verb reading — passed. After
+        //    a sentence-initial which/what/whose, or how many/much, the next
+        //    word heads the wh-phrase when a finite verb follows it. The do/have
+        //    operators are excluded: "What DOES he want?" (does: the plural of
+        //    doe) is the operator, not the phrase.
+        // "How MUCH does it cost?" — with no noun after it, `much` is the
+        // degree adverb of "how much", as `often` is of "how often", and the
+        // do-question frames already take one there.
+        if words.len() >= 4 && words[0] == "how" && words[1] == "much"
+            && matches!(words[2].as_str(), "do" | "does" | "did")
+        {
+            tags[1] = WordType::Adverb;
+        }
+        if words.len() >= 3 && tags[0] == WordType::QuestionWord {
+            let head = match words[0].as_str() {
+                "which" | "what" | "whose" => Some(1),
+                "how" if matches!(words[1].as_str(), "many" | "much") => Some(2),
+                _ => None,
+            };
+            if let Some(h) = head {
+                let operator = matches!(words[h].as_str(),
+                    "do" | "does" | "did" | "have" | "has" | "had" | "is" | "are" | "was" | "were");
+                let finite_next = matches!(tags.get(h + 1), Some(WordType::VerbBe | WordType::Auxiliary
+                    | WordType::VerbSg | WordType::VerbPl | WordType::VerbPast));
+                // Not a past verb ("What happened was…") and, after `what`,
+                // not an -s verb before a SINGULAR finite verb: that is a free
+                // relative ("What matters is love.", "What remains is…"). After
+                // how many/much the word cannot be a verb at all.
+                let next_singular = matches!(words.get(h + 1).map(String::as_str),
+                    Some("is" | "was" | "has" | "does"));
+                let verb_tagged = match tags[h] {
+                    WordType::VerbBase | WordType::VerbPl => true,
+                    // Only `what` opens a free relative; "Which books is she
+                    // reading?" is the wh-phrase.
+                    WordType::VerbSg => h == 2 || words[0] != "what" || !next_singular,
+                    _ => false,
+                };
+                if !operator && finite_next && verb_tagged {
+                    // Unconditionally, as a determiner's noun is: `objects` has
+                    // no REGISTERED noun reading ("the objects" earns it from
+                    // the determiner the same way).
+                    tags[h] = if tags[h] == WordType::VerbSg && words[h].ends_with('s') {
+                        WordType::NounPl
+                    } else {
+                        WordType::NounSg
+                    };
+                    if h == 2 {
+                        tags[1] = WordType::Determiner;
+                    }
+                }
+            }
+        }
+
+        // 0-bepast. A clause-final word after a be-form, tagged as a noun but
+        //    with a registered past reading, is a participle: "How many slices
+        //    are LEFT?", "The cake was left." — `left` gained a noun reading
+        //    for "to the left of", and that reading took the predicate.
+        if let Some(last) = words.len().checked_sub(1) {
+            if last >= 1
+                && tags[last - 1] == WordType::VerbBe
+                && tags[last] == WordType::NounSg
+                && self.has_type(&words[last], &WordType::VerbPast)
+            {
+                tags[last] = WordType::VerbPast;
+            }
+        }
+
         // 0-modfr. Clause-initial MODIFIER read as the predicate. A sentence
         //    opening with a past-tagged word directly on a noun, in a clause
         //    that ALREADY has a finite verb further along, cannot be using that
@@ -2976,6 +3046,18 @@ impl Lexicon {
             }
             if k < words.len() && tags[k] == WordType::QuestionWord {
                 k += 1;
+                // …and a wh-PHRASE: "How MUCH does it cost?", "How MANY
+                // marbles does Max have?", "Which BOOK did the boy read?" —
+                // without it the invariant past after the operator stayed past.
+                if k < words.len() && matches!(words[k].as_str(), "many" | "much") {
+                    k += 1;
+                }
+                if k + 1 < words.len()
+                    && matches!(tags[k], WordType::NounSg | WordType::NounPl)
+                    && is_do_op(&words[k + 1])
+                {
+                    k += 1;
+                }
             }
             (k < words.len() && is_do_op(&words[k])).then_some(k)
         };

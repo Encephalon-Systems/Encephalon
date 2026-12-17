@@ -55,6 +55,17 @@ pub fn load(lexicon: &mut Lexicon) {
                         add(format!("soc_wh_do_v_adj_{tag}"),
                             [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), vec![r(v.clone()), r(Adjective)]].concat());
                     }
+                    // Who did Bill give the apple to? / What did you put it in?
+                    // (a stranded preposition AFTER the object)
+                    add(format!("soc_wh_do_v_strand_{tag}{bi}"),
+                        [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(),
+                         vec![r(v.clone()), obj(), r(Preposition)]].concat());
+                    if bi == 1 {
+                        // `it`/`you` tag PronounSubj after a verb.
+                        add(format!("soc_wh_do_v_strand_it_{tag}"),
+                            [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(),
+                             vec![r(v.clone()), r(PronounSubj), r(Preposition)]].concat());
+                    }
                     // What do you enjoy about music?
                     add(format!("soc_wh_do_v_pp_{tag}{bi}"),
                         [vec![r(QuestionWord), r(op.clone())], subj(), vec![r(v.clone()), r(Preposition), obj()]].concat());
@@ -97,9 +108,47 @@ pub fn load(lexicon: &mut Lexicon) {
             add(format!("soc_modal_vv_{si}{ti}"),
                 [vec![Slot::opt(QuestionWord), r(Auxiliary)], subj(), tail()].concat());
         }
+        // What is Daniel carrying? / What are the children eating?
+        // (only the PRONOUN-subject progressive question existed)
+        add(format!("soc_wh_be_ing_{si}"),
+            [vec![r(QuestionWord), r(VerbBe)], subj(), vec![r(VerbIng)]].concat());
+        // A wh-PHRASE opener: which/what/whose + noun, or how many/much +
+        // noun ("many"/"much" tag Determiner). `licensed` checks the words.
+        for (ni, n) in [NounSg, NounPl].iter().enumerate() {
+            let whp = || vec![r(QuestionWord), Slot::opt(Determiner), r(n.clone())];
+            // How many objects is Daniel carrying? / Which book is she reading?
+            add(format!("soc_whn_be_ing_{si}{ni}"),
+                [whp(), vec![r(VerbBe)], subj(), vec![r(VerbIng)]].concat());
+            // How many marbles does Max have? / Which book did the boy read?
+            for (oi, op) in operators.iter().enumerate() {
+                if si == 1 && *op == VerbSg {
+                    continue;
+                }
+                for (vi, v) in bases.iter().enumerate() {
+                    add(format!("soc_whn_do_v_{si}{ni}{oi}{vi}"),
+                        [whp(), vec![r(op.clone())], subj(), vec![r(v.clone())]].concat());
+                }
+            }
+        }
         // What are you talking about?   (stranded preposition after a progressive)
         add(format!("soc_wh_be_ing_stranded_{si}"),
             [vec![r(QuestionWord), r(VerbBe)], subj(), vec![r(VerbIng), r(Preposition)]].concat());
+    }
+
+    // Who is tall? / Who is the tallest? / Which box is the lightest?
+    // A wh-SUBJECT copular question with an adjectival predicate; the
+    // superlative takes `the`. Agreement for the wh + noun frames is judged by
+    // the matcher's walk and the inverted-copula check, not by the slots.
+    add("soc_wh_be_adj".into(), vec![r(QuestionWord), r(VerbBe), r(Adjective)]);
+    add("soc_wh_be_the_adj".into(), vec![r(QuestionWord), r(VerbBe), r(Determiner), r(Adjective)]);
+    for (ni, n) in [NounSg, NounPl].iter().enumerate() {
+        let whp = || vec![r(QuestionWord), Slot::opt(Determiner), r(n.clone()), r(VerbBe)];
+        // How many seats are empty? / Which box is the lightest?
+        add(format!("soc_whn_be_adj_{ni}"), [whp(), vec![r(Adjective)]].concat());
+        add(format!("soc_whn_be_the_adj_{ni}"), [whp(), vec![r(Determiner), r(Adjective)]].concat());
+        // How many dogs are there? / How many slices are left?
+        add(format!("soc_whn_be_adv_{ni}"), [whp(), vec![r(Adverb)]].concat());
+        add(format!("soc_whn_be_past_{ni}"), [whp(), vec![r(VerbPast)]].concat());
     }
 
     // What made you happy? / What made you leave? / What made you want to try it?
@@ -145,7 +194,30 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
             ["go", "come", "help"].iter().any(|v| w.eq_ignore_ascii_case(v)) && j + 1 < words.len()
         })
     };
-    if name.starts_with("soc_do_vv_") {
+    // which/what/whose + noun, or how + many/much + noun: the opener's
+    // optional Determiner slot is filled exactly when the second word is
+    // many/much, so "how" never fronts a bare noun and "which" never a
+    // determiner.
+    let wh_phrase = || {
+        (is(0, &["which", "what", "whose"])
+            && !is(1, &["many", "much", "the", "a", "an", "this", "that", "these", "those",
+                "my", "your", "his", "her", "its", "our", "their"]))
+            || (is(0, &["how"]) && is(1, &["many", "much"]))
+    };
+    // "the" + adjective as a predicate heads a SUPERLATIVE ("Who is the
+    // tallest?"); "What is the big?" is not English.
+    let superlative = || {
+        words.last().is_some_and(|w| {
+            w.ends_with("est") || ["best", "worst", "first", "last", "most", "least"].contains(&w.as_str())
+        })
+    };
+    if name.starts_with("soc_whn_") {
+        wh_phrase()
+            && (!name.starts_with("soc_whn_be_the_adj_") || superlative())
+            && (!name.starts_with("soc_whn_do_v_") || words.iter().take(4).any(|w| DO_FORMS.contains(&w.as_str())))
+    } else if name.starts_with("soc_wh_be_the_adj") {
+        superlative()
+    } else if name.starts_with("soc_do_vv_") {
         is(0, &DO_FORMS) && serial()
     } else if name.starts_with("soc_wh_do_vv_") {
         (is(1, &DO_FORMS) || is(2, &DO_FORMS)) && serial()
@@ -157,6 +229,12 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
     } else if name.starts_with("soc_do_v_obj_") || name.starts_with("soc_do_v_adj_") {
         // Did you and Ada enjoy it?
         is(0, &DO_FORMS)
+    } else if name.starts_with("soc_wh_do_v_strand_") {
+        // The object before the stranded preposition is never nominative:
+        // "Who did he give THEY to?" is the case error.
+        let n = words.len();
+        (is(1, &DO_FORMS) || is(2, &DO_FORMS))
+            && !(n >= 2 && ["i", "he", "she", "we", "they"].contains(&words[n - 2].as_str()))
     } else if name.starts_with("soc_wh_do_v_") {
         // (also soc_wh_do_v_adj_)
         // How did rowing go? / How OFTEN do you practice? (optional adverb)

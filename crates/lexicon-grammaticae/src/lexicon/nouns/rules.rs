@@ -127,6 +127,15 @@ const NO_REGULAR_PLURAL: &[&str] = &[
     "traffic",
 ];
 
+/// Words ending in -s that are ADVERBS, not plurals of a bulk-list noun.
+/// The 100k import lists `afterward` and `sideway` as nouns, so the regular
+/// rule generated "afterwards"/"sideways" as their plurals — and that NounPl
+/// reading beat the adverb sentence-initially: "Afterwards he went to the
+/// kitchen." rejected, 93 of the grade-5 benchmark's 145 rejects. Checked
+/// against the other -wards adverbs (backwards, upwards, onwards, …), which
+/// were never affected because their stems are not bulk nouns.
+const ADVERB_NOT_PLURAL: &[&str] = &["afterwards", "sideways"];
+
 pub fn apply_plural_rules(lexicon: &mut Lexicon) {
     let singulars: Vec<String> = lexicon.list_words_by_type(&WordType::NounSg);
     let mut generated = 0;
@@ -142,6 +151,9 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
             continue;
         }
         let plural = make_plural(sg);
+        if ADVERB_NOT_PLURAL.contains(&plural.as_str()) {
+            continue;
+        }
         if !lexicon.has_type(&plural, &WordType::NounPl) {
             lexicon.add_word(&plural, WordType::NounPl);
             generated += 1;

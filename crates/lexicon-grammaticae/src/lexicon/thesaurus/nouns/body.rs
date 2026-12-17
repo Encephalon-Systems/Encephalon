@@ -259,6 +259,14 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("sinus", noun("an air-filled cavity in the bones of the skull",
             &[],
             &[])),
+        // Both were verb-only, so "Does he have feathers?" and "They store
+        // fat in their humps." read the plural as a verb.
+        ("feather", noun("one of the light growths that form a bird's outer covering",
+            &["plume", "quill", "down"],
+            &[])),
+        ("hump", noun("a rounded mound on the back of an animal such as a camel",
+            &["hunch", "lump", "bulge"],
+            &[])),
         ("skin", noun("the outer covering of the body",
             &["hide", "epidermis"],
             &[])),

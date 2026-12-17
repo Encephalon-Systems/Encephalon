@@ -1871,3 +1871,92 @@ fn embedded_clauses_time_words_and_serial_verbs_validate() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// Found by validating the grade-5 and bAbI benchmarks' own sentences: 145 of
+/// 3,668 rejected, most of them ordinary story prose and questions.
+#[test]
+fn benchmark_prose_tags_right() {
+    let lex = build();
+    for (s, w, t) in [
+        // `afterward` was a bulk NOUN and "afterwards" its generated plural.
+        ("Afterwards he went to the kitchen.", "afterwards", WordType::Adverb),
+        ("Afterward he went to the kitchen.", "afterward", WordType::Adverb),
+        // Verb-only stems: the plural object read as an -s verb.
+        ("Does he have feathers?", "feathers", WordType::NounPl),
+        ("They store fat in their humps.", "humps", WordType::NounPl),
+        ("Birds build nests.", "nests", WordType::NounPl),
+        ("Birds build their nests.", "their", WordType::Determiner),
+        ("Two slices fell.", "slices", WordType::NounPl),
+        // The noun of a wh-phrase (0-whn), and `much` with no noun.
+        ("Which book is she reading?", "book", WordType::NounSg),
+        ("Which box is the lightest?", "box", WordType::NounSg),
+        ("How many objects is Daniel carrying?", "objects", WordType::NounPl),
+        ("How much does it cost?", "much", WordType::Adverb),
+        ("How much does it cost?", "cost", WordType::VerbBase),
+        ("Which book did the boy read?", "read", WordType::VerbBase),
+        // A clause-final participle after be (0-bepast).
+        ("How many slices are left?", "left", WordType::VerbPast),
+        // Controls: a free relative keeps its verb, a real -s verb stays one.
+        ("What matters is love.", "matters", WordType::VerbSg),
+        ("She slices the bread.", "slices", WordType::VerbSg),
+        ("He objects to it.", "objects", WordType::VerbSg),
+        ("I think it works.", "works", WordType::VerbSg),
+        ("Sideways it slid.", "sideways", WordType::Adverb),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}
+
+#[test]
+fn benchmark_prose_validates() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Afterwards he went to the kitchen.",
+        "Afterwards they journeyed to the bathroom.",
+        "Does he have feathers?",
+        "Does a robin have feathers?",
+        "All birds have feathers.",
+        "They store fat in their humps.",
+        "Birds build their nests.",
+        "Two slices are left.",
+        "What is Daniel carrying?",
+        "How many objects is Daniel carrying?",
+        "Which book is she reading?",
+        "Which books is she reading?",
+        "Which book did the boy read?",
+        "How many marbles does Max have?",
+        "How many stickers does Sara have now?",
+        "How much water is left?",
+        "How many slices are left?",
+        "How many seats are empty?",
+        "How many dogs are there?",
+        "How much does it cost?",
+        "Who is tall?",
+        "Who is the tallest?",
+        "Which box is the lightest?",
+        "Who did Bill give the apple to?",
+        "What did you put it in?",
+        "What matters is love.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "How many marbles do Max have?",
+        "How many marbles does they have?",
+        "How many objects are Daniel carrying?",
+        "Which books are she reading?",
+        "How many dogs is there?",
+        "Which boxes is the lightest?",
+        "Which dogs is big?",
+        "What is the big?",
+        "Who is the big?",
+        "Which the box is big?",
+        "How dogs are there?",
+        "Who did he give they to?",
+        "Who did he gave it to?",
+        "How much does it costs?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

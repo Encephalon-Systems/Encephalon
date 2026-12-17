@@ -67,6 +67,12 @@ pub fn classify(word: &str) -> BulkPos {
     if word.len() > 4 && ADVERB_ENDINGS.iter().any(|s| word.ends_with(s)) {
         return BulkPos::Adverb;
     }
+    // Adverbs no suffix marks. `afterward` fell through to the noun default,
+    // which also made "afterwards" its generated plural (see
+    // nouns::rules::ADVERB_NOT_PLURAL).
+    if matches!(word, "afterward") {
+        return BulkPos::Adverb;
+    }
     // -ed survives the lemma filter only when the stem is NOT a dictionary word,
     // which leaves participial adjectives (unlimited, unscheduled, lighthearted)
     // rather than inflected verbs. The exceptions are compound nouns that merely
