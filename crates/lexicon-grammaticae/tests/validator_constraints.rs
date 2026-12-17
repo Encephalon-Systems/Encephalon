@@ -1736,3 +1736,82 @@ fn only_about_takes_a_gerund_as_its_object() {
         assert_eq!(tag_in(&lex, s, w), t, "{s}");
     }
 }
+
+/// After a do-question's bare main verb, a noun/verb homograph is its OBJECT:
+/// "Does he need help?" tagged `help` a verb (verbs load first). Not after a
+/// verb that takes a bare verb ("Did he go eat?").
+#[test]
+fn a_do_questions_object_is_not_a_second_verb() {
+    let lex = build();
+    for (s, w, t) in [
+        ("Does he need help?", "help", WordType::NounSg),
+        ("Does it take time?", "time", WordType::NounSg),
+        ("Does it take long?", "long", WordType::Adjective),
+        ("Did he go eat?", "eat", WordType::VerbPl),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}
+
+/// No question frame carried a trailing adjunct, and nothing judged the tense
+/// of the main verb under a do-operator. The wrong half includes adjunct-
+/// carrying errors, which the new question fallback must not rescue.
+#[test]
+fn do_questions_take_adjuncts_and_a_base_main_verb() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Does it take long?",
+        "Does he need help?",
+        "Did he give it to her?",
+        "Did he put it there?",
+        "Did you see it in the park?",
+        "Did he put the cup down?",
+        "Did he put it in the box?",
+        "Where did you put it in the box?",
+        "Had he walked?",
+        "What are you talking about?",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Did he walked?",
+        "Did the man walked?",
+        "Did Martin walked?",
+        "Did he not walked?",
+        "Did he walked to the store?",
+        "Does he eats in the park?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
+
+/// Two holes the question adjunct fallback exposed, because it judges a
+/// stripped head that was only ever rejected for lack of a pattern:
+/// `whom` as a subject, and a non-clause-taking verb fronted over they/we/you.
+#[test]
+fn whom_is_not_a_subject_and_want_is_not_an_operator() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Whom shall dance?",
+        "Whom shall dance tonight?",
+        "Whom danced?",
+        "What wanted they like?",
+        "What wanted they like about music?",
+        "What liked they eat?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Whom did you see?",
+        "Whom shall we invite?",
+        "Whom is she meeting?",
+        "Who shall dance tonight?",
+        "Who said they like it?",
+        "What made you leave?",
+        "What did they like?",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+}

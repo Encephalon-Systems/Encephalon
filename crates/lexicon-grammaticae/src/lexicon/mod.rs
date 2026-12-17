@@ -2961,6 +2961,32 @@ impl Lexicon {
                     if tags[v] == WordType::VerbPast && self.has_type(&words[v], &WordType::VerbBase) {
                         tags[v] = WordType::VerbBase;
                     }
+                    // The word right after that BARE main verb is its object
+                    // or complement, not a second verb: "Does he need HELP?",
+                    // "Does it take TIME?" tagged both words verbs (verbs load
+                    // first), and "Does it take LONG?" likewise, while "Does
+                    // she want food?" — no verb reading — was fine. A noun
+                    // reading wins, else an adjective one. Not after the verbs
+                    // that DO take a bare verb ("Did he go eat?", "Did you
+                    // help clean?", "Did they let go?").
+                    const BARE_VERB_TAKERS: [&str; 11] = [
+                        "go", "come", "help", "let", "make", "have", "dare",
+                        "see", "hear", "watch", "feel",
+                    ];
+                    let bare = |t: &WordType| matches!(t, WordType::VerbBase | WordType::VerbPl);
+                    if bare(&tags[v])
+                        && tags.get(v + 1).is_some_and(bare)
+                        && !BARE_VERB_TAKERS.contains(&words[v].as_str())
+                    {
+                        let w = &words[v + 1];
+                        if self.has_type(w, &WordType::NounSg) {
+                            tags[v + 1] = WordType::NounSg;
+                        } else if self.has_type(w, &WordType::NounPl) {
+                            tags[v + 1] = WordType::NounPl;
+                        } else if self.has_type(w, &WordType::Adjective) {
+                            tags[v + 1] = WordType::Adjective;
+                        }
+                    }
                 }
                 let has_main_verb_after = tags[(subj + 1)..].iter().any(|t| is_main_verb_tag(t));
                 // Promote only AFTER the subject. A determiner opens a phrase

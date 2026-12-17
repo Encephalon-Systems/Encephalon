@@ -48,6 +48,13 @@ pub fn load(lexicon: &mut Lexicon) {
                     // How often do you practice music?
                     add(format!("soc_wh_do_v_obj_{tag}{bi}"),
                         [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), vec![r(v.clone()), obj()]].concat());
+                    // Does it take long? / Does it look good? / Why did he seem sad?
+                    if bi == 0 {
+                        add(format!("soc_do_v_adj_{tag}"),
+                            [vec![r(op.clone())], subj(), vec![r(v.clone()), r(Adjective)]].concat());
+                        add(format!("soc_wh_do_v_adj_{tag}"),
+                            [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), vec![r(v.clone()), r(Adjective)]].concat());
+                    }
                     // What do you enjoy about music?
                     add(format!("soc_wh_do_v_pp_{tag}{bi}"),
                         [vec![r(QuestionWord), r(op.clone())], subj(), vec![r(v.clone()), r(Preposition), obj()]].concat());
@@ -113,10 +120,11 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
     if name.starts_with("soc_wh_made_") {
         // What made you leave?
         is(1, &CAUSATIVES)
-    } else if name.starts_with("soc_do_v_obj_") {
+    } else if name.starts_with("soc_do_v_obj_") || name.starts_with("soc_do_v_adj_") {
         // Did you and Ada enjoy it?
         is(0, &DO_FORMS)
     } else if name.starts_with("soc_wh_do_v_") {
+        // (also soc_wh_do_v_adj_)
         // How did rowing go? / How OFTEN do you practice? (optional adverb)
         is(1, &DO_FORMS) || is(2, &DO_FORMS)
     } else if name.starts_with("soc_modal_rather_") {

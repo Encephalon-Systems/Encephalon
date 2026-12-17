@@ -2101,6 +2101,30 @@ impl<'a> Validator<'a> {
             }
         }
 
+        // The QUESTION twin of the fallback above, which is gated to statements
+        // because `clause_is_valid` knows only statement patterns. "Did he give
+        // it to her?", "Did you see it in the park?", "Did he put it there?"
+        // and "Did he put the cup down?" all rejected while their heads ("Did
+        // he give it?") validated: no question frame carries a trailing
+        // adjunct. Peel up to three — a PP, an adverb, or a particle — and
+        // accept when what is left matches a QUESTION pattern. Accept-only, and
+        // every question check below still judges the WHOLE sentence, so "Did
+        // he walked to the store?" is rejected exactly as "Did he walked?" is.
+        if !has_match && is_question && !has_unknowns && words.len() >= 4 {
+            let mut end = words.len();
+            for _ in 0..3 {
+                match Self::trailing_adjunct_start(&words[..end], &tagged[..end]) {
+                    Some(start) if start >= 3 => end = start,
+                    _ => break,
+                }
+                if !self.lexicon.match_question_pattern(&words[..end]).is_empty() {
+                    pattern_matches.push("question_trailing_adjunct".to_string());
+                    has_match = true;
+                    break;
+                }
+            }
+        }
+
         // Noun-phrase / title fragment. Section headings and captions are
         // verbless noun phrases ("Abolitionist Fame and Flight to England",
         // "Writing Incidents in the Life of a Slave Girl", "Freedom and Twelve
@@ -2387,7 +2411,9 @@ impl<'a> Validator<'a> {
                 // subject precedes its copula — see the comment on the check.
                 Self::check_wh_copula_agreement(&words, &tagged)
                     .or_else(|| Self::check_inverted_copula_agreement(&words, &tagged))
-                    .or_else(|| Self::check_lexical_operator(&words, &tagged))
+                    .or_else(|| self.check_lexical_operator(&words, &tagged))
+                    .or_else(|| Self::check_whom_subject(&words, &tagged))
+                    .or_else(|| self.check_do_operator_past(&words, &tagged))
                     .or_else(|| Self::check_embedded_copula_agreement(&words, &tagged))
             } else {
                 Self::check_be_agreement(&words, &tagged)
@@ -3397,19 +3423,31 @@ impl<'a> Validator<'a> {
     /// TAG (VerbPast/VerbSg/VerbPl), so every finite verb fits the slot and
     /// these validated through `q_wh_verbpast_sg3_verbpl` and its kin.
     ///
-    /// Judged only where the reading is forced. The subject must be `he` or
-    /// `she` and the next word a BARE verb: a finite clause after them would
-    /// carry -s ("Who said he LEFT?", "Who knows she LIKES it?"), so a bare
-    /// form there can only be the main verb under an operator. With I/we/
-    /// they/you the same string is an embedded clause ("Who said they like
-    /// it?") and nothing is said. `come` is exempt for "How come he left?",
-    /// and the causatives/perception verbs are not special-cased because
-    /// they take an OBJECT pronoun ("What made him leave?"), which this never
-    /// reads.
+    /// Judged only where the reading is forced. After `he`/`she` a bare
+    /// verb settles it: a finite clause there would carry -s ("Who said he
+    /// LEFT?"), so the bare form can only be a main verb under an operator.
+    /// After I/we/they/you the string MAY be a wh-subject + clause ("Who
+    /// said they like it?"), but only if the fronted verb takes a clause —
+    /// "What wanted they like?" has no such reading, since "want they like"
+    /// is not English. So for those subjects the check fires unless the verb
+    /// is in `CLAUSE_TAKERS`, or is a causative/perception verb that takes
+    /// object + bare verb ("What made you leave?" — `you` is case-ambiguous).
+    /// `come` is exempt for "How come he left?".
     fn check_lexical_operator(
+        &self,
         words: &[String],
         tags: &[WordType],
     ) -> Option<(String, Option<String>)> {
+        const CLAUSE_TAKERS: &[&str] = &[
+            "say", "think", "know", "believe", "hope", "feel", "hear", "guess",
+            "suppose", "wish", "claim", "mean", "show", "decide", "notice", "see",
+            "find", "remember", "forget", "realize", "realise", "expect", "fear",
+            "doubt", "assume", "imagine", "suggest", "insist", "admit", "deny",
+            "argue", "agree", "announce", "explain", "promise", "report",
+            "understand", "worry", "bet", "reckon", "swear", "learn", "discover",
+            "prove", "predict", "recall", "reveal", "confirm", "warn", "tell",
+        ];
+        const OBJECT_BARE: &[&str] = &["make", "let", "have", "help", "watch", "bid"];
         use WordType::*;
         let mut op = usize::from(tags.first() == Some(&QuestionWord));
         if op == 1 && (words.get(1).is_some_and(|w| w == "else") || tags.get(1) == Some(&Adverb)) {
@@ -3423,16 +3461,149 @@ impl<'a> Validator<'a> {
             | "may" | "might" | "must" | "need" | "dare" | "ought");
         if operator_word
             || !matches!(tags[op], VerbPast | VerbSg | VerbPl)
-            || !matches!(subject.as_str(), "he" | "she")
             || !matches!(tags.get(op + 2), Some(VerbBase | VerbPl))
         {
             return None;
+        }
+        match subject.as_str() {
+            "he" | "she" => {}
+            "i" | "we" | "they" | "you" => {
+                let lemma = crate::roles::verb_lemma(self.lexicon, &verb, &tags[op]);
+                if CLAUSE_TAKERS.contains(&lemma.as_str()) || OBJECT_BARE.contains(&lemma.as_str()) {
+                    return None;
+                }
+            }
+            _ => return None,
         }
         let corrected = if tags[op] == VerbPast { "did" } else { "does" };
         let mut fixed = words.to_vec();
         fixed[op] = corrected.to_string();
         Some((
             format!("'{verb}' cannot invert with its subject — a question uses do-support ('{corrected} {subject} …')"),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// `whom` is an OBJECT form, so it cannot be the subject of its own
+    /// question: "Whom shall dance tonight?" needs `who`. It is the subject
+    /// when a verb follows it with no subject of its own in between — a modal
+    /// or other non-operator finite verb, then (for a modal) a bare verb. An
+    /// operator that has a subject after it ("Whom did you see?", "Whom shall
+    /// we invite?", "Whom is she meeting?") is the object question and fine.
+    /// Before this nothing judged it: the sentence was rejected only because
+    /// no pattern matched, which a new fallback could undo.
+    fn check_whom_subject(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        if words.first().map(|w| w.to_lowercase()).as_deref() != Some("whom") || words.len() < 2 {
+            return None;
+        }
+        let w1 = words[1].to_lowercase();
+        let operator = matches!(w1.as_str(),
+            "do" | "does" | "did" | "have" | "has" | "had" | "is" | "are" | "was" | "were" | "am");
+        let subject_follows = matches!(tags.get(2),
+            Some(PronounSubj | PronounSg3 | PronounObj | Determiner | ProperNoun | NounSg | NounPl));
+        let verb_subject = match tags[1] {
+            Auxiliary => !operator && matches!(tags.get(2), Some(VerbBase | VerbPl)),
+            VerbSg | VerbPast | VerbPl => !operator && !subject_follows,
+            _ => false,
+        };
+        if !verb_subject {
+            return None;
+        }
+        let mut fixed = words.to_vec();
+        fixed[0] = "who".to_string();
+        Some((
+            "'whom' is an object form and cannot be the subject — use 'who'".to_string(),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// Where a trailing adjunct of `words` begins, if it ends on one: a
+    /// particle or adverb as the last word ("…down?", "…there?"), or a
+    /// preposition followed only by a noun phrase ("…to her?", "…in the
+    /// park?"). A preposition with NOTHING after it is stranded ("What are you
+    /// talking about?") and is part of the clause, so it is not an adjunct.
+    fn trailing_adjunct_start(words: &[String], tags: &[WordType]) -> Option<usize> {
+        use WordType::*;
+        const PARTICLES: &[&str] = &[
+            "up", "down", "out", "off", "away", "back", "over", "home", "there",
+            "here", "together", "aside", "again",
+        ];
+        let n = words.len();
+        if n == 0 {
+            return None;
+        }
+        let last = words[n - 1].to_lowercase();
+        if tags[n - 1] == Adverb || PARTICLES.contains(&last.as_str()) {
+            return Some(n - 1);
+        }
+        let mut k = n;
+        while k > 0
+            && (matches!(tags[k - 1], Determiner | Adjective | NounSg | NounPl | ProperNoun
+                | PronounObj | Number | Ordinal | Apostrophe)
+                || matches!(words[k - 1].to_lowercase().as_str(), "it" | "you"))
+        {
+            k -= 1;
+        }
+        (k > 0 && k < n && tags[k - 1] == Preposition).then(|| k - 1)
+    }
+
+    /// The main verb under a do-operator is BASE, because the operator carries
+    /// the tense: "Did he walked?" validated, riding the "Had he walked?"
+    /// inversion patterns, whose tags are identical. Judged only on a clear
+    /// subject (a pronoun, a name, or a determiner phrase) and a past form with
+    /// no base reading — the invariant pasts (put, hit, cut) are retagged BASE
+    /// by resolver rule 2b, so they never reach here.
+    fn check_do_operator_past(&self, words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        let mut k = usize::from(tags.first() == Some(&QuestionWord));
+        if k == 1 && tags.get(1) == Some(&Adverb) {
+            k = 2;
+        }
+        let op = words.get(k)?.to_lowercase();
+        if !matches!(op.as_str(), "do" | "does" | "did") {
+            return None;
+        }
+        let mut j = k + 1;
+        match tags.get(j)? {
+            PronounSubj | PronounSg3 | ProperNoun => {
+                while tags.get(j) == Some(&ProperNoun) || j == k + 1 {
+                    j += 1;
+                }
+            }
+            Determiner => {
+                j += 1;
+                while matches!(tags.get(j), Some(Adjective | Number | Ordinal)) {
+                    j += 1;
+                }
+                let head = j;
+                while matches!(tags.get(j), Some(NounSg | NounPl)) {
+                    j += 1;
+                }
+                if j == head {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        if words.get(j).is_some_and(|w| w == "not") {
+            j += 1;
+        }
+        let verb = words.get(j)?;
+        if tags[j] != VerbPast
+            || self.lexicon.has_type(verb, &VerbBase)
+            || self.lexicon.has_type(verb, &VerbPl)
+        {
+            return None;
+        }
+        let base = crate::roles::verb_lemma(self.lexicon, verb, &VerbPast);
+        if base == *verb {
+            return None;
+        }
+        let mut fixed = words.to_vec();
+        fixed[j] = base.clone();
+        Some((
+            format!("after '{op}' the main verb is base: '{base}', not '{verb}'"),
             Some(Self::recapitalize(&fixed)),
         ))
     }

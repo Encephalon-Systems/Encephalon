@@ -715,10 +715,10 @@ The task-17/18 questions exposed engine gaps, all fixed with tests in
   0-modfr now also accepts a noun-tagged opener that has past AND adjective
   readings. Found by `august_log_resolution_fixes`, which is why it exists.
 
-Open, pre-existing, verified on HEAD in a worktree: "Did he walked?" VALIDATES
-(it rides `inv_cond_had_*`, the "Had he walked" inversion); "Does it take
-long?" (`long` tagged VerbBase), "Did he put it in the box?" and "Did the old
-man hit the ball?" reject. Gotcha: a worktree built into the SAME target dir
+FIXED since (see the small-talk section): "Did he walked?" validated (it
+rode `inv_cond_had_*`, the "Had he walked" inversion); "Does it take long?"
+(`long` tagged VerbBase), "Did he put it in the box?" and "Did the old man hit
+the ball?" rejected. Gotcha: a worktree built into the SAME target dir
 overwrote the uplifted example binaries, and cargo then ran stale HEAD code
 from the working tree — use a separate CARGO_TARGET_DIR for a worktree.
 
@@ -1767,8 +1767,26 @@ found three leaks the wave opened, two closed:
 - `check_inverted_copula_agreement` steps over a wh-ADVERB ("How often does
   you…") and reads "he AND Ada" as plural — the coordinated frames made
   "Do he and Ada like it?" a false reject otherwise.
+- **Do-questions with an adjunct, an object homograph, or a past main verb**
+  (2026-12-17). "Did he give it to her?" rejected — no question frame carries
+  a trailing adjunct, and `trailing_adjunct` is statement-only because
+  `clause_is_valid` knows only statement patterns. `question_trailing_adjunct`
+  peels up to three (PP, adverb, particle) and re-matches QUESTION patterns,
+  accept-only; the whole-sentence checks still run. Rule 2b now retags the
+  word after a do-question's bare main verb as its object ("Does he need
+  HELP?") or adjective ("take LONG"), except after go/come/help/let/… which
+  do take a bare verb. `check_do_operator_past` rejects "Did he walked?",
+  which rode the "Had he walked?" inversion patterns.
+  **The fallback exposed two holes the negative ratchet then caught** — a
+  stripped head is judged by patterns alone, and "Whom shall dance?" and
+  "What wanted they like?" had only ever been rejected because nothing
+  matched. Closed at the root: `check_whom_subject`, and
+  `check_lexical_operator` now also fires over I/we/they/you unless the
+  fronted verb takes a clause (`CLAUSE_TAKERS`) or object + bare verb. The
+  lesson: a new accept-only fallback is a probe of every "rejected because
+  nothing matched" — run the negative ratchet before trusting it.
 - Open, pre-existing, found on the way: "Who knows/thinks/said she likes
-  it?" rejects (with or without "that") while "Who knows he left?" passes.
+  it?" (and "Who thinks they can go?") rejects (with or without "that") while "Who knows he left?" passes.
   Tags are right — no frame has a wh-SUBJECT + verb + a full clause with an
   object. A pattern job; it needs its own negative probe for agreement
   inside the clause.
