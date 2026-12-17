@@ -117,3 +117,26 @@ Why?
 ```
 
 The ordered scene is temporary. Separate event statements still use the profile's event history. Further work includes richer temporal clauses, reasoning with default rules and exceptions, and tracking individual witnesses to handoffs.
+
+### Steps 4–6 — noun packs, selective recall and learning from examples
+
+4. **Enkyklios** adds 36 noun entries across planetary science, landmarks, historical milestones and workshop tools. Try “What kind of planet is Neptune?”, “Which country is Machu Picchu in?”, “When was the first human spaceflight?” and “What is a wrench used for?” The packs contain Prolog facts. Rust handles questions and follow-ups.
+5. **Memoria** groups current claims by value on demand and ranks related lessons by shared confirmed details. Ask “Which lessons are similar to a flen?” Exact definition matching keeps a fictional bird separate from a bird described without the fictional qualifier. This first pass covers the lesson notebook.
+6. **Disciplina** uses these groups to suggest a diet, habitat or purpose. At least two other named lessons must have the same definition and agree on the field. Tentative claims cannot supply a vote. Any contrary value blocks a guess. Explicit information about the target takes priority.
+
+Try the [learning checks](crates/lexi/tests/phase_three_learning.rs) in a fresh profile.
+
+```text
+A glim is a fictional bird.
+It eats seeds.
+A zorb is a fictional bird.
+It eats seeds.
+A flen is a fictional bird.
+What might it eat?
+Why?
+What does it eat?
+Actually, a zorb eats moss.
+What might a flen eat?
+```
+
+Lexi suggests seeds, identifies its examples and still acknowledges that the flen's actual diet is unknown. Correcting the zorb's diet produces disagreement. Derived suggestions stay out of saved claims and proposed Prolog entries.

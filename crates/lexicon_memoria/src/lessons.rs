@@ -62,7 +62,69 @@ pub fn phrase(s: &str) -> bool {
             .all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_lowercase()))
 }
 
+/// An on-demand view of current claims. Names are ordered by relevance.
+/// References cannot outlive the notebook or survive an edit.
+#[derive(Debug, Default)]
+pub struct Evidence<'a> {
+    pub confirmed: Vec<&'a str>,
+    pub tentative: Vec<&'a str>,
+}
+
 impl Notebook {
+    /// Only compare lessons with the same current definition. More shared
+    /// confirmed attributes rank first. Alphabetical order resolves ties.
+    pub fn related(&self, noun: &str) -> Vec<&str> {
+        let Some(target) = self.get(noun) else {
+            return Vec::new();
+        };
+        let Some(def) = target.current(Field::Definition).filter(|d| !d.tentative) else {
+            return Vec::new();
+        };
+        let mut ranked = self
+            .lessons
+            .iter()
+            .filter_map(|(name, lesson)| {
+                let other = lesson.current(Field::Definition)?;
+                if name == noun || other.tentative || def.value != other.value {
+                    return None;
+                }
+                let overlap = [Field::Diet, Field::Habitat, Field::Purpose]
+                    .into_iter()
+                    .filter(
+                        |&field| match (target.current(field), lesson.current(field)) {
+                            (Some(a), Some(b)) => {
+                                !a.tentative && !b.tentative && a.value == b.value
+                            }
+                            _ => false,
+                        },
+                    )
+                    .count();
+                Some((std::cmp::Reverse(overlap), name.as_str()))
+            })
+            .collect::<Vec<_>>();
+        ranked.sort_unstable();
+        ranked.into_iter().map(|(_, name)| name).collect()
+    }
+
+    /// Group evidence by value, counting each distinct lesson once. Never
+    /// persist a derived claim that could outlive a correction or deletion.
+    pub fn evidence(&self, noun: &str, field: Field) -> BTreeMap<&str, Evidence<'_>> {
+        let mut groups = BTreeMap::new();
+        for name in self.related(noun) {
+            if let Some(c) = self.get(name).and_then(|l| l.current(field)) {
+                let group = groups
+                    .entry(c.value.as_str())
+                    .or_insert_with(Evidence::default);
+                if c.tentative {
+                    group.tentative.push(name)
+                } else {
+                    group.confirmed.push(name)
+                }
+            }
+        }
+        groups
+    }
+
     pub fn is_dirty(&self) -> bool {
         self.dirty
     }
@@ -175,6 +237,33 @@ impl Notebook {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn examples_are_ranked_and_consolidated_from_live_claims() {
+        use Field::*;
+        let mut b = Notebook::default();
+        for n in ["target", "abc", "xyz", "maybe"] {
+            b.teach(n, Definition, "fictional bird", "description", false, false);
+            if n != "target" {
+                b.teach(n, Diet, "seeds", "diet", n == "maybe", false);
+            }
+        }
+        for n in ["target", "xyz"] {
+            b.teach(n, Habitat, "woods", "habitat", false, false);
+        }
+        b.mark_clean();
+        assert_eq!(
+            b.evidence("target", Diet)["seeds"].confirmed,
+            ["xyz", "abc"]
+        );
+        assert_eq!(b.evidence("target", Diet)["seeds"].tentative, ["maybe"]);
+        assert!(!b.is_dirty());
+        b.teach("xyz", Diet, "fruit", "correction", false, true);
+        assert_eq!(b.evidence("target", Diet).len(), 2);
+        b.forget("xyz", Definition);
+        assert_eq!(b.evidence("target", Diet).len(), 1);
+        b.teach("abc", Definition, "bird", "correction", false, true);
+        assert!(b.evidence("target", Diet)["seeds"].confirmed.is_empty());
+    }
     #[test]
     fn revisions_are_bounded_and_removal_is_complete() {
         let mut book = Notebook::default();

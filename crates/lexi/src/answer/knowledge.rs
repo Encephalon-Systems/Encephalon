@@ -8,7 +8,7 @@ thread_local! {
         RefCell::new(NounFacts::load(
             std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")),
             &QUESTIONS.iter().map(|q| q.2).chain([
-                "usual_place", "useful_item", "possible_trace", "trace_action",
+                "common_name", "usual_place", "useful_item", "possible_trace", "trace_action",
                 "surface_type", "property_process", "material_behavior",
             ]).collect::<Vec<_>>(),
         ));
@@ -41,6 +41,13 @@ fn cap(word: &str) -> String {
 
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    ("what kind of planet is ", "", "planet_class", "Planet class"),
+    ("what type of planet is ", "", "planet_class", "Planet class"),
+    ("which country is ", " in", "landmark_country", "Country"),
+    ("what country is ", " in", "landmark_country", "Country"),
+    ("what year did ", " happen", "event_year", "Year"),
+    ("when did ", " happen", "event_year", "Year"),
+    ("when was ", "", "event_year", "Year"),
     ("what is ", " used to do", "everyday_use", "Use"),
     ("what can i use ", " for", "everyday_use", "Use"),
     ("where would you usually find ", "", "item_location", "Typical location"),
@@ -270,6 +277,16 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
         "material_property" => format!("{} can be {list}.", cap(&noun)),
         "studies" => format!("{} is the study of {list}.", cap(&noun)),
         "primary_function" => format!("One function of the {noun} is {list}."),
+        "planet_class" => format!("{} is {value_article} {list}.", cap(&noun)),
+        "landmark_country" | "event_year" => {
+            let name = properties("common_name", &noun).into_iter().next().unwrap_or(noun);
+            if predicate == "event_year" {
+                format!("The {name} took place in {list}.")
+            } else {
+                let country = list.split_whitespace().map(cap).collect::<Vec<_>>().join(" ");
+                format!("{name} is in {country}.")
+            }
+        }
         "capital_city" => format!("The capital of {} is {}.", cap(&noun), list.split_whitespace().map(cap).collect::<Vec<_>>().join(" ")),
         "building_room" => format!("You might find {value_article} {list} in {article} {noun}."),
         "typical_inhabitant" => format!("{} {list} can live in {article} {noun}.", cap(value_article)),

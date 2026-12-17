@@ -8,6 +8,7 @@ use lexicon_memoria::lessons::{
 pub struct Session {
     focus: Option<String>,
     last: Option<Field>,
+    inference: Option<Field>,
 }
 
 fn bare(s: &str) -> &str {
@@ -79,6 +80,62 @@ fn prompt(n: &str, l: &Lesson) -> String {
     String::new()
 }
 
+/// A suggestion needs two independent lesson names and no contrary
+/// examples. A tentative example alone never supplies a vote.
+fn infer(book: &Notebook, noun: &str, field: Field) -> (String, String) {
+    let groups = book.evidence(noun, field);
+    let action = match field {
+        Diet => "eat",
+        Habitat => "live in",
+        Purpose => "be used for",
+        Definition => unreachable!(),
+    };
+    let details = groups
+        .iter()
+        .take(4)
+        .map(|(value, group)| {
+            let names = group
+                .confirmed
+                .iter()
+                .take(3)
+                .copied()
+                .collect::<Vec<_>>()
+                .join(", ");
+            let possible = group.tentative.len();
+            let mut parts = Vec::new();
+            if !names.is_empty() {
+                parts.push(names);
+            }
+            if possible > 0 {
+                parts.push(format!("{possible} uncertain"));
+            }
+            format!("{value} ({})", parts.join(", "))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let reason = if groups.is_empty() {
+        "I found no other lessons with the same description and that detail.".into()
+    } else {
+        format!("Examples with the same description include {details}.")
+    };
+    let answer = if groups.len() > 1 {
+        format!("The examples disagree. {reason}")
+    } else if let Some((value, group)) = groups
+        .first_key_value()
+        .filter(|(_, g)| g.confirmed.len() >= 2)
+    {
+        format!(
+            "Based on {} and {}, {article} {noun} might {action} {value}. That's a guess.",
+            group.confirmed[0],
+            group.confirmed[1],
+            article = article(noun)
+        )
+    } else {
+        "I need at least two matching, confirmed examples to make a guess.".into()
+    };
+    (answer, reason)
+}
+
 impl Session {
     /// Reconstruct the next question without consuming a pending lesson.
     pub fn pending_prompt(&self, book: &Notebook) -> Option<String> {
@@ -96,6 +153,7 @@ impl Session {
     ) -> Option<String> {
         let previous = self.focus.take().filter(|n| book.get(n).is_some());
         let last = self.last.take();
+        let inferred = self.inference.take();
         let raw = raw.trim();
         if raw.len() > 256 || raw.chars().any(char::is_control) {
             return None;
@@ -103,6 +161,45 @@ impl Session {
         let normalized = raw.trim_end_matches(['.', '?', '!']).to_ascii_lowercase();
         let q = normalized.as_str();
         let resolve = |s: &str| subject(book, s, previous.as_deref()).map(str::to_owned);
+        if matches!(q, "why" | "how do you know" | "which examples") {
+            if let (Some(field), Some(n)) = (inferred, previous.as_deref()) {
+                let reason = infer(book, n, field).1;
+                self.focus = previous;
+                self.inference = Some(field);
+                return Some(reason);
+            }
+        }
+        if let Some(name) = q.strip_prefix("which lessons are similar to ") {
+            let n = resolve(name)?;
+            let related = book.related(&n);
+            let response = if related.is_empty() {
+                "No other lessons have the same description.".to_owned()
+            } else {
+                format!(
+                    "The closest lessons about things with the same description are {}.",
+                    related.into_iter().take(5).collect::<Vec<_>>().join(", ")
+                )
+            };
+            self.focus = Some(n);
+            return Some(response);
+        }
+        for (prefix, suffix, field) in [
+            ("what might ", " eat", Diet),
+            ("where might ", " live", Habitat),
+            ("what might ", " be used for", Purpose),
+        ] {
+            if let Some(name) = q.strip_prefix(prefix).and_then(|s| s.strip_suffix(suffix)) {
+                let n = resolve(name)?;
+                let lesson = book.get(&n)?;
+                self.focus = Some(n.clone());
+                if lesson.current(field).is_some() {
+                    self.last = Some(field);
+                    return Some(summary(&n, lesson));
+                }
+                self.inference = Some(field);
+                return Some(infer(book, &n, field).0);
+            }
+        }
         for (prefix, field) in [
             ("which of my lessons mention eating ", Diet),
             ("which ones eat ", Diet),
