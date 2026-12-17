@@ -61,4 +61,34 @@ fn shared_transfer_roles_survive_replay_and_do_not_invent_balances() {
     assert_eq!(ask!(&story), "4.");
     let proof = ask!("Why?");
     assert!(proof.contains("park") && !proof.contains("library"));
+    let _ = ask!("New topic.");
+    assert!(
+        ask!("Because he needed them, Tom borrowed three books from Sarah.")
+            .contains("sarah lent tom")
+    );
+    assert!(ask!("Why did Sarah lend Tom books?").contains("tom needed them"));
+    let _ = ask!("Sarah gifted Tom five books.");
+    assert_eq!(
+        ask!("Any idea how many books Tom borrowed from Sarah?"),
+        "3."
+    );
+    assert_eq!(
+        ask!("Do you happen to know how many books Sarah gave Tom?"),
+        "5."
+    );
+    assert_eq!(ask!("How many books did Sarah lend Tom?"), "3.");
+    assert_eq!(ask!("How many books did Tom borrow?"), "3.");
+    assert!(ask!("How many books did Tom receive?").contains("which event"));
+    assert_eq!(
+        ask!("Tom had 2 books. Tom borrowed three books from Sarah. How many books does Tom have?"),
+        "5."
+    );
+    for story in [
+        "Maya put the coin in the bag before she gave Eli the bag.",
+        "Maya gave Eli the bag after Maya put the coin in the bag.",
+    ] {
+        let _ = ask!("New topic.");
+        let _ = ask!(story);
+        assert!(ask!("Who has the coin?").contains("eli"));
+    }
 }

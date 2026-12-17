@@ -5,7 +5,10 @@ use lexicon_grammaticae::lexicon::gender::{Gender, gender_of};
 use lexicon_semantica::Transfer;
 
 pub(super) fn transfer(raw: &str, v: &Validator) -> Option<Transfer> {
-    let mut frame = Transfer::parse(raw, |noun| v.lexicon.singular_of(noun))?;
+    let rewritten = lexicon_grammaticae::rephrase::trailing_reason(raw);
+    let mut frame = Transfer::parse(rewritten.as_deref().unwrap_or(raw), |noun| {
+        v.lexicon.singular_of(noun)
+    })?;
     // Resolve a causal pronoun only if both names have known, distinct readings.
     if let Some((pronoun, rest)) = frame.reason.as_deref().and_then(|s| s.split_once(' ')) {
         let actor = gender_of(&frame.actor.to_lowercase());
@@ -43,10 +46,18 @@ pub(super) struct Amount<'a> {
 
 impl<'a> Amount<'a> {
     pub(super) fn parse(q: &'a str, v: &Validator) -> Option<Self> {
-        let (item, body) = q.strip_prefix("how many ")?.split_once(" did ")?;
+        let q = q.strip_prefix("how many ")?;
+        let (item, body) = q.split_once(" did ").or_else(|| q.split_once(' '))?;
         let (body, place, time) = lexicon_semantica::split_context(body);
         let words = body.split_whitespace().collect::<Vec<_>>();
         let (actor, recipient, verb) = match words.as_slice() {
+            [r, "borrow" | "borrowed"] => (None, Some(*r), Some("lend")),
+            [r, "borrow" | "borrowed", "from", a] => (Some(*a), Some(*r), Some("lend")),
+            [a, "lent", r] => (Some(*a), Some(*r), Some("lend")),
+            [a, "gave" | "gifted", r] => (Some(*a), Some(*r), Some("give")),
+            [a, "sent", r] => (Some(*a), Some(*r), Some("send")),
+            [r, "got" | "received"] => (None, Some(*r), None),
+            [r, "got" | "received", "from", a] => (Some(*a), Some(*r), None),
             [r, "receive" | "get"] => (None, Some(*r), None),
             [r, "receive" | "get", "from", a] => (Some(*a), Some(*r), None),
             [a, verb @ ("give" | "send" | "lend")] => (Some(*a), None, Some(*verb)),

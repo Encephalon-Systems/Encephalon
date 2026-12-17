@@ -152,3 +152,12 @@ Try “Maya gave Eli four pears at the park yesterday. Six pears were given to E
 ### Step 10 — evaluation
 
 The [Phase 3 evaluation](evaluation/phase3.md) checks transfer amounts, supporting evidence, ambiguity and missing information in conversation and passage reading. Keep these cases in the regression suite and use fresh examples for future first-run measurements.
+
+## Phase 4 — contextual understanding
+
+### Steps 1 and 3 — equivalent transfers and clause order
+
+1. **Semantica** treats “Tom borrowed three books from Sarah” as a loan from Sarah to Tom. “Sarah gifted Tom five books” is a separate gift. Ask “How many books did Tom borrow?” to isolate the loan. A receipt question can match both events and require clarification. These rules cover named participants and explicit counts.
+3. **Grammaticae** recognizes introductory reasons on supported transfers, as in “Because he needed them, Tom borrowed three books from Sarah.” Try “Any idea how many books Tom borrowed from Sarah?” For two supported movement clauses, “Maya put the coin in the bag before she gave Eli the bag” uses the same timeline as “Maya gave Eli the bag after Maya put the coin in the bag.”
+
+See the [conversation tests](crates/lexi/tests/semantica.rs). Topic switching and resumption (step 2) remain separate work.

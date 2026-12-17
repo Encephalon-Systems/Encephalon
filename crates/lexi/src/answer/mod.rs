@@ -137,7 +137,9 @@ pub fn reply_with_mind(
     input: &str,
 ) -> String {
     use lexicon_grammaticae::rephrase::{active_voice, direct_question, ordered_actions};
-    let rewritten = direct_question(input).or_else(|| active_voice(input)).or_else(|| {
+    let rewritten = lexicon_grammaticae::rephrase::trailing_reason(input)
+        .filter(|s| semantica::transfer(s, validator).is_some())
+        .or_else(|| direct_question(input)).or_else(|| active_voice(input)).or_else(|| {
         ordered_actions(input).filter(|story| events::Events::movements(story).is_some())
     });
     let input = rewritten.as_deref().unwrap_or(input);

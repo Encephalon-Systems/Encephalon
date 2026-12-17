@@ -3,6 +3,8 @@
 pub fn direct_question(raw: &str) -> Option<String> {
     let s = raw.trim().trim_end_matches('?').to_lowercase();
     let body = [
+        "any idea ",
+        "do you happen to know ",
         "can you tell me ",
         "could you tell me ",
         "would you tell me ",
@@ -194,11 +196,18 @@ pub fn ordered_actions(raw: &str) -> Option<String> {
     if text.len() > 512 || text.contains(['?', '.', ';', '"']) {
         return None;
     }
-    let (reverse, rest) = text
+    let (reverse, first, second) = if let Some((reverse, rest)) = text
         .strip_prefix("After ")
         .map(|s| (false, s))
-        .or_else(|| text.strip_prefix("Before ").map(|s| (true, s)))?;
-    let (first, second) = rest.split_once(", ")?;
+        .or_else(|| text.strip_prefix("Before ").map(|s| (true, s))) {
+        let (first, second) = rest.split_once(", ")?;
+        (reverse, first, second)
+    } else {
+        // Resolve pronouns in mention order before reordering the events.
+        let (reverse, (first, second)) = text.split_once(" after ").map(|pair| (true, pair))
+            .or_else(|| text.split_once(" before ").map(|pair| (false, pair)))?;
+        (reverse, first, second)
+    };
     let normalize = |clause: &str| {
         active_voice(clause)
             .unwrap_or_else(|| clause.to_owned())
@@ -270,4 +279,17 @@ fn ordered_and_alternative_clauses() {
         ("lina is calm", "lina is happy".into(), true)
     );
     assert!(alternatives("either lina is calm or happy or tired").is_none());
+}
+
+/// Move an introductory reason behind its main clause. The caller must
+/// validate the resulting assertion before using it as a fact.
+pub fn trailing_reason(raw: &str) -> Option<String> {
+    let text = raw.trim().trim_end_matches(['.', '!']);
+    let body = text.strip_prefix("Because ").or_else(|| text.strip_prefix("because "))?;
+    let (cause, main) = body.split_once(", ")?;
+    if cause.trim().is_empty() || main.is_empty() || main.contains(',') || body.contains(['?', ';', '.', '!'])
+        || body.contains(" because ") {
+        return None;
+    }
+    Some(format!("{main} because {cause}"))
 }

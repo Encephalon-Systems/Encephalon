@@ -187,6 +187,8 @@ impl Transfer {
         let (main, place, time) = split_context(main);
         let words: Vec<_> = main.split_whitespace().collect();
         let (actor, verb, recipient, count, item, voice) = match words.as_slice() {
+            // A borrower is the recipient. Keep the loan distinct from a gift.
+            [r, "borrowed", n, u, "from", a] => (*a, "lent", *r, *n, *u, Voice::Active),
             [a, v, r, n, u] | [a, v, n, u, "to", r] => (*a, *v, *r, *n, *u, Voice::Active),
             [n, u, "was" | "were", v, "to", r, "by", a] | [r, "was", v, n, u, "by", a] => {
                 (*a, *v, *r, *n, *u, Voice::Passive)
@@ -194,7 +196,9 @@ impl Transfer {
             _ => return None,
         };
         let action = match (voice, verb) {
-            (Voice::Active, "gave") | (Voice::Passive, "given") => Action::Give,
+            (Voice::Active, "gave" | "gifted") | (Voice::Passive, "given" | "gifted") => {
+                Action::Give
+            }
             (_, "lent") => Action::Lend,
             (_, "sent") => Action::Send,
             _ => return None,
