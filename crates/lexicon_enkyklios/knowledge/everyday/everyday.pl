@@ -1,6 +1,7 @@
 % Typical associations for explanations and suggestions, never observations.
 :- multifile(noun_kind/2).
 :- multifile(common_name/2).
+:- multifile(everyday_use/2).
 common_name(kitchen, 'Kitchen').
 common_name(garden, 'Garden').
 common_name(bedroom, 'Bedroom').

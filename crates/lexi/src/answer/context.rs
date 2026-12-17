@@ -229,6 +229,7 @@ impl Context {
         }
         use lexicon_dialogos::Move;
         match lexicon_dialogos::classify(&lower) {
+            Move::ListTopics => return self.topics.menu(),
             Move::RepeatPrompt => {
                 return self.checkpoint.goal.as_ref().map(|goal| goal.question())
                     .or_else(|| self.checkpoint.small_talk.repeat_prompt())
@@ -236,7 +237,7 @@ impl Context {
             }
             Move::Return(name) => {
                 let Some(topic) = self.topics.previous(name).map(str::to_owned) else {
-                    return "Which earlier topic did you mean?".into();
+                    return format!("Which earlier topic did you mean? {}", self.topics.menu());
                 };
                 self.events.refocus(&topic);
                 self.passage = None;

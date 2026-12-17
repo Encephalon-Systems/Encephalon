@@ -6,6 +6,7 @@ pub struct Topics(Vec<String>);
 pub enum Move<'a> {
     Aside(&'a str),
     Return(Option<&'a str>),
+    ListTopics,
     RepeatPrompt,
     Change,
     Ordinary,
@@ -42,6 +43,9 @@ pub fn classify(s: &str) -> Move<'_> {
         }
     }
     match s {
+        "what topics have we discussed" | "list recent topics" | "what have we talked about" => {
+            Move::ListTopics
+        }
         "what were you asking me"
         | "what was your question"
         | "ask me again"
@@ -75,9 +79,29 @@ impl Topics {
         }
         self.0.push(topic);
     }
+    pub fn menu(&self) -> String {
+        if self.0.is_empty() {
+            return "We haven't discussed any topics yet.".into();
+        }
+        let items = self
+            .0
+            .iter()
+            .rev()
+            .enumerate()
+            .map(|(i, name)| format!("{}. {name}", i + 1))
+            .collect::<Vec<_>>();
+        format!(
+            "Most recent first — {}. Say “back to topic 1” or name a topic.",
+            items.join(", ")
+        )
+    }
     pub fn previous(&self, requested: Option<&str>) -> Option<&str> {
         let mut newest = self.0.iter().rev();
         match requested {
+            Some(name) if name.starts_with("topic ") => {
+                let number = name.strip_prefix("topic ")?.parse::<usize>().ok()?;
+                self.0.get(self.0.len().checked_sub(number)?)
+            }
             Some(name) => newest.find(|t| t.eq_ignore_ascii_case(name)),
             None => newest.nth(1),
         }

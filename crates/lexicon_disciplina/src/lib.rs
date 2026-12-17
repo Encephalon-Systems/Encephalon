@@ -96,6 +96,32 @@ impl Session {
         let normalized = raw.trim_end_matches(['.', '?', '!']).to_ascii_lowercase();
         let q = normalized.as_str();
         let resolve = |s: &str| subject(book, s, previous.as_deref()).map(str::to_owned);
+        // Compare current claims on demand so corrections and forgetting take effect immediately.
+        if let Some(pair) = q.strip_prefix("compare ") {
+            let (a, b) = pair
+                .split_once(" and ")
+                .or_else(|| pair.split_once(" with "))?;
+            let (a, b) = (resolve(a)?, resolve(b)?);
+            let (left, right) = (book.get(&a)?, book.get(&b)?);
+            let mut lines = vec![format!("From your lessons about {a} and {b}.")];
+            for (field, label) in [
+                (Definition, "Description"),
+                (Diet, "Diet"),
+                (Habitat, "Habitat"),
+                (Purpose, "Purpose"),
+            ] {
+                if left.current(field).is_none() && right.current(field).is_none() {
+                    continue;
+                }
+                let (x, y) = (text(left, field), text(right, field));
+                if x == y {
+                    lines.push(format!("{label} for both — {x}."));
+                } else {
+                    lines.push(format!("{label} — {x} for {a}, {y} for {b}."));
+                }
+            }
+            return Some(lines.join(" "));
+        }
         if q == "resume lesson" || q == "resume the lesson" {
             let n = book.recent()?;
             self.focus = Some(n.into());

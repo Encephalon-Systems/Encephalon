@@ -41,6 +41,8 @@ fn cap(word: &str) -> String {
 
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    ("what is ", " used to do", "everyday_use", "Use"),
+    ("what can i use ", " for", "everyday_use", "Use"),
     ("where would you usually find ", "", "item_location", "Typical location"),
     ("where might you find ", "", "item_location", "Typical location"),
     ("where would you most likely find ", "", "item_location", "Typical location"),

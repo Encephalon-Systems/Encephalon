@@ -40,3 +40,9 @@ The first three steps have initial implementations. [Example conversations](READ
 8. **Chronos** — Reason about relative dates and recurring events.
 9. **Lingua** — Improve phrasing and rank interpretations while keeping the model small.
 10. **Independent evaluation** — Expand unseen tests and report retests separately.
+
+### First pass on steps 4–6
+
+- **Dialogos** keeps up to eight distinct topics in the session. Ask “What topics have we discussed?” and use “Back to topic 2.” to resume the second most recent one. The numbers change as you revisit topics.
+- **Enkyklios** adds laboratory instruments, civic resources and kitchen utensils. Try “What can I use a pipette for?”, “What is a ballot used for?” and “What can I use a ladle for?”
+- **Disciplina** compares two taught nouns with “Compare a glim and a zorb.” It reads current descriptions, diets, habitats and purposes from your lessons. An uncertain claim stays uncertain. Missing details appear as unknown when the other lesson has a value.
