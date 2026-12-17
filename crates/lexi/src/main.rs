@@ -32,15 +32,21 @@
 //!   cargo run --release -p lexi -- crates/lexi/memories/other.postcard
 //!   cargo run --release -p lexi --features ml
 //!   printf 'remember that a gizmo is a dog\n:quit\n' | cargo run --release -p lexi
+//!   cargo run --release -p lexi -- --plain   # the line REPL on a terminal
+//!
+//! TWO FRONT ENDS over one `ui::Session`. On a terminal Lexi opens a
+//! full-screen TUI (`ui::tui`); when stdin or stdout is not a terminal — a
+//! pipe, a test harness — or with `--plain`, it is the line REPL (`ui::plain`),
+//! whose `lexi > ` reply lines `tests/hybrid.rs` reads.
 
-use std::io::{self, BufRead, Write};
+use std::io::IsTerminal;
 
-use colored::*;
-
-use lexi::answer::{phrase_fact, reply_to_turn, sense_misgiving, Context, Mind};
+use lexi::answer::Mind;
 use lexicon_grammaticae::patterns::init_patterns;
-use lexicon_grammaticae::validator::{ValidationResult, Validator};
+use lexicon_grammaticae::validator::Validator;
 use lexicon_grammaticae::Lexicon;
+
+mod ui;
 
 // The quarantined dialogue-act model, pulled in via #[path] exactly as the
 // trainers do — but behind `#[cfg(feature = "ml")]`, so a default build never
@@ -63,7 +69,21 @@ mod convo;
 const DEFAULT_STORE: &str = "crates/lexi/memories/lexi_memory.postcard";
 
 fn main() {
-    let store = std::env::args().nth(1).unwrap_or_else(|| DEFAULT_STORE.to_string());
+    let mut plain = false;
+    let mut store = None;
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "--plain" => plain = true,
+            _ if store.is_none() => store = Some(arg),
+            _ => {}
+        }
+    }
+    let store = store.unwrap_or_else(|| DEFAULT_STORE.to_string());
+
+    if !plain && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        ui::tui::run(store);
+        return;
+    }
 
     let mut lexicon = Lexicon::new();
     lexicon.load_all();
@@ -71,244 +91,15 @@ fn main() {
     let validator = Validator::new(&lexicon);
 
     // A missing store starts empty. Never overwrite an unreadable save on exit.
-    let mut mind = match Mind::load(&store) {
+    let mind = match Mind::load(&store) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("Could not read {store}: {e}. Choose another memory file to start fresh.");
             std::process::exit(1);
         }
     };
-    let mut ctx = Context::new();
-    // Missing or unreadable weights are not fatal either: the REPL falls back to
-    // the ordinary dialogue pipeline.
-    #[cfg(feature = "ml")]
-    let understander = match Understander::load(&lexicon, &validator) {
-        Some(u) => {
-            println!("{}", "(dialogue-act model loaded — I'll show what I take each turn to be)".dimmed());
-            Some(u)
-        }
-        None => {
-            println!(
-                "{}",
-                format!(
-                    "(no dialogue-act weights at {}.postcard — train with `cargo run --release --example convo --features ml`)",
-                    convo::MODEL_PATH
-                )
-                .yellow()
-            );
-            None
-        }
-    };
-
-    println!("{}", format!(
-        "({} facts and {} events remembered. Up to 32 events are saved on exit.)",
-        mind.memory().len(), mind.memory().event_count()
-    ).dimmed());
-
-    println!();
-    println!("Conversation details and plans are saved locally on :save or exit. Say “Clear this conversation” to remove them.");
-    if let Some(noun) = mind.memory().lessons().recent() {
-        println!("Say “Resume lesson” to continue learning about {noun}.");
-    }
-    if mind.memory().has_conversation() {
-        println!("Welcome back! Type :resume or ask “Where did we leave off?”");
-    }
-    println!("┌───────────────────────────────────────────────────────┐");
-    println!("│  Lexi — I check grammar, remember what you teach me,  │");
-    println!("│  reason about it, and plan how I'd find things out    │");
-    println!("│  :facts · :sense · :know · :element · :particle       │");
-    println!("│  :save · :help  ·  quit to leave                      │");
-    println!("└───────────────────────────────────────────────────────┘");
-    println!();
-
-    let stdin = io::stdin();
-    let mut stdout = io::stdout();
-
-    loop {
-        print!("{} ", "you  >".green().bold());
-        let _ = stdout.flush();
-
-        let mut line = String::new();
-        match stdin.lock().read_line(&mut line) {
-            Ok(0) => break, // EOF (Ctrl-D) — still saves, see below.
-            Ok(_) => {}
-            Err(_) => break,
-        }
-        let input = line.trim();
-        if let Some(_prompt) = input.strip_prefix(":raw-lingua ") {
-            #[cfg(feature = "lingua")]
-            match lexi::lingua::model() {
-                Some(model) => print_reply(
-                    model.reply(_prompt).as_deref().unwrap_or("Could you say that another way?"),
-                ),
-                None => print_reply("Lingua unavailable."),
-            }
-            #[cfg(not(feature = "lingua"))]
-            print_reply("Lingua unavailable.");
-            continue;
-        }
-        if input.is_empty() {
-            continue;
-        }
-        if matches!(input.to_lowercase().as_str(), "quit" | "exit" | ":quit" | ":q") {
-            print_reply(if ctx.in_story() {
-                "Goodbye. The temporary story will be discarded."
-            } else {
-                "Goodbye — I'll remember this next time."
-            });
-            break;
-        }
-
-        // ":sense <sentence>" carries an argument, so it is matched by prefix
-        // before the bare commands below.
-        if let Some(rest) = input.strip_prefix(":sense") {
-            let sentence = rest.trim();
-            if sentence.is_empty() {
-                println!("{}", "  usage: :sense <sentence>".dimmed());
-                println!();
-            } else {
-                report_sense(&validator, sentence);
-            }
-            continue;
-        }
-
-        // ":know <concept>" — the knowledge layer laid bare, the way :sense
-        // exposes the semantic stage.
-        if let Some(rest) = input.strip_prefix(":know") {
-            let concept = rest.trim();
-            if concept.is_empty() {
-                println!("{}", "  usage: :know <concept>".dimmed());
-                println!();
-            } else {
-                report_knowledge(&mind, concept);
-            }
-            continue;
-        }
-
-        // ":act <utterance>" — inspect the classifier directly, the way :sense
-        // exposes the semantic stage. Present only when the model is compiled in.
-        #[cfg(feature = "ml")]
-        if let Some(rest) = input.strip_prefix(":act") {
-            let utterance = rest.trim();
-            if utterance.is_empty() {
-                println!("{}", "  usage: :act <utterance>".dimmed());
-            } else {
-                match understander.as_ref() {
-                    Some(u) => println!(
-                        "  {} {}",
-                        "act:".bold(),
-                        convo::guard::describe(u.understand(&validator, utterance)).cyan()
-                    ),
-                    None => println!("{}", "  (no dialogue-act weights loaded)".dimmed()),
-                }
-            }
-            println!();
-            continue;
-        }
-
-        // Commands are dispatched BEFORE the conversational pipeline: ":facts"
-        // is not a sentence, and letting the classifier see it would get it
-        // answered as one.
-        match input.to_lowercase().as_str() {
-            ":facts" => {
-                let facts = mind.memory().facts();
-                let lessons = mind.memory().lessons();
-                for noun in lessons.names() {
-                    println!("  Lesson about {noun} (ask “What have you learned about {noun}?”)");
-                }
-                if facts.is_empty() && lessons.names().next().is_none() {
-                    println!("{}", "(nothing remembered yet)".dimmed());
-                } else {
-                    for f in facts {
-                        println!("  {}", phrase_fact(f).cyan());
-                    }
-                }
-                println!();
-                continue;
-            }
-            ":save" => {
-                if ctx.in_story() {
-                    print_reply("Only your regular profile will be saved. The story stays temporary.");
-                }
-                report_save(&mind, &store);
-                continue;
-            }
-            ":help" => {
-                print_help();
-                continue;
-            }
-            // Structured browsers over the science knowledge base. `answer`
-            // already fields science questions in prose ("what is a muon?");
-            // these are the list/detail view of the same data, and they came
-            // over from the grammar shell when it moved to the engine crate.
-            cmd if cmd == ":particle"
-                || cmd == ":particles"
-                || cmd.starts_with(":particle ")
-                || cmd.starts_with(":particles ") =>
-            {
-                show_particle(&arg_after(input));
-                continue;
-            }
-            cmd if cmd == ":element"
-                || cmd == ":elements"
-                || cmd.starts_with(":element ")
-                || cmd.starts_with(":elements ") =>
-            {
-                show_element(&arg_after(input));
-                continue;
-            }
-            _ => {}
-        }
-
-        let input = input.strip_prefix(":lingua ").unwrap_or(input);
-        // The net reads the turn, but the rule-based pipeline still answers it
-        // first — see `Understander` for why the neural verdict may only replace
-        // a last-resort reply.
-        #[cfg(feature = "ml")]
-        let understanding = understander.as_ref().map(|u| u.understand(&validator, input));
-
-        #[allow(unused_mut)]
-        let mut reply = reply_to_turn(&mut ctx, &mut mind, &lexicon, &validator, input);
-
-        #[cfg(feature = "ml")]
-        let mut from_net = false;
-        #[cfg(feature = "ml")]
-        if let (Some(u), Some(verdict)) = (understander.as_ref(), understanding) {
-            if is_grammar_feedback(&reply) {
-                if let Some(better) = u.social_reply(verdict) {
-                    reply = better.to_string();
-                    from_net = true;
-                }
-            }
-        }
-
-        #[cfg(feature = "ml")]
-        if let Some(verdict) = understanding {
-            let note = convo::guard::describe(verdict);
-            let note = if from_net {
-                format!("  [convo: {} → reply]", note.trim_end())
-            } else {
-                format!("  [convo: {}]", note.trim_end())
-            };
-            println!("{}", note.dimmed());
-        }
-
-        print_reply(&reply);
-
-        // A misgiving is an ASIDE, printed after the reply rather than instead
-        // of it: `sense_objection` replaces the answer and stops Lexi believing
-        // the statement, and a note must do neither. Questions are exempt for
-        // the same reason objections are — remarking on the sense of "can a rock
-        // sleep?" reads as a non-sequitur.
-        if !input.trim_end().ends_with('?') {
-            if let Some(aside) = sense_misgiving(&validator.validate(input)) {
-                println!("       {}", aside.dimmed());
-            }
-        }
-    }
-
-    // Save on the way out, including on EOF, so a piped session persists too.
-    report_save(&mind, &store);
+    let mut session = ui::session::Session::new(&lexicon, &validator, mind, store);
+    ui::plain::run(&mut session);
 }
 
 // ---------------------------------------------------------------------------
@@ -424,190 +215,6 @@ impl Understander {
     }
 }
 
-fn print_reply(reply: &str) {
-    println!("{} {}", "lexi >".magenta().bold(), reply.cyan().bold());
-    println!();
-}
-
-/// Show both verdicts for a sentence separately: grammar first, then sense.
-/// They are independent stages — a sentence can parse perfectly and still be
-/// nonsense — and seeing them apart is the point of the command.
-fn report_sense(validator: &Validator, sentence: &str) {
-    let details = validator.validate(sentence);
-    let grammar = match details.result {
-        ValidationResult::Valid => "valid".green(),
-        ValidationResult::Warning => "valid, with unfamiliar words".yellow(),
-        ValidationResult::Error => "doesn't parse".red(),
-    };
-    println!("  {} {}", "grammar:".bold(), grammar);
-
-    match &details.sense {
-        // The checker is precision-first, so "no opinion" is its usual answer
-        // and must not be dressed up as approval.
-        None => println!("  {} {}", "sense:  ".bold(), "no opinion".dimmed()),
-        // Three bands, not two. A note says the sentence is ODD; only a
-        // violation says it is wrong, and showing both as "plausible" threw
-        // away the distinction the checker exists to draw.
-        Some(s) if s.plausible && !s.notes.is_empty() => {
-            println!(
-                "  {} {} {}",
-                "sense:  ".bold(),
-                "plausible".green(),
-                format!("— but odd ({:.2})", s.plausibility).yellow()
-            );
-            for n in &s.notes {
-                println!("    {} {}", "·".dimmed(), n.yellow());
-            }
-        }
-        Some(s) if s.plausible => println!("  {} {}", "sense:  ".bold(), "plausible".green()),
-        Some(s) => {
-            println!("  {} {}", "sense:  ".bold(), "implausible".red());
-            for v in &s.violations {
-                println!("    {} {}", "·".dimmed(), v.yellow());
-            }
-        }
-    }
-    println!();
-}
-
-fn report_save(mind: &Mind, store: &str) {
-    match mind.save(store) {
-        Ok(r) => {
-            println!(
-                "{}",
-                format!("(saved {} facts and {} events, {} lessons{} to {store})", r.written, mind.memory().event_count(), mind.memory().lessons().names().count(), if mind.memory().has_conversation() { " plus conversation details" } else { "" }).dimmed()
-            );
-            // Eviction is never silent. A memory that quietly shrank would look
-            // like Lexi forgetting at random, which is the one thing a
-            // persistent memory must not do without saying so.
-            if r.dropped > 0 {
-                println!(
-                    "{}",
-                    format!(
-                        "(memory reached the {} MiB cap — dropped {} least-certain \
-                         fact(s) to fit)",
-                        lexi::memory::MAX_SAVE_BYTES / (1024 * 1024),
-                        r.dropped
-                    )
-                    .yellow()
-                );
-            }
-        }
-        Err(e) => println!("{}", format!("(couldn't save to {store}: {e})").yellow()),
-    }
-}
-
-/// Everything the knowledge layer holds about one concept, in the shape the
-/// reasoner actually stores it.
-///
-/// This is the counterpart to `:sense`: that exposes the semantic stage, this
-/// exposes the taxonomy the reasoner works over — and for the same reason.
-/// Reasoning replies carry their derivation, but only for the ONE question asked;
-/// when an answer looks wrong, what you need to see is the knowledge behind it.
-/// So each property is printed WITH THE ANCESTOR IT COMES FROM, which is usually
-/// where the fault is: a property stated too high in the hierarchy is invisible
-/// in a reply and obvious here.
-///
-/// The graph is `mind`'s, not a fresh one, so facts taught this session appear
-/// too — the point is to show what Lexi is reasoning from right now.
-fn report_knowledge(mind: &Mind, concept: &str) {
-    let c = concept.trim().to_lowercase();
-    let reasoner = mind.reasoner();
-    let graph = mind.graph();
-
-    let ancestors = graph.ancestors(&c);
-    if ancestors.is_empty() && reasoner.properties(&c).is_empty() && !graph.knows(&c) {
-        println!("  {}", format!("I don't know anything about {c}.").dimmed());
-        println!();
-        return;
-    }
-
-    match reasoner.describe(&c) {
-        Some(text) => println!("  {} {}", "is:      ".bold(), text.cyan()),
-        None => println!("  {} {}", "is:      ".bold(), "nothing recorded".dimmed()),
-    }
-
-    // Each property with its SOURCE — the whole point of the command.
-    let props = reasoner.properties(&c);
-    if !props.is_empty() {
-        println!("  {}", "props:".bold());
-        for p in props.iter().take(12) {
-            let from = if p.direct {
-                "stated directly".to_string()
-            } else {
-                format!("inherited from {}", p.from)
-            };
-            println!("    {} {:<20} {}", "·".dimmed(), p.property.cyan(), from.dimmed());
-        }
-    }
-
-    let parts = reasoner.parts(&c);
-    if !parts.is_empty() {
-        println!("  {} {}", "parts:   ".bold(), parts.join(", ").cyan());
-    }
-    let wholes = graph.wholes_of(&c);
-    if !wholes.is_empty() {
-        println!("  {} {}", "part of: ".bold(), wholes.join(", ").cyan());
-    }
-    let synonyms = graph.synonyms(&c);
-    if !synonyms.is_empty() {
-        println!("  {} {}", "same as: ".bold(), synonyms.join(", ").cyan());
-    }
-
-    // What it CANNOT be. This is the newest and least obvious part of the
-    // knowledge base, and the easiest to get wrong, so it is worth showing.
-    let excluded: Vec<String> = ["animal", "plant", "artifact", "vehicle", "substance", "emotion"]
-        .iter()
-        .filter_map(|cat| graph.disjoint(&c, cat).map(|_| (*cat).to_string()))
-        .collect();
-    if !excluded.is_empty() {
-        println!("  {} {}", "not a:   ".bold(), excluded.join(", ").yellow());
-    }
-    println!();
-}
-
-fn print_help() {
-    println!("{}", "  Things I understand:".bold());
-    for (example, what) in [
-        ("The cat sat on the mat.", "any sentence — I'll check its grammar"),
-        ("A gizmo is a dog.", "just tell me — plain statements teach me too"),
-        ("Gizmos are friendly.", "plural statements work"),
-        ("remember that a gizmo is a dog", "or say it explicitly"),
-        ("is a gizmo an animal?", "I'll reason, and show my working"),
-        ("are dogs animals?", "plurals work too"),
-        ("is a dog a vehicle?", "I can say NO, and why — not just 'don't know'"),
-        ("is a dog warm-blooded?", "properties, inherited from what it is"),
-        ("is a wheel part of a car?", "part-whole, composed with the hierarchy"),
-        ("what kind of thing is a dog?", "where it sits, and what follows"),
-        ("what is a car made of?", "its parts"),
-        ("what do a dog and a cat have in common?", "I'll generalise"),
-        ("how are a wheel and a vehicle related?", "I'll trace the connection"),
-        ("how would you find out about a gizmo?", "I'll plan a route"),
-        ("what do you know about gizmo?", "I'll recall"),
-        ("forget about gizmo", "I'll drop it, and stop inferring from it"),
-        (":plans", "list upcoming plans by date"),
-        ("I have an interview tomorrow", "add a dated plan to local memory"),
-        ("cancel my interview", "remove a plan from my notes"),
-        (":resume", "pick up an unfinished conversation"),
-        ("clear this conversation", "clear conversation details and events, keeping taught facts"),
-        ("my name is Joey", "I'll remember you"),
-        (":sense The rock sleeps.", "grammar and sense, judged separately"),
-        (":sense The dog ate the theorem.", "odd is a third answer, not a refusal"),
-        (":know dog", "everything I hold about a concept, with sources"),
-        (":element iron", "browse the periodic table (bare :element summarises)"),
-        (":particle muon", "browse the particle ontology (bare :particle lists)"),
-    ] {
-        println!("    {:<42} {}", example.cyan(), what.dimmed());
-    }
-    #[cfg(feature = "ml")]
-    println!(
-        "    {:<42} {}",
-        ":act much obliged".cyan(),
-        "what I take a turn to BE (dialogue-act model)".dimmed()
-    );
-    println!();
-}
-
 // ---------------------------------------------------------------------------
 // Tests for the override POLICY. Everything here is `ml`-only, so they run under
 // `cargo test --release --features ml`; a default `cargo test` builds an empty
@@ -678,114 +285,6 @@ mod tests {
                  (got grammar feedback: {reply:?})",
                 convo::act_name(act)
             );
-        }
-    }
-}
-
-/// The argument after a `:command`, joined back together — `":element  iron"`
-/// gives `"iron"`, and a bare command gives `""`.
-fn arg_after(input: &str) -> String {
-    input.split_whitespace().skip(1).collect::<Vec<_>>().join(" ")
-}
-
-// ---------------------------------------------------------------------------
-// Structured knowledge-base browsers, moved here from the grammar shell.
-//
-// The shell is an ENGINE front-end and now lives in the lexicon_grammaticae
-// crate, which must not gain a periodic table. These commands are Lexi's:
-// `answer::science` already answers science questions in PROSE, and these are
-// the same knowledge base's browse/list view.
-// ---------------------------------------------------------------------------
-
-
-/// `:particle` — list the particle knowledge base, or describe one particle.
-fn show_particle(arg: &str) {
-    use lexi::science::{particles, Family};
-
-    if arg.is_empty() {
-        println!("  {}", "Particles in the knowledge base".cyan().bold());
-        let groups = [
-            (Family::Quark, "Quarks"),
-            (Family::Lepton, "Leptons"),
-            (Family::GaugeBoson, "Gauge bosons (force carriers)"),
-            (Family::ScalarBoson, "Scalar bosons"),
-            (Family::Baryon, "Baryons (composite)"),
-            (Family::Meson, "Mesons (composite)"),
-        ];
-        for (family, title) in groups {
-            let ps = particles::by_family(family);
-            if ps.is_empty() {
-                continue;
-            }
-            println!("  {}", title.yellow());
-            for p in ps {
-                let flag = if p.is_theoretical() {
-                    "  ⚠ theoretical".yellow().to_string()
-                } else {
-                    String::new()
-                };
-                println!("    {} {}{}", p.symbol.green(), p.name, flag);
-            }
-        }
-        println!("  {} {}", "→".dimmed(), "':particle <name>' for details".dimmed());
-        return;
-    }
-
-    match particles::get(arg) {
-        Some(p) => {
-            let icon = if p.is_theoretical() { "🔭" } else { "🔬" };
-            println!("  {} {}", icon, p.describe().replace('\n', "\n  "));
-        }
-        None => {
-            println!("{}", format!("Unknown particle: '{}'", arg).yellow());
-            println!("{}", "Type ':particle' to list them.".cyan());
-        }
-    }
-}
-
-/// `:element` — describe a chemical element, or summarise the periodic table.
-fn show_element(arg: &str) {
-    use lexi::science::chemistry::{elements, Category};
-
-    if arg.is_empty() {
-        let all = elements::all();
-        println!(
-            "  {} ({} elements)",
-            "Periodic table".cyan().bold(),
-            all.len()
-        );
-        let categories = [
-            (Category::AlkaliMetal, "alkali metals"),
-            (Category::AlkalineEarthMetal, "alkaline earth metals"),
-            (Category::TransitionMetal, "transition metals"),
-            (Category::PostTransitionMetal, "post-transition metals"),
-            (Category::Metalloid, "metalloids"),
-            (Category::Nonmetal, "reactive nonmetals"),
-            (Category::Halogen, "halogens"),
-            (Category::NobleGas, "noble gases"),
-            (Category::Lanthanide, "lanthanides"),
-            (Category::Actinide, "actinides"),
-        ];
-        for (cat, title) in categories {
-            let n = elements::by_category(cat).len();
-            println!("    {:>2}  {}", n.to_string().green(), title);
-        }
-        println!(
-            "  {} {}",
-            "→".dimmed(),
-            "look up by symbol, name, or number:  :element O   :element gold   :element 26".dimmed()
-        );
-        return;
-    }
-
-    match elements::get(arg) {
-        Some(e) => {
-            let icon = if e.is_radioactive() { "☢" } else { "⚗" };
-            println!("  {} {}", icon, e.describe().replace('\n', "\n  "));
-        }
-        None => {
-            println!("{}", format!("Unknown element: '{}'", arg).yellow());
-            println!("{}", "Type ':element' for the periodic table summary.".cyan());
         }
     }
 }
