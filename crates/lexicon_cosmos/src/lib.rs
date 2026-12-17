@@ -1,5 +1,6 @@
 //! Resolve locations from a replayable sequence of placement events.
 //! The host supplies source IDs and keeps the original sentences.
+pub mod navigation;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug)]

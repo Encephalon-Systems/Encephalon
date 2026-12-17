@@ -5,6 +5,7 @@ use super::{Validator, events::Events, normalize, reading};
 pub(super) struct Story {
     events: Events,
     exercise: super::conditions::Exercise,
+    map: lexicon_cosmos::navigation::Map,
     premises: String,
     passage: Option<reading::Passage>,
     evidence: Option<String>,
@@ -24,7 +25,7 @@ fn opening(raw: &str) -> Option<&str> {
 pub(super) fn respond(active: &mut Option<Box<Story>>, v: &Validator, raw: &str) -> Option<String> {
     if let Some(body) = opening(raw) {
         let mut story = Story::default();
-        if let Some((_, evidence)) = story.exercise.respond(body) {
+        if let Some((_, evidence)) = story.exercise.respond(body).or_else(|| super::navigation::respond(&mut story.map, body)) {
             story.evidence = Some(evidence);
         } else if let Some((answer, evidence)) = story.events.story_turn(body) {
             story.evidence = Some(evidence);
@@ -67,6 +68,7 @@ pub(super) fn respond(active: &mut Option<Box<Story>>, v: &Validator, raw: &str)
     if let Some((answer, evidence)) = story
         .exercise
         .respond(raw)
+        .or_else(|| super::navigation::respond(&mut story.map, raw))
         .or_else(|| story.events.story_turn(raw))
         .or_else(|| story.passage.as_mut()?.answer(v, raw, &q))
     {

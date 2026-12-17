@@ -78,7 +78,7 @@ fn day(time: &str) -> Option<i32> {
     Some(today.num_days_from_ce() - ago)
 }
 
-fn cap(s: &str) -> String {
+pub(super) fn cap(s: &str) -> String {
     let mut chars = s.chars();
     chars
         .next()
@@ -591,7 +591,8 @@ impl Events {
     pub(super) fn movements(raw: &str) -> Option<Self> {
         let mut story = Self::default();
         for sentence in raw.split(". ") {
-            if let Some(event) = Event::movement(sentence, story.records.last()) {
+            if let Some(mut event) = Event::movement(sentence, story.records.last()) {
+                story.identify(&mut event).ok()?;
                 story.record(event);
             } else {
                 story.pronoun_action(sentence, &super::normalize(sentence))?;
@@ -625,7 +626,10 @@ impl Events {
     }
 
     fn continue_story(&mut self, raw: &str, q: &str) -> Option<(String, String)> {
-        if let Some(event) = Event::movement(raw, self.focus.and_then(|i| self.records.get(i))) {
+        if let Some(mut event) = Event::movement(raw, self.focus.and_then(|i| self.records.get(i))) {
+            if let Err(prompt) = self.identify(&mut event) {
+                return Some((prompt, "The item needs a unique description.".into()));
+            }
             let evidence = format!("In the story, {}.", event.summary());
             self.record(event);
             return Some((evidence.clone(), evidence));
@@ -728,6 +732,7 @@ impl Events {
                 })
                 .or_else(|| Event::parse(v, statement, action))
         {
+            if let Err(prompt) = self.identify(&mut e) { return Some(prompt); }
             e.reason = cause.map(|(_, r)| super::conversation::swap_person(r));
             return Some(self.record(e));
         }

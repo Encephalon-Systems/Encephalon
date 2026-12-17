@@ -27,6 +27,7 @@ pub struct Context {
     pub(super) lesson: lexicon_disciplina::Session,
     premises: String,
     exercise: super::conditions::Exercise,
+    map: lexicon_cosmos::navigation::Map,
     pub(super) story: Option<Box<super::story::Story>>,
     passage: Option<super::reading::Passage>,
     /// The last statement turn no reader claimed as a passage, kept so a
@@ -215,7 +216,7 @@ impl Context {
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
         let lower = super::normalize(input);
-        if let Some((answer, evidence)) = self.exercise.respond(input) {
+        if let Some((answer, evidence)) = self.exercise.respond(input).or_else(|| super::navigation::respond(&mut self.map, input)) {
             self.explanation = Some(evidence);
             self.last_reply = Some(answer.clone());
             if super::is_interrogative(&lower, input) {
@@ -246,6 +247,7 @@ impl Context {
                 return format!("Back to {topic}. What would you like to know?");
             }
             Move::Change => {
+                self.map = Default::default();
                 self.topics.clear();
                 self.events.end_focus();
                 self.checkpoint.small_talk.end_follow_up();

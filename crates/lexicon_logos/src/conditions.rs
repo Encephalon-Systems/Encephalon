@@ -30,6 +30,58 @@ impl Rules {
             .iter()
             .any(|(needs, out, _)| out.key == key || needs.iter().any(|n| n.key == key))
     }
+    /// Trace one possible chain back to its unsatisfied inputs. A missing
+    /// input is a question, never a fact. Seedless cycles supply no answer.
+    pub fn missing(&self, target: &Literal) -> Vec<Literal> {
+        let mut gaps: HashMap<&Literal, Vec<Literal>> = HashMap::new();
+        for (needs, _, _) in &self.0 {
+            for need in needs {
+                if !self.0.iter().any(|(_, out, _)| out == need) {
+                    gaps.insert(need, vec![need.clone()]);
+                }
+            }
+        }
+        loop {
+            let mut changed = false;
+            for (needs, out, _) in &self.0 {
+                let mut inputs = Vec::new();
+                if !needs.iter().all(|n| gaps.contains_key(n)) {
+                    continue;
+                }
+                for need in needs {
+                    for gap in &gaps[need] {
+                        if !inputs.contains(gap) {
+                            inputs.push(gap.clone());
+                        }
+                    }
+                }
+                if gaps.get(out).is_none_or(|old| inputs.len() < old.len()) {
+                    gaps.insert(out, inputs);
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        gaps.remove(target).unwrap_or_default()
+    }
+
+    /// Report disputed assumptions along a specific derivation. Do not
+    /// infer the opposite conclusion from a disagreement about its inputs.
+    pub fn disputed_input(&self, proof: &[usize]) -> Option<Literal> {
+        for (needs, _, source) in &self.0 {
+            if proof.contains(source) {
+                for need in needs {
+                    if self.prove(need).opposition.is_some() {
+                        return Some(need.clone());
+                    }
+                }
+            }
+        }
+        None
+    }
+
     /// Only install new or strictly shorter proofs. Cycles without a seed
     /// derive nothing. A contradiction does not entail unrelated conclusions.
     pub fn prove(&self, target: &Literal) -> Evidence {
@@ -130,4 +182,30 @@ mod tests {
         assert_eq!(e.opposition, Some(vec![4]));
         assert_eq!(r.prove(&lit("unrelated")), Evidence::default());
     }
+}
+
+#[test]
+fn trace_missing_and_disputed_conditions() {
+    let lit = |name: &str| Literal {
+        key: name.into(),
+        positive: true,
+    };
+    let mut r = Rules::default();
+    r.add(vec![lit("a"), lit("b")], lit("c"), 0);
+    r.add(vec![lit("c")], lit("d"), 1);
+    r.add(vec![lit("d")], lit("c"), 2);
+    r.add(vec![], lit("a"), 3);
+    assert_eq!(r.missing(&lit("d")), [lit("b")]);
+    r.add(vec![], lit("b"), 4);
+    r.add(
+        vec![],
+        Literal {
+            positive: false,
+            ..lit("a")
+        },
+        5,
+    );
+    let path = r.prove(&lit("d")).support.unwrap();
+    assert_eq!(r.disputed_input(&path), Some(lit("a")));
+    assert!(r.missing(&lit("d")).is_empty());
 }

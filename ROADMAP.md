@@ -14,7 +14,7 @@ The numbered order reflects the proposed development cycle. The first two work t
 
 ## Progress on steps 3 and 4
 
-- Cosmos counts named objects through nested containers and can explain a single hypothetical move without saving it. Automatic identity tracking for repeated descriptions, physical changes, navigation and beliefs remain open.
+- Cosmos counts named objects through nested containers and can explain a single hypothetical move without saving it. See Phase 2 for progress on object identity, physical changes, navigation and beliefs.
 - Enkyklios now includes buildings, ecology, clothing and infrastructure alongside expansions to the other eight domains. Try “What room might you find in a museum?”, “What lives in a coral reef?”, “What does a scarf cover?” and “What is the purpose of an aqueduct?” The Rust dialogue tests in `crates/lexi/tests/world_packs.rs` exercise all twelve domains.
 
 ## Progress on steps 5 and 6
@@ -25,3 +25,18 @@ The numbered order reflects the proposed development cycle. The first two work t
 ## Progress on step 7
 
 - Added a [Linux conversation benchmark](evaluation/README.md#conversation-efficiency) and measured on-demand Prolog relation loading. Completed plain and full-screen release measurements. The terminal waits for input while idle and wraps only enough recent entries to cover the viewport and scroll offset. Hardware energy readings remain open because this host lacks a readable package counter.
+
+## Phase 2
+
+The first three steps have initial implementations. [Example conversations](README.md#conversation-and-reasoning) and [regression tests](crates/lexi/tests/phase_two.rs) cover their current scope.
+
+1. **Grammaticae** — Parse shared subjects in simple conditions, alternate clause order, indirect yes/no questions and three idioms (“under the weather”, “on cloud nine”, “in high spirits”). Broader clause nesting and ambiguity resolution remain open.
+2. **Logos** — Trace missing evidence and disputed inputs through a chain. Accept explicit “because” explanations for a relevant result during conditional reasoning. Future work includes comparing independent explanations when one chain is disputed.
+3. **Cosmos** — Distinguish up to four otherwise identical objects introduced with “another” within the event history. Find shortest routes across up to 64 two-way connections, track door changes and remember explicit observations. Extend physical changes and beliefs beyond doors.
+4. **Dialogos** — Sustain longer conversations, clarify ambiguous references and resume earlier topics.
+5. **Enkyklios** — Expand science, society and everyday noun packs. Keep question patterns in Rust.
+6. **Disciplina** — Learn concepts and apply corrections across examples.
+7. **Memoria** — Consolidate long-term memories and recall relevant details selectively.
+8. **Chronos** — Reason about relative dates and recurring events.
+9. **Lingua** — Improve phrasing and rank interpretations while keeping the model small.
+10. **Independent evaluation** — Expand unseen tests and report retests separately.

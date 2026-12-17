@@ -15,6 +15,22 @@ pub fn direct_question(raw: &str) -> Option<String> {
     if body.contains(['.', '?', '!']) {
         return None;
     }
+    if let Some(clause) = body
+        .strip_prefix("whether ")
+        .or_else(|| body.strip_prefix("if "))
+    {
+        let (subject, predicate) = clause.split_once(" is ")?;
+        if subject.is_empty()
+            || predicate.is_empty()
+            || predicate.contains(" is ")
+            || clause
+                .split_whitespace()
+                .any(|w| matches!(w, "or" | "and" | "if" | "unless"))
+        {
+            return None;
+        }
+        return Some(format!("is {subject} {predicate}?"));
+    }
     let (wh, tail) = body.split_once(' ')?;
     if !matches!(wh, "where" | "who" | "when" | "what" | "how" | "which") {
         return None;
@@ -95,4 +111,61 @@ mod tests {
             Some("where is the scarf?")
         );
     }
+}
+
+/// Return independent copular premises and the result. Ellipsis is limited
+/// to a shared subject with a single predicate word, never a disjunction.
+pub fn conditional(s: &str) -> Option<(Vec<String>, &str)> {
+    let (left, right) = if let Some(rule) = s
+        .strip_prefix("if ")
+        .or_else(|| s.strip_prefix("whenever "))
+    {
+        rule.split_once(", then ")
+            .or_else(|| rule.split_once(" then "))
+            .or_else(|| rule.split_once(", "))?
+    } else {
+        let (result, condition) = s
+            .split_once(" provided that ")
+            .or_else(|| s.split_once(" if "))?;
+        (condition, result)
+    };
+    let mut subject = None;
+    let mut premises = Vec::new();
+    for part in left.split(" and ") {
+        if let Some((who, _)) = part.split_once(" is ") {
+            subject = Some(who);
+            premises.push(part.to_owned());
+        } else {
+            let predicate = part.strip_prefix("is ").unwrap_or(part);
+            let word = predicate.strip_prefix("not ").unwrap_or(predicate);
+            if word.is_empty() || !word.chars().all(char::is_alphabetic) {
+                return None;
+            }
+            premises.push(format!("{} is {predicate}", subject?));
+        }
+    }
+    Some((premises, right))
+}
+
+/// Keep the idiom interpretation confined to a person's state.
+pub fn state_phrase(phrase: &str) -> &str {
+    match phrase {
+        "under the weather" => "ill",
+        "on cloud nine" => "very happy",
+        "in high spirits" => "cheerful",
+        _ => phrase,
+    }
+}
+
+#[test]
+fn coordinated_condition_and_indirect_question() {
+    let (needs, result) = conditional("mia is glad if ben is ready and not tired").unwrap();
+    assert_eq!(needs, ["ben is ready", "ben is not tired"]);
+    assert_eq!(result, "mia is glad");
+    assert!(conditional("if ben is ready and jo might leave, mia is glad").is_none());
+    assert_eq!(
+        direct_question("Could you tell me whether Mia is glad?").as_deref(),
+        Some("is mia glad?")
+    );
+    assert!(direct_question("Do you know if Mia is glad or Ben is sad?").is_none());
 }

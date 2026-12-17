@@ -30,6 +30,33 @@ Run `cargo run --release --locked -p lexi` from the repository root. Lexi uses t
 
 ## Conversation and reasoning
 
+Try these turns in order. Lexi should identify the missing premise, use the explanation to complete the chain, then flag the conflict about Ben.
+
+```text
+If Lina is ready and calm, then Maya is happy.
+Jo is cheerful provided that Maya is happy.
+Lina is ready.
+Is Jo cheerful?
+Lina is calm because Ben is safe.
+Could you tell me whether Jo is cheerful?
+Why?
+Ben is not safe.
+Is Jo cheerful?
+```
+
+A second example separates what Maya last saw from the current route. Lexi should report that Maya saw an open door and route you through the hall.
+
+```text
+New topic.
+The kitchen connects to the hall. The hall connects to the garden.
+Maya saw that the door between the kitchen and the garden was open.
+The door between the kitchen and the garden is closed.
+Does Maya think the door between the kitchen and the garden is open?
+How do I get from the kitchen to the garden?
+```
+
+Room maps last until a topic reset or the end of the session. Object movements use the saved event history. Try “Maya put a key in the box.” followed by “She put another key in the bag.” and “Where is the key?” to see Lexi ask which one you mean.
+
 Lexicon Dialogos tracks up to eight recent topics in a session. Try “What is a petal part of?”, “What does a barometer measure?”, “Back to the petal.” and “What is the role of it?” The noun and relation facts live in the Enkyklios Prolog packs. Rust handles question forms.
 
 Lexicon Logos can combine stated conditions and explain the result. Try these turns in order.

@@ -1,5 +1,6 @@
 //! Translate a small conditional exercise into Logos literals. Never store
 //! assumptions in the user's profile.
+use lexicon_grammaticae::rephrase::{conditional, state_phrase};
 use lexicon_logos::conditions::{Literal, Rules};
 #[derive(Clone, Debug, Default)]
 pub(super) struct Exercise {
@@ -21,12 +22,22 @@ fn literal(s: &str) -> Option<Literal> {
         || property.split_whitespace().any(|w| {
             matches!(
                 w,
-                "and" | "or" | "if" | "unless" | "not" | "maybe" | "probably" | "is"
+                "and"
+                    | "or"
+                    | "if"
+                    | "unless"
+                    | "not"
+                    | "maybe"
+                    | "probably"
+                    | "is"
+                    | "because"
+                    | "only"
             )
         })
     {
         return None;
     }
+    let property = state_phrase(property);
     Some(Literal {
         key: format!("{subject} is {property}"),
         positive,
@@ -39,16 +50,27 @@ impl Exercise {
             return None;
         }
         let s = super::normalize(raw);
-        let (needs, out) = if let Some(rule) = s.strip_prefix("if ") {
-            let (left, right) = rule
-                .split_once(", then ")
-                .or_else(|| rule.split_once(" then "))
-                .or_else(|| rule.split_once(", "))?;
-            let needs = left
-                .split(" and ")
-                .map(literal)
+        let (needs, out) = if let Some((parts, right)) = conditional(&s) {
+            let needs = parts
+                .iter()
+                .map(|s| literal(s))
                 .collect::<Option<Vec<_>>>()?;
             (needs, literal(right)?)
+        } else if let Some((effect, cause)) = s.split_once(" because ") {
+            // An explicit reason supplies both an observation and the local
+            // causal link. Never turn a mere implication into a cause.
+            let result = literal(effect)?;
+            let premise = literal(cause)?;
+            if !self.rules.mentions(&result.key)
+                || self.sources.len() >= 31
+                || result.key == premise.key
+            {
+                return None;
+            }
+            self.rules
+                .add(Vec::new(), premise.clone(), self.sources.len());
+            self.sources.push(format!("{}.", super::events::cap(cause)));
+            (vec![premise], result)
         } else {
             let fact = literal(&s)?;
             if !self.rules.mentions(&fact.key) {
@@ -70,11 +92,51 @@ impl Exercise {
             return None;
         }
         let e = self.rules.prove(&goal);
+        if e.support.is_some() != e.opposition.is_some() {
+            let path = e.support.as_ref().or(e.opposition.as_ref())?;
+            if let Some(input) = self.rules.disputed_input(path) {
+                let conflict = self.rules.prove(&input);
+                let reason = conflict
+                    .support
+                    .into_iter()
+                    .chain(conflict.opposition)
+                    .flatten()
+                    .map(|i| self.sources[i].as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                return Some((
+                    format!(
+                        "The premises conflict about whether {}. I can't rely on that chain.",
+                        input.key
+                    ),
+                    reason,
+                ));
+            }
+        }
         let verdict = match (&e.support, &e.opposition) {
             (Some(_), Some(_)) => "The statements conflict.",
             (Some(_), None) => "Yes —",
             (None, Some(_)) => "No —",
             _ => {
+                let gaps = self.rules.missing(&goal);
+                if !gaps.is_empty() {
+                    let missing = gaps
+                        .iter()
+                        .map(|gap| {
+                            if gap.positive {
+                                gap.key.clone()
+                            } else {
+                                gap.key.replacen(" is ", " is not ", 1)
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" and ");
+                    let reason = format!("One possible chain still needs evidence that {missing}.");
+                    return Some((
+                        format!("There is not enough information to decide. {reason}"),
+                        reason,
+                    ));
+                }
                 return Some((
                     "There is not enough information to decide.".into(),
                     "No complete chain of stated conditions settles that question.".into(),
@@ -107,6 +169,12 @@ impl Exercise {
 
     pub fn respond(&mut self, raw: &str) -> Option<(String, String)> {
         let q = super::normalize(raw);
+        if !self.sources.is_empty() && q.starts_with("why is ") {
+            let query = q.strip_prefix("why ")?;
+            let reply = self.answer(query)?;
+            self.last_query = Some(query.to_owned());
+            return Some(reply);
+        }
         if !self.sources.is_empty() && q.starts_with("is ") {
             let reply = self.answer(&q)?;
             self.last_query = Some(q);
@@ -135,7 +203,7 @@ impl Exercise {
                 }
             }
         }
-        if !q.starts_with("if ") && self.sources.is_empty() {
+        if self.sources.is_empty() && conditional(&q).is_none() {
             return None;
         }
         let mut next = self.clone();

@@ -173,6 +173,9 @@ impl Event {
                         let prior = last?;
                         (prior.modifiers.clone(), prior.item.as_str())
                     }
+                    ["another", noun] if noun.chars().all(char::is_alphabetic) => {
+                        (vec!["another".into()], *noun)
+                    }
                     phrase => described(phrase, actor)?,
                 };
                 let place = place_phrase(&rest[split + 1..], actor, prep)?;
@@ -196,6 +199,63 @@ impl Event {
 }
 
 impl Events {
+    // Ordinals live in ordinary event modifiers, so replay and profile
+    // reload need no additional identity table or save format.
+    pub(super) fn identify(&mut self, event: &mut Event) -> Result<(), String> {
+        const ORDER: [&str; 4] = ["first", "second", "third", "fourth"];
+        let tracked = |e: &Event| {
+            matches!(
+                e.base.as_str(),
+                "give" | "lend" | "put" | "lose" | "hold" | "find" | "pick"
+            )
+        };
+        if !tracked(event) || (!event.modifiers.is_empty() && event.modifiers != ["another"]) {
+            return Ok(());
+        }
+        let item = &event.item;
+        let mut plain = false;
+        let mut used = 0;
+        for prior in self
+            .records
+            .iter()
+            .filter(|e| tracked(e) && e.item == *item)
+        {
+            if prior.modifiers.is_empty() {
+                plain = true;
+            } else if let [modifier] = prior.modifiers.as_slice() {
+                if let Some(index) = ORDER.iter().position(|s| s == modifier) {
+                    used = used.max(index + 1);
+                }
+            }
+        }
+        if event.modifiers.is_empty() {
+            if used >= 2 && !plain {
+                return Err(format!(
+                    "Which {item} do you mean? Please include its number in the action."
+                ));
+            }
+            return Ok(());
+        }
+        if plain && used == 0 {
+            // References to this object as a container must follow its rename.
+            for prior in &mut self.records {
+                if tracked(prior) && prior.item == *item && prior.modifiers.is_empty() {
+                    prior.modifiers.push("first".into());
+                }
+                if let Some((relation, target)) = prior.place.as_deref().and_then(target) {
+                    if target == item {
+                        prior.place = Some(format!("{relation} the first {item}"));
+                    }
+                }
+            }
+            used = 1;
+        } else if plain || used == 0 || used >= ORDER.len() {
+            return Err(format!("I need a distinct description for that {item}."));
+        }
+        event.modifiers = vec![ORDER[used].into()];
+        Ok(())
+    }
+
     // Resolve a return by role. Other actions with two possible actors need
     // clarification, even if the names suggest different genders.
     pub(super) fn pronoun_action(&mut self, raw: &str, s: &str) -> Option<String> {
@@ -206,7 +266,10 @@ impl Events {
         let last = self.records.get(self.focus?)?;
         if let Some((a, b, action)) = pending {
             if let Some(actor) = [a, b].into_iter().find(|name| name.to_lowercase() == s) {
-                let event = Event::movement(&format!("{actor} {action}"), Some(last))?;
+                let mut event = Event::movement(&format!("{actor} {action}"), Some(last))?;
+                if let Err(prompt) = self.identify(&mut event) {
+                    return Some(prompt);
+                }
                 return Some(self.record(event));
             }
         }
@@ -231,12 +294,15 @@ impl Events {
             .unwrap_or(raw.trim())
             .split_once(' ')?
             .1;
-        let event = Event::movement(&format!("{actor} {action}"), Some(last))?;
+        let mut event = Event::movement(&format!("{actor} {action}"), Some(last))?;
         if !returning {
             if let Some(other) = last.recipient.as_ref().filter(|r| *r != actor) {
                 self.pending_actor = Some((actor.clone(), other.clone(), action.to_string()));
                 return Some(format!("Do you mean {actor} or {other}?"));
             }
+        }
+        if let Err(prompt) = self.identify(&mut event) {
+            return Some(prompt);
         }
         Some(self.record(event))
     }
