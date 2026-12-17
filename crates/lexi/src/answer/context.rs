@@ -18,6 +18,15 @@
 // sentence is handled.
 
 use super::dictionary::Relation;
+
+/// "Do you remember me?" and its kin: questions about what memory holds of
+/// the USER, answered by `Context::about_user` and never by a reader.
+const REMEMBER_ME: &[&str] = &[
+    "do you remember me",
+    "do you know me",
+    "do you remember who i am",
+    "remember me",
+];
 use super::text;
 
 /// What the conversation is currently "about". Cheap to clone; a REPL keeps one
@@ -449,7 +458,10 @@ impl Context {
             } else if let Some((reply, evidence)) = self
                 .said
                 .as_deref()
-                .filter(|_| self.passage.is_none() && super::is_interrogative(&lower, input.trim()))
+                // A question about the USER is for memory, not the last
+                // statement: over "My name is Maya.", "do you know who I am"
+                // was read as "who is the subject?" and answered "My name."
+                .filter(|_| self.passage.is_none() && super::is_interrogative(&lower, input.trim()) && !REMEMBER_ME.contains(&lower.as_str()))
                 .and_then(|said| super::reading::read_prose(said, validator, &lower))
             {
                 self.explanation = Some(evidence);
@@ -526,6 +538,16 @@ impl Context {
         lower: &str,
         memory: &crate::memory::LongTermMemory,
     ) -> Option<String> {
+        // "Do you remember me?" asks what MEMORY holds about the user, so it is
+        // answered from memory. It used to reach the faculty answer in
+        // `conversation::respond` ("No — I don't remember across turns"),
+        // which denied knowing someone Lexi had just named.
+        if REMEMBER_ME.contains(&lower) {
+            return Some(match memory.recall_one("user", &crate::memory::Relation::HasName) {
+                Some(f) => format!("Yes — you're {}.", f.object),
+                None => "Not yet — you haven't told me your name. Tell me and I'll remember it.".to_string(),
+            });
+        }
         if !matches!(
             lower,
             "what do you remember about me" | "what do you know about me"

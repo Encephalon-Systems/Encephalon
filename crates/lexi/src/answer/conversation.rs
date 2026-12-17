@@ -99,6 +99,13 @@ pub fn respond(lower: &str) -> Option<String> {
     // were about whatever was last discussed ("I don't have that information
     // about \"chicken\""). Describe the actual rule-based capabilities.
     if let Some(faculty) = self_faculty_query(lower) {
+        // Memory is the one faculty Lexi HAS: facts persist between sessions,
+        // so "No — I don't remember" was simply false.
+        if faculty == "remember across turns" {
+            return Some(
+                "Yes — I keep the facts you tell me and save them between sessions. Ask “what do you remember about me?” to see them.".into(),
+            );
+        }
         return Some(format!(
             "No — I don't {faculty} the way a person does. I'm rule-based. I can remember facts, follow relationships and explain how I reached an answer."
         ));

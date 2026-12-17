@@ -72,6 +72,11 @@ pub(super) struct Quantities {
     /// The last clause read STATED a holding ("Ben has 3 red balls"), so a
     /// verbless count after it ("and 4 blue balls") is another holding.
     last_state: bool,
+    /// Owners a change was stated for that could not be applied ("He gives
+    /// 2 to Ann" when he holds two kinds of thing). Their counts are no longer
+    /// known: answering from the ledger would report the count BEFORE the
+    /// change as if it were after.
+    doubtful: Vec<String>,
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -154,6 +159,32 @@ impl Quantities {
         }
     }
 
+    /// The unit of a count whose noun is LEFT OUT — "gives 2 to Ann", "ate 3",
+    /// "gave 2 of them away" — or None when a noun follows the number. The
+    /// elided unit is the one thing the owner is counted in; with none, the
+    /// one thing the pool holds ("Tom eats 3" of the pizza's slices).
+    /// `Some(None)` means the unit is elided but ambiguous.
+    fn elided_unit(&self, v: &Validator, ws: &[String], ni: usize, owner: &str) -> Option<Option<String>> {
+        let elided = match ws.get(ni + 1) {
+            None => true,
+            Some(w) => {
+                matches!(w.as_str(), "away" | "back")
+                    || (v.lexicon.has_type(w, &WordType::Preposition) && !v.lexicon.has_type(w, &WordType::NounPl))
+            }
+        };
+        if !elided {
+            return None;
+        }
+        let only = |who: &str| {
+            let mut units: Vec<&String> = self.ledger.keys().filter(|(o, _)| o == who).map(|(_, u)| u).collect();
+            units.sort();
+            units.dedup();
+            (units.len() == 1).then(|| units[0].clone())
+        };
+        let held = self.ledger.keys().any(|(o, _)| o == owner);
+        Some(if held { only(owner) } else { only("") })
+    }
+
     fn clause(&mut self, v: &Validator, ws: &[String], last_owner: &mut String) -> bool {
         if ws.is_empty() {
             return false;
@@ -224,9 +255,14 @@ impl Quantities {
             owner = last_owner.clone();
         }
         let lemma = Logic::verb_at(v, &ws[vi]).unwrap_or_default();
-        let Some(ni) = (vi + 1..ws.len()).find(|&i| number(&ws[i]).is_some()) else { return false };
+        let Some(mut ni) = (vi + 1..ws.len()).find(|&i| number(&ws[i]).is_some()) else { return false };
         let n = number(&ws[ni]).unwrap_or(0);
         *last_owner = owner.clone();
+        // "buys 4 more (apples)" with no "than" is an ordinary addition: the
+        // count is read past "more", as if it were not there.
+        if ws.get(ni + 1).is_some_and(|w| w == "more") && !ws.iter().any(|w| w == "than") {
+            ni += 1;
+        }
         // "3 more marbles than Lee" / "2 fewer marbles than Lee"
         if let Some(cmp) = ws.get(ni + 1).filter(|w| matches!(w.as_str(), "more" | "fewer" | "less")) {
             let (Some(u), Some(than)) = (ws.get(ni + 2), ws.iter().position(|w| w == "than")) else { return false };
@@ -236,7 +272,20 @@ impl Quantities {
             return true;
         }
         // Holdings, additions and transfers must use the same ledger key.
-        let Some(unit) = Self::unit_phrase(v, ws, ni + 1) else { return false };
+        let changes = TAKE_AWAY.contains(&lemma.as_str()) || ADD.contains(&lemma.as_str());
+        let elided = if changes { self.elided_unit(v, ws, ni, &owner) } else { None };
+        let unit = match elided {
+            Some(Some(u)) => u,
+            Some(None) => {
+                // A change happened to SOMETHING of theirs; which is unknown.
+                self.doubtful.push(owner);
+                return false;
+            }
+            None => match Self::unit_phrase(v, ws, ni + 1) {
+                Some(u) => u,
+                None => return false,
+            },
+        };
         self.last_state = STATE.contains(&lemma.as_str());
         if STATE.contains(&lemma.as_str()) {
             // "Ben has 3 red balls and 4 blue balls": each count is its own
@@ -343,10 +392,17 @@ impl Quantities {
             let end = (start + 1..ws.len()).find(|&i| {
                 Logic::verb_at(v, &ws[i]).is_some_and(|verb| STATE.contains(&verb.as_str()))
             })?;
-            self.total(&ws[start..end].join(" "), &unit)?
+            let owner = ws[start..end].join(" ");
+            if self.doubtful.contains(&owner) {
+                return None;
+            }
+            self.total(&owner, &unit)?
         } else {
             // "how many slices are left", "how many crayons are there in all":
             // the pool.
+            if self.doubtful.iter().any(String::is_empty) {
+                return None;
+            }
             self.total("", &unit)?
         };
         let evidence = format!("{} So {work} = {n}.", self.sentences.join(" "));

@@ -20,6 +20,8 @@ fn logic_readers() {
         ("word_problems_keep_a_ledger", word_problems_keep_a_ledger),
         ("owners_with_verb_readings", owners_with_verb_readings),
         ("an_unstated_count_is_not_zero", an_unstated_count_is_not_zero),
+        ("an_elided_unit_is_the_owners_only_one", an_elided_unit_is_the_owners_only_one),
+        ("an_unapplied_change_is_not_the_old_count", an_unapplied_change_is_not_the_old_count),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -126,4 +128,31 @@ fn owners_with_verb_readings(lex: &Lexicon) {
     assert!(answers[1].contains("20 - 6 = 14"));
     assert_eq!(answers[2], "9.");
     assert!(!answers[3].chars().next().is_some_and(|c| c.is_ascii_digit()));
+}
+
+/// "He gives 2 to Ann" leaves the noun out; it is whatever he is counted in.
+/// Found in a chat session, where the change was skipped and the reply was
+/// the count BEFORE it ("5.").
+fn an_elided_unit_is_the_owners_only_one(lex: &Lexicon) {
+    let a = ask(lex, "Tom has 5 apples. He gives 2 to Ann.", &["How many apples does Tom have?"]);
+    assert_eq!(a[0], "3.");
+    let a = ask(lex, "Ann has 4 apples. Tom has 5 apples. He gives 2 to Ann.", &["How many apples does Ann have?"]);
+    assert_eq!(a[0], "6.");
+    let a = ask(lex, "Tom has 5 apples. He eats 2.", &["How many apples does Tom have?"]);
+    assert_eq!(a[0], "3.");
+    let a = ask(lex, "Tom has 5 apples. He gave 2 of them to Ann.", &["How many apples does Tom have?"]);
+    assert_eq!(a[0], "3.");
+    let a = ask(lex, "A pizza is cut into 8 slices. Tom eats 3.", &["How many slices are left?"]);
+    assert_eq!(a[0], "5.");
+    // "N more" with no "than" is an addition, not a comparison.
+    let a = ask(lex, "Tom has 5 apples. He buys 4 more.", &["How many apples does Tom have?"]);
+    assert_eq!(a[0], "9.");
+}
+
+/// A change that happened but cannot be applied — two kinds of thing, and
+/// "2" names neither — makes the count UNKNOWN. Reporting the old count
+/// would be a confident wrong answer.
+fn an_unapplied_change_is_not_the_old_count(lex: &Lexicon) {
+    let a = ask(lex, "Tom has 5 apples and 3 pears. He gives 2 to Ann.", &["How many apples does Tom have?"]);
+    assert!(!a[0].chars().next().is_some_and(|c| c.is_ascii_digit()), "{}", a[0]);
 }

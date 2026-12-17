@@ -1510,6 +1510,29 @@ fn an_object_relative_may_carry_an_adverbial_after_its_verb() {
     assert_eq!(tag_in(&lex, "The meeting is today.", "today"), WordType::NounSg);
 }
 
+/// Found by talking to Lexi: "I feel sad today." rejected while "I feel sad."
+/// and "I am sad today." passed. After a linking verb's predicate adjective
+/// the time word took its noun reading, a stray second complement. Past-tense
+/// twins passed only through a pattern authored against that noun tag.
+#[test]
+fn a_time_word_after_a_linking_predicate_is_an_adverb() {
+    let lex = build();
+    let v = validator(&lex);
+    for (s, w) in [
+        ("I feel sad today.", "today"),
+        ("She seems tired today.", "today"),
+        ("You look great tonight.", "tonight"),
+        ("He looked happy yesterday.", "yesterday"),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), WordType::Adverb, "{s}");
+        assert!(v.is_valid(s), "{s}");
+    }
+    // Agreement still binds through the new tagging.
+    for s in ["She feel happy today.", "I feels sad today."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
+
 /// -ly adverbs are derived from their adjective: "furiously" and
 /// "beautifully" were Unknown, so "Colorless green ideas sleep furiously." was
 /// a warning about an unfamiliar word.

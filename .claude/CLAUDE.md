@@ -1455,6 +1455,30 @@ the same battery and test files:
   fields being MATERIAL, so "composed the music" stays silent — and per the
   rule above it is never called abstract.
 
+A third session (2026-12-16) found three more, all FIXED and stub-verified:
+
+- **A count with its noun left out was DROPPED, and the stale count
+  answered.** "Tom has 5 apples. He gives 2 to Ann." read the unit as "to",
+  so the change applied to nothing and "How many apples does Tom have?" said
+  5. An elided unit ("2 to Ann", "eats 3", "2 of them") is now the owner's
+  ONLY unit (else the pool's); with two units it is ambiguous, the owner is
+  marked `doubtful`, and the answer is withheld rather than reporting the
+  count from before the change. "buys 4 more" with no "than" is an addition.
+  Pinned in `tests/logic_reading.rs`.
+- **A time word after a LINKING predicate took its noun reading** ("I feel
+  sad today."), so the sentence rejected. Rule 0-deictic now also fires one
+  word on, after verb + adjective. The past-tense twins had passed only
+  through `temp_subj_verbpast_adj_noun`, a pattern authored against the
+  noun tag. Battery `examples/probe_linking_time.rs`; open in it: "I feel
+  better now." (`better` reads as a verb).
+- **"Do you remember me?" denied remembering** — it hit the faculty answer
+  ("No — I don't remember across turns"), which was false anyway, since
+  memory persists. `Context::about_user` answers it from memory, the
+  faculty answer for memory is now Yes, and `rephrase::direct_question`
+  inverts `am` ("do you know who I am" -> "who am I"; it produced "who i
+  am", which the prose reader then answered with the last statement's
+  subject, "My name.").
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words. Still generic: agreement errors

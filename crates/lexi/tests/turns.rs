@@ -23,6 +23,8 @@ fn turns() {
         ("prose_objects_and_order", prose_objects_and_order),
         ("arithmetic_in_words", arithmetic_in_words),
         ("some_does_not_settle_all", some_does_not_settle_all),
+        ("remember_me_is_answered_from_memory", remember_me_is_answered_from_memory),
+        ("feeling_today_is_a_statement", feeling_today_is_a_statement),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -163,4 +165,27 @@ fn some_does_not_settle_all(lex: &Lexicon) {
     assert!(r[0].contains("can't tell"), "{}", r[0]);
     let r = talk(lex, &["All students are tall. Are all students tall?"]);
     assert!(r[0].starts_with("yes"), "{}", r[0]);
+}
+
+/// Found talking to Lexi: right after "My name is Maya.", "Do you remember
+/// me?" answered "No — I don't remember across turns", and "Do you know who I
+/// am?" answered "My name." (the prose reader, over the name statement).
+fn remember_me_is_answered_from_memory(lex: &Lexicon) {
+    let r = talk(lex, &["My name is Maya.", "Do you remember me?", "Do you know who I am?"]);
+    assert!(r[1].starts_with("yes") && r[1].contains("maya"), "{}", r[1]);
+    assert!(r[2].contains("maya"), "{}", r[2]);
+    // With no name taught, say so rather than claim to know.
+    let r = talk(lex, &["Do you remember me?"]);
+    assert!(!r[0].starts_with("yes") && !r[0].starts_with("no —"), "{}", r[0]);
+    // Memory is the one faculty Lexi has; it must not deny it.
+    let r = talk(lex, &["Can you remember things?"]);
+    assert!(r[0].starts_with("yes"), "{}", r[0]);
+    let r = talk(lex, &["Can you think?"]);
+    assert!(r[0].starts_with("no"), "{}", r[0]);
+}
+
+/// "I feel sad today." was rejected while "I feel sad." drew a follow-up.
+fn feeling_today_is_a_statement(lex: &Lexicon) {
+    let r = talk(lex, &["I feel sad today."]);
+    assert!(!r[0].contains("doesn't parse"), "{}", r[0]);
 }
