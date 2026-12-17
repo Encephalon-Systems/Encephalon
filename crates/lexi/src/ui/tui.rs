@@ -47,7 +47,7 @@ use lexicon_grammaticae::Lexicon;
 
 use super::out::{Entry, Tone};
 use super::plain;
-use super::session::{Session, COMMANDS};
+use super::session::{SaveState, Session, COMMANDS};
 use super::wrap::wrap;
 
 // ---------------------------------------------------------------------------
@@ -86,7 +86,7 @@ fn tone(t: Tone) -> Style {
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 /// Commands only the TUI knows: they act on the screen, not the conversation.
-const SCREEN_COMMANDS: &[(&str, &str, &str)] = &[(":clear", "", "clear the screen (memory is kept)")];
+const SCREEN_COMMANDS: &[(&str, &str, &str)] = &[(":clear", "", "clear screen and input history (memory is kept)")];
 
 type Term = Terminal<CrosstermBackend<Box<dyn Write>>>;
 
@@ -163,7 +163,6 @@ pub fn run(store: String) {
 
     let goodbye = session.finish();
     teardown(&mut terminal, &quiet);
-    app.save_history();
     if let Err(e) = result {
         eprintln!("terminal error: {e}");
     }
@@ -318,6 +317,7 @@ enum Status {
     Ready,
     Thinking,
     Flash(String, Instant),
+    SaveFailed,
 }
 
 enum Action {
@@ -333,7 +333,6 @@ struct App {
     history: Vec<String>,
     history_pos: Option<usize>,
     draft: String,
-    history_path: String,
     /// Lines scrolled up from the bottom; 0 follows the conversation.
     scroll: usize,
     view_height: usize,
@@ -358,10 +357,6 @@ impl App {
     /// An app with no conversation yet — what `new` starts from, and what the
     /// rendering tests draw without loading a lexicon.
     fn blank(store: &str) -> Self {
-        let history_path = format!("{store}.history");
-        let history: Vec<String> = std::fs::read_to_string(&history_path)
-            .map(|s| s.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect())
-            .unwrap_or_default();
         let store_name = std::path::Path::new(store)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -370,10 +365,9 @@ impl App {
             items: vec![Item::Welcome],
             input: String::new(),
             cursor: 0,
-            history,
+            history: Vec::new(),
             history_pos: None,
             draft: String::new(),
-            history_path,
             scroll: 0,
             view_height: 10,
             palette_sel: 0,
@@ -394,13 +388,14 @@ impl App {
     fn run(&mut self, terminal: &mut Term, session: &mut Session) -> io::Result<()> {
         loop {
             terminal.draw(|f| self.draw(f))?;
-            if !event::poll(Duration::from_millis(250))? {
-                if let Status::Flash(_, at) = self.status {
-                    if at.elapsed() > Duration::from_secs(4) {
-                        self.status = Status::Ready;
-                    }
+            // The steady display has no animation. Block in read until an
+            // event arrives, with a deadline only for transient messages.
+            if let Status::Flash(_, at) = self.status {
+                let remaining = Duration::from_secs(4).saturating_sub(at.elapsed());
+                if remaining.is_zero() || !event::poll(remaining)? {
+                    self.status = Status::Ready;
+                    continue;
                 }
-                continue;
             }
             let action = match event::read()? {
                 Event::Key(k) if k.kind != KeyEventKind::Release => self.on_key(k),
@@ -436,9 +431,11 @@ impl App {
 
     /// Run one turn. Returns true when the conversation is over.
     fn submit(&mut self, terminal: &mut Term, session: &mut Session, text: String) -> io::Result<bool> {
-        if text.eq_ignore_ascii_case(":clear") {
-            self.items = vec![Item::Welcome];
-            self.scroll = 0;
+        let screen_only = text.eq_ignore_ascii_case(":clear");
+        if screen_only || text.trim_end_matches(['.', '!', '?']).eq_ignore_ascii_case("clear this conversation") {
+            self.clear_screen();
+        }
+        if screen_only {
             self.status = Status::Flash("cleared".into(), Instant::now());
             return Ok(false);
         }
@@ -455,20 +452,22 @@ impl App {
             self.exit_entries = outcome.entries;
             return Ok(true);
         }
-        let saved = text.trim().eq_ignore_ascii_case(":save");
         self.items.extend(outcome.entries.into_iter().map(Item::Entry));
-        self.status = if saved {
-            Status::Flash("saved".into(), Instant::now())
-        } else {
-            Status::Ready
+        self.status = match outcome.save {
+            SaveState::Saved => Status::Flash("saved".into(), Instant::now()),
+            SaveState::Failed => Status::SaveFailed,
+            SaveState::NotRequested => Status::Ready,
         };
         Ok(false)
     }
 
-    fn save_history(&self) {
-        let start = self.history.len().saturating_sub(500);
-        let body: String = self.history[start..].iter().map(|l| format!("{l}\n")).collect();
-        let _ = std::fs::write(&self.history_path, body);
+    fn clear_screen(&mut self) {
+        self.items = vec![Item::Welcome];
+        self.scroll = 0;
+        self.history.clear();
+        self.history_pos = None;
+        self.draft.clear();
+        self.set_input(String::new());
     }
 
     // -- input ---------------------------------------------------------------
@@ -654,6 +653,10 @@ impl App {
                     return None;
                 }
                 if self.history.last() != Some(&text) {
+                    // Recall is session-only, independent of the saved profile.
+                    if self.history.len() == 500 {
+                        self.history.remove(0);
+                    }
                     self.history.push(text.clone());
                 }
                 self.history_pos = None;
@@ -773,10 +776,14 @@ impl App {
         );
     }
 
-    fn transcript_lines(&self, width: usize) -> Vec<Line<'static>> {
+    fn transcript_lines(&self, width: usize, height: usize) -> Vec<Line<'static>> {
         let mut out: Vec<Line<'static>> = Vec::new();
         let plain = |s: &str, st: Style| vec![(s.to_string(), st)];
-        for item in &self.items {
+        // Walk backward until the visible window is covered. Preserve line
+        // order within each item when reversing the collected suffix.
+        let needed = height.saturating_add(self.scroll);
+        for item in self.items.iter().rev() {
+            let start = out.len();
             match item {
                 Item::Welcome => {
                     let bar = || vec![Span::styled("▌ ", fg(VIOLET))];
@@ -849,14 +856,19 @@ impl App {
                     &[Span::raw("    ")],
                 )),
             }
+            out[start..].reverse();
+            if out.len() >= needed {
+                break;
+            }
         }
+        out.reverse();
         out
     }
 
     fn draw_transcript(&mut self, f: &mut Frame, area: Rect) {
         let area = Rect { x: area.x + 1, width: area.width.saturating_sub(2), ..area };
-        let lines = self.transcript_lines(area.width as usize);
         let height = area.height as usize;
+        let lines = self.transcript_lines(area.width as usize, height);
         self.view_height = height;
         let max_scroll = lines.len().saturating_sub(height);
         self.scroll = self.scroll.min(max_scroll);
@@ -918,6 +930,7 @@ impl App {
             &[("enter", " send"), (":", " commands"), ("↑↓", " history"), ("pgup/pgdn", " scroll"), ("ctrl+c", " quit")]
         };
         let status = match &self.status {
+            Status::SaveFailed => Span::styled("! save failed ", fg(ROSE)),
             Status::Ready => Span::styled("● ready ", fg(SAGE)),
             Status::Thinking => Span::styled("◌ thinking… ", fg(AMBER)),
             Status::Flash(msg, _) => Span::styled(format!("✓ {msg} "), fg(SAGE)),
@@ -1059,6 +1072,45 @@ mod tests {
         app.on_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         app.on_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         assert_eq!(app.input, "draft");
+    }
+
+    #[test]
+    fn clear_drops_recalled_text_and_draft() {
+        let mut app = sample();
+        app.history.push("private".into());
+        app.insert("draft");
+        app.history_step(true);
+        app.clear_screen();
+        app.history_step(true);
+        assert!(app.input.is_empty() && app.history.is_empty() && app.draft.is_empty());
+        assert!(app.history_pos.is_none());
+        assert_eq!(app.items.len(), 1);
+    }
+
+    #[test]
+    fn failed_save_has_no_success_indicator() {
+        let mut app = sample();
+        app.status = Status::SaveFailed;
+        let footer = screen(&mut app, 100, 24).pop().unwrap();
+        assert!(footer.contains("save failed") && !footer.contains("✓"));
+    }
+
+    #[test]
+    fn limited_wrapping_preserves_the_visible_rows() {
+        let mut app = sample();
+        for i in 0..50 {
+            app.items.push(Item::User(format!("message {i} with multiple wrapped lines")));
+        }
+        let full = app.transcript_lines(15, usize::MAX);
+        for scroll in [0, 1, 10, 43, usize::MAX] {
+            app.scroll = scroll;
+            let suffix = app.transcript_lines(15, 8);
+            assert!(full.ends_with(&suffix));
+            assert!(suffix.len() >= full.len().min(scroll.saturating_add(8)));
+            if scroll == 0 {
+                assert!(suffix.len() < full.len());
+            }
+        }
     }
 
     #[test]

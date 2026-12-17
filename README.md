@@ -20,6 +20,14 @@ This means Lexi does not need to make the language model responsible for everyth
 
 ---
 
+## Terminal chat
+
+Run `cargo run --release --locked -p lexi` from the repository root. Lexi uses the full screen when both input and output are terminals. Add `-- --plain` for the line interface. Pipes also select the line interface.
+
+- In full-screen mode, use Up and Down to recall up to 500 recent inputs from this session. Closing the app discards recall history. Older versions may have left a plain-text `<profile>.history` file. Lexi leaves those files untouched and no longer reads them.
+- Use Ctrl+L or `:clear` to clear the screen, draft and input history. This keeps the active conversation and profile. To clear conversation context as well, say “Clear this conversation”. Saved facts remain.
+- Use `:save` to write the profile. Check the status and message for any failure. Lexi also attempts to save when you exit.
+
 ## Conversation and reasoning
 
 Lexicon Dialogos tracks up to eight recent topics in a session. Try “What is a petal part of?”, “What does a barometer measure?”, “Back to the petal.” and “What is the role of it?” The noun and relation facts live in the Enkyklios Prolog packs. Rust handles question forms.

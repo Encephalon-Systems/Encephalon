@@ -146,3 +146,25 @@ Medians from three fresh processes per version on the same Linux host, using an 
 | Follow-up asking for the continent (ms) | 10.6 | 74.8 |
 | Repeated capital lookup (ms) | 2.8 | 3.2 |
 | Material comparison (ms) | 15.8 | 72.5 |
+
+### Release and terminal measurements
+
+Run on Linux with Python 3.11 or later. The terminal probe opens a 110-column, 30-row pseudo-terminal and uses a fresh temporary profile. The test makes that profile path unwritable by substituting a directory after a successful save. It checks the resulting error and reports whether the failure appeared in the footer. It never opens your regular profile.
+
+```sh
+CARGO_PROFILE_RELEASE_INCREMENTAL=false cargo build --release --locked -p lexi
+python3 evaluation/efficiency.py target/release/lexi --runs 3
+python3 evaluation/terminal_efficiency.py target/release/lexi
+```
+
+In three release runs, plain mode took a median 351 ms to reach the prompt, 78 ms for the first Prolog fact, and 500 ms for all eight turns including startup, save and exit. Median CPU time was 499 ms and median peak RSS was 100.8 MiB. The executable was 62,851,160 bytes. The separate Lingua dialogue archive was 5,380,198 bytes. The reply digest matched the earlier debug measurements. The environment exposed no package energy counter.
+
+For the full-screen comparison we alternated three runs of each release binary on the same host. The batch sends 30 help commands followed by a save and measures time through the success indicator. Idle output counts bytes during two seconds after the startup status expired. This measures terminal traffic, not power consumption. The short timings are host-dependent.
+
+| Full-screen median | 7368392 | Event-driven UI |
+| --- | ---: | ---: |
+| Launch to loaded indicator (ms) | 568.2 | 397.5 |
+| Idle terminal output (bytes) | 208.0 | 0.0 |
+| Help batch (ms) | 592.3 | 257.5 |
+
+In all three new runs the footer reported the forced save failure and no history file was created. The prior version wrote a history file and showed a successful save indicator even on failure.

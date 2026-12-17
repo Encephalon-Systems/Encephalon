@@ -27,7 +27,15 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (":quit", "", "save and leave"),
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveState {
+    NotRequested,
+    Saved,
+    Failed,
+}
+
 pub struct Outcome {
+    pub save: SaveState,
     pub entries: Vec<Entry>,
     pub quit: bool,
 }
@@ -98,15 +106,25 @@ impl<'a> Session<'a> {
 
     /// Answer one line of input.
     pub fn handle(&mut self, raw: &str) -> Outcome {
-        let mut out = Vec::new();
-        let quit = self.dispatch(raw.trim(), &mut out);
-        Outcome { entries: out, quit }
+        let input = raw.trim();
+        if input.eq_ignore_ascii_case(":save") {
+            let (save, mut entries) = self.save_report();
+            if self.ctx.in_story() {
+                entries.insert(0, Entry::Reply(
+                    "Only your regular profile will be saved. The story stays temporary.".into(),
+                ));
+            }
+            return Outcome { entries, quit: false, save };
+        }
+        let mut entries = Vec::new();
+        let quit = self.dispatch(input, &mut entries);
+        Outcome { entries, quit, save: SaveState::NotRequested }
     }
 
     /// Save, and report it. Called on every way out, including EOF, so a piped
     /// session persists too.
     pub fn finish(&self) -> Vec<Entry> {
-        self.save_report()
+        self.save_report().1
     }
 
     fn dispatch(&mut self, input: &str, out: &mut Vec<Entry>) -> bool {
@@ -130,7 +148,7 @@ impl<'a> Session<'a> {
                 if self.ctx.in_story() {
                     "Goodbye. The temporary story will be discarded."
                 } else {
-                    "Goodbye — I'll remember this next time."
+                    "Goodbye."
                 }
                 .into(),
             ));
@@ -200,15 +218,6 @@ impl<'a> Session<'a> {
                     lines.extend(facts.iter().map(|f| one(phrase_fact(f), Tone::Accent)));
                     out.push(Entry::Detail(lines));
                 }
-                return false;
-            }
-            ":save" => {
-                if self.ctx.in_story() {
-                    out.push(Entry::Reply(
-                        "Only your regular profile will be saved. The story stays temporary.".into(),
-                    ));
-                }
-                out.extend(self.save_report());
                 return false;
             }
             ":help" => {
@@ -288,7 +297,7 @@ impl<'a> Session<'a> {
         false
     }
 
-    fn save_report(&self) -> Vec<Entry> {
+    fn save_report(&self) -> (SaveState, Vec<Entry>) {
         let (mind, store) = (&self.mind, &self.store);
         match mind.save(store) {
             Ok(r) => {
@@ -314,9 +323,12 @@ impl<'a> Session<'a> {
                         Tone::Warn,
                     ));
                 }
-                out
+                (SaveState::Saved, out)
             }
-            Err(e) => vec![Entry::Note(format!("(couldn't save to {store}: {e})"), Tone::Warn)],
+            Err(e) => (
+                SaveState::Failed,
+                vec![Entry::Note(format!("(couldn't save to {store}: {e})"), Tone::Warn)],
+            ),
         }
     }
 }

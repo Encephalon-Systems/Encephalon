@@ -24,4 +24,4 @@ The numbered order reflects the proposed development cycle. The first two work t
 
 ## Progress on step 7
 
-- Added a [Linux conversation benchmark](evaluation/README.md#conversation-efficiency) and measured on-demand Prolog relation loading. Release-mode profiling, full-screen terminal measurements and hardware energy readings remain open.
+- Added a [Linux conversation benchmark](evaluation/README.md#conversation-efficiency) and measured on-demand Prolog relation loading. Completed plain and full-screen release measurements. The terminal waits for input while idle and wraps only enough recent entries to cover the viewport and scroll offset. Hardware energy readings remain open because this host lacks a readable package counter.
