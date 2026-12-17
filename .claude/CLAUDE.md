@@ -1475,8 +1475,11 @@ A third session (2026-12-16) found three more, all FIXED and stub-verified:
   sad today."), so the sentence rejected. Rule 0-deictic now also fires one
   word on, after verb + adjective. The past-tense twins had passed only
   through `temp_subj_verbpast_adj_noun`, a pattern authored against the
-  noun tag. Battery `examples/probe_linking_time.rs`; open in it: "I feel
-  better now." (`better` reads as a verb).
+  noun tag. Battery `examples/probe_linking_time.rs`. "I feel better now."
+  was open here and is FIXED (2026-12-17): the fault was `now`, not
+  `better` — `now` took its noun reading as an object, which also stopped
+  0-link making `better` adjectival ("I feel good now." failed the same
+  way). `now` joined the 0-deictic list.
 - **"Do you remember me?" denied remembering** — it hit the faculty answer
   ("No — I don't remember across turns"), which was false anyway, since
   memory persists. `Context::about_user` answers it from memory, the
