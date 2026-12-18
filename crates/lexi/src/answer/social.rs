@@ -20,6 +20,33 @@ fn generate(_prompt: &str) -> Option<String> {
     }
 }
 
+/// Lingua's reply: to the prompt as typed, else — only when it declined —
+/// to the prompt as the engine READS it into Lingua's vocabulary, with
+/// that reading returned so it can be shown. See `lingua_read`.
+fn generate_read(
+    _prompt: &str,
+    _validator: &Validator,
+    _kind_of: &dyn Fn(&str) -> Option<String>,
+) -> Option<(String, Option<String>)> {
+    #[cfg(feature = "lingua")]
+    {
+        if let Some(reply) = generate(_prompt) {
+            return Some((reply, None));
+        }
+        let model = crate::lingua::model()?;
+        let reading = super::lingua_read::read(_prompt, model.vocabulary(), _validator.lexicon, _kind_of).ok()?;
+        if reading.steps.is_empty() {
+            return None;
+        }
+        let reply = model.reply_with(&reading.text, &|w| reading.activities.iter().any(|a| a == w))?;
+        Some((reply, Some(format!("It cannot read “{}” as typed, so I gave it “{}” — {}. ", _prompt.trim(), reading.text, reading.steps.join("; ")))))
+    }
+    #[cfg(not(feature = "lingua"))]
+    {
+        None
+    }
+}
+
 /// The replies that mean the rules found nothing to SAY: the grammar-only
 /// acknowledgements, and the neutral "tell me more" a first-person remark gets
 /// when no reflection fits ("I tried rowing today").
@@ -40,16 +67,22 @@ fn is_silence(reply: &str) -> bool {
 ///
 /// Returns the reply to use and, when Lingua wrote it, the explanation "why?"
 /// gives — a model's sentence is never passed off as a rule's.
-pub(super) fn phrase(input: &str, rules: String, validator: &Validator) -> (String, Option<String>) {
+pub(super) fn phrase(
+    input: &str,
+    rules: String,
+    validator: &Validator,
+    kind_of: &dyn Fn(&str) -> Option<String>,
+) -> (String, Option<String>) {
     if !is_silence(&rules) {
         return (rules, None);
     }
-    match generate(input).filter(|reply| grammatical(validator, reply)) {
-        Some(reply) => {
+    match generate_read(input, validator, kind_of).filter(|(reply, _)| grammatical(validator, reply)) {
+        Some((reply, reading)) => {
             let why = format!(
                 "My rules had nothing to say to that, so Lingua, my small language model, phrased the reply. \
-                 I checked that it keeps your names, activities and yes-or-no, and my grammar engine \
-                 accepted every sentence of it; my fallback was “{rules}”"
+                 {}I checked that it keeps your names, activities and yes-or-no, and my grammar engine \
+                 accepted every sentence of it; my fallback was “{rules}”",
+                reading.unwrap_or_default()
             );
             (reply, Some(why))
         }

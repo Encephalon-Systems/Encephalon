@@ -1743,16 +1743,57 @@ plus the engine's verdict (the gate the hybrid applies), or the words it
 cannot read when it declines; bare `:lingua` lists its vocabulary. It is
 not remembered and changes no state. (`:lingua X` used to be a prefix
 stripped off an ordinary turn; `:raw-lingua X`, the bare reply, is what
-`experiments/lingua/check_native.py` drives and is unchanged.) Lingua
-is NOT to be retrained — widen what it reads only from outside, with the
-engines (synonyms into its vocabulary, clause cores, taxonomy slots).
-Found with it: its "Nice to meet you, Ada. How are you?" is REJECTED by the
-engine, so that greeting always falls back to the rules.
+`experiments/lingua/check_native.py` drives and is unchanged.) When
+Lingua declines, `:lingua` shows the engine's READING of the prompt and
+each step (see the next section). Lingua is NOT to be retrained.
+The verdict is judged sentence by sentence, as the hybrid does — judged
+whole, "Nice to meet you, Ada. How are you?" looked rejected and was
+wrongly recorded here as a greeting that always falls back.
 
 Elsewhere Lingua only picks between strings Rust already wrote (the interest
 verb and the dislike question are constants of a fixed prompt), which is why
 it needed a real job. Pinned: `tests/lingua_hybrid.rs`, stub-verified, with a
 `not(feature = "lingua")` arm where the hybrid is a no-op.
+
+### The engine as Lingua's READER (answer/lingua_read.rs)
+
+Lingua is NEVER retrained. What can move is how many prompts it can be
+GIVEN: when it declines a prompt as typed, the engine rewrites the prompt
+into Lingua's 73 words, and every change is recorded — `:lingua` prints it
+and "why?" says "It cannot read “…” as typed, so I gave it “…” — …".
+Battery `examples/probe_lingua_read.rs` (lexi): 16/16 training prompts read
+RAW (the reader is never consulted for them), paraphrases 0/21 -> 17/21,
+must-stay-unread 0 leaks. Pinned in `tests/lingua_read.rs`, stub-verified.
+
+- **Raw first.** `social::generate_read` tries the typed prompt, then the
+  reading — so a prompt Lingua already handles cannot change.
+- **Synonyms by base form, re-inflected**: "attempted" -> attempt -> try ->
+  "tried" (the vocabulary word whose lemma and form match). Same part of
+  speech; forward edges (the word's own list) before back edges (a
+  vocabulary word listing it); at most TWO hops, recorded ("hate" -> dislike
+  by way of detest); never into an antonym of the source.
+- **Trimming** drops an unknown adverb/interjection, an adjective before
+  an activity, and a trailing prepositional phrase of noun-phrase words
+  ("on weekends") — never a name or activity inside it.
+- **Slots**: an activity Lingua's list lacks is one when the concept graph
+  files it under sport/game/hobby/… (`answer::activity_kind`, taught facts
+  included) or it is an -ing verb right after like/love/went/tried. Lingua
+  takes them through `Model::reply_with`, which widens ONLY the slot; its
+  name, activity and polarity guards are unchanged.
+- **A negation is never dropped or produced**, and anything else unknown
+  is an error naming the word: Lingua then declines as before. "I'm not
+  tired" has no reading, by design — Lingua cannot say anything true to it.
+- The four misses are IDIOMS ("worn out", "into knitting", "favorite
+  pastime", "you can call me"): restructuring, which no synonym, drop or
+  slot can do. A phrase table would be the next step; it was not added.
+- Thesaurus data it needed: hey/howdy/hiya as synonyms of hello.
+
+Engine bugs found through Lingua's replies, fixed with tag tests: "How did
+surfing go?" (a gerund subject after a do-operator, rule 0-gersubj),
+"Does music help?" and "Did he stop running?" (no frames: `soc_do_v_bare_`,
+`soc_do_v_ing`), "stop eating LUNCH" (0-vobj now fires after an -ing verb;
+its bare-verb exemption is only verbs that take one DIRECTLY — "watch him
+dance" needs the object, so "watching dance" is a noun object).
 
 ### The small-talk wave (patterns/social_questions.rs)
 
@@ -2094,6 +2135,19 @@ content. Three things to know:
   palettes. Every layout fix in the polish pass was found that way.
 - **The TUI mutes fds 1 and 2** while it is up, so `LEXI_*_TRACE` output is
   invisible there. Trace with `--plain`.
+- **The command list TICKERS a cut-off description** (`ticker` in tui.rs):
+  hold at the start, scroll a column per `TICKER_STEP`, hold at the end,
+  start over; a key press restarts it. Its first frame is exactly
+  `ellipsize`, so static shots and rendering tests do not move. The loop
+  still blocks in `read` unless a drawn row overflowed
+  (`palette_overflow`) — the display stays still when nothing is cut.
+- **Scrolled up, the newest message is PINNED** in a "latest" box at the
+  top of the transcript (`latest_pin`: Lexi's last reply, or the user's
+  turn while it is answered; three lines at most). It takes rows rather
+  than covering any, so the scroll offset is clamped against the height
+  LEFT after the box — clamped against the full height, "scrolled to the
+  top" stopped three rows short of the welcome
+  (`a_long_conversation_scrolls_and_clamps` caught it).
 
 ## The tokenizer (crates/lexi/src/tokenizer)
 

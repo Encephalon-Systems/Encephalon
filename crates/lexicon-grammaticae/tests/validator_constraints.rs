@@ -2484,3 +2484,46 @@ fn common_errors_are_named() {
         assert!(v.is_valid(s), "{s}");
     }
 }
+
+/// Found through Lingua's replies: "How did surfing go?" rejected while
+/// "How did the game go?" passed — a gerund SUBJECT after a do-operator kept
+/// its verb tag (rule 0-gersubj). An -ing verb's object is a noun too
+/// ("stop eating LUNCH", rule 0-vobj).
+#[test]
+fn gerund_subjects_and_objects_of_ing_verbs() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "How did surfing go?", "surfing"), WordType::NounSg);
+    assert_eq!(tag_in(&lex, "Did he stop eating lunch?", "lunch"), WordType::NounSg);
+    // Controls: an -ing complement keeps its verb tag, and see/watch take a
+    // NOUN object directly ("watching dance"), a bare verb only after one.
+    assert_eq!(tag_in(&lex, "Did he stop running?", "running"), WordType::VerbIng);
+    assert_eq!(tag_in(&lex, "She was watching dance.", "dance"), WordType::NounSg);
+    assert_eq!(tag_in(&lex, "He did eat.", "eat"), WordType::VerbPl);
+}
+
+/// The yes/no do-question with a bare subject ("Does music help?") and an
+/// -ing complement ("Did he stop running?") had no frames.
+#[test]
+fn do_questions_with_bare_subjects_and_ing_complements() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "How did surfing go?",
+        "Does music help?",
+        "Does swimming help?",
+        "Did he stop running?",
+        "Why did he stop eating lunch?",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Do music help?",
+        "Do he stop running?",
+        "Did he stops running?",
+        "Stopped he running?",
+        "Wanted he swimming?",
+        "How did surfing went?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

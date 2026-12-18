@@ -41,6 +41,19 @@ pub fn load(lexicon: &mut Lexicon) {
                 // How did rowing go? / What do you and Ada like?
                 add(format!("soc_wh_do_v_{tag}"),
                     [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), vec![r(v.clone())]].concat());
+                // Does music help? — the yes/no twin had no frame; only
+                // "Does THE music help?" passed, through a determiner frame.
+                add(format!("soc_do_v_bare_{tag}"),
+                    [vec![r(op.clone())], subj(), vec![r(v.clone())]].concat());
+                // Did he stop running? / Why did he stop eating lunch? — an
+                // -ing complement ("He stopped running." always passed).
+                for (wi, wh) in [vec![], vec![r(QuestionWord), Slot::opt(Adverb)]].into_iter().enumerate() {
+                    let pre = if wi == 0 { "soc_do_v_ing" } else { "soc_wh_do_v_ing" };
+                    add(format!("{pre}_{tag}"),
+                        [wh.clone(), vec![r(op.clone())], subj(), vec![r(v.clone()), r(VerbIng)]].concat());
+                    add(format!("{pre}_obj_{tag}"),
+                        [wh, vec![r(op.clone())], subj(), vec![r(v.clone()), r(VerbIng), Slot::sub(Category::NounPhrase)]].concat());
+                }
                 for (bi, obj) in objects.iter().enumerate() {
                     // Did you and Ada enjoy it?
                     add(format!("soc_do_v_obj_{tag}{bi}"),
@@ -365,7 +378,14 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
     } else if name.starts_with("soc_wh_made_") {
         // What made you leave?
         is(1, &CAUSATIVES)
-    } else if name.starts_with("soc_do_v_obj_") || name.starts_with("soc_do_v_adj_") {
+    } else if name.starts_with("soc_do_v_obj_")
+        || name.starts_with("soc_do_v_adj_")
+        // Defence in depth for the bare/-ing frames: check_lexical_operator
+        // already rejects a fronted non-operator ("Wanted he stop running?"),
+        // so stubbing these two lines leaks nothing today.
+        || name.starts_with("soc_do_v_bare_")
+        || name.starts_with("soc_do_v_ing")
+    {
         // Did you and Ada enjoy it?
         is(0, &DO_FORMS)
     } else if name.starts_with("soc_wh_do_v_strand_") {

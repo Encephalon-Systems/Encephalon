@@ -1499,6 +1499,20 @@ impl Lexicon {
             }
         }
 
+        // 0-gersubj. A GERUND SUBJECT behind a do-operator: "How did surfing
+        //    go?", "Does swimming help?". "How did the game go?" always
+        //    passed; the -ing word kept its verb tag, so the question had
+        //    two verbs and no subject. Only directly after do/does/did and
+        //    directly before a bare verb ("Did he stop running?" is untouched).
+        for i in 1..words.len().saturating_sub(1) {
+            if matches!(words[i - 1].as_str(), "do" | "does" | "did")
+                && tags[i] == WordType::VerbIng
+                && matches!(tags[i + 1], WordType::VerbBase | WordType::VerbPl)
+            {
+                tags[i] = WordType::NounSg;
+            }
+        }
+
         // 0-vobj. A noun/verb homograph that is the OBJECT of a finite verb
         //    is the noun: "erupts rock and gas", "bought milk and bread".
         //    Verbs load first, so `rock`/`milk`/`gas` arrived as bare verbs and
@@ -1510,16 +1524,19 @@ impl Lexicon {
         //    hear, watch, go, come), or "did eat" and "let go" would lose
         //    their verb.
         {
+            // Verbs taking a bare verb DIRECTLY ("did eat", "let go", "help
+            // clean", "go eat"). see/hear/watch/feel take one only after an
+            // object ("watch him dance"), so "watched dance" is a noun object.
             let bare_takers = |w: &str| {
                 matches!(w,
-                    "do" | "does" | "did" | "let" | "lets" | "make" | "makes" | "made"
-                    | "help" | "helps" | "helped" | "see" | "sees" | "saw" | "hear" | "hears"
-                    | "heard" | "watch" | "watches" | "watched" | "go" | "goes" | "went"
-                    | "come" | "comes" | "came" | "bid" | "had" | "have" | "has" | "dare"
-                    | "need" | "needs" | "rather" | "better" | "feel" | "feels" | "felt"
-                    | "notice" | "noticed" | "try" | "and")
+                    "do" | "does" | "did" | "let" | "lets" | "letting" | "make" | "makes" | "made"
+                    | "making" | "help" | "helps" | "helped" | "helping" | "go" | "goes" | "went"
+                    | "going" | "come" | "comes" | "came" | "coming" | "bid" | "had" | "have" | "has"
+                    | "having" | "doing" | "dare" | "need" | "needs" | "rather" | "better" | "try"
+                    | "and")
             };
-            let finite = |t: &WordType| matches!(t, WordType::VerbSg | WordType::VerbPast | WordType::VerbPl);
+            // An -ing verb takes an object too: "stop eating LUNCH".
+            let finite = |t: &WordType| matches!(t, WordType::VerbSg | WordType::VerbPast | WordType::VerbPl | WordType::VerbIng);
             let mut i = 1;
             while i < words.len() {
                 let j0 = i;

@@ -20,6 +20,8 @@ mod options;
 mod practical;
 mod goals;
 mod calendar;
+#[cfg(feature = "lingua")]
+pub mod lingua_read;
 mod exposure;
 mod learning;
 mod scenarios;
@@ -227,7 +229,11 @@ pub fn reply_with_mind(
         answer_turn(ctx, lexicon, validator, input, lower, Some(mind.memory()), Some(mind.graph()))
     });
     // The hybrid: rules first, Lingua only where they were silent.
-    let (reply, phrased) = social::phrase(input, reply, validator);
+    let (reply, phrased) = {
+        let graph = mind.graph();
+        let kind_of = |w: &str| activity_kind(graph, w);
+        social::phrase(input, reply, validator, &kind_of)
+    };
     if let Some(why) = phrased {
         ctx.explanation = Some(why);
         ctx.last_reply = Some(reply.clone());
@@ -1000,6 +1006,13 @@ pub fn acknowledge(result: &ValidationResult, input: &str) -> Option<String> {
 }
 
 /// Lowercase and drop trailing sentence punctuation for matching.
+/// The kind that makes `w` an activity in the concept graph ("sport"),
+/// taught facts included: "Archery is a sport." makes archery one.
+pub fn activity_kind(graph: &crate::concepts::ConceptGraph, w: &str) -> Option<String> {
+    const KINDS: &[&str] = &["sport", "game", "hobby", "activity", "pastime", "recreation", "exercise"];
+    graph.ancestors(w).into_iter().find(|a| KINDS.contains(&a.as_str()))
+}
+
 /// Strip quotation marks that wrap a single word: `"big"`, `“big”`, `'big'`.
 /// None when there is nothing to strip.
 fn unquote_single_words(input: &str) -> Option<String> {
