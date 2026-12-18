@@ -372,6 +372,24 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             || matches!(prev, Some(QuestionWord))
             || (matches!(prev, Some(Adverb)) && matches!(prev2, Some(QuestionWord)))
             || wh_phrase_end;
+        // The verb tag after an NP subject in operator position (skipping an
+        // adverb), so the operator can be do-support or an inverted perfect.
+        let np_subject_then = |want: &[WordType]| {
+            let mut j = i + 1;
+            while matches!(types.get(j), Some(PronounSubj | PronounSg3 | Determiner
+                | Adjective | Ordinal | Number | NounSg | NounPl | ProperNoun
+                | Apostrophe | Conjunction | Preposition))
+            {
+                j += 1;
+            }
+            if matches!(types.get(j), Some(Adverb)) {
+                j += 1;
+            }
+            j > i + 1 && types.get(j).is_some_and(|t| want.contains(t))
+        };
+        // An inverted PERFECT with a noun-phrase subject ("has the boy
+        // eaten", social_questions `soc_perf_`).
+        let np_inverted_perfect = operator_position && np_subject_then(&[VerbPast]);
         let np_subject_then_bare_verb = || {
             let mut j = i + 1;
             // A Preposition too: "does the box OF chocolates fit" is a
@@ -401,9 +419,9 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             (VerbPl, _) if final_subj_pron || do_support => Some("do"),
             (VerbSg, _) if final_subj_pron || do_support => Some("does"),
             (VerbPast, _) if final_subj_pron || do_support => Some("did"),
-            (VerbPl, _) if inverted_perfect => Some("have"),
-            (VerbSg, _) if inverted_perfect => Some("has"),
-            (VerbPast, _) if inverted_perfect => Some("had"),
+            (VerbPl, _) if inverted_perfect || np_inverted_perfect => Some("have"),
+            (VerbSg, _) if inverted_perfect || np_inverted_perfect => Some("has"),
+            (VerbPast, _) if inverted_perfect || np_inverted_perfect => Some("had"),
             _ => None,
         };
         if let Some(a) = aux {
@@ -439,6 +457,11 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                 && matches!(next, Some(Determiner | Preposition))
             {
                 out.push("all".to_string());
+                continue;
+            }
+            // …and the partitive's "of": "are all OF the boys big".
+            if i == 2 && *t == Preposition && types[0] == VerbBe && matches!(prev, Some(Determiner)) {
+                out.push("of".to_string());
                 continue;
             }
         }

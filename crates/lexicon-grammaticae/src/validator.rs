@@ -2432,6 +2432,8 @@ impl<'a> Validator<'a> {
                     .or_else(|| self.check_lexical_operator(&words, &tagged))
                     .or_else(|| Self::check_whom_subject(&words, &tagged))
                     .or_else(|| self.check_do_operator_past(&words, &tagged))
+                    .or_else(|| self.check_perfect_operator_bare(&words, &tagged))
+                    .or_else(|| Self::check_final_subordinator_pronoun(&words, &tagged))
                     .or_else(|| Self::check_embedded_copula_agreement(&words, &tagged))
             } else {
                 Self::check_be_agreement(&words, &tagged)
@@ -3134,8 +3136,14 @@ impl<'a> Validator<'a> {
             let prep = words[i].to_lowercase();
             // Words that take a finite clause (subordinators / comparatives) and so
             // correctly precede a subject pronoun.
-            if Self::SUBORDINATORS.contains(&prep.as_str())
-                || matches!(prep.as_str(), "than" | "after" | "before" | "until" | "once")
+            // But only when a clause can follow: a subject pronoun ENDING the
+            // sentence after after/before/until has no verb, so it is the
+            // preposition's object ("He left after she." -> after her).
+            // than/as stay exempt — "taller than she" is comparative ellipsis.
+            let clause_follows = i + 2 < tags.len() || matches!(prep.as_str(), "than" | "as");
+            if (Self::SUBORDINATORS.contains(&prep.as_str())
+                || matches!(prep.as_str(), "than" | "after" | "before" | "until" | "once"))
+                && clause_follows
             {
                 continue;
             }
@@ -3390,7 +3398,9 @@ impl<'a> Validator<'a> {
             return None;
         }
         let verb = words[op].to_lowercase();
-        let is_do = matches!(verb.as_str(), "do" | "does");
+        // has/have agree exactly as does/do do ("Has they gone?" -> have);
+        // had, like did, carries no number.
+        let is_do = matches!(verb.as_str(), "do" | "does" | "has" | "have");
         if tags[op] != VerbBe && !is_do {
             return None;
         }
@@ -3449,6 +3459,8 @@ impl<'a> Validator<'a> {
         let corrected = match (is_do, plural, first, verb.as_str()) {
             (true, false, false, "do") => "does",
             (true, true, _, "does") | (true, _, true, "does") => "do",
+            (true, false, false, "have") => "has",
+            (true, true, _, "has") | (true, _, true, "has") => "have",
             (false, _, true, "is" | "are") => "am",
             (false, _, true, "were") => "was",
             (false, true, _, "is" | "am") => "are",
@@ -3613,6 +3625,12 @@ impl<'a> Validator<'a> {
         if tags[n - 1] == Adverb || PARTICLES.contains(&last.as_str()) {
             return Some(n - 1);
         }
+        // A preposition's object ENDS on its head, never on a modifier: "Are
+        // these of the apples RED?" peeled "of the apples red" and accepted
+        // "Are these".
+        if matches!(tags[n - 1], Determiner | Adjective) {
+            return None;
+        }
         let mut k = n;
         while k > 0
             && (matches!(tags[k - 1], Determiner | Adjective | NounSg | NounPl | ProperNoun
@@ -3681,6 +3699,86 @@ impl<'a> Validator<'a> {
         Some((
             format!("after '{op}' the main verb is base: '{base}', not '{verb}'"),
             Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// The question twin of the clause-final case in
+    /// `check_preposition_object_case` (which runs on statements only): "What
+    /// did Ana do after SHE?" ends on a subject pronoun with no verb for it,
+    /// so after/before/until/since/once is a preposition and wants "her".
+    fn check_final_subordinator_pronoun(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        let n = words.len();
+        if n < 3 || tags[n - 2] != WordType::Preposition {
+            return None;
+        }
+        let prep = words[n - 2].to_lowercase();
+        if !matches!(prep.as_str(), "after" | "before" | "until" | "since" | "once") {
+            return None;
+        }
+        Self::check_preposition_object_case(words, tags)
+    }
+
+    /// The verb after a fronted has/have/had and its subject is a PARTICIPLE:
+    /// "Has he go?", "Where has John go?" and "Has the boy eat it?" validated,
+    /// riding do-question patterns whose operator slot is any finite verb.
+    /// Judged only on a clear subject and a verb-tagged bare form that is no
+    /// participle at all (not -ed, not an irregular participle such as
+    /// come/run/put, whose base and participle coincide).
+    fn check_perfect_operator_bare(&self, words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        let mut k = usize::from(tags.first() == Some(&QuestionWord));
+        if k == 1 && tags.get(1) == Some(&Adverb) {
+            k = 2;
+        }
+        let op = words.get(k)?.to_lowercase();
+        if !matches!(op.as_str(), "has" | "have" | "had") {
+            return None;
+        }
+        let mut j = k + 1;
+        match tags.get(j)? {
+            PronounSubj | PronounSg3 | ProperNoun => {
+                j += 1;
+                while tags.get(j) == Some(&ProperNoun) {
+                    j += 1;
+                }
+            }
+            Determiner => {
+                j += 1;
+                while matches!(tags.get(j), Some(Adjective | Number | Ordinal)) {
+                    j += 1;
+                }
+                let head = j;
+                while matches!(tags.get(j), Some(NounSg | NounPl)) {
+                    j += 1;
+                }
+                if j == head {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        if words.get(j).is_some_and(|w| w == "not") {
+            j += 1;
+        }
+        let verb = words.get(j)?.to_lowercase();
+        if !matches!(tags[j], VerbBase | VerbPl)
+            || verb.ends_with("ed")
+            || crate::lexicon::is_irregular_participle(&verb)
+        {
+            return None;
+        }
+        let participle = crate::lexicon::participle_of_base(&verb);
+        let fix = participle.map(|p| {
+            let mut fixed = words.to_vec();
+            fixed[j] = p.to_string();
+            Self::recapitalize(&fixed)
+        });
+        Some((
+            match participle {
+                Some(p) => format!("after '{op}' the verb is a participle: '{p}', not '{verb}'"),
+                None => format!("after '{op}' the verb is a participle, not the bare '{verb}'"),
+            },
+            fix,
         ))
     }
 

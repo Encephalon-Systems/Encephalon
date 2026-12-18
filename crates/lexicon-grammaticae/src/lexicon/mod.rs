@@ -6,7 +6,7 @@ pub mod multi_def_speech;
 mod names;
 pub(crate) mod nouns;
 mod verbs;
-pub(crate) use verbs::base_of_irregular;
+pub(crate) use verbs::{base_of_irregular, is_irregular_participle, participle_of_base};
 pub mod adverbs;
 mod adjectives;
 pub mod numbers;
@@ -3305,6 +3305,64 @@ impl Lexicon {
             }
         }
 
+        // 2b-perf. The inverted PERFECT: after a fronted has/have/had and its
+        //     subject, a word with an irregular-participle form is the
+        //     participle. "Have the boys LEFT?" read `left` as a noun and "Has
+        //     the boy RUN?" `run`, so the clause had no verb. Only an
+        //     irregular participle is retagged — "Has the boy eat it?" keeps
+        //     its bare verb for `check_perfect_operator_bare` to reject.
+        if words.last().is_some() {
+            let mut k = usize::from(tags.first() == Some(&WordType::QuestionWord));
+            if k == 1 && tags.get(1) == Some(&WordType::Adverb) {
+                k = 2;
+            }
+            if words.get(k).is_some_and(|w| matches!(w.as_str(), "has" | "have" | "had")) {
+                // `you`/`it` right after the operator read as its OBJECT
+                // ("have you" = possess you); before a participle they are
+                // the subject: "Have you finished?".
+                let participle_at = |j: usize| {
+                    words.get(j).is_some_and(|w| w.ends_with("ed") || verbs::is_irregular_participle(w))
+                };
+                if tags.get(k + 1) == Some(&WordType::PronounObj)
+                    && matches!(words[k + 1].as_str(), "you" | "it")
+                    && (participle_at(k + 2)
+                        || (tags.get(k + 2) == Some(&WordType::Adverb) && participle_at(k + 3)))
+                {
+                    tags[k + 1] = WordType::PronounSubj;
+                }
+                let mut j = k + 1;
+                if matches!(tags.get(j), Some(WordType::Determiner)) {
+                    j += 1;
+                    while matches!(tags.get(j), Some(WordType::Adjective | WordType::Number | WordType::Ordinal)) {
+                        j += 1;
+                    }
+                    let head = j;
+                    while matches!(tags.get(j), Some(WordType::NounSg | WordType::NounPl)) && j + 1 < words.len() {
+                        j += 1;
+                    }
+                    if j == head {
+                        j = usize::MAX;
+                    }
+                } else if matches!(tags.get(j), Some(WordType::PronounSubj | WordType::PronounSg3 | WordType::ProperNoun)) {
+                    j += 1;
+                    while matches!(tags.get(j), Some(WordType::ProperNoun)) {
+                        j += 1;
+                    }
+                } else {
+                    j = usize::MAX;
+                }
+                if tags.get(j) == Some(&WordType::Adverb) && j + 1 < words.len() {
+                    j += 1;
+                }
+                if j < words.len()
+                    && tags[j] != WordType::VerbPast
+                    && verbs::is_irregular_participle(&words[j])
+                {
+                    tags[j] = WordType::VerbPast;
+                }
+            }
+        }
+
         // 2c. NEGATED do-support predicate, declarative order. Rule 2b above only
         //     fires on the INVERTED operator ("Does the wolf hunt?"); in
         //     "He does not care." the operator sits after the subject and nothing
@@ -4225,6 +4283,9 @@ impl Lexicon {
             .cloned()
             .unwrap_or_default();
         let mut matches = self.matches_in(words, &resolved, bucket);
+        // Every purpose, not only questions: a Fragment pattern such as
+        // `inv_cond_had_*` names its "had" by tag, so "Wanted he gone?" rode it.
+        matches.retain(|(name, _)| crate::patterns::social_questions::licensed(name, words));
         matches.sort_by(|a, b| b.1.cmp(&a.1));
         matches.into_iter().map(|(name, _)| name).collect()
     }

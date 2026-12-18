@@ -1033,6 +1033,20 @@ pub fn is_invalid_ed_past(word: &str) -> bool {
     false
 }
 
+/// True when `word` is an irregular PAST PARTICIPLE ("gone", "eaten", and the
+/// ones identical to their base: "come", "run", "put"). Regular -ed forms are
+/// the caller's to recognise.
+pub fn is_irregular_participle(word: &str) -> bool {
+    let w = word.to_lowercase();
+    PAST_PARTICIPLES.iter().any(|&(_, p)| p.split('/').any(|x| x == w))
+}
+
+/// The irregular past participle of `base` ("go" -> "gone"), or None.
+pub fn participle_of_base(base: &str) -> Option<&'static str> {
+    let b = base.to_lowercase();
+    PAST_PARTICIPLES.iter().find(|&&(x, _)| x == b).and_then(|&(_, p)| p.split('/').next())
+}
+
 pub fn base_of_irregular(word: &str) -> Option<&'static str> {
     FORM_TO_BASE.get(word.to_lowercase().as_str()).copied()
 }

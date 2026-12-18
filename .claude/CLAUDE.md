@@ -1878,11 +1878,36 @@ validate. Pinned by `benchmark_residue_*`, every mechanism stub-verified.
   one, since `ought` is the one non-modal Auxiliary and needs "to".
 - `question_trailing_subordination`: the question twin of
   `trailing_subordination` ("What did Ana do after she added the eggs?").
-- Open, pre-existing (they validate on committed HEAD): "Where has John
-  go?" and "Has the boy eat it?" (the `logq_*` does-frames take any
-  VerbSg operator), "Are these of the apples?" (the adjunct peel reads "of
-  the apples" as a PP), "Is it going to rains?", "What did Ana do after
-  she?".
+- The leaks found on the way, FIXED (2026-12-17):
+  - **Present-perfect questions had no frame with a noun-phrase subject
+    — or any at all for "Has he gone?"** — while the BARE twin "Has he
+    go?" validated through the do-frames, whose operator slot is any
+    finite verb. `soc_perf_*` frames (licensed by has/have/had in
+    operator position), rule 2b-perf (an irregular participle after the
+    operator + subject is the participle: "Have the boys LEFT?", "Has the
+    boy RUN?"; `you` there is the subject, "Have you finished?"), and
+    `check_perfect_operator_bare` rejects a bare verb that is no
+    participle at all (come/run/put are exempt — base and participle
+    coincide). has/have now agree like does/do in
+    `check_inverted_copula_agreement` ("Has they gone?").
+  - A clause-final subject pronoun after after/before/until has no verb
+    for it, so it is an object: "He left after she." and (question twin
+    `check_final_subordinator_pronoun`) "What did Ana do after she?".
+    than/as stay exempt ("taller than she").
+  - The question adjunct peel took "of the apples RED" as a PP; a PP
+    never ends on a modifier. "Is the box of chocolates bigger than the
+    box?" had validated ONLY through that misreading, so it got a real
+    frame (`soc_be_pps_adj`), and the generator learned the partitive "of".
+  - `licensed` now runs in `match_by_purpose` too, so it judges EVERY
+    purpose: `inv_cond_had_*` (Fragment) names "had" by tag, and "Wanted
+    he gone?" rode it. It now needs the literal "had".
+  - Open, pre-existing: "Had I known, I would have come." rejects ("have
+    come" tags VerbPl VerbPl).
+  - Left alone on purpose: "Are these of the apples?" (grammatical — "are
+    these [photos] of the apples", like "Is this of any use?") and "Is it
+    going to rains?" — "going to RAINS" and "going to SCHOOLS" are the same
+    words-and-tags shape, and nothing short of knowing that rain is
+    weather separates them.
 
 ## Explaining a concept (lexi answer/dictionary.rs `explain`)
 

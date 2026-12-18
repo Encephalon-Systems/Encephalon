@@ -138,6 +138,28 @@ pub fn load(lexicon: &mut Lexicon) {
                 }
             }
         }
+        // Has he gone? / Where has John gone? / Had the dog eaten it? — the
+        // inverted PERFECT, which had no frame with a noun-phrase subject (and
+        // none at all for "Has he gone?", whose bare twin "Has he go?" rode
+        // the do-frames until `check_perfect_operator_bare`).
+        for (oi, op) in operators.iter().enumerate() {
+            if si == 1 && *op == VerbSg {
+                continue;
+            }
+            // (an adverb may sit before the participle: "Has he NOT left?",
+            // "Have you EVER seen it?")
+            for (wi, opener) in [vec![r(op.clone())], vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())]]
+                .into_iter()
+                .enumerate()
+            {
+                add(format!("soc_perf_{si}{oi}{wi}"),
+                    [opener.clone(), subj(), vec![Slot::opt(Adverb), r(VerbPast)]].concat());
+                for (bi, obj) in objects.iter().enumerate() {
+                    add(format!("soc_perf_obj_{si}{oi}{wi}{bi}"),
+                        [opener.clone(), subj(), vec![Slot::opt(Adverb), r(VerbPast), obj()]].concat());
+                }
+            }
+        }
         // Was Ella awake and happy? / Was Ella awake and full of energy?
         add(format!("soc_be_adj_and_{si}"),
             [vec![r(VerbBe)], subj(), vec![r(Adjective), r(Conjunction), r(Adjective)]].concat());
@@ -196,6 +218,11 @@ pub fn load(lexicon: &mut Lexicon) {
         vec![r(VerbBe), r(Determiner), Slot::sub(Category::NounPhrase), r(Adjective)]);
     add("soc_be_quant_of_adj".into(),
         vec![r(VerbBe), r(Determiner), r(Preposition), Slot::sub(Category::NounPhrase), r(Adjective)]);
+    // Is the box of chocolates big? (and, through the adjunct peel, "…bigger
+    // than the box?") — a subject with a PP. It used to validate only by the
+    // peel misreading "of chocolates bigger" as the PP.
+    add("soc_be_pps_adj".into(),
+        vec![r(VerbBe), Slot::sub(Category::NounPhrase), r(Preposition), Slot::sub(Category::NounPhrase), r(Adjective)]);
     // Does the box of chocolates fit (in the box)? — a subject with a PP.
     for (oi, op) in operators.iter().enumerate() {
         for (vi, v) in bases.iter().enumerate() {
@@ -285,13 +312,24 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
     };
     const QUANTS: [&str; 10] = ["all", "both", "some", "any", "none", "most", "many", "few", "several", "each"];
     let nominative = |w: &str| ["i", "he", "she", "we", "they"].contains(&w);
-    if name.starts_with("soc_whsubj_") {
+    if name.starts_with("inv_cond_had_") {
+        // inverted_conditional.rs names "had" by TAG (VerbPast), so "Wanted
+        // he gone?" rode the "Had he gone…" inversion. Its words are
+        // checked here, with this module's, because the matchers consult
+        // this one function.
+        is(0, &["had"])
+    } else if name.starts_with("soc_whsubj_") {
         // Only who/what can be the subject ("Where understood fractions?"),
         // and an object is never nominative ("Who saw he?").
         is(0, &["who", "what"])
             && !words.iter().skip(2).any(|w| nominative(w))
             && (!name.starts_with("soc_whsubj_to_") || is(2, &["to"]))
             && (!name.starts_with("soc_whsubj_not_") || (is(1, &["does", "did"]) && is(2, &["not"])))
+    } else if name.starts_with("soc_perf_") {
+        // has/have/had in operator position: first, or after the wh-word
+        // and its adverb ("how often HAS he…").
+        let k = words.iter().position(|w| ["has", "have", "had"].iter().any(|h| w.eq_ignore_ascii_case(h)));
+        k.is_some_and(|k| k == 0 || (k <= 2 && is(0, &["who", "what", "where", "when", "why", "how", "which"])))
     } else if name.starts_with("soc_modalq_") {
         is(0, &MODALS) || is(1, &MODALS)
     } else if name.starts_with("soc_be_going_") {

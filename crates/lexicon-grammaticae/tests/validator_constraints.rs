@@ -2084,3 +2084,72 @@ fn benchmark_residue_validates() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// Inverted perfects had no frame with a noun-phrase subject ("Has he
+/// gone?" rejected), while the BARE verb ("Has he go?") rode do-frames.
+#[test]
+fn perfect_questions_tags_right() {
+    let lex = build();
+    for (s, w, t) in [
+        ("Have the boys left?", "left", WordType::VerbPast),
+        ("Has the boy run?", "run", WordType::VerbPast),
+        ("Have you finished?", "you", WordType::PronounSubj),
+        // Controls: a bare verb is kept for the check to judge, and "you"
+        // before a noun phrase stays the object.
+        ("Has the boy eat it?", "eat", WordType::VerbPl),
+        ("Have you any money?", "you", WordType::PronounObj),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}
+
+#[test]
+fn perfect_questions_and_final_prepositions() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Has he gone?",
+        "Where has John gone?",
+        "Has the boy eaten the cake?",
+        "Had the dog eaten it?",
+        "Has Mary seen it?",
+        "Where had the man gone?",
+        "Have the boys left?",
+        "Has the boy run?",
+        "Has he come?",
+        "Have you finished?",
+        "Have you ever seen it?",
+        "Has he not left?",
+        "How often has he visited?",
+        "He left after her.",
+        "He left after she did.",
+        "He is taller than she.",
+        "Did he give it to her?",
+        "Is it near the big house?",
+        "Is the box of chocolates big?",
+        "Is the box of chocolates bigger than the box?",
+        "Are all of the boys big?",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Where has John go?",
+        "Has the boy eat it?",
+        "Has he go?",
+        "Have they walk?",
+        "Has they gone?",
+        "Have he gone?",
+        "Have the boy eaten?",
+        "Has the boys left?",
+        "What did Ana do after she?",
+        "He left after she.",
+        "Are these of the apples red?",
+        "Are the box of chocolates big?",
+        // Each pins a licence check: the operator is the literal word.
+        "Where went John gone?",
+        "Saw the boy eaten it?",
+        "Wanted he gone?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
