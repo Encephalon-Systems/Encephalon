@@ -1787,6 +1787,34 @@ a_name_before_an_s_homograph_is_its_subject`, stub-verified):
 - Open, pre-existing: "John walk to school." VALIDATES; "Ford trucks are
   reliable." rejects (`ford` tags VerbBase).
 
+An eleventh session (2026-12-18, 27 turns) found these, all FIXED
+(`tests/turns.rs::eleventh_session_fixes`; `validator_constraints.rs::
+a_participle_after_a_linking_verb_is_adjectival`, stub-verified):
+
+- **Engine: "I feel stressed." REJECTED** while "I feel worried." passed —
+  0-link only retagged words with an adjective reading, and participles are
+  deliberately not given one. A regular -ed participle after a LINKING verb
+  (not the copula) with no object after it is now adjectival. Also fixes
+  the open "He felt betrayed.", "They stayed married.", "He remained
+  seated."; "I feel stressed the dog." still rejects.
+- `rufus` was a bulk common noun (census residue, like sofia), so "Rufus
+  loves chasing squirrels." read "rufus loves" as a compound. Removed; and
+  `verb_facts::parse` now re-tags a sentence opening on a TAUGHT name with a
+  stand-in name, for pets called by ordinary words.
+- "How many pets do I have?" — a count told in an EARLIER turn: the ledger
+  read only the last statement. `reading::count_from_memory` replays the
+  owner's remembered "has" facts through the same reader. Two ledger gaps
+  under it: "two cats and A DOG" never counted the dog (an article in a
+  verbless continuation of a state clause is one), and "pets" is the
+  owner's animals (no "pet" concept is claimed of every cat).
+- "Yesterday I baked …" was not a deed: a fronted time phrase is moved to
+  the end before the deed parser reads it.
+- "Yes — dolphin is a mammal.": a one-step answer opened on the bare stored
+  subject. Lexi (`with_subject_article`) adds the article when the subject
+  is in the shipped taxonomy and not a taught name; the reasoning crate
+  cannot tell "sam is tall" from "dolphin is a mammal", so it is not done
+  there. `a_mass_category_takes_no_article` was updated to the new subject.
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words.

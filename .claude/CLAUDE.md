@@ -20,9 +20,20 @@ Cargo workspace. Paths below are relative to the owning crate unless written in 
                                   decisions, math, function_words, markdown,
                                   query, ml/, textgen/ + the `lg` grammar shell.
                                   Depends on nothing in-repo.
-    crates/lexi/                  AGENT. memory, concepts, reasoning, planning,
-                                  science, ethics, answer, convo/, ui/,
-                                  tokenizer/ + the `lexi` chatbot binary.
+    crates/lexicon_logos/         concepts (the walkable taxonomy + taught
+                                  facts), reasoning, planning. Depends on the
+                                  engine only; lexi re-exports all three.
+    crates/lexicon_memoria/       indexed semantic memory (facts, confidence).
+    crates/lexicon_semantica/     shared semantic frames (transfers).
+    crates/lexicon_arithmetica/   checked whole-number calculation.
+    crates/lexicon_chronos/       calendar arithmetic, prospective memory.
+    crates/lexicon_cosmos/        spatial reasoning over placement events.
+    crates/lexicon_dialogos/      session-local topics and dialogue moves.
+    crates/lexicon_disciplina/    conversational teaching and lesson recall.
+    crates/lexi/                  AGENT. memory, science, ethics, answer/
+                                  (incl. reading/), convo/, ui/, tokenizer/ +
+                                  the `lexi` chatbot binary. Composes all of
+                                  the above.
     crates/lexi_test/             HARNESS. A language model measured against the
                                   engine and vice versa, the engine as a TOOL,
                                   the grade-5 benchmark, the Enkyklios bridge.
@@ -30,12 +41,13 @@ Cargo workspace. Paths below are relative to the owning crate unless written in 
     crates/lexicon_enkyklios/     KNOWLEDGE. Scryer Prolog embedded in-process
                                   plus the `.pl` packs under knowledge/.
 
-Dependency edges run ONE WAY: `lexi -> engine`, `lexi_test -> {engine, lexi,
-enkyklios}`. Nothing depends on lexi_test, which is the only reason Burn may be
-a plain dependency there (`crates/lexi_test/tests/isolation.rs` enforces it).
-The engine must never name `concepts`, `reasoning`, `memory`, `planning`,
-`answer`, `science` or `ethics`; CI catches that by building
-`-p lexicon_grammaticae` alone. `cargo tree -p lexi` must show zero ML deps.
+Dependency edges run ONE WAY, toward the engine: nothing in-repo depends on
+`lexi`, `lexi_test` depends on everything and nothing depends on it — the only
+reason Burn may be a plain dependency there
+(`crates/lexi_test/tests/isolation.rs` enforces it). The engine must never name
+Lexi's modules (`concepts`, `reasoning`, `memory`, `planning`, `answer`,
+`science`, `ethics`); CI catches that by building `-p lexicon_grammaticae`
+alone. `cargo tree -p lexi` must show zero ML deps.
 
 One binary per crate: `lg` (grammar shell) and `lexi` (chatbot). The shell is
 optional: `default = ["shell"]` pulls messagio/rustyline/rodio and the markdown

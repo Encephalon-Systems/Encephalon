@@ -60,7 +60,25 @@ fn lemma(v: &Validator, form: &str) -> String {
 /// "Hiro teaches math." a fact even where the resolver reads "hiro" as a
 /// common noun (it did, and the fact was forgotten).
 pub(super) fn parse(v: &Validator, input: &str, names: &[String]) -> Option<Fact> {
-    let d = v.validate(input);
+    let mut d = v.validate(input);
+    // A TAUGHT name that is also an ordinary word ("Biscuit", a bulk-list
+    // "rufus") can be read as a noun, and then the verb after it as a plural
+    // noun: "Rufus loves chasing squirrels." had no verb at all. Tag the
+    // sentence with a stand-in name the engine certainly reads as one, and
+    // put the taught name back.
+    let first = input.split_whitespace().next().unwrap_or("");
+    let taught = first.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    if first.starts_with(char::is_uppercase)
+        && names.contains(&taught)
+        && d.tags.first().is_some_and(|t| *t != WordType::ProperNoun)
+    {
+        let stand_in = format!("Mary{}", &input.trim_start()[first.len()..]);
+        let mut sd = v.validate(&stand_in);
+        if sd.words.len() == d.words.len() && sd.tags.first() == Some(&WordType::ProperNoun) {
+            sd.words[0] = d.words[0].clone();
+            d = sd;
+        }
+    }
     let words: Vec<String> = d.words.iter().map(|w| w.to_lowercase()).collect();
     let tags = &d.tags;
     if words.len() != tags.len() || words.len() < 3 {

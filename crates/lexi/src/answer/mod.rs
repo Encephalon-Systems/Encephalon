@@ -244,6 +244,11 @@ pub fn reply_with_mind(
             ctx.explanation = Some(why);
             return r;
         }
+        // "How many pets do I have?" from possessions told turn by turn.
+        if let Some((r, why)) = reading::count_from_memory(validator, mind.memory().facts(), lower) {
+            ctx.explanation = Some(why);
+            return r;
+        }
 
         // Resolve the subject only for simple predicate questions. Never
         // rewrite a statement that might subsequently enter long-term memory.
@@ -258,7 +263,7 @@ pub fn reply_with_mind(
             if let Some(why) = ctx.explanation.take() {
                 ctx.explanation = Some(with_names(&why, mind.memory()));
             }
-            return with_names(&r, mind.memory());
+            return with_names(&with_subject_article(&r, mind.memory()), mind.memory());
         }
 
         // Ordinary statements teach too. Telling Lexi "A gizmo is a dog." and
@@ -328,6 +333,24 @@ fn learn_from_statement(
 ) -> Option<String> {
     if is_interrogative(lower, input) || input.trim_end().ends_with('?') {
         return None;
+    }
+    // "Yesterday I baked forty croissants." — a fronted time phrase hid the
+    // deed (only "I + past verb" opens one) and the turn was forgotten. Move
+    // it to the end, where the deed parser keeps it with the object, and
+    // learn that.
+    for lead in ["yesterday", "today", "last night", "last week", "this morning", "this afternoon", "this evening", "earlier today"] {
+        let typed = input.trim_start();
+        let Some(rest) = lower.strip_prefix(lead) else { continue };
+        let rest = rest.trim_start_matches(',').trim_start();
+        if !rest.starts_with("i ") {
+            break;
+        }
+        let typed_rest = typed[lead.len()..].trim_start_matches(',').trim_start();
+        let body = typed_rest.trim_end_matches(['.', '!']);
+        let mark = &typed_rest[body.len()..];
+        let moved = format!("{body} {lead}{mark}");
+        let moved_lower = normalize(&moved);
+        return learn_from_statement(ctx, mind, validator, &moved, &moved_lower);
     }
     // A fact is ONE sentence. "Tom has 30 dollars. He spends 12." was filed
     // as the single fact "Tom has 30 dollars. he spends 12" — the object ran
@@ -537,6 +560,30 @@ fn how_old(memory: &crate::memory::LongTermMemory, lower: &str, original: &str) 
 /// NAME is one now ("Yes — mochi is a cat"; "a mochi is a cat, and nothing
 /// is both…"). Put the name's capital back and take off the article that
 /// a concept gets and a name never does.
+/// "Yes — dolphin is a mammal." -> "Yes — a dolphin is a mammal." A
+/// one-step reasoning answer opens on the bare stored subject, because the
+/// reasoning crate cannot tell a common noun from a person ("sam is tall").
+/// Here it can: a lowercase word the shipped TAXONOMY files under a parent,
+/// and that the user has not taught as a name, is a common noun.
+fn with_subject_article(reply: &str, memory: &crate::memory::LongTermMemory) -> String {
+    for lead in ["Yes — ", "No — "] {
+        let Some(rest) = reply.strip_prefix(lead) else { continue };
+        let Some((word, tail)) = rest.split_once(' ') else { continue };
+        if !tail.starts_with("is ")
+            || !word.chars().all(|c| c.is_ascii_lowercase())
+            || matches!(word, "a" | "an" | "the" | "you" | "it" | "this" | "that")
+            || needs::wordnet().get_hypernyms(word).is_empty()
+            || taught_names(memory).iter().any(|n| n == word)
+            || lexicon_grammaticae::lexicon::is_mass_noun(word)
+        {
+            continue;
+        }
+        let article = if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+        return format!("{lead}{article} {rest}");
+    }
+    reply.to_string()
+}
+
 fn with_names(reply: &str, memory: &crate::memory::LongTermMemory) -> String {
     let mut out = reply.to_string();
     for f in memory.facts().iter().filter(|f| f.relation == crate::memory::Relation::HasName) {

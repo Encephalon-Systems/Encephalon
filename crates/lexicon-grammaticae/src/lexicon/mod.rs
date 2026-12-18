@@ -2163,9 +2163,19 @@ impl Lexicon {
             let linking = LINKING.contains(&words[v].as_str())
                 && matches!(tags[v], WordType::VerbPast | WordType::VerbSg | WordType::VerbPl | WordType::VerbBase);
             let copular = degree && COPULA.contains(&words[v].as_str());
+            // A regular -ed participle is adjectival there too, though the
+            // lexicon lists no adjective for it: "I feel STRESSED.", "He felt
+            // betrayed.", "They stayed married." rejected while "I feel
+            // worried." passed (participles are deliberately not given
+            // adjective readings; see the gap-filler). Linking verbs only —
+            // after a degree-marked copula the passive reading stands.
+            let participle = linking
+                && tags[i] == WordType::VerbPast
+                && words[i].ends_with("ed")
+                && words[i].len() > 4;
             if !(linking || copular)
                 || tags[i] == WordType::Adjective
-                || !self.has_type(&words[i], &WordType::Adjective)
+                || (!participle && !self.has_type(&words[i], &WordType::Adjective))
                 || (!degree && is_noun(&tags[i]) && !self.has_type(&words[i], &WordType::VerbBase))
             {
                 continue;
