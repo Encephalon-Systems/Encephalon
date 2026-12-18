@@ -1,7 +1,7 @@
 // answer/mod.rs - Lexi's content-answering and conversation engine.
 //
 // Lexi is primarily a grammar validator. This module gives it a second job:
-// holding a conversation. It is fully rule-based and deterministic — no model.
+// holding a conversation. Rules govern memory and facts. Lingua supports dialogue.
 //
 //   * `reply`       — the high-level entry: always returns something to say,
 //                     orchestrating chit-chat, knowledge-base answers,
@@ -35,6 +35,7 @@ mod context;
 mod conditions;
 mod conversation;
 mod social;
+mod subjects;
 pub mod dictionary;
 mod math;
 mod science;
@@ -285,8 +286,9 @@ pub fn reply_with_mind(
 
         answer_turn(ctx, lexicon, validator, input, lower, Some(mind.memory()), Some(mind.graph()))
     });
-    // The hybrid: rules first, Lingua only where they were silent.
-    let (reply, phrased) = {
+    let (reply, phrased) = if let Some((answer, why)) = subjects::respond(ctx, input, &reply) {
+        (answer, Some(why))
+    } else {
         let graph = mind.graph();
         let kind_of = |w: &str| activity_kind(graph, w);
         social::phrase(input, reply, validator, &kind_of)

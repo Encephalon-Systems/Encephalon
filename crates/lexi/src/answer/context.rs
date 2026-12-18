@@ -43,6 +43,7 @@ pub struct Context {
     /// or "my neighbour"), so "She loves drawing horses." can be filed
     /// about them.
     pub(super) last_person: Option<String>,
+    pub(super) recent_subjects: std::collections::BTreeMap<&'static str, String>,
     pub(super) recent_plan: Option<String>,
     premises: String,
     exercise: super::conditions::Exercise,
@@ -933,7 +934,12 @@ impl Context {
         }
 
         // 2. Elaboration: "tell me more", "go on".
-        if ELABORATIONS.contains(&lower) {
+        let reference = ["tell me more about ", "say more about ", "can you tell me more about "]
+            .iter()
+            .find_map(|prefix| lower.strip_prefix(prefix));
+        if ELABORATIONS.contains(&lower)
+            || matches!(reference, Some("it" | "them" | "this" | "that" | "those" | "these"))
+        {
             return Some(format!("tell me about {topic}"));
         }
 
@@ -1042,6 +1048,10 @@ mod tests {
     #[test]
     fn pro_forms_and_elaboration_resolve_to_the_topic() {
         let c = ctx("volcano");
+        for prompt in ["tell me more about them", "say more about that", "can you tell me more about those"] {
+            assert_eq!(c.resolve(prompt).as_deref(), Some("tell me about volcano"));
+        }
+        assert_ne!(c.resolve("tell me more about those lakes").as_deref(), Some("tell me about volcano"));
         assert_eq!(
             c.resolve("tell me more").as_deref(),
             Some("tell me about volcano")

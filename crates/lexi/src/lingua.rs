@@ -335,6 +335,27 @@ impl Model {
             .map(|(i, _)| i)
     }
 
+    /// A multiword subject occupies one unknown-token slot. The engine
+    /// retains its spelling and checks the selected verb before copying it.
+    pub(crate) fn subject_question(&self, prefix: &str) -> Option<String> {
+        let mut context = [0; 12];
+        for token in prefix.split_whitespace().chain(["<unk>", ".", "<reply>"]) {
+            context.rotate_left(1);
+            context[11] = self.vocab.iter().position(|w| w == token)?;
+        }
+        let mut words = Vec::new();
+        for _ in 0..7 {
+            let id = self.next(&context)?;
+            if id == 3 {
+                return Some(words.join(" "));
+            }
+            words.push(self.vocab[id].as_str());
+            context.rotate_left(1);
+            context[11] = id;
+        }
+        None
+    }
+
     /// Top continuations over the entire learned vocabulary. No reply
     /// delimiter, name copying or grammar rewriting in this diagnostic.
     pub fn next_words(&self, text: &str, k: usize) -> Vec<(&str, f32)> {

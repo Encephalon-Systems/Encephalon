@@ -992,6 +992,25 @@ reasoning and factual answers. The 94.3 MB checkpoint loads on demand. Lingua ca
 help from the symbolic reader for unfamiliar wording or activities.
 Try `:lingua I went kayaking with Ana.` to inspect the decision and lookup.
 
+Lexi tracks the latest subject you read about, studied or learned about
+during a conversation. Try switching subjects and then returning to one.
+
+```text
+You   I read about volcanoes today.
+Lexi  What did you read about volcanoes?
+You   I've been studying ancient Egypt.
+Lexi  What did you learn about ancient Egypt?
+You   What did I read about?
+Lexi  You mentioned reading about volcanoes.
+You   Tell me more about them.
+```
+
+The engine keeps the original subject (up to seven words) and can use it
+for a follow-up lookup. Lingua receives a placeholder for that phrase.
+This also works for subjects outside its vocabulary. Whether Lexi can
+explain a subject depends on its knowledge sources. The three recent
+subjects are session context and clear with “Clear this conversation.”
+
 ### Measuring dialogue and passage reasoning
 
 Run the [dialogue benchmark](crates/lexi/tests/dialogue_cases.tsv) from the repository root.
