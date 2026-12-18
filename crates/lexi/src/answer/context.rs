@@ -67,6 +67,7 @@ pub struct Context {
     last_question: Option<String>,
     pub(super) last_reply: Option<String>,
     pub(super) explanation: Option<String>,
+    exposure: Option<super::exposure::Scenario>,
     pub(super) previous: Vec<String>,
     related_index: usize,
     choice: Option<super::clarify::Choice>,
@@ -225,6 +226,7 @@ impl Context {
     }
 
     pub(super) fn pending_prompt(&self) -> Option<String> {
+        if let Some(prompt) = self.exposure.as_ref().and_then(|s| s.prompt()) { return Some(prompt.into()); }
         self.events.choices()
             .or_else(|| self.choice.as_ref().map(|c| c.prompt()))
             .or_else(|| self.checkpoint.goal.as_ref().map(|goal| goal.question()))
@@ -269,6 +271,11 @@ impl Context {
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
         let lower = super::normalize(input);
+        if let Some((answer, why)) = super::exposure::respond(&mut self.exposure, &lower, input.contains('?')) {
+            self.explanation = Some(why);
+            self.last_reply = Some(answer.clone());
+            return answer;
+        }
         let recent_plan = self.recent_plan.take();
         if let Some((answer, evidence)) = self.exercise.respond(input).or_else(|| super::navigation::respond(&mut self.map, input)) {
             self.explanation = Some(evidence);

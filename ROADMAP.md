@@ -189,3 +189,11 @@ The [combined dialogue test](crates/lexi/tests/dialogos.rs) switches between the
 Try “Sarah had twelve apples. She gave half to Tom, who ate two and shared the remainder equally with Alice. How many apples does everyone have?” Follow with “Why?” or “How many apples has Sarah got?”
 
 This first pass covers whole items and a two-person final split. Broader analogies and causal reasoning remain open.
+
+### Steps 4–6 — practical follow-ups and object permanence
+
+4. **Dialogos** asks about protection after a supported exposure statement. “Why do you ask?” and “Ask me again” keep the question open. “Actually, yes” can revise a reply. Changing topics drops the scenario. These estimates stay out of saved events.
+5. **Enkyklios** links ten everyday objects to heat or rain and four containers to the exposure they can reduce. Try “What is ice cream vulnerable to?” and “What does a dry bag protect against?” The exposure pack stores noun relationships. Rust handles the conversation.
+6. **Cosmos** distinguishes possible effects, increased risk after prolonged exposure, and possible protection. This is a qualitative estimate. It does not measure temperature or establish an actual change. For tracked objects, “Is the coin still in the bag?” follows nested placements through a move and checks for subsequent removal.
+
+Try the [dialogue tests](crates/lexi/tests/phase_five.rs) with “I left my ice cream outside in the sun for an hour.” Then ask “Why do you ask?”, answer “No”, and correct it with “Actually, yes.”

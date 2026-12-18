@@ -44,3 +44,61 @@ fn sharing_preserves_the_original_collection() {
     }
     assert_eq!(mind.memory().event_count(), 0);
 }
+
+#[test]
+fn practical_followups_are_local_and_uncertain() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    for (input, expected) in [
+        ("What is ice cream vulnerable to?", "heat"),
+        ("What does a dry bag protect against?", "rain"),
+        (
+            "I left my ice cream outside in the sun for an hour.",
+            "cooler",
+        ),
+        ("Why do you ask?", "heat"),
+        ("Ask me again.", "cooler"),
+        ("No.", "probably melted"),
+        ("Actually, yes.", "may have protected"),
+        ("I left my notebook in the rain all day.", "waterproof"),
+        ("It was in a cooler.", "may have gotten wet"),
+        ("It was in a dry bag.", "may have protected"),
+        ("I left my chocolate in the sun.", "cooler"),
+        ("No.", "may have melted"),
+        ("I left my book in the rain.", "waterproof"),
+        ("New topic.", "discuss"),
+    ] {
+        let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, input);
+        println!("{input} => {reply}");
+        assert!(reply.to_lowercase().contains(expected));
+    }
+    assert!(!reply_to_turn(&mut ctx, &mut mind, &lex, &v, "Yes.").contains("protected"));
+    assert_eq!(mind.memory().event_count(), 0);
+}
+
+#[test]
+fn nested_placements_survive_motion_but_not_removal() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    for (input, expected) in [
+        ("Maya put the coin in the case.", "case"),
+        ("Maya put the case in the bag.", "bag"),
+        ("Maya carried the bag to the park.", "park"),
+        ("Is the coin still in the bag?", "yes"),
+        ("Why?", "case"),
+        ("Maya put the coin in the drawer.", "drawer"),
+        ("Is the coin still in the bag?", "can't confirm"),
+    ] {
+        let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, input);
+        assert!(
+            reply.to_lowercase().contains(expected),
+            "{input} => {reply}"
+        );
+    }
+}

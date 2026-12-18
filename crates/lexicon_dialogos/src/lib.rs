@@ -244,3 +244,18 @@ mod tests {
         assert_eq!(classify("by the way, forget everything"), Move::Ordinary);
     }
 }
+
+/// A correction can revise an answer. Bare replies need an open prompt.
+pub fn confirmation(s: &str, pending: bool) -> Option<Option<bool>> {
+    let reply = match s.strip_prefix("actually, ") {
+        Some(rest) => rest,
+        None if pending => s,
+        None => return None,
+    };
+    match reply {
+        "yes" | "yes it was" | "yes, it was" | "it was" | "yeah" => Some(Some(true)),
+        "no" | "no it wasn't" | "no, it wasn't" | "it wasn't" | "nope" => Some(Some(false)),
+        "not sure" | "i don't know" | "i'm not sure" => Some(None),
+        _ => None,
+    }
+}

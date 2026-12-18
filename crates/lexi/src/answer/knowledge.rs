@@ -41,6 +41,8 @@ fn cap(word: &str) -> String {
 
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    ("what is ", " vulnerable to", "vulnerable_to", "Exposure"),
+    ("what does ", " protect against", "protection_from", "Protection"),
     ("what kind of planet is ", "", "planet_class", "Planet class"),
     ("what type of planet is ", "", "planet_class", "Planet class"),
     ("which country is ", " in", "landmark_country", "Country"),
@@ -270,6 +272,8 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
         label.to_lowercase()
     ));
     Some(match predicate {
+        "vulnerable_to" => format!("{} can be affected by {list}.", cap(&noun)),
+        "protection_from" => format!("{subject} {noun} can help protect against {list}."),
         "item_location" => {
             let item = super::goals::item_phrase(&noun);
             format!("You might find {item} in {value_article} {list}.")

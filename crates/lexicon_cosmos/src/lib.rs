@@ -190,3 +190,19 @@ mod tests {
         assert_eq!(world.location("key").unwrap().len(), 1);
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExposureRisk {
+    Possible,
+    Likely,
+    Reduced,
+}
+
+/// Protection can reduce risk but never proves the object's condition.
+pub fn exposure_risk(protected: Option<bool>, sustained: bool) -> ExposureRisk {
+    match protected {
+        Some(true) => ExposureRisk::Reduced,
+        Some(false) if sustained => ExposureRisk::Likely,
+        _ => ExposureRisk::Possible,
+    }
+}

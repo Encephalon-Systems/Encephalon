@@ -20,6 +20,7 @@ mod options;
 mod practical;
 mod goals;
 mod calendar;
+mod exposure;
 mod learning;
 mod scenarios;
 mod realize;

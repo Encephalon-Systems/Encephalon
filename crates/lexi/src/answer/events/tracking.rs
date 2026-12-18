@@ -430,6 +430,23 @@ impl Events {
     /// Work on a fresh replay. Hypothetical placements have no saved event.
     pub(in crate::answer) fn spatial_question(&self, q: &str) -> Option<(String, String)> {
         let q = q.replace('’', "'");
+        if let Some((item, container)) = q.strip_prefix("is the ")
+            .and_then(|s| s.split_once(" still in the ")) {
+            let world = self.world();
+            if item == container || !world.entities().any(|k| k == item)
+                || !self.records.iter().any(|e| e.place.as_deref().and_then(target)
+                    .is_some_and(|(_, name)| name.eq_ignore_ascii_case(container))) {
+                return None;
+            }
+            if let Some(path) = world.carried_with(item, container) {
+                let proof = path.into_iter().map(|i| self.records[i].summary())
+                    .collect::<Vec<_>>().join(". ");
+                return Some((format!("Yes, the {item} is still in the {container} according to the story."),
+                    format!("{proof}. No later placement broke that chain.")));
+            }
+            return Some((format!("I can't confirm the {item} is still in the {container}."),
+                "The latest placements don't establish that containment.".into()));
+        }
         if let Some((item, container)) = q.strip_prefix("would ")
             .and_then(|s| s.split_once(" move if i moved ")) {
             let world = self.world();
