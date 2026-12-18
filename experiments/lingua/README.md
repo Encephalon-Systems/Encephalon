@@ -220,3 +220,21 @@ Use `:lingua next The sun was` to see unrestricted predictions. Dialogue
 decoding uses the first 83 entries for output and copies approved slots.
 Vocabulary coverage counts repeated occurrences. It does not measure
 comprehension. The independent Phase 7 grade-five check remains 0/15.
+
+## Selecting engines
+
+Run `python3 engines.py` in this directory to regenerate `engines.bin`
+from the frozen embeddings in expanded.npz. Rebuild Lexi after changing it.
+This four-class linear classifier combines summed embeddings with counts of
+words from the training prompts. The 2,849-byte file includes the word list
+and weights. Together the two model files occupy 94,304,735 bytes.
+
+In Lexi, try `:lingua route Why couldn't I go swimming?` to inspect
+the ranking. The normal pipeline checks applicable handlers in ranked order
+for passage reading (Disciplina), plan explanations (Logos) and suspended
+questions (Dialogos). The general pipeline remains available when specialized
+handlers decline. The classifier cannot save facts or confirm a plan.
+
+The head matched 43/43 training labels and 8/8 reserved prompts. The Rust
+test checks the same eight choices. This is a small routing check using
+related phrasings. It does not score the quality of the resulting answers.

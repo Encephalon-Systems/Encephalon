@@ -104,3 +104,12 @@ pub fn plausible_obstacle(action: &str, event: &str) -> bool {
         _ => false,
     }
 }
+
+/// Avoid presenting an unconfirmed explanation as an established cause.
+pub fn explain_obstacle(event: &str, confirmed: bool) -> String {
+    if confirmed {
+        format!("Because {event}.")
+    } else {
+        format!("Possibly because {event}, but you haven't confirmed that.")
+    }
+}

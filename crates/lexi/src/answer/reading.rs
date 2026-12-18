@@ -90,7 +90,21 @@ enum Reader {
     Vocabulary(vocabulary::Vocabulary),
 }
 
+fn explicit_passage(raw: &str) -> Option<&str> {
+    let (label, text) = raw.split_once(':')?;
+    label.trim().eq_ignore_ascii_case("read passage").then(|| text.trim())
+}
+
 impl Passage {
+    pub(super) fn extract(&self, q: &str) -> Option<(String,String)> {
+        if !["summarize ", "sum up ", "give me a summary", "what is the passage about",
+            "show evidence for ", "show me evidence for ", "which sentences mention ", "look for ", "focus on "]
+            .iter().any(|prefix| q.starts_with(prefix)) { return None; }
+        if matches!(self.reader, Some(Reader::Plan(_))) { return None; }
+        let text = explicit_passage(&self.source).unwrap_or(&self.source);
+        lexicon_disciplina::extract::extract(&sentences(text), q)
+    }
+
     pub fn parse(raw: &str, v: &Validator) -> Option<Self> {
         if raw.len() > 16384 || raw.ends_with('?') {
             return None;

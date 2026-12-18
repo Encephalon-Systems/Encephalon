@@ -1,4 +1,5 @@
 //! CPU inference from full-precision and legacy packed NumPy archives.
+mod selector;
 use std::{fs::File, io::Read, path::Path, sync::OnceLock};
 
 // The first 73 IDs are the original slot dialogue alphabet. The next

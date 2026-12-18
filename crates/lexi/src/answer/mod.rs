@@ -37,6 +37,7 @@ mod conversation;
 mod social;
 mod subjects;
 mod plans;
+mod dispatch;
 pub mod dictionary;
 mod math;
 mod science;
@@ -187,6 +188,7 @@ pub fn reply_with_mind(
     }
     ctx.restore(mind.memory());
     let pending_plan = std::mem::take(&mut ctx.plans.pending);
+    if pending_plan { ctx.paused_plan = true; }
     // Story turns must also bypass pending learning and post-turn teaching.
     if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
         return reply;
@@ -209,13 +211,12 @@ pub fn reply_with_mind(
         ctx.learning = None;
         return reply;
     }
-    if let Some((reply, next)) = ctx
-        .learning
-        .take()
-        .and_then(|pending| pending.respond(input, mind))
-    {
-        ctx.learning = next;
-        return reply;
+    if let Some(goal) = ctx.learning.take() {
+        if let Some((reply, next)) = goal.clone().respond(input, mind) {
+            ctx.learning = next;
+            return reply;
+        }
+        ctx.paused_learning = Some(goal);
     }
     if let Some(question) = ctx.people.question(&lower, person_agrees) {
         let reply = match question {
@@ -228,11 +229,12 @@ pub fn reply_with_mind(
             return reply;
         }
     }
-    if let Some(reply) = plans::respond(&mut ctx.plans, input, pending_plan) {
+    let previous_reason = ctx.explanation.take();
+    if let Some(reply) = dispatch::respond(ctx, input, &lower, pending_plan) {
         ctx.last_reply = Some(reply.clone());
-        ctx.explanation = None;
         return reply;
     }
+    ctx.explanation = previous_reason;
     if !input.contains('?') {
         if let Some((noun, kind)) = lexicon_semantica::noun_clue(&lower) {
             if lexicon.get_types(noun).is_none() && !mind.graph().knows(noun)

@@ -99,3 +99,72 @@ fn people_across_turns() {
         ("Mia.", "chess"),
     ]);
 }
+
+#[test]
+fn across_paragraphs() {
+    dialogue(&[
+        (
+            "Read passage: A drought hit the valley. Many flowers dried up. Farmers built a reservoir in the valley.",
+            "read the passage",
+        ),
+        (
+            "Continue passage: The reservoir supplied water to the farms. The farmers planted more flowers.",
+            "added",
+        ),
+        ("Please summarize the passage.", "reservoir|water|!flowers"),
+        ("Why?", "3, 4"),
+        ("Show evidence for snow.", "couldn't find|look for"),
+        ("Look for reservoir.", "built|water"),
+        ("Which sentences mention flowers?", "dried|planted"),
+        (
+            "read passage: A rocket launched. Birds sang. The bridge collapsed.",
+            "read the passage",
+        ),
+        ("Give me a summary.", "shared topic"),
+        ("Focus on birds.", "birds sang|!rocket"),
+    ]);
+}
+
+#[test]
+fn paused_questions_require_deliberate_resumption() {
+    dialogue(&[
+        ("I found a glimlet, a type of bird.", "remember"),
+        ("What is 3 + 4?", "7"),
+        ("Yes.", "!remember"),
+        ("What is a glimlet?", "!bird"),
+        ("I planned to go hiking but it started raining.", "hiking|?"),
+        ("What is 2 + 2?", "4"),
+        ("What were you asking?", "definition|plan"),
+        ("Resume my plan.", "rain|hiking|?"),
+        ("Yes.", "instead"),
+        ("I read a book instead.", "how"),
+        ("Resume the definition.", "glimlet|bird|?"),
+        ("Yes.", "remember"),
+        ("What is a glimlet?", "bird"),
+        (
+            "I couldn't visit my sister because I missed the bus.",
+            "bus",
+        ),
+        ("Why did I change my plans?", "hiking|sister|?"),
+        ("The earlier one.", "rain|!bus"),
+        ("What got in the way?", "hiking|sister|?"),
+        ("The latter.", "bus|!rain"),
+    ]);
+}
+
+#[test]
+fn cancel_and_clear_suspended_goals() {
+    dialogue(&[
+        ("I used a trelpin to mend a sail.", "what kind"),
+        ("What is 3 + 4?", "7"),
+        ("Resume the question.", "trelpin|what kind"),
+        ("It's a tool.", "remember"),
+        ("Cancel the definition.", "without saving"),
+        ("Yes.", "!remember"),
+        ("What is a trelpin?", "!tool"),
+        ("I wanted to walk but it started raining.", "rain|?"),
+        ("What is 2 + 3?", "5"),
+        ("Clear this conversation.", "clear"),
+        ("Resume my plan.", "!rain"),
+    ]);
+}

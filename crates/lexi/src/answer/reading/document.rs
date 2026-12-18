@@ -89,15 +89,17 @@ fn attribution(line: &str) -> Option<(&str, &str, &str, &str)> {
 
 impl Document {
     pub(super) fn parse(raw: &str) -> Option<Self> {
+        let explicit = super::explicit_passage(raw);
+        let raw = explicit.unwrap_or(raw);
         // Leave sequences of short event statements to the time-aware readers.
-        if !raw.contains(" by ") && (raw.len() < 384 || !raw.trim_end_matches('.').contains('.')) {
+        if explicit.is_none() && !raw.contains(" by ") && (raw.len() < 384 || !raw.trim_end_matches('.').contains('.')) {
             return None;
         }
         let lines = super::sentences(raw);
         let dense = lines.len() >= 2
             && raw.len() >= 384
             && lines.iter().any(|s| s.split_whitespace().count() >= 18);
-        if lines.is_empty() || (!dense && !lines.iter().all(|s| attribution(s).is_some())) {
+        if lines.is_empty() || (explicit.is_none() && !dense && !lines.iter().all(|s| attribution(s).is_some())) {
             return None;
         }
         Some(Self {

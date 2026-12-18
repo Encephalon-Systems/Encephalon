@@ -2,7 +2,7 @@
 use lexicon_dialogos::{Plan, Plans};
 use lexicon_grammaticae::rephrase::{activity_phrase, interrupted_plan};
 
-fn perspective(text: &str) -> String {
+pub(super) fn perspective(text: &str) -> String {
     text.split_whitespace()
         .map(|w| match w {
             "i" => "you",
@@ -115,9 +115,37 @@ pub(super) fn respond(plans: &mut Plans, input: &str, pending: bool) -> Option<S
     .find_map(|p| line.strip_prefix(p))?;
     let plan = plans.resolve(activity_phrase(reference))?;
     let event = perspective(&plan.event);
-    Some(if plan.confirmed {
-        format!("Because {event}.")
-    } else {
-        format!("Possibly because {event}, but you haven't confirmed that.")
-    })
+    Some(lexicon_logos::explain_obstacle(&event, plan.confirmed))
+}
+
+pub(super) fn clarify(plans: &Plans, q: &str, choosing: bool, ask: &mut bool) -> Option<String> {
+    let current = plans.current.as_ref()?;
+    let explain = |p: &Plan| lexicon_logos::explain_obstacle(&perspective(&p.event), p.confirmed);
+    if matches!(
+        q,
+        "why did i change my plans" | "why did i change my mind" | "what got in the way"
+    ) {
+        if let Some(earlier) = &plans.previous {
+            if current.action != earlier.action {
+                *ask = true;
+                return Some(format!(
+                    "Do you mean the earlier plan to {} or the latest one to {}?",
+                    perspective(&earlier.action),
+                    perspective(&current.action)
+                ));
+            }
+        }
+        return Some(explain(current));
+    }
+    if choosing {
+        let earlier = plans.previous.as_ref()?;
+        return match activity_phrase(q) {
+            "the earlier one" | "the first one" | "the former" => Some(explain(earlier)),
+            "the latest one" | "the second one" | "the latter" => Some(explain(current)),
+            action if action == earlier.action => Some(explain(earlier)),
+            action if action == current.action => Some(explain(current)),
+            _ => None,
+        };
+    }
+    None
 }

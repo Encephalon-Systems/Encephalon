@@ -311,4 +311,9 @@ The next reading work should connect answer choices to evidence across paragraph
 
 Run `cargo test --release --locked -p lexi --test phase_eight`. These scripted dialogues cover specific forms and ambiguity controls. They do not establish independent reading proficiency.
 
-Remaining work includes cross-paragraph comprehension, multi-engine selection, interrupted goals, uncertainty, memory consolidation and independent evaluation.
+5. **Disciplina** quotes up to two related sentences from a passage of 2–256 sentences. Start with “Read passage: A drought hit the valley. Farmers built a reservoir in the valley.” Add “Continue passage: The reservoir supplied water to the farms.” Ask “Summarize the passage” and “Why?” for the source sentence numbers. “Show evidence for the reservoir” returns up to three matching sentences. Matching words alone do not prove a claim.
+6. **Lingua** ranks Disciplina, Logos, Dialogos and general dialogue with a trained selector. Try `:lingua route Resume my plan`. See [training and limits](experiments/lingua/README.md#selecting-engines).
+7. **Dialogos** keeps one pending plan and one pending definition within a session. After a digression, “Resume the question” repeats a prompt. If both are waiting, choose “Resume my plan” or “Resume the definition”. “Cancel the definition” drops an unsaved proposal. A stray “yes” after a digression cannot approve it.
+8. **Logos** distinguishes possible and confirmed explanations. When two plans compete, “What got in the way?” asks which one you mean. Answer “the earlier one”, “the latter” or name the action. Unrelated sentences and failed evidence searches prompt a narrower request.
+
+Remaining work includes memory consolidation and independent evaluation.

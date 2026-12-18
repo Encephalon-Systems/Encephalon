@@ -1,4 +1,5 @@
 //! Rust dialogue rules for small, explicitly taught noun descriptions.
+pub mod extract;
 use lexicon_memoria::lessons::{
     Field::{self, *},
     Lesson, Notebook, Update, phrase,

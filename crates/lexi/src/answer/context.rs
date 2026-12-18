@@ -51,13 +51,16 @@ pub struct Context {
     exercise: super::conditions::Exercise,
     map: lexicon_cosmos::navigation::Map,
     pub(super) story: Option<Box<super::story::Story>>,
-    passage: Option<super::reading::Passage>,
+    pub(super) passage: Option<super::reading::Passage>,
     /// The last statement turn no reader claimed as a passage, kept so a
     /// question can ask about what was just said ("Carlos gave Mia a book
     /// because she liked to read." — "Who liked to read?"). One sentence is
     /// never a passage, but it is still something the user said.
     said: Option<String>,
     pub(super) agenda: lexicon_chronos::Agenda,
+    pub(super) paused_learning: Option<super::learning::Clarification>,
+    pub(super) paused_plan: bool,
+    pub(super) choose_plan: bool,
     pub(super) learning: Option<super::learning::Clarification>,
     pub(super) check_in: Option<String>,
     scenario: Option<super::scenarios::DropScenario>,
