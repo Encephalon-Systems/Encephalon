@@ -48,7 +48,7 @@ struct SaveFile {
 }
 
 const MAGIC: &str = "lexi-memory";
-const SAVE_VERSION: u32 = 5;
+const SAVE_VERSION: u32 = 6;
 
 /// The most a single save file may occupy.
 ///
@@ -264,10 +264,27 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
 fn encode(facts: &[Fact], memory: &LongTermMemory) -> Result<Vec<u8>, StoreError> {
     let save = SaveFile {
         magic: MAGIC.to_string(),
-        version: if memory.lessons.names().next().is_some() { SAVE_VERSION } else { 4 },
+        version: if !memory.threads.is_empty() {
+            SAVE_VERSION
+        } else if memory.lessons.names().next().is_some() {
+            5
+        } else {
+            4
+        },
         facts: facts.to_vec(),
     };
     // Keep the v1 prefix readable so we can check the version before decoding events.
+    if save.version == 6 {
+        return postcard::to_allocvec(&(
+            save,
+            &memory.episodes,
+            &memory.checkpoint,
+            &memory.agenda,
+            &memory.lessons,
+            &memory.threads,
+        ))
+        .map_err(|e| StoreError::Format(format!("could not encode: {e}")));
+    }
     if save.version == 4 {
         return postcard::to_allocvec(&(save, &memory.episodes, &memory.checkpoint, &memory.agenda))
             .map_err(|e| StoreError::Format(format!("could not encode: {e}")));
@@ -363,9 +380,27 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
                         let (agenda, rest) = postcard::take_from_bytes(tail)
                             .map_err(|e| StoreError::Format(format!("invalid agenda: {e}")))?;
                         memory.agenda = agenda;
-                        if save.version == 5 {
-                            memory.lessons = postcard::from_bytes(rest)
+                        if save.version >= 5 {
+                            let (lessons, tail) = postcard::take_from_bytes(rest)
                                 .map_err(|e| StoreError::Format(format!("invalid lessons: {e}")))?;
+                            memory.lessons = lessons;
+                            if save.version == 6 {
+                                memory.threads = postcard::from_bytes(tail).map_err(|e| {
+                                    StoreError::Format(format!("invalid threads: {e}"))
+                                })?;
+                                if memory.threads.len() > 4
+                                    || memory.threads.iter().any(|(name, t)| {
+                                        name == "main"
+                                            || lexicon_dialogos::side_topic(&format!(
+                                                "switch to thread {name}"
+                                            ))
+                                            .is_none()
+                                            || !t.valid()
+                                    })
+                                {
+                                    return Err(StoreError::Format("invalid saved thread".into()));
+                                }
+                            }
                             if !memory.lessons.valid() {
                                 return Err(StoreError::Format("invalid lesson data".into()));
                             }

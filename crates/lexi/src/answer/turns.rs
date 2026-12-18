@@ -39,6 +39,31 @@ pub fn reply_to_turn(
             ctx.side_topics.clear();
             ctx.active_side = None;
         }
+        if lower == "save thread" {
+            let (Some(name), Some(side)) = (&ctx.active_side, &ctx.detour) else {
+                return "Switch to a named thread first.".into();
+            };
+            return if mind.memory_mut().set_thread(name, Some(side.snapshot())) {
+                format!("Saved a snapshot of {name}. Say “save thread” again to update it.")
+            } else {
+                "I couldn't save that thread. You can keep four saved threads.".into()
+            };
+        }
+        if let Some(name) = lower.strip_prefix("forget saved thread ") {
+            return if mind.memory_mut().set_thread(name, None) {
+                format!("Removed the saved snapshot of {name}.")
+            } else {
+                "No saved thread by that name.".into()
+            };
+        }
+        if lower == "list saved threads" {
+            let names = mind.memory().threads.keys().cloned().collect::<Vec<_>>();
+            return if names.is_empty() {
+                "No saved threads.".into()
+            } else {
+                format!("Saved threads include {}.", names.join(", "))
+            };
+        }
         if lower == "list threads" {
             let mut names: Vec<_> = ctx.side_topics.keys().cloned().collect();
             names.extend(ctx.active_side.clone());
@@ -74,9 +99,21 @@ pub fn reply_to_turn(
             if name == "main" {
                 return "We're back in the main conversation.".into();
             }
-            let side = ctx.side_topics.remove(name).unwrap_or_default();
+            let mut restored = false;
+            let side = ctx
+                .side_topics
+                .remove(name)
+                .or_else(|| {
+                    let t = mind.memory().threads.get(name)?;
+                    restored = true;
+                    Some(Box::new(Context::from_snapshot(t, validator)))
+                })
+                .unwrap_or_default();
             ctx.active_side = Some(name.into());
             ctx.detour = Some(side);
+            if restored {
+                return format!("Restored {name}. Say “save thread” to keep changes.");
+            }
             return format!("We're in the temporary thread {name}.");
         }
         if matches!(control, Move::Resume) {

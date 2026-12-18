@@ -8,6 +8,25 @@ pub use store::{MAX_SAVE_BYTES, SaveReport, StoreError, load, save, save_markdow
 use lexicon_memoria::FactStore;
 pub use lexicon_memoria::{Fact, Learned, Relation};
 
+/// Explicit snapshots only. Never replay arbitrary user turns on load.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Thread {
+    pub records: Vec<crate::answer::events::Event>,
+    pub checkpoint: crate::answer::Checkpoint,
+    pub agenda: lexicon_chronos::Agenda,
+    pub passage: Option<String>,
+    pub topic: Option<String>,
+}
+impl Thread {
+    pub fn valid(&self) -> bool {
+        self.records.len() <= 32
+            && self.checkpoint.valid(self.records.len())
+            && self.agenda.valid()
+            && self.passage.as_ref().is_none_or(|s| s.len() <= 16384)
+            && self.topic.as_ref().is_none_or(|s| s.len() <= 256)
+    }
+}
+
 /// A disk-backed set of facts, indexed by subject.
 #[derive(Debug, Clone, Default)]
 pub struct LongTermMemory {
@@ -15,17 +34,32 @@ pub struct LongTermMemory {
     pub(crate) checkpoint: crate::answer::Checkpoint,
     pub(crate) episodes: Vec<crate::answer::events::Event>,
     pub(crate) lessons: lexicon_memoria::lessons::Notebook,
+    pub(crate) threads: std::collections::BTreeMap<String, Thread>,
     semantic: FactStore,
     dirty: bool,
 }
 
 impl LongTermMemory {
+    pub(crate) fn set_thread(&mut self, name: &str, value: Option<Thread>) -> bool {
+        if let Some(snapshot) = value {
+            if !snapshot.valid() || (self.threads.len() >= 4 && !self.threads.contains_key(name)) {
+                return false;
+            }
+            self.threads.insert(name.into(), snapshot);
+        } else if self.threads.remove(name).is_none() {
+            return false;
+        }
+        self.dirty = true;
+        true
+    }
     pub fn lessons(&self) -> &lexicon_memoria::lessons::Notebook {
         &self.lessons
     }
 
     pub fn has_conversation(&self) -> bool {
-        self.checkpoint != Default::default() || !self.agenda.plans().is_empty()
+        !self.threads.is_empty()
+            || self.checkpoint != Default::default()
+            || !self.agenda.plans().is_empty()
     }
 
     pub(crate) fn set_conversation(

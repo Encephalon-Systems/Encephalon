@@ -1,0 +1,7 @@
+[package]
+name = "lexicon_arithmetica"
+description = "Checked whole-number calculations for Lexi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true

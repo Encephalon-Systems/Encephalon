@@ -169,6 +169,33 @@ impl Scene {
 
     pub fn answer(&self, q: &str) -> Option<(String, String)> {
         let g = &self.graph;
+        if q.ends_with(" most likely testing") && q.starts_with("what was ") && !g.shared.is_empty()
+        {
+            use super::super::knowledge::properties;
+            let mut found = Vec::new();
+            for (i, source) in g.sources.iter().enumerate() {
+                let text = source.trim_end_matches('.').to_lowercase();
+                for marker in [" by a ", " in a ", " in an ", " by the ", " in the "] {
+                    if let Some((_, location)) = text.rsplit_once(marker) {
+                        if let Some(factor) = properties("environment_factor", location).first() {
+                            let level = properties("factor_level", location).into_iter().next()?;
+                            found.push((factor.clone(), level, i));
+                        }
+                    }
+                }
+            }
+            if let [(a, x, i), (b, y, j)] = found.as_slice() {
+                if a == b && x != y && !g.shared.iter().any(|(_, value, _)| value == a) {
+                    let evidence = g.evidence(vec![*i, *j, g.shared[0].2]);
+                    return Some((
+                        format!("They were probably testing the effect of {a}."),
+                        format!(
+                            "{evidence} The two settings suggest different levels of {a}. That is an inference."
+                        ),
+                    ));
+                }
+            }
+        }
         if let Some(group) = q
             .strip_prefix("what did both ")
             .and_then(|s| s.strip_suffix(" receive in equal amounts"))

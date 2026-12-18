@@ -148,6 +148,71 @@ impl Session {
         raw: &str,
         unfamiliar: impl Fn(&str) -> bool,
     ) -> Option<String> {
+        self.respond_inner(book, raw, &unfamiliar)
+    }
+    fn respond_inner(
+        &mut self,
+        book: &mut Notebook,
+        raw: &str,
+        unfamiliar: &dyn Fn(&str) -> bool,
+    ) -> Option<String> {
+        if raw.trim().to_ascii_lowercase().starts_with("learn this: ") {
+            let reject = || "I couldn't verify the whole lesson. Nothing was changed.".to_owned();
+            let body = raw.trim()[12..].trim_end_matches('.');
+            if body.len() > 512 || body.contains(['?', '!', '\n']) {
+                return Some(reject());
+            }
+            let clauses = body.split(". ").collect::<Vec<_>>();
+            if !(2..=4).contains(&clauses.len()) {
+                return Some(reject());
+            }
+            let mut draft = book.clone();
+            let mut session = Session::default();
+            for (i, clause) in clauses.iter().enumerate() {
+                let lower = clause.to_ascii_lowercase();
+                let field = if i == 0
+                    && (lower.starts_with("a ") || lower.starts_with("an "))
+                    && lower.contains(" is a")
+                {
+                    Definition
+                } else if i > 0 && lower.starts_with("it eats ") {
+                    Diet
+                } else if i > 0 && lower.starts_with("it lives in ") {
+                    Habitat
+                } else if i > 0 && lower.starts_with("it is used for ") {
+                    Purpose
+                } else {
+                    return Some(reject());
+                };
+                let _ = session.respond_inner(&mut draft, clause, unfamiliar);
+                let Some(n) = session.focus.as_deref() else {
+                    return Some(reject());
+                };
+                let Some(claim) = draft.get(n).and_then(|l| l.current(field)) else {
+                    return Some(reject());
+                };
+                if session.last != Some(field)
+                    || !lower.ends_with(&format!(" {}", claim.value))
+                    || claim.tentative
+                {
+                    return Some(reject());
+                }
+                let requested = match field {
+                    Definition => lower.split_once(" is ").map(|(_, v)| bare(v)),
+                    Diet => lower.strip_prefix("it eats "),
+                    Habitat => lower.strip_prefix("it lives in "),
+                    Purpose => lower.strip_prefix("it is used for "),
+                };
+                if requested != Some(claim.value.as_str()) {
+                    return Some(reject());
+                }
+            }
+            let n = session.focus.as_deref()?;
+            let reply = summary(n, draft.get(n)?);
+            *book = draft;
+            *self = session;
+            return Some(reply);
+        }
         let previous = self.focus.take().filter(|n| book.get(n).is_some());
         let last = self.last.take();
         let inferred = self.inference.take();

@@ -38,6 +38,8 @@ pub(in crate::answer) fn premises(
         return Passage::parse(history.trim(), v);
     }
     Some(Passage {
+        source: raw.into(),
+        sales: None,
         scene: None,
         reader: None,
         movements: None,

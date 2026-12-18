@@ -120,6 +120,34 @@ impl Context {
         }
     }
 
+    pub(super) fn snapshot(&self) -> crate::memory::Thread {
+        crate::memory::Thread {
+            records: self.events.records.clone(),
+            checkpoint: self.checkpoint.clone(),
+            agenda: self.agenda.clone(),
+            passage: self.passage.as_ref().map(|p| p.source.clone()),
+            topic: self.topic().map(String::from),
+        }
+    }
+
+    pub(super) fn from_snapshot(t: &crate::memory::Thread, v: &super::Validator) -> Self {
+        let mut ctx = Self::new();
+        ctx.events.sync(&t.records);
+        ctx.checkpoint = t.checkpoint.clone();
+        ctx.agenda = t.agenda.clone();
+        if let Some(b) = ctx.checkpoint.event {
+            ctx.events.resume(b);
+        }
+        if let Some(topic) = &t.topic {
+            ctx.set_topic(topic);
+        }
+        ctx.passage = t
+            .passage
+            .as_deref()
+            .and_then(|s| super::reading::Passage::parse(s, v));
+        ctx
+    }
+
     fn resume(&mut self) -> Option<String> {
         if let Some(goal) = &self.checkpoint.goal {
             return Some(goal.question());
@@ -164,6 +192,14 @@ impl Context {
             return None;
         }
         let problem = format!("{}. {q}", super::normalize(setup));
+        if let Some(mut passage) =
+            super::reading::Passage::parse(setup, validator).filter(|p| p.is_sale())
+        {
+            let (answer, why) = passage.answer(validator, question, &q)?;
+            self.passage = Some(passage);
+            self.explanation = Some(why);
+            return Some(answer);
+        }
         let (answer, evidence) = super::reading::sharing::answer(setup, &q)
             .or_else(|| super::reading::grouped_count(validator, &problem))
             .or_else(|| super::reading::read_prose(setup, validator, &q))
@@ -275,6 +311,48 @@ impl Context {
             self.explanation = Some(why);
             self.last_reply = Some(answer.clone());
             return answer;
+        }
+        if let Some(expr) = lower
+            .strip_prefix("what is ")
+            .or_else(|| lower.strip_prefix("calculate "))
+        {
+            if let Some((ratio, base)) = expr.split_once(" of ") {
+                let fraction = ratio
+                    .strip_suffix('%')
+                    .or_else(|| ratio.strip_suffix(" percent"))
+                    .map(|n| (n, "100"))
+                    .or_else(|| ratio.split_once('/'));
+                if let Some((a, b)) = fraction {
+                    if let (Some(value), Some(n), Some(d)) = (
+                        lexicon_semantica::number(base),
+                        lexicon_semantica::number(a),
+                        lexicon_semantica::number(b),
+                    ) {
+                        if let Some(answer) = lexicon_arithmetica::scale(value, n, d) {
+                            self.explanation = Some(format!("{value} × {n} / {d} = {answer}."));
+                            if ratio.ends_with('%') || ratio.ends_with(" percent") {
+                                return format!("{ratio} of {base} = {answer}");
+                            }
+                            return format!("{answer}.");
+                        }
+                    }
+                }
+            }
+        }
+        if lower.starts_with("continue passage: ") {
+            let Some(current) = self.passage.as_ref() else {
+                return "Which passage should I continue?".into();
+            };
+            let extra = input.split_once(':').unwrap().1.trim();
+            let joined = format!("{}. {}", current.source.trim_end_matches('.'), extra);
+            let Some(next) =
+                super::reading::Passage::parse(&joined, validator).filter(|_| !extra.is_empty())
+            else {
+                return "I couldn't add that paragraph. The original passage is still open.".into();
+            };
+            self.passage = Some(next);
+            self.explanation = None;
+            return "I've added that paragraph to the passage.".into();
         }
         let recent_plan = self.recent_plan.take();
         if let Some((answer, evidence)) = self.exercise.respond(input).or_else(|| super::navigation::respond(&mut self.map, input)) {

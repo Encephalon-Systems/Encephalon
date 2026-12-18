@@ -4216,6 +4216,7 @@ dependencies = [
  "burn",
  "chrono",
  "colored 2.2.0",
+ "lexicon_arithmetica",
  "lexicon_chronos",
  "lexicon_cosmos",
  "lexicon_dialogos",
@@ -4326,6 +4327,10 @@ checksum = "409851a618475d2d5796377cad353802345cba92c867d9fbcde9cf4eac4e14df"
 dependencies = [
  "lexical-util",
 ]
+
+[[package]]
+name = "lexicon_arithmetica"
+version = "0.3.0"
 
 [[package]]
 name = "lexicon_chronos"

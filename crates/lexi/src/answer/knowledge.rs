@@ -9,7 +9,7 @@ thread_local! {
             std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")),
             &QUESTIONS.iter().map(|q| q.2).chain([
                 "common_name", "usual_place", "useful_item", "possible_trace", "trace_action",
-                "surface_type", "property_process", "material_behavior",
+                "group_reference", "factor_level", "surface_type", "property_process", "material_behavior",
             ]).collect::<Vec<_>>(),
         ));
 }
@@ -41,6 +41,13 @@ fn cap(word: &str) -> String {
 
 type Pattern = (&'static str, &'static str, &'static str, &'static str);
 const QUESTIONS: &[Pattern] = &[
+    (
+        "what factor varies in ",
+        "",
+        "environment_factor",
+        "Environment",
+    ),
+    ("what does ", " need to grow", "growth_resource", "Growth"),
     ("what is ", " vulnerable to", "vulnerable_to", "Exposure"),
     ("what does ", " protect against", "protection_from", "Protection"),
     ("what kind of planet is ", "", "planet_class", "Planet class"),
@@ -272,6 +279,8 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
         label.to_lowercase()
     ));
     Some(match predicate {
+        "environment_factor" => format!("The relevant factor is {list}."),
+        "growth_resource" => format!("{subject} {noun} needs {list} to grow."),
         "vulnerable_to" => format!("{} can be affected by {list}.", cap(&noun)),
         "protection_from" => format!("{subject} {noun} can help protect against {list}."),
         "item_location" => {
