@@ -1,6 +1,7 @@
 //! Short narratives about changes of plan and linked events. Keep the evidence in the conversation,
 //! separate from remembered facts and autobiographical events.
 mod causes;
+mod graph;
 mod clues;
 mod document;
 mod comparisons;
@@ -38,6 +39,7 @@ use super::{Validator, events::Events};
 /// has no frame for counting, giving or story-time order.
 #[derive(Clone, Debug)]
 pub(super) struct Passage {
+    scene: Option<graph::Scene>,
     reader: Option<Reader>,
     movements: Option<Events>,
     world: Option<world::World>,
@@ -85,6 +87,7 @@ impl Passage {
         if let Some(doc) = document::Document::parse(raw) {
             return Some(Self {
                 reader: Some(Reader::Document(doc)),
+                scene: None,
                 movements: None, world: None, logic: None, prose: None, quantities: None,
             });
         }
@@ -94,12 +97,13 @@ impl Passage {
         // one sentence at a time, takes a longer story.
         let reader = if raw.len() > 4096 { None } else { Reader::parse(raw, v) };
         let movements = Events::movements(raw);
+        let scene = graph::Scene::parse(raw);
         let world = world::World::parse(raw, v);
         let logic = logic::Logic::parse(raw, v);
         // A set of premises can be a passage even without movement or events.
-        (movements.is_some() || reader.is_some() || world.is_some() || logic.as_ref().is_some_and(logic::Logic::is_passage))
+        (scene.is_some() || movements.is_some() || reader.is_some() || world.is_some() || logic.as_ref().is_some_and(logic::Logic::is_passage))
             .then(|| Self {
-                reader, movements, world, logic,
+                reader, movements, world, logic, scene,
                 prose: prose::Prose::parse(raw, v),
                 quantities: quantities::Quantities::parse(raw, v),
             })
@@ -120,6 +124,7 @@ impl Passage {
     }
 
     pub fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
+        if let Some(answer) = self.scene.as_ref().and_then(|scene|scene.answer(q)) {return Some(answer);}
         if let Some(answer) = self.logic.as_mut().and_then(|l| l.pronoun_question(v, q)) {
             return Some(answer);
         }

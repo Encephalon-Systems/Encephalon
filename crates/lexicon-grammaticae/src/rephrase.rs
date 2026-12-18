@@ -316,3 +316,31 @@ pub fn count_focus<'a>(q: &'a str, unit: &str) -> Option<&'a str> {
     let (noun, tail) = body.split_once(' ')?;
     noun.eq_ignore_ascii_case(unit).then_some(tail)
 }
+
+/// Identify the main event without treating a simultaneous activity as
+/// evidence that someone witnessed (or missed) it.
+pub fn movement_clause<'a>(line: &'a str, previous: Option<&'a str>) -> Option<(&'a str, &'a str, &'static str, &'a str)> {
+    use crate::lexicon::gender::{Gender, gender_of};
+    let main = if let Some(rest) = line.strip_prefix("While ") {
+        let (background, main) = rest.split_once(", ")?;
+        if background.is_empty() || main.contains(',') {return None;}
+        main
+    } else {
+        line.strip_prefix("Then ").unwrap_or(line)
+    };
+    let (subject, action) = main.split_once(' ')?;
+    let actor = match subject {
+        "He" if gender_of(previous?) == Some(Gender::Male) => previous?,
+        "She" if gender_of(previous?) == Some(Gender::Female) => previous?,
+        "He" | "She" | "They" | "It" => return None,
+        name => name,
+    };
+    let (verb, rest) = action.split_once(' ')?;
+    if !matches!(verb, "placed"|"put"|"hid"|"carried"|"took"|"moved"|"relocated"|"slid") {return None;}
+    for (sep,relation) in [(" into ","in"),(" in ","in"),(" onto ","on"),(" on ","on"),(" to ","at")] {
+        if let Some((object,target))=rest.split_once(sep) {
+            return Some((actor,object,relation,target));
+        }
+    }
+    None
+}

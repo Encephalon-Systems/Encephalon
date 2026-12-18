@@ -47,3 +47,11 @@ pub fn distribute(total: i64, count: Option<i64>, denominator: i64, used: i64, p
         remaining: total - used,
     })
 }
+
+/// Join a descriptive property to one unambiguous referent. Repeated
+/// support for the same entity does not make it ambiguous.
+pub fn unique_property<'a>(edges: &'a [(String,String,usize)], property: &str, kind: &str) -> Option<(&'a str,usize)> {
+    let mut matches = edges.iter().filter(|(p,entity,_)|p==property && entity.split_whitespace().last()==Some(kind));
+    let (_,entity,source) = matches.next()?;
+    matches.all(|(_,other,_)|other==entity).then_some((entity,*source))
+}

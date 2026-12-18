@@ -206,3 +206,15 @@ pub fn exposure_risk(protected: Option<bool>, sustained: bool) -> ExposureRisk {
         _ => ExposureRisk::Possible,
     }
 }
+
+/// Replay a passage for the narrator or a participant. Only explicit
+/// absence hides an event. A return does not reveal past changes.
+pub fn replay(graph: &lexicon_semantica::passage::PassageGraph, hidden: &[usize]) -> World {
+    let mut world = World::default();
+    for e in &graph.placements {
+        if !hidden.contains(&e.source) {
+            world.place(&e.item, e.relation, &e.target, e.source);
+        }
+    }
+    world
+}

@@ -211,3 +211,14 @@ The [restart test](crates/lexi/tests/phase_five.rs) checks all three using a sav
 10. **Lingua** ranks two complete endings to a shared-activity question using summed log probabilities. Rust preserves the name and activity, and supplies a fallback. Try “Lina and I went out rowing.” No weights changed.
 11. **Integration** combines a remembered deadline, weekday recurrence and clock arithmetic. After “My exam is in 15 days”, ask “How many minutes will I spend rowing from 08:40 to 09:15 every Tuesday before my exam?” Ask “Why?” for the calculation. A second path connects clock intervals to the exposure dialogue. For “I left my chocolate in the sun from 09:45 to 11:00”, the reader treats at least 60 minutes as prolonged exposure for its qualitative estimate. This heuristic cannot determine the actual condition.
 12. **Evaluation** covers a scripted 25-turn dialogue, 144 external questions and nine authored reading questions. See [results and limitations](evaluation/phase5.md). General reading comprehension remains open.
+
+## Phase 6 — reading comprehension
+
+### Steps 1–4 — passage evidence and perspectives
+
+1. **Semantica** stores ordered placements, descriptive properties and shared resources with sentence references in a passage-local graph. The reader accepts up to 64 sentences within the existing passage size limit.
+2. **Grammaticae** separates the main movement from an introductory “While” clause, normalizes movement verbs and resolves simple subject pronouns. The graph reader declines ambiguous same-gender actors and unsupported movements.
+3. **Logos** checks that a property identifies one entity. Lexi combines that evidence with the entity's containment path. Try “The token was blue. Mia slid the token into a pouch. She placed the pouch in the suitcase. Leo carried the suitcase to the station. Where is the blue token?” Then ask “Why?”
+4. **Cosmos** replays the same placements for the narrator and for a participant, excluding moves missed during explicit absence or in a supported hypothetical question. A character returning does not automatically learn the new position. The reader assumes other moves were observed. It does not infer inattention from a simultaneous activity.
+
+The [integration tests](crates/lexi/tests/phase_six.rs) check nested movement, evidence, pronouns, shared resources and missed observations. On the [Phase 5 reading set](evaluation/phase5_reading.tsv), the development retest reached 5/9, up from 1/9. The experiment's purpose and all three sales questions remain unresolved. These passages informed development, so the result cannot estimate performance on unfamiliar text.
