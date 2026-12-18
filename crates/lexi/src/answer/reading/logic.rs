@@ -60,7 +60,11 @@ fn words(s: &str) -> Vec<String> {
 /// A noun phrase as a kind key: articles dropped, the head singular,
 /// modifiers kept ("the students in the class" -> "student in the class").
 fn kind_key(v: &Validator, phrase: &[String]) -> String {
-    let ws: Vec<&String> = phrase.iter().filter(|w| !matches!(w.as_str(), "the" | "a" | "an" | "of" | "this" | "that")).collect();
+    let mut ws: Vec<&String> = phrase.iter().filter(|w| !matches!(w.as_str(), "the" | "a" | "an" | "of" | "this" | "that")).collect();
+    // "a KIND OF gadget" is a gadget: filed as "kind gadget" it met no rule.
+    if ws.len() > 1 && matches!(ws[0].as_str(), "kind" | "type" | "sort" | "kinds" | "types" | "sorts") {
+        ws.remove(0);
+    }
     let head = ws.iter().position(|w| w.as_str() == "in" || w.as_str() == "on").map_or(ws.len(), |p| p).saturating_sub(1);
     ws.iter()
         .enumerate()
@@ -208,6 +212,16 @@ impl Logic {
                 // rest are not what the some were. Resolved in `parse`.
                 _ => vec![Claim::Some { kind: String::new(), pred }],
             };
+        }
+        // A BARE PLURAL subject is a generic — "Gadgets are useful." is a
+        // rule about every gadget, the way people most often state one. Read
+        // as a fact about an individual named "gadgets", it met no member.
+        // A plural only (singular_of moves it), and no name: "James is…" is
+        // not the plural of anything the lexicon registers.
+        if Self::verb_here(v, &ws, 1) && v.lexicon.singular_of(first) != first {
+            if let Some(pred) = Self::pred(v, &ws[1..]) {
+                return vec![Claim::Rule { kind: kind_key(v, &ws[..1]), pred }];
+            }
         }
         // Membership: "a robin is a bird", "Priya is a student in the class".
         if let Some(is) = ws.iter().position(|w| w == "is" || w == "are") {
@@ -538,6 +552,18 @@ impl Logic {
                     _ => {}
                 }
             }
+            // "Can WHALES fly?" asks about a KIND, not a member: a bare plural
+            // stands for its kind, entered through a rule that names it, so
+            // "all whales are mammals" chains like "Tweety is a bird".
+            if members.is_empty() && v.lexicon.singular_of(&who) != who {
+                let kind = v.lexicon.singular_of(&who);
+                if let Some((id, k)) = self.claims.iter().enumerate().find_map(|(id, (c, _))| match c {
+                    Claim::Rule { kind: k, .. } if *k == kind => Some((id, k.as_str())),
+                    _ => None,
+                }) {
+                    members.push((k, id));
+                }
+            }
             if members.is_empty() {
                 continue;
             }
@@ -546,7 +572,13 @@ impl Logic {
             if let Some((supports, id)) = direct {
                 proof.record(supports, vec![id]);
             }
-            let sources = |ids: &[usize]| ids.iter().map(|&id| &self.claims[id].1).collect::<Vec<_>>();
+            // Each claim once: a kind entered through its own rule cites it
+            // as both the entry and the inclusion.
+            let sources = |ids: &[usize]| {
+                let mut seen = Vec::new();
+                ids.iter().filter(|id| { let new = !seen.contains(*id); if new { seen.push(**id); } new })
+                    .map(|&id| &self.claims[id].1).collect::<Vec<_>>()
+            };
             match (proof.support, proof.opposition) {
                 (Some(yes), Some(no)) => {
                     let mut ids = yes;

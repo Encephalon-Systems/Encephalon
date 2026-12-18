@@ -5095,6 +5095,11 @@ impl<'a> Validator<'a> {
             match subject_case(w) {
                 Some(s) => s.to_string(),
                 None if w == "i" => "I".to_string(),
+                // A name keeps its capital mid-sentence ("He and Ann").
+                None if tags[i] == ProperNoun => {
+                    let mut c = words[i].chars();
+                    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+                }
                 None => words[i].clone(),
             }
         };
@@ -5104,6 +5109,7 @@ impl<'a> Validator<'a> {
         }
         let mut fixed = vec![first, words[1].to_lowercase(), second];
         fixed.extend_from_slice(&words[3..]);
+        Self::agree_with_and(&mut fixed, tags, 3, words[1].eq_ignore_ascii_case("and"));
         Some((
             format!(
                 "'{wrong}' is an object pronoun used as part of the subject — use '{}'",
@@ -5163,6 +5169,27 @@ impl<'a> Validator<'a> {
     /// soccer." / "My friends and me played soccer." validated, because the
     /// single-word check needs the conjunct to be one word. The noun phrase is
     /// [Det] [Adj]* Noun+ and a finite verb must follow the whole subject.
+    /// A subject joined by "and" is PLURAL, so a suggestion that repairs its
+    /// case must make the verb agree too: "Me and Priya goes" -> "Priya and
+    /// I go", not "Priya and I goes". "or" agrees with its nearer conjunct
+    /// and is left alone. `verb_at` indexes the rewrite, whose subject has
+    /// the same length as the original's, so `tags` still lines up.
+    fn agree_with_and(fixed: &mut [String], tags: &[WordType], verb_at: usize, and: bool) {
+        let Some(v) = fixed.get(verb_at).map(|w| w.to_lowercase()) else { return };
+        if !and || !(tags.get(verb_at) == Some(&WordType::VerbSg) || matches!(v.as_str(), "is" | "was" | "has" | "does")) {
+            return;
+        }
+        fixed[verb_at] = match v.as_str() {
+            "is" => "are".into(),
+            "was" => "were".into(),
+            "has" => "have".into(),
+            "does" => "do".into(),
+            w if w.len() > 4 && w.ends_with("ies") => format!("{}y", &w[..w.len() - 3]),
+            w if ["ches", "shes", "sses", "xes", "zes", "oes"].iter().any(|e| w.ends_with(e)) => w[..w.len() - 2].to_string(),
+            w => w.strip_suffix('s').unwrap_or(w).to_string(),
+        };
+    }
+
     fn check_coordinated_object_pronoun_np(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
         use WordType::*;
         let case = |w: &str| match w {
@@ -5182,6 +5209,13 @@ impl<'a> Validator<'a> {
             }
             let head = j;
             while matches!(tags.get(j), Some(NounSg | NounPl | ProperNoun)) {
+                // A name heads no compound: "Me and Sam WATCHES movies" read
+                // "Sam watches" as one noun phrase and suggested "Sam watches
+                // and I movy". A full name ("Priya Patel") is still one run.
+                if tags[j] == ProperNoun && matches!(tags.get(j + 1), Some(NounSg | NounPl)) {
+                    j += 1;
+                    break;
+                }
                 j += 1;
             }
             (j > head).then_some(j)
@@ -5189,6 +5223,7 @@ impl<'a> Validator<'a> {
         let finite = |j: usize| matches!(tags.get(j), Some(VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary));
         let conj = |j: usize| words.get(j).is_some_and(|w| matches!(w.to_lowercase().as_str(), "and" | "or"));
         let low = |j: usize| words[j].to_lowercase();
+        let agree = |fixed: &mut Vec<String>, verb_at: usize, and: bool| Self::agree_with_and(fixed, tags, verb_at, and);
         // pronoun + and + NP + verb
         if words.len() >= 4 && case(&low(0)).is_some() && conj(1) {
             if let Some(end) = np(2) {
@@ -5207,6 +5242,9 @@ impl<'a> Validator<'a> {
                         fixed.extend(np_words);
                     }
                     fixed.extend_from_slice(&words[end..]);
+                    // The subject keeps its length (pronoun + and + NP), so
+                    // the verb sits at `end` in the rewrite too.
+                    agree(&mut fixed, end, low(1) == "and");
                     return Some((
                         format!("'{p}' is an object pronoun used as part of the subject — use '{right}'"),
                         Some(Self::recapitalize(&fixed)),
@@ -5221,6 +5259,7 @@ impl<'a> Validator<'a> {
                 if let Some(right) = case(&p) {
                     let mut fixed = words.to_vec();
                     fixed[end + 1] = right.to_string();
+                    agree(&mut fixed, end + 2, low(end) == "and");
                     return Some((
                         format!("'{p}' is an object pronoun used as part of the subject — use '{right}'"),
                         Some(Self::recapitalize(&fixed)),

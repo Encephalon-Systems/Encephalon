@@ -27,7 +27,7 @@ pub use multi_def_speech::{
 pub use nouns::animacy;
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
-pub use nouns::{takes_no_regular_plural, irregular_singular_of, is_irregular_plural};
+pub use nouns::{takes_no_regular_plural, is_mass_noun, irregular_singular_of, is_irregular_plural};
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
@@ -2028,13 +2028,24 @@ impl Lexicon {
             let singular = w.strip_suffix('s').unwrap_or(w);
             [w, singular].iter().any(|x| matches!(nouns::animacy::lookup(x), Some(nouns::animacy::Animacy::Animate)))
         };
+        //    A NAME is the singular case too ("Sam WATCHES FILMS" read the
+        //    plural noun "Sam watches" with `films` its verb, which cannot
+        //    even agree): a name is a person's, and gates itself.
         for i in 0..words.len().saturating_sub(2) {
-            if !animate(&words[i]) {
+            if tags[i] != WordType::ProperNoun && !animate(&words[i]) {
                 continue;
             }
+            // "Sam and ADA watch films": a name closing a coordinated subject
+            // takes the PLURAL verb, and the coordination opens the clause.
+            let coordinated = tags[i] == WordType::ProperNoun
+                && i >= 2
+                && words[i - 1] == "and"
+                && matches!(tags[i - 2], WordType::ProperNoun | WordType::PronounSubj)
+                && (i == 2 || matches!(tags[i - 3], WordType::Determiner | WordType::Conjunction));
             let agreeing = match tags[i] {
                 WordType::NounPl => (WordType::NounSg, WordType::VerbPl),
-                WordType::NounSg => (WordType::NounPl, WordType::VerbSg),
+                WordType::ProperNoun if coordinated => (WordType::NounSg, WordType::VerbPl),
+                WordType::NounSg | WordType::ProperNoun => (WordType::NounPl, WordType::VerbSg),
                 _ => continue,
             };
             if tags[i + 1] == agreeing.0
@@ -2044,7 +2055,7 @@ impl Lexicon {
                 && !tags.iter().enumerate().any(|(j, t)| {
                     j != i + 2 && matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBe)
                 })
-                && (i == 0 || matches!(tags[i - 1], WordType::Determiner | WordType::Adjective | WordType::Number))
+                && (i == 0 || coordinated || matches!(tags[i - 1], WordType::Determiner | WordType::Adjective | WordType::Number))
             {
                 tags[i + 1] = agreeing.1;
                 tags[i + 2] = WordType::NounPl;

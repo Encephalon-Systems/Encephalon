@@ -2527,3 +2527,73 @@ fn do_questions_with_bare_subjects_and_ing_complements() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// Found in a conversation with Lexi: music genres were verb-only (jazz, rap,
+/// funk) or missing (blues, techno), so "Elena likes jazz." rejected.
+#[test]
+fn music_genres_are_nouns() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "Elena likes jazz.", "jazz"), WordType::NounSg);
+    for s in ["Elena likes jazz.", "She loves the blues.", "He listens to rap.", "They played techno."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    // Controls: the verbs survive.
+    for s in ["She jazzed up the room.", "He raps on the door."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+}
+
+/// concrete.rs nouns known only as ADJECTIVES (metal, plastic) or not at all
+/// (arc) had no noun reading. Colours stay adjectives before a noun.
+#[test]
+fn material_nouns_are_nouns_but_colours_still_modify() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "Plastic is cheap.", "plastic"), WordType::NounSg);
+    for s in ["Plastic is cheap.", "The bottle is made of plastic.", "The ball flew in an arc."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    assert_eq!(tag_in(&lex, "The crimson ball rolled.", "crimson"), WordType::Adjective);
+    assert_eq!(tag_in(&lex, "He bought a plastic cup.", "plastic"), WordType::Adjective);
+}
+
+/// A name + two -s homographs: "Sam watches films" read "Sam watches" as a
+/// plural noun subject with `films` its verb (rule 0-plsubj, name case).
+/// `movie` was in the verb list, so "movies" was a verb too.
+#[test]
+fn a_name_and_two_homographs() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "Sam watches films.", "watches"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "Sam watches films.", "films"), WordType::NounPl);
+    assert_eq!(tag_in(&lex, "Sam and Ada watch films.", "watch"), WordType::VerbPl);
+    assert_eq!(tag_in(&lex, "Sam watches movies.", "movies"), WordType::NounPl);
+    // `movie` is not a verb (it sat in verbs/sublexicon.rs).
+    assert!(!lex.has_type("movie", &WordType::VerbBase));
+    for s in ["Sam watches films.", "Sam and Ada watch films.", "You and Ada watch films."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    // The agreement errors stay errors.
+    for s in ["Sam and Ada watches films.", "Sam and Ada films birds."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+    // Control: a brand modifier before a plural noun is untouched.
+    assert_eq!(tag_in(&lex, "The Rolex watches cost money.", "watches"), WordType::NounPl);
+}
+
+/// Mass nouns take no plural and no article — "a shoe is clothing".
+#[test]
+fn mass_nouns() {
+    use lexicon_grammaticae::lexicon::is_mass_noun;
+    for w in ["clothing", "furniture", "jewelry", "music", "advice"] {
+        assert!(is_mass_noun(w), "{w}");
+    }
+    // Invariant and plural-only nouns DO count.
+    for w in ["sheep", "scissors", "dog"] {
+        assert!(!is_mass_noun(w), "{w}");
+    }
+    let lex = build();
+    let v = validator(&lex);
+    assert!(!v.is_valid("The clothings are dirty."));
+}

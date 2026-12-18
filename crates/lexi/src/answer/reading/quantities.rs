@@ -412,7 +412,19 @@ impl Quantities {
             let ws = words(&s);
             // Coordinated clauses ("Tom eats 3 slices and Ann eats 2
             // slices") are read one at a time.
-            for part in ws.split(|w| w == "and") {
+            for (i, part) in ws.split(|w| w == "and").enumerate() {
+                // "…to her brother and THEN BOUGHT 5 more": a later part
+                // that opens on a verb shares the subject before it. Read
+                // without one, its count was dropped and the count from
+                // before the change answered.
+                let part = if i > 0 { part.strip_prefix(&["then".to_string()][..]).unwrap_or(part) } else { part };
+                let shared: Vec<String>;
+                let part = if i > 0 && !last_owner.is_empty() && part.first().is_some_and(|w| Logic::verb_at(v, w).is_some()) {
+                    shared = std::iter::once(last_owner.clone()).chain(part.iter().cloned()).collect();
+                    &shared[..]
+                } else {
+                    part
+                };
                 if q.clause(v, part, &mut last_owner) {
                     read += 1;
                 }
@@ -470,7 +482,19 @@ impl Quantities {
             }
             return Some((format!("{}.", t.quantity()), self.sentences.get(*source)?.clone()));
         }
-        let ws = words(q);
+        let mut ws = words(q);
+        // "How much do I have left?" asks a count of MONEY: read as "how many"
+        // with the owner's only unit, which must be a currency. It used to
+        // die in the spending branch below, which takes only spend/pay/cost.
+        let mut money = false;
+        if ws.len() >= 4 && ws[0] == "how" && ws[1] == "much"
+            && !ws.last().is_some_and(|w| matches!(w.as_str(), "spend" | "pay" | "cost"))
+        {
+            money = true;
+            ws = std::iter::once("how".to_string()).chain(std::iter::once("many".to_string()))
+                .chain(ws[2..].iter().filter(|w| *w != "money").cloned())
+                .collect();
+        }
         // "How much did I spend?" / "How much money did Sam pay?"
         if ws.len() >= 4 && ws[0] == "how" && ws[1] == "much" {
             let d = ws.iter().position(|w| matches!(w.as_str(), "did" | "does" | "do"))?;
@@ -509,6 +533,11 @@ impl Quantities {
         let only_unit = |owner: &str| {
             let mut units = self.ledger.keys().filter(|(o, _)| o == owner).map(|(_, u)| u.clone());
             let first = units.next()?;
+            // "How much" is answered only in money: "how much do I have"
+            // of 12 apples is not a question the passage was asked.
+            if money && !CURRENCIES.contains(&first.as_str()) {
+                return None;
+            }
             units.next().is_none().then_some(first)
         };
         let unit = if elided {
@@ -561,6 +590,11 @@ impl Quantities {
         Some((format!("{n}."), evidence))
     }
 }
+
+/// Units "how much" can ask about.
+const CURRENCIES: &[&str] = &[
+    "dollar", "cent", "euro", "pound", "penny", "yen", "peso", "rupee", "franc", "buck", "coin",
+];
 
 #[cfg(test)]
 mod tests {

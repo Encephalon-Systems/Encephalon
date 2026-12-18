@@ -555,7 +555,7 @@ fn load_m_verbs(lexicon: &mut Lexicon) {
         "moo", "moon", "moonlight", "moor", "moot", "mop", "mope", "moralize", "morph",
         "morrow", "mortar", "mortgage", "mortify", "mosey", "mothball", "mother",
         "motion", "motivate", "motor", "mottle", "mould", "mound", "mount", "mourn", "mouse",
-        "mouth", "move", "movie", "mow", "muck", "muddle", "muff", "muffle", "mulch",
+        "mouth", "move", "mow", "muck", "muddle", "muff", "muffle", "mulch",
         "mull", "multiply", "mumble", "mummify", "mump", "munch", "murder", "murmur",
         "muscle", "muse", "mush", "mushroom", "muss", "must", "muster", "mutate", "mute",
         "mutilate", "mutiny", "mutter", "muzzle", "myelinate", "mythologize",

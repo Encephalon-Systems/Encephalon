@@ -1559,6 +1559,61 @@ these, all FIXED and stub-verified (`tests/turns.rs`, last ten cases;
   answerable by assuming every student is a girl or a boy, an unstated
   premise of exactly the kind the readers refuse.
 
+A sixth session (2026-12-17, ~40 turns, two sittings sharing one memory
+file) found these, all FIXED and stub-verified (`tests/turns.rs`, last
+eleven cases; `validator_constraints.rs`, last four tests):
+
+- **"Do you remember my name?" denied an introduction.** "I'm Tomás." is
+  CONVERSATION state (saved with the conversation, forgotten by "Clear
+  this conversation." — `event_dialogue.rs` pins that it never becomes a
+  durable fact); "My name is…" is memory. "What is my name?" read both,
+  the two "remember" questions only memory. They read both now
+  (`Context::about_user`). Filing the introduction into memory was tried
+  first and broke three `event_dialogue` tests — that is the design, not
+  an oversight.
+- **Facts with any verb** (`answer/verb_facts.rs`): "Priya grows
+  tomatoes." was forgotten — the fact parser knew only is/are, like and
+  has. Filed with the verb AS TYPED (reads back as said); "What does Priya
+  grow?" / "Does Priya grow roses?" match on its LEMMA. Subjects are names
+  or my/our + noun only ("the dog chased…" is a story); never a negated
+  sentence; a do-question's No needs a stated dislike. A person's facts
+  sit under their role ("my neighbour", from "My neighbour Priya grows…")
+  OR their name, so both are read. The appositive splitter now takes any
+  finite verb (lexicon-checked: "my favourite Beatles song is" is no
+  naming).
+- **A fact is one sentence**: "Tom has 30 dollars. He spends 12." was ONE
+  "has" fact whose object crossed the boundary. `learn_from_statement`
+  refuses multi-sentence input.
+- Reading: a bare-plural subject is a RULE ("Gadgets are useful."), "a
+  kind of gadget" is a gadget, and a plural kind enters deduction through
+  its own rule ("Can whales fly?" — can't tell from "some mammals"; "Do
+  whales breathe air?" — Yes), evidence deduplicated. "and then bought 5
+  more" shares the subject before it (the count was dropped). "How much
+  do I have left?" is a money count (currency units only — not apples).
+- "Are tomatoes vegetables?" failed: no "-oes" singular. Tomato is now
+  under fruit AND vegetable (not exclusive; each is a partition parent,
+  which only separates their own children).
+- Echoes are built from the lowercased turn: capitals the user typed
+  mid-sentence are restored ("Lisbon", "Paris"), and a trailing aside is
+  dropped ("worn out, honestly" no longer echoes "honestly").
+- A case-fix suggestion now AGREES with its "and" subject ("Priya and I
+  GO", "He and Ann HAVE"); "or" is left to its nearer conjunct.
+- "Bye, Lexi!" was refused as ungrammatical: a vocative "Lexi" is dropped
+  first. "What's the weather like?" defined "like"; "what is X like" is X.
+  "Who is Lexi?" is itself. "Yes — shoe is a clothing.": a MASS category
+  takes no article (`lexicon::is_mass_noun`; clothing, jewelry, footwear,
+  music joined `NO_REGULAR_PLURAL`).
+- Engine: jazz/rap/funk were verb-only and blues/techno unknown ("Elena
+  likes jazz." rejected); `movie` sat in `verbs/sublexicon.rs`; "Sam
+  watches films." read "Sam watches" as a plural noun subject — rule
+  0-plsubj now takes a NAME (singular) and a name closing "X and Y"
+  (plural). The concrete-noun gap filler also takes words known not at all
+  (arc) or only as a non-colour ADJECTIVE (metal, plastic, oval, rainbow).
+- Left alone: "I'm tired." -> "Do you already have pajamas?" is the goals
+  planner (pre-existing, deliberate); "The children was playing" still gets
+  no specific diagnosis (see below); "a rainbow pattern" validates with
+  `pattern` tagged as a verb.
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words. Still generic: agreement errors

@@ -124,6 +124,9 @@ const NO_REGULAR_PLURAL: &[&str] = &[
     "richness", "goodness", "sweetness", "bitterness", "warmth", "wisdom",
     "courage", "patience", "honesty", "knowledge", "information", "advice",
     "furniture", "luggage", "equipment", "homework", "progress", "research",
+    // Taxonomy categories that are MASS nouns: "a shoe is clothing", never
+    // "a clothing" (and "clothings" is not a word).
+    "clothing", "jewelry", "jewellery", "footwear", "music",
     "traffic",
 ];
 
@@ -212,6 +215,14 @@ const INVARIANT_NOUNS: &[&str] = &[
     // Latin plural used as both numbers: "the data are/is inconclusive".
     "data",
 ];
+
+/// A MASS noun: no plural and no indefinite article — "clothing",
+/// "furniture", "advice". The no-plural set minus the invariant nouns (a
+/// sheep, two sheep) and the pluralia tantum (scissors), which do count.
+pub fn is_mass_noun(word: &str) -> bool {
+    let w = word.to_lowercase();
+    NO_REGULAR_PLURAL.contains(&w.as_str()) && !w.ends_with('s')
+}
 
 pub fn takes_no_regular_plural(word: &str) -> bool {
     let w = word.to_lowercase();

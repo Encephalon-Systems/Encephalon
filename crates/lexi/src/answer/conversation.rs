@@ -392,6 +392,22 @@ mod tests {
     }
 }
 
+/// "climbing on weekends" is the activity climbing: WHEN or HOW OFTEN it is
+/// done is not part of what is liked, and kept it made "What do you like
+/// about climbing on weekends?" and a list of likes nobody would say.
+fn without_when(item: &str) -> &str {
+    const WHEN: &[&str] = &[
+        " on weekends", " on the weekend", " on the weekends", " at the weekend",
+        " at weekends", " in my free time", " in my spare time", " every day",
+        " every week", " every weekend", " every morning", " every evening",
+        " most days", " sometimes", " a lot", " so much", " very much", " a little",
+    ];
+    WHEN.iter()
+        .find_map(|w| item.strip_suffix(w))
+        .filter(|rest| !rest.trim().is_empty())
+        .unwrap_or(item)
+}
+
 /// Conversational preferences are saved separately from facts. A "because"
 /// response belongs to the question Lexi just asked.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -466,6 +482,11 @@ impl SmallTalk {
                     .is_some_and(|r| super::mentions(r, subject))
         });
         removed || count != self.interests.len()
+    }
+
+    /// The name from an introduction ("I'm Tomás."), if one was made.
+    pub(super) fn introduction(&self) -> Option<&str> {
+        self.introduction.as_deref()
     }
 
     pub fn preference(&self) -> Option<String> {
@@ -840,6 +861,11 @@ impl SmallTalk {
                 "i also love ",
                 "i really like ",
                 "i really enjoy ",
+                "i really love ",
+                "i adore ",
+                "i'm fond of ",
+                "i am fond of ",
+                "i'm a big fan of ",
             ],
         ) {
             if item.is_empty() || item.len() > 120 {
@@ -854,7 +880,7 @@ impl SmallTalk {
             if raw.contains('?') {
                 return None;
             }
-            return Some(self.remember_interest(item, reason));
+            return Some(self.remember_interest(without_when(item), reason));
         }
         if let Some(mood) = lower
             .strip_prefix("i am ")

@@ -473,7 +473,9 @@ impl WordNet {
         hyp("coconut", &["fruit", "food"]);
         hyp("lime", &["fruit", "food"]);
         // More vegetables
-        hyp("tomato", &["vegetable", "food"]);
+        // Cooked as a vegetable, botanically a fruit — and the zoology/food
+        // pack says fruit — so both. Vegetable first: `describe` names it.
+        hyp("tomato", &["vegetable", "fruit", "food"]);
         hyp("cucumber", &["vegetable", "food"]);
         hyp("lettuce", &["vegetable", "food"]);
         hyp("cabbage", &["vegetable", "food"]);

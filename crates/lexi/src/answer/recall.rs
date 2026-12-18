@@ -82,7 +82,7 @@ pub(super) fn note_dislike(memory: &mut LongTermMemory, lower: &str) -> bool {
 /// is a doctor."). The name must be one capitalised word right after a
 /// one- or two-word possessive phrase, and a verb must follow it; "My dog
 /// Biscuit" with nothing after is no statement.
-pub(super) fn split_appositive_name(lower: &str, original: &str) -> Option<(Fact, String)> {
+pub(super) fn split_appositive_name(lower: &str, original: &str, is_verb: &dyn Fn(&str) -> bool) -> Option<(Fact, String)> {
     let typed: Vec<&str> = original.split_whitespace().collect();
     let low: Vec<&str> = lower.split_whitespace().collect();
     if typed.len() != low.len() || !matches!(low.first(), Some(&("my" | "our"))) {
@@ -93,7 +93,11 @@ pub(super) fn split_appositive_name(lower: &str, original: &str) -> Option<(Fact
     let at = (2..=3).find(|&i| {
         typed.get(i).is_some_and(|w| {
             w.starts_with(char::is_uppercase) && w.chars().all(char::is_alphabetic)
-        }) && low.get(i + 1).is_some_and(|v| verbs.contains(v))
+        // Any finite verb, not only the listed ones: "My neighbour Priya
+        // GROWS tomatoes." A noun there is no clause ("my favourite Beatles
+        // song is…"), which is why it asks the lexicon rather than taking
+        // any lowercase word.
+        }) && low.get(i + 1).is_some_and(|v| verbs.contains(v) || is_verb(v))
             && typed[1..i].iter().all(|w| w.chars().all(|c| c.is_lowercase()))
     })?;
     let owner = low[..at].join(" ");
@@ -396,7 +400,7 @@ fn singular(phrase: &str) -> String {
 
 /// The key the user's own facts are filed under. "my name is Joey" stores a
 /// name for this entity, not for "Joey" or for "me".
-const USER: &str = "user";
+pub(super) const USER: &str = "user";
 
 /// Resolve however the user referred to someone into the key it is stored
 /// under.
@@ -423,7 +427,7 @@ fn resolve_subject(memory: &LongTermMemory, subject: &str) -> String {
 
 /// A subject as the user may NAME it: "elena" -> "my sister" when the user
 /// taught that name; otherwise as `resolve_subject` has it.
-fn resolve_named(memory: &LongTermMemory, subject: &str) -> String {
+pub(super) fn resolve_named(memory: &LongTermMemory, subject: &str) -> String {
     let key = resolve_subject(memory, subject);
     memory
         .facts()
@@ -440,7 +444,7 @@ fn resolve_named(memory: &LongTermMemory, subject: &str) -> String {
 /// know my mother's name" is Lexi talking about ITS mother, and "user is named
 /// Joey" exposes an internal key. Everything Lexi says about a first-person
 /// subject has to shift person.
-fn speak_of(subject: &str) -> String {
+pub(super) fn speak_of(subject: &str) -> String {
     if subject == USER {
         return "you".to_string();
     }
@@ -664,6 +668,10 @@ pub fn respond_with_original(
     // given names as placeholder common nouns ("a thing or concept: an arjun").
     if let Some(name) = after(s, &["who is ", "who's "]) {
         let name = name.trim();
+        // "Who is Lexi?" — itself, not a stranger the user has not mentioned.
+        if name == "lexi" {
+            return Some("That's me — Lexi. I check grammar, remember what you tell me, and reason about it.".to_string());
+        }
         if !name.is_empty() && !name.contains(' ') {
             let holders: Vec<&Fact> = memory
                 .facts()

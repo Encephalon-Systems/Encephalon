@@ -1,0 +1,163 @@
+//! Facts with an ordinary verb, and the questions that ask for them.
+//!
+//! "Priya grows tomatoes." used to be "Noted — a valid statement." and then
+//! forgotten: the fact parser knows is/are, like/dislike and has/have, and
+//! every other verb fell through. It is filed here as (priya, grows,
+//! tomatoes) — the verb AS TYPED, so it reads back as it was said — and
+//! "What does Priya grow?" / "Does Priya grow tomatoes?" are matched on the
+//! verb's LEMMA, which is why both halves need the lexicon.
+//!
+//! The same questions also reach the closed relations: "What does Elena
+//! like?" asks the Likes facts, "What does Priya have?" the possession ones.
+
+use super::recall;
+use crate::memory::{Fact, LongTermMemory, Relation};
+use lexicon_grammaticae::lexicon::WordType;
+use lexicon_grammaticae::roles::verb_lemma;
+use lexicon_grammaticae::Validator;
+
+/// Verbs the fact parser already files under its own relations, and the
+/// auxiliaries, which are never the content verb.
+const HANDLED: &[&str] = &[
+    "is", "are", "was", "were", "am", "has", "have", "had", "does", "do", "did",
+    "likes", "liked", "dislikes", "disliked", "can", "will", "would", "could",
+    "should", "may", "might", "must",
+];
+
+/// The lemma of a stored or asked verb form ("grows", "grew" -> grow).
+fn lemma(v: &Validator, form: &str) -> String {
+    let lex = v.lexicon;
+    let tag = [WordType::VerbSg, WordType::VerbPast, WordType::VerbBase, WordType::VerbPl]
+        .into_iter()
+        .find(|t| lex.has_type(form, t))
+        .unwrap_or(WordType::VerbBase);
+    verb_lemma(lex, form, &tag)
+}
+
+/// A statement "S verb O" as a fact, when S is a name ("Priya") or the
+/// user's own ("my sister", "our neighbour"). A subject of "the dog" is a
+/// story, not someone the user will ask about, and is left to the readers.
+pub(super) fn parse(v: &Validator, input: &str) -> Option<Fact> {
+    let d = v.validate(input);
+    let words: Vec<String> = d.words.iter().map(|w| w.to_lowercase()).collect();
+    let tags = &d.tags;
+    if words.len() != tags.len() || words.len() < 3 {
+        return None;
+    }
+    // A negated statement cannot reach a fact by construction: "doesn't"
+    // makes "does" the first verb, which is never filed, and "never" sits
+    // between subject and verb, where it fails the subject shape below.
+    let i = (1..words.len() - 1).find(|&i| matches!(tags[i], WordType::VerbSg | WordType::VerbPast))?;
+    if HANDLED.contains(&words[i].as_str()) {
+        return None;
+    }
+    let noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
+    let subject_ok = match i {
+        1 => tags[0] == WordType::ProperNoun,
+        2 | 3 => matches!(words[0].as_str(), "my" | "our") && tags[1..i].iter().all(noun),
+        _ => false,
+    };
+    if !subject_ok {
+        return None;
+    }
+    let object = words[i + 1..].join(" ");
+    Some(Fact::new(&words[..i].join(" "), Relation::Other(words[i].clone()), &object))
+}
+
+/// Whether a stored relation answers a question asked with `asked` (a base
+/// verb): its own lemma, or the closed relation that verb names.
+fn answers(v: &Validator, relation: &Relation, asked: &str) -> bool {
+    match relation {
+        Relation::Likes => asked == "like",
+        Relation::Dislikes => asked == "dislike",
+        Relation::Other(r) => r != "has" && lemma(v, r) == asked || r == "has" && asked == "have",
+        _ => false,
+    }
+}
+
+/// A plain comparison of two noun phrases, ignoring an article and a plural
+/// -s: "tomatoes" meets "tomatoes", "a garden" meets "garden".
+fn same_thing(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        let s = s.trim();
+        let s = ["a ", "an ", "the ", "some "].iter().find_map(|p| s.strip_prefix(p)).unwrap_or(s);
+        s.trim_end_matches('s').to_string()
+    };
+    norm(a) == norm(b)
+}
+
+/// "What does/did X V?" and "Does/did X V Y?", from memory. None when the
+/// question is not one of those, or when memory holds nothing it could
+/// answer — so the rest of the pipeline still gets its turn.
+pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, original: &str) -> Option<String> {
+    let lower = lower.trim_end_matches(['?', '.', '!']).trim();
+    let (open, rest) = if let Some(r) = lower.strip_prefix("what does ").or_else(|| lower.strip_prefix("what did ")) {
+        (true, r)
+    } else if let Some(r) = lower.strip_prefix("does ").or_else(|| lower.strip_prefix("did ")) {
+        (false, r)
+    } else {
+        return None;
+    };
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    // The subject: one word (a name), or my/our + one or two words.
+    let subject_len = match words.first() {
+        Some(&("my" | "our" | "your")) => (2..=3).find(|&n| {
+            words.get(n).is_some_and(|w| v.lexicon.has_type(w, &WordType::VerbBase) || v.lexicon.has_type(w, &WordType::VerbPl))
+        })?,
+        Some(w) if !matches!(*w, "i" | "you" | "it" | "he" | "she" | "they" | "we" | "that" | "this") => 1,
+        _ => return None,
+    };
+    let who = words[..subject_len].join(" ").replacen("your ", "my ", 1);
+    let verb = *words.get(subject_len)?;
+    let object = words[subject_len + 1..].join(" ");
+    if open != object.is_empty() || verb == "do" {
+        return None; // "what does X do" has its own route
+    }
+    let key = recall::resolve_named(memory, &who);
+    // A person's facts may sit under their ROLE ("my neighbour grows
+    // tomatoes", from "My neighbour Priya grows…") or their NAME ("Priya
+    // has a garden"), so both are read.
+    let about = |pred: &dyn Fn(&Fact) -> bool| -> Vec<&Fact> {
+        let mut out: Vec<&Fact> = memory.recall(&key).into_iter().filter(|f| pred(f)).collect();
+        if key != who {
+            out.extend(memory.recall(&who).into_iter().filter(|f| pred(f)));
+        }
+        out
+    };
+    let facts = about(&|f: &Fact| answers(v, &f.relation, verb));
+    // How the subject is said: as the user typed a name, else "your sister"
+    // — capitalised only where it opens the reply.
+    let said = if key.contains(' ') || key == recall::USER {
+        recall::speak_of(&key)
+    } else {
+        original
+            .split_whitespace()
+            .find(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case(&who))
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string())
+            .unwrap_or_else(|| who.clone())
+    };
+    let phrased = |f: &Fact| format!("{} {}", f.relation.phrase(), f.object);
+    if open {
+        if facts.is_empty() {
+            return None;
+        }
+        let said_all: Vec<String> = facts.iter().map(|f| phrased(f)).collect();
+        let mut c = said.chars();
+        let opening: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+        return Some(format!("{opening} {}.", said_all.join(" and ")));
+    }
+    if let Some(f) = facts.iter().find(|f| same_thing(&f.object, &object)) {
+        return Some(format!("Yes — {said} {}.", phrased(f)));
+    }
+    // A No is EARNED: only a stated dislike answers "does X like Y" with No.
+    if verb == "like" {
+        if let Some(f) = about(&|f: &Fact| f.relation == Relation::Dislikes && same_thing(&f.object, &object)).first() {
+            return Some(format!("No — {said} {}.", phrased(f)));
+        }
+    }
+    if facts.is_empty() {
+        return None;
+    }
+    let known: Vec<String> = facts.iter().map(|f| phrased(f)).collect();
+    Some(format!("I don't know — I only know that {said} {}.", known.join(" and ")))
+}

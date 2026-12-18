@@ -23,7 +23,9 @@ mod fractions;
 pub(super) mod sharing;
 
 pub(super) fn count_question(text: &str, question: &str) -> bool {
-    question.starts_with("how many ")
+    // "how much" asks a count of money ("…spend 12, how much do I have
+    // left?"); without it the premises were answered as chat first.
+    (question.starts_with("how many ") || question.starts_with("how much "))
         && !question.starts_with("how many days until ")
         && text.split(|c: char| !c.is_alphanumeric())
             .any(|word| quantities::number(&word.to_lowercase()).is_some())

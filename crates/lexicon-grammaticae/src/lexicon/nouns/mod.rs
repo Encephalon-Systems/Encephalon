@@ -11,7 +11,7 @@ use sublexicon::load_sublexicon;
 
 pub use rules::detect_noun_form;
 pub use rules::is_invalid_s_plural;
-pub use rules::{takes_no_regular_plural, is_invariant_noun, irregular_singular_of, is_irregular_plural, make_plural, uncountable_singular_of};
+pub use rules::{takes_no_regular_plural, is_mass_noun, is_invariant_noun, irregular_singular_of, is_irregular_plural, make_plural, uncountable_singular_of};
 
 pub fn load_nouns(lexicon: &mut Lexicon) {
     // Step 1: load singular base forms from all domain sublexicons
@@ -65,9 +65,19 @@ fn load_thesaurus_gap_nouns(lexicon: &mut Lexicon) {
                 && ts.iter().all(|t| matches!(t, WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast | WordType::VerbIng))
         })
     };
+    // Also a word the lexicon does not know at all (arc), and one known only
+    // as an ADJECTIVE that is not a colour: metal, plastic, oval, rainbow
+    // tagged adjective-only, so "Plastic is cheap." and "made of plastic"
+    // rejected. Colours stay excluded, for the reason above.
+    let unknown = |w: &str| lexicon.get_types(w).is_none_or(|ts| ts.is_empty());
+    let adjective_only = |w: &str| {
+        lexicon.get_types(w).is_some_and(|ts| !ts.is_empty() && ts.iter().all(|t| *t == WordType::Adjective))
+            && crate::lexicon::semantics::get_semantic_field(w) != crate::lexicon::semantics::SemanticField::Color
+    };
     let concrete: Vec<&str> = crate::lexicon::thesaurus::concrete_noun_headwords()
         .into_iter()
-        .filter(|w| verb_only(w) && !rules::is_irregular_plural(w) && !rules::takes_no_regular_plural(w))
+        .filter(|w| (verb_only(w) || unknown(w) || adjective_only(w))
+            && !rules::is_irregular_plural(w) && !rules::takes_no_regular_plural(w))
         .collect();
     let headwords = crate::lexicon::thesaurus::noun_headwords().into_iter().chain(concrete);
     for word in headwords {

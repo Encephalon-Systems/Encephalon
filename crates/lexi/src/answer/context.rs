@@ -650,7 +650,8 @@ impl Context {
                     reply
                 } else if let Some(reply) = self.checkpoint.small_talk.respond(input.trim(), &lower) {
                     self.choice = None;
-                    reply
+                    // "I love Paris." echoed "…about paris?" from the lowercased turn.
+                    super::with_typed_capitals(&reply, input)
                 } else {
                     respond(self, &lower)
                 }
@@ -700,6 +701,11 @@ impl Context {
         reply
     }
 
+    /// The name the user introduced themselves by, as small talk heard it.
+    pub(super) fn introduced_name(&self) -> Option<String> {
+        self.checkpoint.small_talk.introduction().map(str::to_owned)
+    }
+
     pub(super) fn about_user(
         &self,
         lower: &str,
@@ -709,11 +715,24 @@ impl Context {
         // answered from memory. It used to reach the faculty answer in
         // `conversation::respond` ("No — I don't remember across turns"),
         // which denied knowing someone Lexi had just named.
+        // The name is in MEMORY ("My name is Tomás.") or in this
+        // conversation ("I'm Tomás.", kept with the conversation so "Clear
+        // this conversation." forgets it). "What is my name?" read both;
+        // these read only memory and denied an introduction.
+        let name = memory
+            .recall_one("user", &crate::memory::Relation::HasName)
+            .map(|f| f.object.clone())
+            .or_else(|| self.introduced_name());
         if REMEMBER_ME.contains(&lower) {
-            return Some(match memory.recall_one("user", &crate::memory::Relation::HasName) {
-                Some(f) => format!("Yes — you're {}.", f.object),
+            return Some(match name {
+                Some(n) => format!("Yes — you're {n}."),
                 None => "Not yet — you haven't told me your name. Tell me and I'll remember it.".to_string(),
             });
+        }
+        if matches!(lower, "do you remember my name" | "do you know my name" | "remember my name") {
+            if let Some(n) = name {
+                return Some(format!("You're {n}."));
+            }
         }
         if !matches!(
             lower,

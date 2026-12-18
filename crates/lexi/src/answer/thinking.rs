@@ -28,7 +28,9 @@ fn regular_singulars(w: &str) -> Vec<String> {
     if let Some(stem) = w.strip_suffix("ies") {
         out.push(format!("{stem}y"));
     }
-    for suffix in ["ses", "xes", "zes", "ches", "shes"] {
+    // "oes" too: tomatoes, potatoes, heroes (graph-checked, so "shoes"
+    // still falls through to "shoe").
+    for suffix in ["ses", "xes", "zes", "ches", "shes", "oes"] {
         if let Some(stem) = w.strip_suffix(suffix) {
             out.push(format!("{stem}{}", &suffix[..suffix.len() - 2]));
         }

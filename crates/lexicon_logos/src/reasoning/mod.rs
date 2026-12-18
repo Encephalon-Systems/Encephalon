@@ -94,6 +94,10 @@ impl Entailment {
     /// The bare fact, "widget is small." — the premise of a direct answer.
     /// The subject is left as stored: it may be a person ("sam is tall").
     fn clause(&self) -> String {
+        // "shoe is a clothing" — a mass category takes no article.
+        if self.edge == Edge::IsA && lexicon_grammaticae::lexicon::is_mass_noun(&self.object) {
+            return format!("{} is {}.", self.subject, self.object);
+        }
         format!("{} {} {}.", self.subject, self.edge.phrase(), self.object)
     }
 
@@ -535,6 +539,9 @@ fn article(word: &str) -> &'static str {
 /// module is read out loud by the conversation layer, and "a organism" is the
 /// kind of thing that makes a correct answer sound broken.
 fn an(word: &str) -> String {
+    if lexicon_grammaticae::lexicon::is_mass_noun(word) {
+        return word.to_string();
+    }
     format!("{} {word}", article(word))
 }
 
