@@ -74,6 +74,7 @@ fn turns() {
         ("a_first_person_passage", a_first_person_passage),
         ("the_speaker_in_a_syllogism", the_speaker_in_a_syllogism),
         ("agenda_and_when_and_where", agenda_and_when_and_where),
+        ("tenth_session_fixes", tenth_session_fixes),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -457,6 +458,10 @@ fn prices_add_up(lex: &Lexicon) {
 
 fn an_invented_past_is_named(lex: &Lexicon) {
     let r = talk(lex, &["Yesterday I goed to the store."]);
+    assert!(r[0].contains("went"), "{}", r[0]);
+    // A first-person opener used to reach the reflective follow-up first
+    // ("Tell me more about that.") and the invented past went unnamed.
+    let r = talk(lex, &["I goed to the store yesterday."]);
     assert!(r[0].contains("went"), "{}", r[0]);
     // Control: a real word the lexicon lacks is still just unfamiliar.
     let r = talk(lex, &["The glorbed cat sat."]);
@@ -889,4 +894,40 @@ fn agenda_and_when_and_where(lex: &Lexicon) {
     assert_eq!(r[3], "Olga bakes bread every Saturday.");
     assert!(!r[4].contains("Saturday"), "{}", r[4]);
     assert_eq!(r[6], "You told me you live in a small town near the sea.");
+}
+
+/// A tenth conversation (2026-12-18).
+fn tenth_session_fixes(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My name is Joey.",
+        "My name is Rowan.",
+        "I just got back from a long hike in the mountains.",
+        "My legs are really sore.",
+        "My car is blue.",
+        "My sister Ines lives in Lisbon.",
+        "She works as a nurse.",
+        "What does Ines do?",
+        "Ines is a nurse.",
+        "The dog ate the bone.",
+    ]);
+    // A renaming says the NEW name.
+    assert!(r[1].contains("Rowan"), "{}", r[1]);
+    // An outing is asked about; a feeling about something of the user's is
+    // met with one — and a neutral state is not.
+    assert_eq!(r[2], "Welcome back! How was the hike?");
+    assert_eq!(r[3], "I'm sorry to hear your legs are sore.");
+    assert!(!r[4].contains("sorry") && !r[4].contains("good to hear"), "{}", r[4]);
+    // "works as" after a name was the plural noun "Ines works"; the pronoun
+    // reaches the person, and the occupation is what she does.
+    assert_eq!(r[6], "Noted: Ines works as a nurse.");
+    assert_eq!(r[7], "Ines works as a nurse.");
+    // A name ending in -s is singular.
+    assert_eq!(r[8], "Noted: Ines is a nurse.");
+    // A common-noun actor keeps its article.
+    assert_eq!(r[9], "Got it. The dog ate the bone.");
+    // An occupation alone answers "what does X do".
+    let r = talk_raw(lex, &["Ines is a nurse.", "What does Ines do?", "My brother Felix is a teacher.", "What does Felix do?", "What does my brother do?"]);
+    assert_eq!(r[1], "Ines is a nurse.");
+    assert_eq!(r[3], "Felix is a teacher.");
+    assert_eq!(r[4], "Your brother is a teacher.");
 }

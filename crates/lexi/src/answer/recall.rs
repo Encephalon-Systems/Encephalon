@@ -494,7 +494,12 @@ fn phrase_fact_as(fact: &Fact, subject: &str) -> String {
     // plural copula, since only bare generics get filed singular. A COORDINATION
     // is plural too however singular its parts read: "Jovetta and Brenda is a
     // same sex couple" was the giveaway.
-    let verb = if is_plural_subject(&fact.subject) {
+    // A NAME is singular whatever its last letter: "Ines is a nurse." was
+    // echoed "Ines are a nurse." (likewise James, Carlos). The caller passes
+    // the subject with its typed capitals restored, so a name shows as one.
+    let is_name = !subject.is_empty()
+        && subject.split_whitespace().all(|w| w.starts_with(char::is_uppercase));
+    let verb = if !is_name && is_plural_subject(&fact.subject) {
         plural_phrase(&fact.relation)
     } else {
         fact.relation.phrase().to_string()
@@ -569,7 +574,9 @@ pub fn respond_with_original(
             memory.remember(fact);
             let reply = match previous {
                 Some(old) if old == display => format!("Yes — you're {display}."),
-                Some(old) => format!("I'll remember that — I had you as {old}."),
+                // Say the NEW name: "I had you as Joey." alone left the user
+                // unsure the change was taken.
+                Some(old) => format!("Got it, {display} — I had you as {old}, and I'll remember the change."),
                 None => format!("Nice to meet you, {display}. I'll remember that."),
             };
             // "My name is Kenji and I'm a nurse." — an occupation is a fact
@@ -683,8 +690,21 @@ pub fn respond_with_original(
                 .map(|f| format!("{} {}", article(&f.object), f.object))
                 .collect();
             if !roles.is_empty() {
-                let said = speak_of(&key);
-                let said = if said.starts_with("your ") { capitalize_first(&said) } else { said };
+                // Asked by NAME, answered by the name as typed: "What does
+                // Ines do?" said "ines is a nurse.", and "What does Felix
+                // do?" answered "Your brother is…".
+                let typed = (!who.contains(' '))
+                    .then(|| {
+                        original
+                            .split_whitespace()
+                            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+                            .find(|w| w.eq_ignore_ascii_case(who) && w.starts_with(char::is_uppercase))
+                    })
+                    .flatten();
+                let said = match typed {
+                    Some(name) => name.to_string(),
+                    None => capitalize_first(&speak_of(&key)),
+                };
                 return Some(format!("{said} is {}.", roles.join(" and ")));
             }
         }

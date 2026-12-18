@@ -789,6 +789,15 @@ fn answer_turn(
                     return objection;
                 }
             }
+            // An invented form ("I goed…", "the childrens…") is a mistake to
+            // name, not an unfamiliar word — and it must be named BEFORE the
+            // reflective follow-up, which answered "I goed to the store." with
+            // "Tell me more about that." while "Yesterday I goed…" was corrected.
+            if details.result == ValidationResult::Warning {
+                if let Some(reply) = nonword_correction(&details) {
+                    return reply;
+                }
+            }
             if let Some(follow_up) = conversation::reflect(without_aside(&lower)) {
                 return with_typed_capitals(&follow_up, input);
             }
@@ -902,24 +911,34 @@ pub(super) fn double_plural(word: &str) -> Option<String> {
 
 /// "I follow, though some words are unfamiliar." — but WHICH. The words the
 /// resolver could not tag, in sentence order, at most three.
-fn name_unfamiliar(details: &lexicon_grammaticae::validator::ValidationDetails) -> Option<String> {
+fn unknown_words(details: &lexicon_grammaticae::validator::ValidationDetails) -> Vec<&str> {
     let mut unknown: Vec<&str> = Vec::new();
     for (w, t) in details.words.iter().zip(&details.tags) {
         if *t == lexicon_grammaticae::lexicon::WordType::Unknown && !unknown.contains(&w.as_str()) {
             unknown.push(w);
         }
     }
-    // "Yesterday I goed to the store." — not an unfamiliar word but an
-    // invented past; say what the real one is.
+    unknown
+}
+
+/// An unknown word that is an INVENTED form of a known one — an invented past
+/// ("goed") or a double plural ("childrens") — named with its real form.
+fn nonword_correction(details: &lexicon_grammaticae::validator::ValidationDetails) -> Option<String> {
+    let unknown = unknown_words(details);
     if let Some((w, (base, past))) = unknown
         .iter()
         .find_map(|w| lexicon_grammaticae::lexicon::correct_invented_past(w).map(|c| (*w, c)))
     {
         return Some(format!("“{w}” isn't a word — the past of “{base}” is “{past}”."));
     }
-    if let Some(why) = unknown.iter().find_map(|w| double_plural(w)) {
+    unknown.iter().find_map(|w| double_plural(w))
+}
+
+fn name_unfamiliar(details: &lexicon_grammaticae::validator::ValidationDetails) -> Option<String> {
+    if let Some(why) = nonword_correction(details) {
         return Some(why);
     }
+    let unknown = unknown_words(details);
     let quoted: Vec<String> = unknown.iter().take(3).map(|w| format!("“{w}”")).collect();
     match quoted.as_slice() {
         [] => None,

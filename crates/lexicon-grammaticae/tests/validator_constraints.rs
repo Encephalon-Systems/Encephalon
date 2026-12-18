@@ -2796,3 +2796,22 @@ fn a_coordinated_object_before_a_time_phrase() {
     // …even before a time phrase, where only that agreement tells them apart.
     assert_eq!(tag_in(&lex, "She sells eggs and milks every morning.", "milks"), WordType::VerbSg);
 }
+
+/// A name opening the clause, then an -s noun/verb homograph: "John WALKS to
+/// school." read the plural noun "John walks" and left the clause verbless
+/// — "John works hard." and "John plays the piano." REJECTED while their
+/// pronoun twins passed. Coordination and a later finite verb keep the
+/// compound reading.
+#[test]
+fn a_name_before_an_s_homograph_is_its_subject() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in ["John walks to school.", "Priya works as a nurse.", "John works hard."] {
+        let w = s.split(' ').nth(1).unwrap();
+        assert_eq!(tag_in(&lex, s, w), WordType::VerbSg, "{s}");
+    }
+    for ok in ["John works hard.", "John walks to school.", "John plays the piano."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    assert!(!v.is_valid("Sam and Ada walks to school."));
+}

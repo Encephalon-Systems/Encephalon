@@ -2081,6 +2081,32 @@ impl Lexicon {
                 tags[i + 2] = WordType::NounPl;
             }
         }
+        //    The bare case, with no homograph after it to settle anything:
+        //    "John WALKS to school.", "Priya WORKS as a nurse.", "John works
+        //    hard." all read the plural noun "John walks" and left the clause
+        //    verbless (and then "school" took a verb reading to fill the gap),
+        //    while "She walks to school." was right. A name opening the clause
+        //    is a singular subject, so an -s noun/verb homograph right after
+        //    it is its agreeing verb — when the clause has no other finite
+        //    verb for a predicate ("Ford trucks ARE reliable" keeps the
+        //    compound) and the name is not the end of a coordination ("Sam and
+        //    Ada walks" is the error, not a verb to promote).
+        for i in 0..words.len().saturating_sub(2) {
+            if tags[i] != WordType::ProperNoun || tags[i + 1] != WordType::NounPl {
+                continue;
+            }
+            let start = (0..=i).rev().take_while(|&j| tags[j] == WordType::ProperNoun).last().unwrap_or(i);
+            if start > 0 && !matches!(tags[start - 1], WordType::Conjunction) || start > 0 && words[start - 1] == "and" {
+                continue;
+            }
+            if self.has_type(&words[i + 1], &WordType::VerbSg)
+                && !tags.iter().enumerate().any(|(j, t)| {
+                    j > i + 1 && matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBe | WordType::Auxiliary)
+                })
+            {
+                tags[i + 1] = WordType::VerbSg;
+            }
+        }
         //    The same with a GERUND between: "Sofia loves drawing horses."
         //    read the compound "Sofia loves" with `horses` its verb, while
         //    "She loves drawing horses." was right. Same gates; the gerund
