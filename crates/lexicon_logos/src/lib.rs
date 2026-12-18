@@ -55,3 +55,22 @@ pub fn unique_property<'a>(edges: &'a [(String,String,usize)], property: &str, k
     let (_,entity,source) = matches.next()?;
     matches.all(|(_,other,_)|other==entity).then_some((entity,*source))
 }
+
+/// Trace an ordered chain of handoffs for one identified item. A later
+/// sender must have received it. The first sender need not be its maker.
+pub fn handoff_path<'a>(
+    steps: impl IntoIterator<Item = (&'a str, &'a str, usize)>,
+) -> Option<(&'a str, Vec<usize>)> {
+    let mut holder = None;
+    let mut proof = Vec::new();
+    for (from, to, source) in steps {
+        if from == to || holder.is_some_and(|h| h != from) {
+            return None;
+        }
+        holder = Some(to);
+        if proof.last() != Some(&source) {
+            proof.push(source);
+        }
+    }
+    Some((holder?, proof))
+}

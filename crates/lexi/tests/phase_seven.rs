@@ -84,6 +84,7 @@ fn reading_retest() {
         .chain(include_str!("../../../evaluation/phase7_observations.tsv").lines())
         .chain(include_str!("../../../evaluation/phase7_transfer.tsv").lines())
         .chain(include_str!("../../../evaluation/phase7_followup.tsv").lines())
+        .chain(include_str!("../../../evaluation/phase7_clauses.tsv").lines())
         .chain(include_str!("../../../evaluation/phase7_planting.tsv").lines())
         .chain(include_str!("../../../evaluation/phase7_pairs.tsv").lines())
         .chain(include_str!("../../../evaluation/phase6_reading.tsv").lines())
@@ -99,5 +100,85 @@ fn reading_retest() {
             reply.to_lowercase().contains(&expected.to_lowercase()),
             "{question} => {reply}"
         );
+    }
+}
+
+#[test]
+fn connected_clauses_and_handoffs() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let cases: &[(&str, &[(&str, &str)])] = &[
+        (
+            "Rain caused flooding and flooding led to delays. This caused cancellations.",
+            &[
+                ("Did rain cause cancellations?", "yes"),
+                ("What ultimately caused cancellations?", "rain"),
+            ],
+        ),
+        (
+            "Snow caused ice and ice caused crashes.",
+            &[
+                ("Did snow cause crashes?", "yes"),
+                ("Did crashes cause snow?", "doesn't establish"),
+            ],
+        ),
+        (
+            "Yesterday, Sarah gave Tom the book that her brother had bought because he knew Tom enjoyed reading.",
+            &[
+                ("Who bought the book?", "sarah's brother"),
+                ("Who received it?", "tom."),
+                ("Why was it purchased?", "tom enjoyed reading"),
+                ("When was it given away?", "yesterday"),
+                ("Who does “he” refer to?", "most likely sarah's brother"),
+            ],
+        ),
+        (
+            "Nora found a key. She gave it to Ben. He handed it to Rosa. Rosa passed it to Sam.",
+            &[
+                ("Who has the key now?", "sam."),
+                ("Why?", "he handed it to rosa"),
+                ("Who received it first?", "ben."),
+                ("Who does she refer to?", "nora."),
+                ("Who does he refer to?", "ben."),
+                ("Who gave the key to Sam?", "rosa."),
+            ],
+        ),
+        (
+            "Ben gave the scarf which his sister had made to Mia.",
+            &[
+                ("Who made the scarf?", "ben's sister"),
+                ("Who received it?", "mia."),
+            ],
+        ),
+        (
+            "Mia purchased a map because she liked hiking and then handed it to Alan.",
+            &[
+                ("Why was the map bought?", "liked hiking"),
+                ("Who ended up with it?", "alan."),
+            ],
+        ),
+        (
+            "Sarah gave Mia the ring. She handed it to Ben.",
+            &[("Who has the ring now?", "who does")],
+        ),
+        (
+            "Nora gave Ben the map. Alan handed it to Sam.",
+            &[("Who has the map now?", "gap")],
+        ),
+    ];
+    for (story, questions) in cases {
+        let (mut ctx, mut mind) = (Context::new(), Mind::new());
+        let mut ask = |line: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, line);
+        let setup = ask(story);
+        for &(q, expected) in *questions {
+            let reply = ask(q);
+            assert!(
+                reply.to_lowercase().contains(expected),
+                "{story} => {setup}, {q} => {reply}"
+            );
+        }
+        assert_eq!(mind.memory().event_count(), 0);
     }
 }

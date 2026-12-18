@@ -274,3 +274,13 @@ The [fresh planting check](evaluation/phase7_planting.tsv) scored 6/9 on first u
 The planting retest reached 9/9. The reader recognizes “a pair of” in supported planting and container stories and retains “last Tuesday” without inventing a calendar date. It accepts descriptions joined by “and the other” and keeps the original wording for evidence.
 
 The [paired descriptions check](evaluation/phase7_pairs.tsv) scored 6/9 on first use. The fern story omitted the repeated verb in “one grew by the porch and the other near the pond”. Allowing a shared verb within that sentence brought the development retest to 9/9. Both sets are now regression tests. Generalization beyond these story structures remains unmeasured.
+
+### Phase 7 — Connected clauses, references and inference
+
+1. Grammaticae splits supported coordinated actions and relative clauses into events. The reader keeps the reason and time with the event they modify. It accepts active transfers and a passive form such as “The painting that Julia finished last week was given to Leo by Anna.”
+2. Semantica tracks candidate people within a passage. The reader follows one object through several handoffs, qualifies a likely subject in a reason clause and asks who a pronoun refers to when several possible senders remain. It does not yet incorporate a free-form clarification into the chain.
+3. Logos verifies that each subsequent sender received the item and returns the supporting steps. A missing link is reported alongside the last explicit recipient. The existing causal graph also accepts joined clauses when each states a causal relationship.
+
+Try “Yesterday, Sarah gave Tom the book that her brother had bought because he knew Tom enjoyed reading.” Ask “Who bought the book?”, “Who received it?”, “Why was it purchased?”, “When was it given away?” and “Who does he refer to?” The reading of “he” is a likely interpretation.
+
+The [fresh authored check](evaluation/phase7_clauses.tsv) scored 8/10 initially and 10/10 after adding the passive form. All ten questions are now regression cases. These checks cover a small set of English constructions. The handoff reader expects a single item, simple names and events in narrative order. Arbitrary embedded clauses and multiple competing items remain open.

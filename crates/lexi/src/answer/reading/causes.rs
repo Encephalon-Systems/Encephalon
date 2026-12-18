@@ -19,11 +19,34 @@ fn key(s: &str) -> &str {
         .find_map(|p| s.strip_prefix(p))
         .unwrap_or(s)
 }
+// Only split when every conjunct supplies its own causal predicate.
+// "Rain and wind caused damage" has a single joint cause.
+fn causal_clauses(line: &str) -> Vec<String> {
+    if line.contains(" and ") {
+        if let Some(parts) = lexicon_grammaticae::rephrase::event_clauses(line) {
+            if parts.len() > 1
+                && parts.iter().all(|c| {
+                    !c.relative
+                        && c.reason.is_none()
+                        && (c.text.contains(" caused ") || c.text.contains(" led to "))
+                })
+            {
+                return parts.into_iter().map(|c| c.text).collect();
+            }
+        }
+    }
+    vec![line.to_owned()]
+}
+
 impl Chain {
     pub(super) fn parse(raw: &str) -> Option<Self> {
         let mut graph = Causes::default();
         let mut focus = String::new();
-        for line in raw.split_terminator('.').map(str::trim) {
+        for line in raw
+            .split_terminator('.')
+            .map(str::trim)
+            .flat_map(causal_clauses)
+        {
             let lower = line.to_lowercase();
             if lower.split_whitespace().any(|w| {
                 matches!(

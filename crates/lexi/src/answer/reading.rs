@@ -3,6 +3,7 @@
 mod causes;
 mod observations;
 mod graph;
+mod handoffs;
 mod sales;
 mod clues;
 mod document;
@@ -75,6 +76,7 @@ fn sentences(raw: &str) -> Vec<String> {
 
 #[derive(Clone, Debug)]
 enum Reader {
+    Handoffs(Box<handoffs::Story>),
     Observation(Box<observations::Observation>),
     Document(document::Document),
     Plan(Plan),
@@ -106,11 +108,20 @@ impl Passage {
                 quantities: None,
             });
         }
-        if raw.contains('?') || !raw.trim_end_matches('.').contains('.') { return None; }
+        if raw.contains('?') { return None; }
+        let connected = handoffs::Story::parse(raw)
+            .map(|s| Reader::Handoffs(Box::new(s)))
+            .or_else(|| {
+                if raw.len() <= 4096 && !raw.trim_end_matches('.').contains('.')
+                    && raw.matches(" caused ").count() + raw.matches(" led to ").count() >= 2 {
+                    causes::Chain::parse(raw).map(Reader::Chain)
+                } else { None }
+            });
+        if connected.is_none() && !raw.trim_end_matches('.').contains('.') { return None; }
         // The specialised readers are all-or-nothing over the whole text, so
         // they keep their old 4 KiB cap; only the tolerant reader, which reads
         // one sentence at a time, takes a longer story.
-        let reader = if raw.len() > 4096 { None } else { Reader::parse(raw, v) };
+        let reader = if raw.len() > 4096 { None } else { connected.or_else(|| Reader::parse(raw, v)) };
         let movements = Events::movements(raw);
         let sales = sales::Sales::parse(raw, v);
         let scene = graph::Scene::parse(raw);
@@ -149,7 +160,7 @@ impl Passage {
             Some(Reader::Plan(p)) => Some(p.name.clone()),
             Some(Reader::Order(_)) => Some("the comparisons".into()),
             Some(Reader::Story(s)) => s.topic(),
-            Some(Reader::Observation(_) | Reader::Vocabulary(_) | Reader::Document(_)) => Some("the passage".into()),
+            Some(Reader::Handoffs(_) | Reader::Observation(_) | Reader::Vocabulary(_) | Reader::Document(_)) => Some("the passage".into()),
             Some(Reader::Perspective(_) | Reader::Mystery(_) | Reader::Motivation(_) | Reader::Chain(_) | Reader::Locations(_)) | None => Some("the story".into()),
         }
     }
@@ -163,6 +174,11 @@ impl Passage {
         }
         if let Some(answer) = self.logic.as_mut().and_then(|l| l.pronoun_question(v, q)) {
             return Some(answer);
+        }
+        // The handoff reader checks continuity before the location reader
+        // can answer from the last movement alone.
+        if let Some(Reader::Handoffs(story)) = &self.reader {
+            if let Some(answer) = story.answer(q) { return Some(answer); }
         }
         if let Some(answer) = self.movements.as_mut().and_then(|events| events.position(raw, q)) {
             return Some(answer);
@@ -228,6 +244,7 @@ impl Reader {
     fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
         match self {
             Self::Observation(pair) => pair.answer(q),
+            Self::Handoffs(_) => None, // already checked before movement replay
             Self::Document(doc) => doc.answer(q),
             Self::Plan(p) => p.answer(q),
             Self::Perspective(world) => world.answer(q),

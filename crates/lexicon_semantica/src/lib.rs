@@ -338,3 +338,20 @@ impl Portion {
     }
 }
 pub mod passage;
+
+/// Passage-local candidates. Unknown attributes remain compatible.
+/// Never pick one of several people solely because they were mentioned last.
+#[derive(Clone, Debug, Default)]
+pub struct Referents(Vec<String>);
+impl Referents {
+    pub fn mention(&mut self, name: &str) {
+        if !self.0.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            self.0.push(name.into());
+        }
+    }
+    pub fn unique(&self, compatible: impl Fn(&str) -> bool) -> Option<&str> {
+        let mut candidates = self.0.iter().filter(|n| compatible(n));
+        let first = candidates.next()?;
+        candidates.next().is_none().then_some(first)
+    }
+}

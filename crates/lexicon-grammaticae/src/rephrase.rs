@@ -389,3 +389,107 @@ pub fn movement_clause<'a>(line: &'a str, previous: Option<&'a str>) -> Option<(
     }
     None
 }
+
+/// Independent event clauses, in dependency order. A reason stays
+/// attached to its nearest clause. The caller validates each assertion.
+#[derive(Debug)]
+pub struct EventClause {
+    pub text: String,
+    pub reason: Option<String>,
+    pub relative: bool,
+}
+
+pub fn event_clauses(sentence: &str) -> Option<Vec<EventClause>> {
+    let sentence = sentence.trim().trim_end_matches('.');
+    if sentence.contains(['?', '!', ';'])
+        || sentence.split_whitespace().any(|w| {
+            matches!(
+                w.to_ascii_lowercase().as_str(),
+                "not"
+                    | "never"
+                    | "if"
+                    | "might"
+                    | "maybe"
+                    | "almost"
+                    | "or"
+                    | "perhaps"
+                    | "possibly"
+                    | "didn't"
+            )
+        })
+    {
+        return None;
+    }
+    // In a passive main clause the head noun supplies the missing
+    // object of the relative. Leave any time adjunct inside that clause.
+    if let Some((head, delivery)) = sentence.split_once(" was given to ") {
+        let head = head.strip_prefix("The ").or_else(|| head.strip_prefix("the "))?;
+        let (object, relative) = head.split_once(" that ").or_else(|| head.split_once(" which "))?;
+        let (recipient, sender) = delivery.split_once(" by ")?;
+        let (subject, action) = relative.split_once(' ')?;
+        let action = action.strip_prefix("had ").unwrap_or(action);
+        let (verb, adjunct) = action.split_once(' ').unwrap_or((action, ""));
+        return Some(vec![
+            EventClause {
+                text: format!("{subject} {verb} the {object} {adjunct}").trim_end().into(),
+                reason: None,
+                relative: true,
+            },
+            EventClause {
+                text: format!("{sender} gave {recipient} the {object}"),
+                reason: None,
+                relative: false,
+            },
+        ]);
+    }
+    let mut events = Vec::new();
+    for part in sentence.split(" and then ").flat_map(|s| s.split(" and ")) {
+        let (body, reason) = match part.split_once(" because ") {
+            Some((body, r)) if !r.is_empty() && !r.contains(" because ") => {
+                (body, Some(r.to_string()))
+            }
+            Some(_) => return None,
+            None => (part, None),
+        };
+        let body = body.trim_end_matches(',');
+        if let Some((main, relative)) = body
+            .split_once(" that ")
+            .or_else(|| body.split_once(" which "))
+        {
+            let (_, object) = main.rsplit_once(" the ")?;
+            let (relative, main) = if let Some((clause, target)) = relative.rsplit_once(" to ") {
+                (clause, format!("{main} to {target}"))
+            } else {
+                (relative, main.to_string())
+            };
+            let (actor, verb) = relative.rsplit_once(' ')?;
+            let actor = actor.strip_suffix(" had").unwrap_or(actor);
+            if object.is_empty()
+                || actor.is_empty()
+                || body.contains(" which ") && body.contains(" that ")
+            {
+                return None;
+            }
+            events.push(EventClause {
+                text: format!("{actor} {verb} the {object}"),
+                reason,
+                relative: true,
+            });
+            events.push(EventClause {
+                text: main.into(),
+                reason: None,
+                relative: false,
+            });
+        } else {
+            events.push(EventClause {
+                text: body.into(),
+                reason,
+                relative: false,
+            });
+        }
+        if events.len() > 16 {
+            return None;
+        }
+    }
+    Some(events)
+}
