@@ -323,3 +323,58 @@ mod tests {
         assert_eq!(rebuilt.recall("fern")[0].confidence, 0.8);
     }
 }
+
+/// Rank complete keyword matches by proximity. Keep ties for clarification.
+pub fn episode_matches(query: &str, summaries: impl Iterator<Item = String>) -> Vec<usize> {
+    let keys: Vec<_> = query
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "a" | "an" | "the" | "and" | "about"))
+        .collect();
+    if keys.is_empty() || keys.len() > 12 {
+        return vec![];
+    }
+    let mut best = usize::MAX;
+    let mut ids = Vec::new();
+    for (id, text) in summaries.enumerate() {
+        let text = text.to_lowercase();
+        let mut last = vec![None; keys.len()];
+        let mut width = usize::MAX;
+        for (pos, word) in text.split_whitespace().enumerate() {
+            for (i, key) in keys.iter().enumerate() {
+                if word == *key {
+                    last[i] = Some(pos);
+                }
+            }
+            if let Some(Some(start)) = last.iter().min() {
+                width = width.min(pos - start + 1);
+            }
+        }
+        if width == usize::MAX {
+            continue;
+        }
+        if width < best {
+            ids.clear();
+            best = width;
+        }
+        if width == best {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+#[test]
+fn event_ranking_keeps_ties_and_requires_all_terms() {
+    let records = || {
+        [
+            "Mia gave Tom a coin",
+            "Tom gave Mia a coin",
+            "Jo gave Mia a coin",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+    };
+    assert_eq!(episode_matches("mia and coin", records()), [1, 2]);
+    assert_eq!(episode_matches("mia tom coin", records()), [0, 1]);
+    assert!(episode_matches("mia pearl", records()).is_empty());
+}

@@ -57,27 +57,24 @@ fn summary(n: &str, l: &Lesson) -> String {
     }
     out
 }
+fn missing(l: &Lesson) -> Option<Field> {
+    let kind = l.current(Definition)?.value.split_whitespace().last()?;
+    let fields: &[Field] = match kind {
+        "tool" | "instrument" | "vehicle" => &[Purpose],
+        "plant" | "tree" => &[Habitat],
+        "animal" | "creature" | "bird" | "fish" | "mammal" | "insect" => &[Diet, Habitat],
+        _ => return None,
+    };
+    fields.iter().copied().find(|&f| l.current(f).is_none())
+}
+
 fn prompt(n: &str, l: &Lesson) -> String {
-    let d = text(l, Definition);
-    let kind = d.split_whitespace().last().unwrap_or_default();
-    if matches!(kind, "tool" | "instrument" | "vehicle") && l.current(Purpose).is_none() {
-        return format!(" What is {} {n} used for?", article(n));
+    match missing(l) {
+        Some(Purpose) => format!(" What is {} {n} used for?", article(n)),
+        Some(Habitat) => " Where does it live?".into(),
+        Some(Diet) => format!(" What does {} {n} eat?", article(n)),
+        _ => String::new(),
     }
-    if matches!(kind, "plant" | "tree") && l.current(Habitat).is_none() {
-        return " Where does it live?".into();
-    }
-    if matches!(
-        kind,
-        "animal" | "creature" | "bird" | "fish" | "mammal" | "insect"
-    ) {
-        if l.current(Diet).is_none() {
-            return format!(" What does {} {n} eat?", article(n));
-        }
-        if l.current(Habitat).is_none() {
-            return " Where does it live?".into();
-        }
-    }
-    String::new()
 }
 
 /// A suggestion needs two independent lesson names and no contrary
@@ -325,6 +322,63 @@ impl Session {
                 }
             }
             return Some(lines.join(" "));
+        }
+        if q == "list unfinished lessons" {
+            let mut open = book
+                .names()
+                .filter_map(|name| {
+                    let l = book.get(name)?;
+                    let question = prompt(name, l);
+                    if question.is_empty() {
+                        return None;
+                    }
+                    let updated = [Definition, Diet, Habitat, Purpose]
+                        .into_iter()
+                        .filter_map(|field| l.current(field).map(|c| c.learned_at))
+                        .max()?;
+                    Some((std::cmp::Reverse(updated), name))
+                })
+                .collect::<Vec<_>>();
+            open.sort_unstable();
+            self.focus = previous;
+            return Some(if open.is_empty() {
+                "There are no unfinished lessons.".into()
+            } else {
+                format!(
+                    "Unfinished lessons include {}.",
+                    open.iter().map(|(_, n)| *n).collect::<Vec<_>>().join(", ")
+                )
+            });
+        }
+        if let Some(name) = q
+            .strip_prefix("resume lesson about ")
+            .or_else(|| q.strip_prefix("continue teaching you about "))
+        {
+            let Some(n) = resolve(name) else {
+                return Some("I couldn't find that lesson.".into());
+            };
+            let l = book.get(&n)?;
+            self.focus = Some(n.clone());
+            return Some(summary(&n, l) + &prompt(&n, l));
+        }
+        if q == "what else do you need to know" || q == "what is missing" {
+            let n = previous?;
+            let l = book.get(&n)?;
+            let question = prompt(&n, l);
+            self.focus = Some(n.clone());
+            let Some(field) = missing(l) else {
+                return Some(format!("I have the usual details for {n}."));
+            };
+            let evidence = book.evidence(&n, field);
+            let mut response = format!("About {n} —{}", question);
+            if evidence.len() == 1 && evidence.values().next()?.confirmed.len() >= 2 {
+                response.push(' ');
+                response.push_str(&infer(book, &n, field).0);
+                self.inference = Some(field);
+            } else if evidence.len() > 1 {
+                response.push_str(" The other examples disagree, so I need your answer.");
+            }
+            return Some(response);
         }
         if q == "resume lesson" || q == "resume the lesson" {
             let n = book.recent()?;

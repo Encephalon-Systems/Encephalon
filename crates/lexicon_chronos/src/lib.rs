@@ -108,6 +108,18 @@ impl Plan {
 pub struct Agenda(Vec<Plan>);
 
 impl Agenda {
+    pub fn scheduled_date(&self, title: &str) -> Option<Date> {
+        self.0.iter().find(|p| p.matches_title(title))?.date()
+    }
+
+    /// Both boundaries are exclusive. Count by weeks without materializing a calendar.
+    pub fn weekdays_before(&self, today: Date, name: &str, title: &str) -> Option<i64> {
+        let deadline = self.scheduled_date(title)?;
+        let first = weekday(today.succ_opt()?, name, true)?;
+        let days = (deadline - first).num_days();
+        Some(if days <= 0 { 0 } else { 1 + (days - 1) / 7 })
+    }
+
     pub fn plans(&self) -> &[Plan] {
         &self.0
     }
@@ -250,4 +262,16 @@ impl TimeRange {
             .num_minutes()
             .max(0)
     }
+}
+
+#[test]
+fn recurrence_excludes_both_endpoints_and_tracks_edits() {
+    let start = Date::from_ymd_opt(2024, 2, 26).unwrap();
+    let mut agenda = Agenda::default();
+    assert!(agenda.schedule("exam", start + Days::new(14)));
+    assert_eq!(agenda.weekdays_before(start, "monday", "exam"), Some(1));
+    assert!(agenda.schedule("exam", start + Days::new(15)));
+    assert_eq!(agenda.weekdays_before(start, "monday", "exam"), Some(2));
+    assert!(agenda.remove(|s| s == "exam"));
+    assert_eq!(agenda.weekdays_before(start, "monday", "exam"), None);
 }

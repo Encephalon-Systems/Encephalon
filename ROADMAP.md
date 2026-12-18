@@ -197,3 +197,11 @@ This first pass covers whole items and a two-person final split. Broader analogi
 6. **Cosmos** distinguishes possible effects, increased risk after prolonged exposure, and possible protection. This is a qualitative estimate. It does not measure temperature or establish an actual change. For tracked objects, “Is the coin still in the bag?” follows nested placements through a move and checks for subsequent removal.
 
 Try the [dialogue tests](crates/lexi/tests/phase_five.rs) with “I left my ice cream outside in the sun for an hour.” Then ask “Why do you ask?”, answer “No”, and correct it with “Actually, yes.”
+
+### Steps 7–9 — recalling episodes, comparing plans and continuing lessons
+
+7. **Memoria** searches saved event summaries with “Find events about Sarah” or “Recall the event about Tom and apples”. All keywords must occur in one event. The shortest span containing them ranks first. Ties prompt for a choice. “List unfinished lessons” orders open lessons by latest saved claim, then name. “Resume lesson about a flen” restores the subject and reconstructs the next question from current claims after a restart. Named side conversations remain temporary.
+8. **Chronos** compares scheduled dates with “How many days between my exam and my rehearsal?” and counts weekdays with “How many Mondays before my exam?” The latter excludes today and the planned date. Both queries read the current agenda and reflect changes immediately.
+9. **Disciplina** answers “What else do you need to know?” during a lesson. It asks for the next missing property and can suggest a possible answer when two or more confirmed examples with the same definition agree. Ask “Why?” for the evidence. An explicit answer can differ from the suggestion without requiring a correction.
+
+The [restart test](crates/lexi/tests/phase_five.rs) checks all three using a saved profile. No transcript or additional profile fields are required.

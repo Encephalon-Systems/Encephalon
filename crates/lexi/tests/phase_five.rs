@@ -102,3 +102,53 @@ fn nested_placements_survive_motion_but_not_removal() {
         );
     }
 }
+
+#[test]
+fn saved_lessons_events_and_deadlines() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let path =
+        std::env::temp_dir().join(format!("lexi-phase-five-{}.postcard", std::process::id()));
+    let mut mind = Mind::new();
+    let mut ctx = Context::new();
+    macro_rules! check {
+        ($q:expr,$want:expr) => {{
+            let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, $q);
+            println!("{} => {reply}", $q);
+            assert!(reply.to_lowercase().contains($want));
+        }};
+    }
+    check!("Sarah gave Tom three apples at the park.", "apples");
+    check!("Sarah gave Tom two books at the library.", "books");
+    check!("My exam is in 15 days.", "remember");
+    check!("My rehearsal is tomorrow.", "remember");
+    check!("A glim is a fictional bird.", "eat");
+    check!("It eats seeds.", "remember");
+    check!("A zorb is a fictional bird.", "eat");
+    check!("It eats seeds.", "remember");
+    check!("A flen is a fictional bird.", "eat");
+    check!("A trenn is a fictional tool.", "used for");
+    mind.save(&path).unwrap();
+    mind = Mind::load(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    ctx = Context::new();
+    check!("Find events about Sarah.", "which event");
+    check!("The second one.", "library");
+    check!("Recall the event about Tom and apples.", "park");
+    check!(
+        "How many days between my exam and my rehearsal?",
+        "14 days before"
+    );
+    check!("How many Mondays before my exam?", "2 between");
+    check!("List unfinished lessons.", "flen");
+    check!("Resume lesson about a flen.", "eat");
+    check!("What else do you need to know?", "guess");
+    check!("Why?", "seeds");
+    check!("What does it eat?", "haven't");
+    check!("It eats berries.", "remember");
+    check!("What is missing?", "live");
+    check!("It lives in forests.", "remember");
+    check!("What is missing?", "usual details");
+}

@@ -726,6 +726,15 @@ impl Events {
     }
 
     pub fn respond(&mut self, v: &Validator, raw: &str, s: &str) -> Option<String> {
+        if let Some(keys) = s.strip_prefix("recall the event about ").or_else(||s.strip_prefix("find events about ")) {
+            let ids = lexicon_memoria::episode_matches(keys, self.records.iter().map(Event::summary));
+            self.end_focus();
+            return Some(if ids.is_empty() {
+                "I don't have a matching event.".into()
+            } else {
+                self.select(Field::Summary, ids)
+            });
+        }
         if let Some(frame)=super::semantica::transfer(raw,v) {
             self.end_focus();
             return Some(self.record(Event::from_transfer(frame)));

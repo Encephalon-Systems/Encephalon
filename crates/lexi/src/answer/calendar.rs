@@ -93,6 +93,28 @@ pub(super) fn respond(
     raw: &str,
     s: &str,
 ) -> Option<String> {
+    if let Some((a, b)) = s.strip_prefix("how many days between my ")
+        .and_then(|rest| rest.split_once(" and my ")) {
+        let Some((first, second)) = agenda.scheduled_date(a).zip(agenda.scheduled_date(b)) else {
+            return Some("I need dates for both plans.".into());
+        };
+        let gap = (second - first).num_days();
+        if gap == 0 { return Some("Both plans are on the same day.".into()); }
+        let (early, late) = if gap > 0 {(a,b)} else {(b,a)};
+        let days = gap.abs();
+        let unit = if days == 1 {"day"} else {"days"};
+        return Some(format!("Your {early} is {days} {unit} before your {late}."));
+    }
+    if let Some((days, title)) = s.strip_prefix("how many ")
+        .and_then(|rest| rest.split_once(" before my ")) {
+        let name = days.strip_suffix('s')?;
+        if lexicon_chronos::WEEK.contains(&name) {
+            let Some(n) = agenda.weekdays_before(today, name, title) else {
+                return Some(format!("I don't have a date for your {title}."));
+            };
+            return Some(format!("{n} between today and your {title}, excluding both dates."));
+        }
+    }
     use lexicon_chronos::TimeRange;
     if let Some(range) = s.strip_prefix("how long from ").or_else(|| s.strip_prefix("how many minutes from ")) {
         return Some(format!("{} minutes.", TimeRange::parse(range)?.minutes()));
