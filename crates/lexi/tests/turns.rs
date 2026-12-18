@@ -64,6 +64,10 @@ fn turns() {
         ("an_occupation_after_a_name", an_occupation_after_a_name),
         ("a_lead_in_is_peeled", a_lead_in_is_peeled),
         ("comparisons_with_long_names_and_contradictions", comparisons_with_long_names_and_contradictions),
+        ("where_from_and_what_studying", where_from_and_what_studying),
+        ("who_does_and_what_kind", who_does_and_what_kind),
+        ("rates_and_kinds_in_counting", rates_and_kinds_in_counting),
+        ("a_weather_remark", a_weather_remark),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -729,4 +733,65 @@ fn comparisons_with_long_names_and_contradictions(lex: &Lexicon) {
     assert!(r[2].starts_with("Yes"), "{}", r[2]);
     assert!(r[4].starts_with("Noted"), "{}", r[4]);
     assert!(r[5].starts_with("Yes"), "{}", r[5]);
+}
+
+fn where_from_and_what_studying(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "I'm a student from Mexico.",
+        "I'm studying biology at the university.",
+        "Where am I from?",
+        "What am I studying?",
+        "What is my job?",
+        "What do you know about me?",
+        "I'm from New Zealand.",
+        "Where am I from?",
+    ]);
+    assert!(r[0].contains("student") && r[0].contains("Mexico"), "{}", r[0]);
+    assert_eq!(r[2], "You're from Mexico.");
+    assert_eq!(r[3], "You're studying biology at the university.");
+    assert_eq!(r[4], "You're a student.");
+    assert!(r[5].contains("you are from Mexico") && !r[5].contains("you is"), "{}", r[5]);
+    // One origin: the new one replaces the old.
+    assert_eq!(r[7], "You're from New Zealand.");
+}
+
+fn who_does_and_what_kind(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My best friend Amara plays the violin.",
+        "What instrument does Amara play?",
+        "The concert was amazing!",
+        "Who plays the violin?",
+        "Who plays the piano?",
+        "Amara moved to Canada last year.",
+        "Where does Amara live?",
+    ]);
+    assert!(r[0].contains("plays the violin"), "{}", r[0]);
+    assert_eq!(r[1], "Amara plays the violin.");
+    assert_eq!(r[3], "Amara (your best friend).");
+    assert!(!r[4].contains("Amara"), "{}", r[4]);
+    assert!(r[5].starts_with("Noted"), "{}", r[5]);
+    assert_eq!(r[6], "Amara moved to Canada last year.");
+    // Asked right after the statement, the prose reader answers — with the
+    // typed capital.
+    let r = talk_raw(lex, &["My best friend Amara plays the violin.", "Who plays the violin?"]);
+    assert!(r[1].contains("Amara"), "{}", r[1]);
+}
+
+fn rates_and_kinds_in_counting(lex: &Lexicon) {
+    let r = talk(lex, &["A spider has eight legs. How many legs do two spiders have?"]);
+    assert_eq!(r[0], "16.");
+    let r = talk(lex, &["A car has four wheels. How many wheels do 3 cars have?"]);
+    assert_eq!(r[0], "12.");
+    let r = talk(lex, &["A spider has eight legs. How many eyes do two spiders have?"]);
+    assert!(!r[0].contains("16"), "{}", r[0]);
+    let r = talk(lex, &["I have two brothers and one sister. How many siblings do I have?"]);
+    assert_eq!(r[0], "3.");
+    // Only the counts of that kind: apples are not animals.
+    let r = talk(lex, &["Ann has 3 cats and 2 apples. How many animals does Ann have?"]);
+    assert_eq!(r[0], "3.");
+}
+
+fn a_weather_remark(lex: &Lexicon) {
+    let r = talk(lex, &["The weather is nice today, isn't it?"]);
+    assert!(r[0].contains("take your word"), "{}", r[0]);
 }

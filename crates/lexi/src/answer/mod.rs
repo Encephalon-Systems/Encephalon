@@ -155,6 +155,18 @@ pub fn reply_with_mind(
         }
         return reply_with_mind(ctx, mind, lexicon, validator, &format!("What is {thing}?"));
     }
+    // "The weather is nice today, isn't it?" — a remark that invites
+    // agreement, which Lexi cannot honestly give: it cannot see outside.
+    // ("I can't answer that one" read as a refusal to chat.)
+    let low = normalize(input);
+    if low.starts_with("the weather is ") || low.starts_with("it's a nice day") || low.starts_with("it is a nice day") {
+        let tagged = input.trim_end().ends_with('?');
+        return if tagged {
+            "I can't see outside, so I'll take your word for it.".into()
+        } else {
+            "I can't see outside, but thanks for telling me.".into()
+        };
+    }
     let rewritten = lexicon_grammaticae::rephrase::trailing_reason(input)
         .filter(|s| semantica::transfer(s, validator).is_some())
         .or_else(|| direct_question(input)).or_else(|| active_voice(input)).or_else(|| {
@@ -218,6 +230,9 @@ pub fn reply_with_mind(
             return r;
         }
         if let Some(r) = how_old(mind.memory(), lower, input) {
+            return r;
+        }
+        if let Some(r) = verb_facts::who_does(validator, mind.memory(), lower) {
             return r;
         }
         // "What does Priya grow?" / "Does Elena like jazz?" — from memory.

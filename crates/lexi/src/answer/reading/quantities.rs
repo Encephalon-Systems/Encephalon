@@ -82,6 +82,10 @@ pub(super) struct Quantities {
     /// "…a hat for 7 dollars AND a scarf for 3 euros" — the verbless second
     /// part is another purchase, and skipping it answered 7 dollars.
     last_buyer: Option<String>,
+    /// A count stated of ONE of a kind: "A spider has eight legs." ->
+    /// ("spider", 8, "leg", sentence). "How many legs do two spiders have?"
+    /// multiplies it. It is not anyone's holding, so it stays off the ledger.
+    rates: Vec<(String, i64, String, String)>,
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -133,12 +137,27 @@ impl Quantities {
         if unit.contains(' ') {
             return None;
         }
-        let parts: Vec<(i64, String)> = self
+        let mut parts: Vec<(i64, String)> = self
             .ledger
             .keys()
             .filter(|(o, u)| o == owner && u.rsplit(' ').next() == Some(unit) && u.contains(' '))
             .map(|k| self.value(k, 0))
             .collect::<Option<_>>()?;
+        // A KIND the counts belong to: "two brothers and one sister" answers
+        // "how many siblings" (brother and sister are siblings in the
+        // taxonomy). Only the counts that ARE that kind are summed: of "3
+        // cats and 2 apples", "how many animals" is 3.
+        if parts.is_empty() {
+            let wordnet = super::super::needs::wordnet();
+            let mine: Vec<&(String, String)> = self.ledger.keys().filter(|(o, _)| o == owner).collect();
+            let kinds: Vec<&&(String, String)> = mine
+                .iter()
+                .filter(|(_, u)| wordnet.is_a(u.rsplit(' ').next().unwrap_or(u), unit))
+                .collect();
+            if !kinds.is_empty() {
+                parts = kinds.iter().map(|k| self.value(k, 0)).collect::<Option<_>>()?;
+            }
+        }
         if parts.is_empty() {
             return None;
         }
@@ -244,6 +263,17 @@ impl Quantities {
                 }
             }
             return false;
+        }
+        // "A spider has eight legs." — a generic: so many per one.
+        if matches!(ws[0].as_str(), "a" | "an") && ws.len() == 5
+            && matches!(ws[2].as_str(), "has" | "have")
+        {
+            if let Some(n) = number(&ws[3]) {
+                let line = format!("{}.", ws.join(" "));
+                // Also read as usual below: "A van has 12 seats." is the van's
+                // count of seats too ("How many seats are empty?").
+                self.rates.push((Self::unit(v, &ws[1]), n, Self::unit(v, &ws[4]), line));
+            }
         }
         // "Each box holds 6 crayons."
         if ws[0] == "each" && ws.len() >= 5 {
@@ -446,7 +476,8 @@ impl Quantities {
         if std::env::var_os("LEXI_QUANTITY_TRACE").is_some() {
             eprintln!("QUANTITY ledger {:?} occupants {:?}", q.ledger, q.occupants);
         }
-        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty() || !q.costs.is_empty()).then_some(q)
+        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty() || !q.costs.is_empty() || !q.rates.is_empty())
+            .then_some(q)
     }
 
     /// The value of a count, with its working, or None if it rests on
@@ -537,6 +568,17 @@ impl Quantities {
         }
         if ws.len() < 3 || ws[0] != "how" || ws[1] != "many" {
             return None;
+        }
+        // "How many legs do two spiders have?" / "…does a spider have?"
+        if ws.len() == 7 && matches!(ws[3].as_str(), "do" | "does") && matches!(ws[6].as_str(), "have" | "has") {
+            let count = if matches!(ws[4].as_str(), "a" | "an" | "one") { Some(1) } else { number(&ws[4]) };
+            let (what, of) = (Self::unit(v, &ws[2]), Self::unit(v, &ws[5]));
+            if let (Some(k), Some((_, n, _, line))) =
+                (count, self.rates.iter().find(|(o, _, u, _)| *o == of && *u == what))
+            {
+                let total = k.checked_mul(*n)?;
+                return Some((format!("{total}."), format!("{line} So {k} × {n} = {total}.")));
+            }
         }
         // "how many do I have left?" names no unit: it is the owner's ONLY
         // one, the same rule an elided unit in a statement follows ("gives 2

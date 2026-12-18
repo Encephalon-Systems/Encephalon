@@ -1666,6 +1666,40 @@ FIXED and stub-verified (`tests/turns.rs`, last seven cases;
   passage comparisons are not memories, so the next sitting cannot answer
   from them (by design).
 
+An eighth session (2026-12-18, ~40 turns, two sittings) found these, all
+FIXED and stub-verified (`tests/turns.rs`, last four cases;
+`validator_constraints.rs`, last three tests):
+
+- **"Amara moved to Canada last year." REJECTED**: `last` took its verb
+  reading. Rule 0-last makes it the modifier before a time noun ("It will
+  last a year." keeps the verb), and `clause_is_valid` peels a trailing
+  last/next/this/every + time noun, accept-only.
+- **That peel exposed a leak older than it**: "I saw she yesterday." had
+  always validated — `check_pronoun_case` read only the FINAL word, so any
+  adjunct after the object hid it. It now steps over one adverb or time
+  phrase (never not/too/either: "So do I now." stays valid).
+- **Every tag question rejected** ("You like tea, don't you?", "They left,
+  did they?"). `tag_question_start` peels operator + [not] + pronoun when
+  they AGREE ("doesn't you", "aren't it" still reject; "aren't I" is the
+  one exception English makes), and the head must validate as a
+  statement. A weather remark gets an honest "I can't see outside".
+- Memory: "I'm a student from Mexico." keeps both halves; "I'm from…"
+  REPLACES an earlier origin (`forget_relation`, one relation of one
+  subject — rebuilding the store would have dropped the agenda and
+  episodes); "I'm studying…" is filed; the user's facts read "you are
+  from", not "you is". A verb-fact subject may be my + ADJECTIVE + noun
+  ("My best friend Amara plays…"); "What instrument does X play?" is "what
+  does X play"; "Who plays the violin?" reads every verb fact, said by the
+  taught name; "where does X live" answers from "X moved to …". The prose
+  fallback over the last statement restores the capitals it was typed with.
+- Counting: a generic "A spider has eight legs." is a RATE (off the
+  ledger — it is no one's holding), so "How many legs do two spiders
+  have?" is 16; "how many siblings" sums the owner's counts whose unit IS
+  a sibling in the taxonomy (brothers + sister), and only those.
+- Left alone: "Is Pepper older than Mochi?" with Mochi never compared is
+  refused generically; "I last saw him in May." rejects (`may` tags
+  Auxiliary).
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words.

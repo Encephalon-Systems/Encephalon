@@ -295,6 +295,20 @@ impl FactStore {
         removed
     }
 
+    /// Forget one relation of one subject ("where the user is from"), keeping
+    /// everything else known about it. Returns how many facts went.
+    pub fn forget_relation(&mut self, subject: &str, relation: &Relation) -> usize {
+        let key = subject.trim().to_lowercase();
+        let before = self.facts.len();
+        self.facts.retain(|f| !(f.subject == key && f.relation == *relation));
+        let removed = before - self.facts.len();
+        if removed > 0 {
+            self.dirty = true;
+            self.reindex();
+        }
+        removed
+    }
+
     /// Mark the store as matching what is on disk (called after a save).
     pub fn mark_clean(&mut self) {
         self.dirty = false;

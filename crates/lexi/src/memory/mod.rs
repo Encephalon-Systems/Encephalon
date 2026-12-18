@@ -118,6 +118,10 @@ impl LongTermMemory {
     pub fn len(&self) -> usize {
         self.semantic.len()
     }
+    /// See `FactStore::forget_relation`.
+    pub fn forget_relation(&mut self, subject: &str, relation: &Relation) -> usize {
+        self.semantic.forget_relation(subject, relation)
+    }
 
     pub fn is_empty(&self) -> bool {
         self.semantic.is_empty()

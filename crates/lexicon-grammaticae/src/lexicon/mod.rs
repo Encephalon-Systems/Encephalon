@@ -1485,6 +1485,25 @@ impl Lexicon {
         let verb_tag = |t: &WordType| {
             matches!(t, WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast)
         };
+        // 0-last. "last" directly before a singular TIME noun is its modifier
+        //    ("last night", "last year"), never the verb "to last": "I saw him
+        //    last night." and "He moved to Canada last year." rejected with
+        //    `last` tagged VerbBase, while "The last year was hard." passed.
+        //    The verb takes a duration with an article or a plural ("It will
+        //    last a year", "shoes last years"), so neither is touched.
+        const TIME_NOUNS: &[&str] = &[
+            "night", "week", "month", "year", "summer", "winter", "spring", "autumn", "fall",
+            "time", "weekend", "morning", "evening", "afternoon", "century", "decade", "season",
+            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        ];
+        for i in 0..words.len().saturating_sub(1) {
+            if words[i] == "last"
+                && TIME_NOUNS.contains(&words[i + 1].as_str())
+                && verb_tag(&tags[i])
+            {
+                tags[i] = WordType::Adjective;
+            }
+        }
         for i in 1..words.len() {
             // `now` too: "I feel better now." / "I feel good now." rejected —
             // `now` took its noun reading ("the now") as an object, which

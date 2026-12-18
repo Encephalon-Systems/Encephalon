@@ -275,6 +275,21 @@ impl<'a> Validator<'a> {
         if depth == 0 {
             return false;
         }
+        // A trailing TIME phrase ("…last night", "…next week", "…every
+        // evening", "…this morning") is an adjunct like a PP: "I saw him last
+        // night." rejected while "I saw him yesterday." passed. Accept-only:
+        // the head must be a valid clause by itself.
+        const TIME_HEADS: &[&str] = &["night", "week", "month", "year", "summer", "winter", "spring",
+            "autumn", "fall", "weekend", "morning", "evening", "afternoon", "time", "day",
+            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+        let n = words.len();
+        if n >= 4
+            && matches!(words[n - 2].to_lowercase().as_str(), "last" | "next" | "this" | "every" | "that")
+            && TIME_HEADS.contains(&words[n - 1].to_lowercase().as_str())
+            && self.clause_is_valid_depth(&words[..n - 2], depth - 1)
+        {
+            return true;
+        }
         // A coordination of valid clauses ("X and Y and Z").
         if let Some(clauses) = Self::split_coordination(words) {
             if clauses
@@ -2137,6 +2152,23 @@ impl<'a> Validator<'a> {
             }
         }
 
+        // A TAG question: a statement + "isn't it?" / "don't you?" / "did
+        // they?". Every one rejected — "You like tea, don't you?" expands to
+        // [you, like, tea, do, not, you], which no frame spans, and the
+        // positive "They left, did they?" no better. Peel the tag (operator,
+        // optional "not", subject pronoun — agreeing with each other) and
+        // accept when the head validates as a STATEMENT. Accept-only; the head
+        // is judged by the whole validator, so its own errors still reject.
+        if !has_match && is_question && !has_unknowns && words.len() >= 4 {
+            if let Some(cut) = Self::tag_question_start(&words) {
+                let head = Self::recapitalize(&words[..cut].to_vec());
+                if self.is_valid(&format!("{head}.")) {
+                    pattern_matches.push("tag_question".to_string());
+                    has_match = true;
+                }
+            }
+        }
+
         // The QUESTION twin of the fallback above, which is gated to statements
         // because `clause_is_valid` knows only statement patterns. "Did he give
         // it to her?", "Did you see it in the park?", "Did he put it there?"
@@ -3147,7 +3179,21 @@ impl<'a> Validator<'a> {
         if words.len() < 2 {
             return None;
         }
-        let last = words.len() - 1;
+        // The object may be followed by ONE adjunct — an adverb or a time
+        // phrase ("I saw she yesterday.", "…she last night.") — which hid it
+        // from a check that read only the final word.
+        let n = words.len();
+        let low = |i: usize| words[i].to_lowercase();
+        let last = if n >= 4
+            && matches!(low(n - 2).as_str(), "last" | "next" | "this" | "every")
+            && matches!(tags[n - 1], NounSg)
+        {
+            n - 3
+        } else if n >= 3 && tags[n - 1] == Adverb && !matches!(low(n - 1).as_str(), "not" | "too" | "either") {
+            n - 2
+        } else {
+            n - 1
+        };
         let prev = last - 1;
         // A transitive verb in any non-copular form takes an object — including a
         // present participle ("chasing they" -> them). VerbBe is excluded so the
@@ -3704,6 +3750,34 @@ impl<'a> Validator<'a> {
             "'whom' is an object form and cannot be the subject — use 'who'".to_string(),
             Some(Self::recapitalize(&fixed)),
         ))
+    }
+
+    /// Where a tag question's tag begins ("…, isn't it" -> is not it), when
+    /// the last two or three words are operator + [not] + subject pronoun and
+    /// the operator agrees with the pronoun. At least two words must precede.
+    fn tag_question_start(words: &[String]) -> Option<usize> {
+        let n = words.len();
+        let low: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+        let pron = low[n - 1].as_str();
+        let neg = low[n - 2] == "not";
+        let op_at = if neg { n.checked_sub(3)? } else { n - 2 };
+        if op_at < 2 {
+            return None;
+        }
+        let op = low[op_at].as_str();
+        const MODALS: &[&str] = &["can", "could", "will", "would", "shall", "should", "may", "might", "must"];
+        let singular = matches!(pron, "he" | "she" | "it");
+        let plural = matches!(pron, "you" | "we" | "they");
+        let agrees = match op {
+            "is" | "was" | "does" | "has" => singular,
+            "are" | "were" | "do" | "have" => plural || (pron == "i" && matches!(op, "do" | "have")),
+            "am" => pron == "i",
+            // "aren't I" is the one tag where "are" takes I.
+            "did" | "had" => singular || plural || pron == "i",
+            m if MODALS.contains(&m) => singular || plural || pron == "i",
+            _ => false,
+        } || (op == "are" && neg && pron == "i");
+        agrees.then_some(op_at)
     }
 
     /// Where a trailing adjunct of `words` begins, if it ends on one: a

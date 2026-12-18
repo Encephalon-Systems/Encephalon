@@ -629,7 +629,12 @@ impl Context {
                 // statement: over "My name is Maya.", "do you know who I am"
                 // was read as "who is the subject?" and answered "My name."
                 .filter(|_| self.passage.is_none() && super::is_interrogative(&lower, input.trim()) && !REMEMBER_ME.contains(&lower.as_str()))
-                .and_then(|said| super::reading::read_prose(said, validator, &lower))
+                .and_then(|said| {
+                    // The reader works on folded words: give back the capitals
+                    // the statement was typed with ("My best friend amara.").
+                    super::reading::read_prose(said, validator, &lower)
+                        .map(|(r, e)| (super::with_typed_capitals(&r, said), e))
+                })
             {
                 self.explanation = Some(evidence);
                 reply

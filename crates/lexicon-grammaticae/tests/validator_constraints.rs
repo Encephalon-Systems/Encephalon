@@ -2681,3 +2681,56 @@ fn suggestions_keep_the_users_contractions() {
     let issues = v.validate("She do not like coffee.").grammar_issues;
     assert!(issues.iter().any(|i| i.contains("\"She does not like coffee\"")), "{issues:?}");
 }
+
+/// "last" before a time noun is its modifier, not the verb "to last" — the
+/// TAG, since "Tom moved to Paris last year." validated either way.
+#[test]
+fn last_before_a_time_noun_modifies_it() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "He moved to Canada last year.", "last"), WordType::Adjective);
+    assert_eq!(tag_in(&lex, "I saw him last night.", "last"), WordType::Adjective);
+    // The verb keeps its reading before an article or a plural.
+    assert_eq!(tag_in(&lex, "It will last a year.", "last"), WordType::VerbBase);
+    let v = validator(&lex);
+    for ok in ["I saw him last night.", "Amara moved to Canada last year.", "We will meet next week.", "She calls me every evening."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+}
+
+/// An object pronoun followed by an adjunct was invisible to the case
+/// check: "I saw she yesterday." validated (on main).
+#[test]
+fn object_case_is_judged_before_an_adjunct() {
+    let lex = build();
+    let v = validator(&lex);
+    for bad in ["I saw she yesterday.", "I saw she last night.", "She called he again."] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+    for ok in ["I saw her last night.", "So do I now.", "I love you too."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+}
+
+/// Tag questions: every one rejected, positive or negative.
+#[test]
+fn tag_questions() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in [
+        "You like tea, don't you?",
+        "The weather is nice today, isn't it?",
+        "They left, did they?",
+        "She can swim, can't she?",
+        "I'm right, aren't I?",
+    ] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in [
+        "You like tea, doesn't you?",
+        "The weather is nice, aren't it?",
+        "The weather are nice, isn't it?",
+        "He go home, didn't he?",
+    ] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}

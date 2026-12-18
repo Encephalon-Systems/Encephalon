@@ -61,7 +61,12 @@ pub(super) fn parse(v: &Validator, input: &str, names: &[String]) -> Option<Fact
                 || (names.contains(&words[0])
                     && input.trim_start().starts_with(char::is_uppercase))
         }
-        2 | 3 => matches!(words[0].as_str(), "my" | "our") && tags[1..i].iter().all(noun),
+        // "my sister", "my best friend": nouns, with adjectives before the head.
+        2 | 3 => {
+            matches!(words[0].as_str(), "my" | "our")
+                && noun(&tags[i - 1])
+                && tags[1..i].iter().all(|t| noun(t) || *t == WordType::Adjective)
+        }
         _ => false,
     };
     if !subject_ok {
@@ -128,6 +133,45 @@ fn same_thing(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
+/// "Who plays the violin?" — the remembered subjects of that verb and
+/// object, said by name where one was taught.
+pub(super) fn who_does(v: &Validator, memory: &LongTermMemory, lower: &str) -> Option<String> {
+    let rest = lower.trim_end_matches(['?', '.']).strip_prefix("who ")?;
+    let (verb, object) = rest.split_once(' ')?;
+    if matches!(verb, "is" | "are" | "was" | "were" | "am" | "do" | "does" | "did" | "has" | "have") {
+        return None;
+    }
+    let asked = lemma(v, verb);
+    let mut names: Vec<String> = Vec::new();
+    for f in memory.facts() {
+        if answers(v, &f.relation, &asked) && same_thing(&f.object, object) {
+            // A role ("my best friend") is said by the name it was given.
+            let name = memory
+                .recall_one(&f.subject, &Relation::HasName)
+                .map(|n| format!("{} ({})", n.object, recall::speak_of(&f.subject)))
+                .unwrap_or_else(|| {
+                    if f.subject.contains(' ') || f.subject == recall::USER {
+                        recall::speak_of(&f.subject)
+                    } else {
+                        let mut c = f.subject.chars();
+                        c.next().map(|x| x.to_uppercase().chain(c).collect()).unwrap_or_default()
+                    }
+                });
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let mut out = names.join(" and ");
+    if let Some(f) = out.get_mut(..1) {
+        f.make_ascii_uppercase();
+    }
+    Some(format!("{out}."))
+}
+
 /// "What does/did X V?" and "Does/did X V Y?", from memory. None when the
 /// question is not one of those, or when memory holds nothing it could
 /// answer — so the rest of the pipeline still gets its turn.
@@ -138,6 +182,15 @@ pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, origin
     let mut wants: Option<&[&str]> = None;
     const PLACE: &[&str] = &["in", "at", "near", "on", "by", "under", "inside", "outside", "with"];
     const TIME: &[&str] = &["at", "on", "in", "every", "all", "during", "after", "before", "until"];
+    // "What instrument does Amara play?" asks what Amara plays: the noun
+    // after "what" only names the kind of answer.
+    let lower = match lower.strip_prefix("what ").and_then(|r| r.split_once(' ')) {
+        Some((noun, rest)) if !matches!(noun, "does" | "did" | "do" | "is" | "are" | "was") && (rest.starts_with("does ") || rest.starts_with("did ")) => {
+            std::borrow::Cow::Owned(format!("what {rest}"))
+        }
+        _ => std::borrow::Cow::Borrowed(lower),
+    };
+    let lower = lower.as_ref();
     let (open, rest) = if let Some(r) = lower.strip_prefix("what does ").or_else(|| lower.strip_prefix("what did ")) {
         (true, r)
     } else if let Some(r) = lower.strip_prefix("where does ").or_else(|| lower.strip_prefix("where did ")) {
@@ -188,9 +241,16 @@ pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, origin
         about(&doing)
     } else {
         about(&|f: &Fact| {
-            answers(v, &f.relation, verb)
-                // The phrase may follow an object: "teaches math AT a school".
-                && wants.is_none_or(|set| f.object.split(' ').any(|p| set.contains(&p)))
+            // Where someone LIVES is also where they MOVED to ("Amara moved
+            // to Canada last year." answers "Where does Amara live?").
+            let moved = verb == "live"
+                && wants.is_some()
+                && matches!(&f.relation, Relation::Other(r) if lemma(v, r) == "move")
+                && f.object.starts_with("to ");
+            moved
+                || (answers(v, &f.relation, verb)
+                    // The phrase may follow an object: "teaches math AT a school".
+                    && wants.is_none_or(|set| f.object.split(' ').any(|p| set.contains(&p))))
         })
     };
     // How the subject is said: as the user typed a name, else "your sister"

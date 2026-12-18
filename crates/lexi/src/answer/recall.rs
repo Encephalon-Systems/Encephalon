@@ -520,6 +520,8 @@ fn plural_phrase(relation: &Relation) -> String {
         Relation::PartOf => "are part of".to_string(),
         Relation::HasName => "are named".to_string(),
         Relation::Other(r) if r == "has" => "have".to_string(),
+        // "you is from Mexico" / "you is studying biology".
+        Relation::Other(r) if r.starts_with("is ") => format!("are {}", &r[3..]),
         other => other.phrase().to_string(),
     }
 }
@@ -593,6 +595,14 @@ pub fn respond_with_original(
     if let Some(reply) = occupation(memory, s) {
         return Some(reply);
     }
+    if let Some(place) = after(s, &["i'm from ", "i am from ", "i come from "]) {
+        if !place.is_empty() && place.split_whitespace().count() <= 3 {
+            return Some(origin(memory, place).replacen("And you're", "You're", 1));
+        }
+    }
+    if let Some(reply) = studies(memory, s) {
+        return Some(reply);
+    }
 
     // ---- query ------------------------------------------------------------
 
@@ -624,6 +634,20 @@ pub fn respond_with_original(
         if disliked {
             return Some(format!("No — you told me you don't like {}.", item.trim()));
         }
+    }
+
+    // "Where am I from?" / "What am I studying?"
+    if matches!(s, "where am i from" | "where do i come from" | "where did i say i'm from") {
+        return Some(match memory.recall(USER).iter().find(|f| f.relation == Relation::Other("is from".into())) {
+            Some(f) => format!("You're from {}.", f.object),
+            None => "You haven't told me where you're from.".to_string(),
+        });
+    }
+    if matches!(s, "what am i studying" | "what do i study" | "what did i say i'm studying") {
+        return Some(match memory.recall(USER).iter().find(|f| f.relation == Relation::Other("is studying".into())) {
+            Some(f) => format!("You're studying {}.", f.object),
+            None => "You haven't told me what you're studying.".to_string(),
+        });
     }
 
     // "what do I do for work?" — the user's occupation, if one was taught.
@@ -837,6 +861,14 @@ fn occupation(memory: &mut LongTermMemory, s: &str) -> Option<String> {
     let s = s.trim_start_matches("and ").trim();
     let role = after(s, &["i am a ", "i am an ", "i'm a ", "i'm an ", "i work as a ", "i work as an "])?;
     let role = role.trim_end_matches(['.', '!']).trim();
+    // "I'm a student from Mexico." — the role, and where the user is from.
+    if let Some((role, place)) = role.split_once(" from ") {
+        if is_person_role(role) && !place.is_empty() && place.split_whitespace().count() <= 3 {
+            let job = occupation(memory, &format!("i am {} {role}", article(role)))?;
+            let from = origin(memory, place);
+            return Some(format!("{job} {from}"));
+        }
+    }
     if !is_person_role(role) {
         return None;
     }
@@ -848,6 +880,34 @@ fn occupation(memory: &mut LongTermMemory, s: &str) -> Option<String> {
     } else {
         format!("Got it — you're {} {role}. I'll remember that.", article(role))
     })
+}
+
+/// Where the user is from ("I'm from Mexico"), filed as user "is from"
+/// Mexico — a place, so each word is capitalised.
+fn origin(memory: &mut LongTermMemory, place: &str) -> String {
+    let place = title_case_words(place.trim_end_matches(['.', '!']).trim());
+    // One origin: a new one replaces the old ("I'm from New Zealand" after
+    // "…from Mexico" kept Mexico, the first found).
+    memory.forget_relation(USER, &Relation::Other("is from".into()));
+    let mut fact = Fact::new(USER, Relation::Other("is from".into()), &place);
+    fact.object = place.clone();
+    memory.remember(fact);
+    format!("And you're from {place} — I'll remember that.")
+}
+
+fn title_case_words(s: &str) -> String {
+    s.split_whitespace().map(title_case).collect::<Vec<_>>().join(" ")
+}
+
+/// What the user is studying ("I'm studying biology at the university.").
+fn studies(memory: &mut LongTermMemory, s: &str) -> Option<String> {
+    let what = after(s, &["i'm studying ", "i am studying ", "i study "])?;
+    let what = what.trim_end_matches(['.', '!']).trim();
+    if what.is_empty() || what.split_whitespace().count() > 6 {
+        return None;
+    }
+    memory.remember(Fact::new(USER, Relation::Other("is studying".into()), what));
+    Some(format!("Got it — you're studying {what}. I'll remember that."))
 }
 
 fn split_name_clause(clause: &str) -> (&str, Option<&str>) {
