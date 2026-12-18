@@ -1714,10 +1714,14 @@ in the workspace run.
 
 ## Lingua and the hybrid (crates/lexi/src/lingua.rs, answer/social.rs)
 
-Lingua is a tiny CPU network (73-word vocabulary, 12-token window, 4-bit
+Lingua is a tiny CPU network (73-token vocabulary, 12-token window, 4-bit
 weights, `experiments/lingua/dialogue4.npz`) trained on 16 SOCIAL reply types,
 four phrasings each ("I feel tired" -> "Would you like to take a break?"). Code
 copies the one name and one activity (`activities.txt`) into its slots.
+The 73 tokens (the npz's `vocab` array) are 63 words, the two slots
+`person` and `hobby`, four control tokens (`<pad> <unk> <reply> <end>`)
+and four punctuation marks (`! , . ?`). `:lingua` lists 69 — every
+token except the punctuation.
 
 **The hybrid is RULES FIRST, LINGUA WHERE THEY ARE SILENT.**
 `social::phrase` runs after the whole rule pipeline in `reply_with_mind`; it
@@ -1759,7 +1763,7 @@ it needed a real job. Pinned: `tests/lingua_hybrid.rs`, stub-verified, with a
 
 Lingua is NEVER retrained. What can move is how many prompts it can be
 GIVEN: when it declines a prompt as typed, the engine rewrites the prompt
-into Lingua's 73 words, and every change is recorded — `:lingua` prints it
+into Lingua's 63 words, and every change is recorded — `:lingua` prints it
 and "why?" says "It cannot read “…” as typed, so I gave it “…” — …".
 Battery `examples/probe_lingua_read.rs` (lexi): 16/16 training prompts read
 RAW (the reader is never consulted for them), paraphrases 0/21 -> 17/21,
@@ -2106,7 +2110,7 @@ routes. Pinned: `turns.rs::a_concept_is_explained_not_dumped`.
   passes, the caller falls back to the full entry. `explain_checked` takes
   the verdict as a closure so `consult_tests` can veto sentences; it fails
   with either consultation stubbed.
-- **Lingua cannot write the content.** Its vocabulary is 73 social words;
+- **Lingua cannot write the content.** Its vocabulary is 63 social words;
   "wolf", "canine" and "hunts" are not in it. Its job here is the join word
   ("and" vs "."), ranked at a branch point like `interest_verb`. Real
   rephrasing would need retraining with a larger vocabulary.
