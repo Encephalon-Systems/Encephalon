@@ -242,3 +242,17 @@ The [integration tests](crates/lexi/tests/phase_six.rs) check nested movement, e
 The [Phase 6 diagnostic](evaluation/phase6_reading.tsv) improved from 3/9 to 6/9. The three weather questions remain open. The [new authored cases](evaluation/phase7_reading.tsv) scored 4/6 before adding “end up” and “difference in revenue” phrasing. The retest scored 6/6. These cases now serve as regression tests. Future evaluations should use unseen stories.
 
 Next, connect time expressions to observed events, track contrasting descriptions of similar objects and distinguish observations from possible causes.
+
+### Steps 3–6 — Timed observations and transfer tests
+
+3. **Time**. Lexi distinguishes when people placed two containers from when they observed a difference. “By dusk” gives a deadline, so Lexi retains “by” in its answer.
+4. **Object descriptions**. In supported four-sentence passages, Lexi links “one” and “the other” to distinct conditions. It can answer the inverse comparison when exactly two containers are described.
+5. **Possible causes**. For less water in a sunny container than a shaded one, Enkyklios supplies the water–evaporation relationship. Rust checks the comparison and qualifies the inference. Initial water levels and other possible causes may be unknown.
+6. **Evaluation**. The Phase 6 retest reached 9/9. The [observation questions](evaluation/phase7_observations.tsv) scored 6/8 initially and 8/8 after adding two question forms. A separate [transfer check](evaluation/phase7_transfer.tsv) scored 5/10 on its first run. Lexi answered both movement questions, both sales questions and the planting date. It missed the three cup questions, the taller plant and the pot count. These are small authored checks, insufficient to establish a reading grade.
+
+To repeat the transfer check, build the release example and run each story with a clean conversation. Compare replies in order with the fourth column.
+
+```sh
+cargo build --release --locked -p lexi --example external_qa
+cut -f2,3 evaluation/phase7_transfer.tsv | target/release/examples/external_qa | grep '^QA'
+```

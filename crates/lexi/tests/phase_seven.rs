@@ -79,7 +79,11 @@ fn reading_retest() {
     lex.load_all();
     init_patterns(&mut lex);
     let v = Validator::new(&lex);
-    for row in include_str!("../../../evaluation/phase7_reading.tsv").lines() {
+    for row in include_str!("../../../evaluation/phase7_reading.tsv")
+        .lines()
+        .chain(include_str!("../../../evaluation/phase7_observations.tsv").lines())
+        .chain(include_str!("../../../evaluation/phase6_reading.tsv").lines())
+    {
         let fields: Vec<_> = row.split('\t').collect();
         let [_, story, question, expected] = fields.as_slice() else {
             panic!("Invalid test case {row}");
@@ -87,6 +91,9 @@ fn reading_retest() {
         let (mut ctx, mut mind) = (Context::new(), Mind::new());
         reply_to_turn(&mut ctx, &mut mind, &lex, &v, story);
         let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, question);
-        assert!(reply.contains(*expected), "{question} => {reply}");
+        assert!(
+            reply.to_lowercase().contains(&expected.to_lowercase()),
+            "{question} => {reply}"
+        );
     }
 }

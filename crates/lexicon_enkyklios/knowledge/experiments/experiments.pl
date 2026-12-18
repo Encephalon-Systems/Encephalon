@@ -25,3 +25,6 @@ growth_resource(plant, light).
 growth_resource(plant, water).
 growth_resource(seedling, light).
 growth_resource(seedling, water).
+
+:- multifile(loss_process/2).
+loss_process(water, evaporation).

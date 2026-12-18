@@ -1,6 +1,7 @@
 //! Short narratives about changes of plan and linked events. Keep the evidence in the conversation,
 //! separate from remembered facts and autobiographical events.
 mod causes;
+mod observations;
 mod graph;
 mod sales;
 mod clues;
@@ -72,6 +73,7 @@ fn sentences(raw: &str) -> Vec<String> {
 
 #[derive(Clone, Debug)]
 enum Reader {
+    Observation(Box<observations::Pair>),
     Document(document::Document),
     Plan(Plan),
     Perspective(perspective::Perspective),
@@ -145,7 +147,7 @@ impl Passage {
             Some(Reader::Plan(p)) => Some(p.name.clone()),
             Some(Reader::Order(_)) => Some("the comparisons".into()),
             Some(Reader::Story(s)) => s.topic(),
-            Some(Reader::Vocabulary(_) | Reader::Document(_)) => Some("the passage".into()),
+            Some(Reader::Observation(_) | Reader::Vocabulary(_) | Reader::Document(_)) => Some("the passage".into()),
             Some(Reader::Perspective(_) | Reader::Mystery(_) | Reader::Motivation(_) | Reader::Chain(_) | Reader::Locations(_)) | None => Some("the story".into()),
         }
     }
@@ -182,6 +184,7 @@ impl Passage {
 
 impl Reader {
     fn parse(raw: &str, v: &Validator) -> Option<Self> {
+        if let Some(pair) = observations::Pair::parse(raw, v) { return Some(Self::Observation(Box::new(pair))); }
         if !raw.starts_with("I ") && !raw.starts_with("You ") {
             if let Some(motives) = super::goals::Motives::parse(raw) {
                 return Some(Self::Motivation(motives));
@@ -222,6 +225,7 @@ impl Reader {
 
     fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
         match self {
+            Self::Observation(pair) => pair.answer(q),
             Self::Document(doc) => doc.answer(q),
             Self::Plan(p) => p.answer(q),
             Self::Perspective(world) => world.answer(q),

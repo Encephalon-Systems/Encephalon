@@ -9,7 +9,7 @@ thread_local! {
             std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../lexicon_enkyklios/knowledge")),
             &QUESTIONS.iter().map(|q| q.2).chain([
                 "common_name", "usual_place", "useful_item", "possible_trace", "trace_action",
-                "group_reference", "factor_level", "surface_type", "property_process", "material_behavior",
+                "loss_process", "group_reference", "factor_level", "surface_type", "property_process", "material_behavior",
             ]).collect::<Vec<_>>(),
         ));
 }
