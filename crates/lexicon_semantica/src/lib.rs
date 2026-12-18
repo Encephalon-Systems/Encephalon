@@ -355,3 +355,50 @@ impl Referents {
         candidates.next().is_none().then_some(first)
     }
 }
+
+/// An apposition proposes a category. A use alone is weaker evidence
+/// and should prompt a question before assigning any category.
+pub fn noun_clue(line: &str) -> Option<(&str, Option<&str>)> {
+    let rest = ["i saw ", "i found ", "i bought ", "i used ", "i borrowed "]
+        .iter()
+        .find_map(|p| line.strip_prefix(p))?;
+    let rest = rest
+        .strip_prefix("a ")
+        .or_else(|| rest.strip_prefix("an "))?;
+    let (noun, kind) = if let Some((noun, gloss)) = rest.split_once(", ") {
+        let kind = ["a kind of ", "a type of ", "a ", "an "]
+            .iter()
+            .find_map(|p| gloss.strip_prefix(p))?;
+        if !(1..=4).contains(&kind.split_whitespace().count())
+            || kind.len() > 60
+            || kind == noun
+            || kind.split_whitespace().any(|w| {
+                !w.chars().all(char::is_alphabetic)
+                    || matches!(
+                        w,
+                        "not"
+                            | "or"
+                            | "maybe"
+                            | "and"
+                            | "that"
+                            | "with"
+                            | "which"
+                            | "if"
+                            | "but"
+                            | "perhaps"
+                    )
+            })
+        {
+            return None;
+        }
+        (noun, Some(kind))
+    } else {
+        let (noun, purpose) = rest.split_once(" to ")?;
+        if purpose.is_empty() || !purpose.chars().all(|c| c.is_alphabetic() || c == ' ') {
+            return None;
+        }
+        (noun, None)
+    };
+    (noun.len() <= 40 && !noun.is_empty() && noun.chars().all(char::is_alphabetic))
+        .then_some((noun, kind))
+}

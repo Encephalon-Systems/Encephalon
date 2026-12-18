@@ -301,3 +301,14 @@ The [seven conversation probes](evaluation/phase7_timeline.tsv) contain tab-sepa
 10. **Independent evaluation** found a substantial comprehension gap. Lexi declined all 15 single-answer questions on two released Grade 5 passages. See [methods, results and reproduction](evaluation/phase7.md). The 85% goal remains open.
 
 The next reading work should connect answer choices to evidence across paragraphs and distinguish direct statements from inferences. Use new passages for an independent retest.
+
+## Phase 8 — Generalized language understanding
+
+1. **Grammaticae** recognizes first-person plans with contrast clauses and reasons in either order. “Ride my bike” and “go cycling” can refer to the same activity. Extra qualifiers such as destinations stay attached.
+2. **Dialogos** tracks two plans and up to four recently named people in the session. For a question such as “What does she like?” Lexi asks for a name when multiple candidates match. An answer can resume that question.
+3. **Logos** checks for plausible obstacles involving weather, travel and power loss. “I was going to ride my bike, but it started pouring” invites confirmation. Without confirmation Lexi labels the cause as possible. A different plan, such as baking bread, gets no rain inference.
+4. **Semantica** recognizes an unfamiliar noun with a proposed category or purpose. “I found a glimlet, a kind of bird” offers a definition to confirm. “I used a trelpin to mend a sail” asks for its category. Only confirmed categories enter the knowledge graph through the normal learning path.
+
+Run `cargo test --release --locked -p lexi --test phase_eight`. These scripted dialogues cover specific forms and ambiguity controls. They do not establish independent reading proficiency.
+
+Remaining work includes cross-paragraph comprehension, multi-engine selection, interrupted goals, uncertainty, memory consolidation and independent evaluation.

@@ -36,6 +36,7 @@ mod conditions;
 mod conversation;
 mod social;
 mod subjects;
+mod plans;
 pub mod dictionary;
 mod math;
 mod science;
@@ -185,6 +186,7 @@ pub fn reply_with_mind(
         mind.resync();
     }
     ctx.restore(mind.memory());
+    let pending_plan = std::mem::take(&mut ctx.plans.pending);
     // Story turns must also bypass pending learning and post-turn teaching.
     if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
         return reply;
@@ -214,6 +216,36 @@ pub fn reply_with_mind(
     {
         ctx.learning = next;
         return reply;
+    }
+    if let Some(question) = ctx.people.question(&lower, person_agrees) {
+        let reply = match question {
+            Err(prompt) => Some(prompt),
+            Ok(query) => verb_facts::answer(validator, mind.memory(), &normalize(&query), &query),
+        };
+        if let Some(reply) = reply {
+            ctx.last_reply = Some(reply.clone());
+            ctx.explanation = None;
+            return reply;
+        }
+    }
+    if let Some(reply) = plans::respond(&mut ctx.plans, input, pending_plan) {
+        ctx.last_reply = Some(reply.clone());
+        ctx.explanation = None;
+        return reply;
+    }
+    if !input.contains('?') {
+        if let Some((noun, kind)) = lexicon_semantica::noun_clue(&lower) {
+            if lexicon.get_types(noun).is_none() && !mind.graph().knows(noun)
+                && knowledge::properties("noun_kind", noun).is_empty()
+            {
+                if let Some(kind) = kind {
+                    ctx.learning = Some(learning::Clarification::Confirm(noun.into(), kind.into()));
+                    return format!("Should I remember that {noun} is a type of {kind}?");
+                }
+                ctx.learning = Some(learning::Clarification::Unknown(noun.into()));
+                return format!("What kind of thing is a {noun}?");
+            }
+        }
     }
     let reply = ctx.turn(input, validator, |ctx, lower| {
         if let Some(reply) = knowledge::respond(ctx, lower) { return reply; }
@@ -488,6 +520,9 @@ fn learn_from_statement(
             }
         })
         .flatten();
+    if let Some(person) = &ctx.last_person {
+        ctx.people.mention(person);
+    }
     if fact.relation == crate::memory::Relation::IsA {
         ctx.set_topic(fact.subject);
     }

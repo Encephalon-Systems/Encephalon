@@ -44,6 +44,8 @@ pub struct Context {
     /// about them.
     pub(super) last_person: Option<String>,
     pub(super) recent_subjects: std::collections::BTreeMap<&'static str, String>,
+    pub(super) plans: lexicon_dialogos::Plans,
+    pub(super) people: lexicon_dialogos::People,
     pub(super) recent_plan: Option<String>,
     premises: String,
     exercise: super::conditions::Exercise,

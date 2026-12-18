@@ -74,3 +74,33 @@ pub fn handoff_path<'a>(
     }
     Some((holder?, proof))
 }
+
+/// A contrast can suggest an obstacle. Only explicit user evidence can
+/// establish the cause, even when the events are strongly associated.
+pub fn plausible_obstacle(action: &str, event: &str) -> bool {
+    match event {
+        "it started pouring"
+        | "it began to rain"
+        | "it started raining"
+        | "it was pouring"
+        | "it was raining"
+        | "there was a thunderstorm" => matches!(
+            action,
+            "go cycling"
+                | "walk"
+                | "go hiking"
+                | "go running"
+                | "play outside"
+                | "have a picnic"
+                | "play soccer"
+                | "play tennis"
+        ),
+        "i missed the bus" | "my car broke down" => {
+            action.starts_with("go to ") || action.starts_with("visit ")
+        }
+        "the power went out" => {
+            matches!(action, "watch tv" | "use the computer" | "play video games")
+        }
+        _ => false,
+    }
+}

@@ -259,3 +259,98 @@ pub fn confirmation(s: &str, pending: bool) -> Option<Option<bool>> {
         _ => None,
     }
 }
+
+/// Two referents per conversation. Explicit descriptions must match even
+/// if another plan is more recent. A bare confirmation expires after one turn.
+#[derive(Clone, Debug, Default)]
+pub struct Plans {
+    pub current: Option<Plan>,
+    pub previous: Option<Plan>,
+    pub pending: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub action: String,
+    pub event: String,
+    pub confirmed: bool,
+    pub alternative: Option<String>,
+}
+
+impl Plans {
+    pub fn mention(&mut self, plan: Plan) {
+        self.pending = !plan.confirmed;
+        self.previous = self.current.replace(plan);
+    }
+
+    pub fn resolve(&self, reference: &str) -> Option<&Plan> {
+        match reference {
+            "it" | "that" | "do that" | "do it" | "the last one" => self.current.as_ref(),
+            "the earlier one" | "do the earlier one" | "do the first one" | "the first one"
+            | "the previous plan" => self.previous.as_ref(),
+            action => self
+                .current
+                .iter()
+                .chain(self.previous.iter())
+                .find(|p| p.action == action),
+        }
+    }
+}
+
+/// Short-lived people focus for questions about stated personal facts.
+#[derive(Clone, Debug, Default)]
+pub struct People {
+    names: Vec<String>,
+    choice: Option<(Vec<String>, String, String)>,
+}
+
+impl People {
+    pub fn mention(&mut self, name: &str) {
+        self.names.retain(|n| !n.eq_ignore_ascii_case(name));
+        self.names.insert(0, name.into());
+        self.names.truncate(4);
+    }
+
+    /// Only resolve the grammatical subject. An ambiguous reading is never
+    /// silently narrowed to the person who happens to have an answer.
+    pub fn question(
+        &mut self,
+        line: &str,
+        agrees: impl Fn(&str, &str) -> bool,
+    ) -> Option<Result<String, String>> {
+        if let Some((names, prefix, rest)) = self.choice.take() {
+            if let Some(name) = names.iter().find(|n| n.to_lowercase() == line) {
+                return Some(Ok(format!("{prefix}{name} {rest}?")));
+            }
+        }
+        let prefix = [
+            "what does ",
+            "what did ",
+            "where does ",
+            "where did ",
+            "when does ",
+            "when did ",
+        ]
+        .into_iter()
+        .find(|p| line.starts_with(p))?;
+        let (pronoun, rest) = line.strip_prefix(prefix)?.split_once(' ')?;
+        if !matches!(pronoun, "he" | "she") || rest.is_empty() || rest.len() > 120 {
+            return None;
+        }
+        let candidates: Vec<_> = self
+            .names
+            .iter()
+            .filter(|n| agrees(n, pronoun))
+            .cloned()
+            .collect();
+        match candidates.as_slice() {
+            [] => None,
+            [name] => Some(Ok(format!("{prefix}{name} {rest}?"))),
+            _ => {
+                let prompt = format!("Do you mean {}?", candidates.join(" or "));
+                self.choice = Some((candidates, prefix.into(), rest.into()));
+                Some(Err(prompt))
+            }
+        }
+    }
+}

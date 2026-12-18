@@ -33,6 +33,18 @@ pub fn direct_question(raw: &str) -> Option<String> {
         }
         return Some(format!("is {subject} {predicate}?"));
     }
+    // Reported negatives invert the auxiliary and subject, preserving negation.
+    for (reported, direct) in [
+        ("why i didn't ", "why didn't i "),
+        ("why i couldn't ", "why couldn't i "),
+        ("why i did not ", "why did i not "),
+    ] {
+        if let Some(action) = body.strip_prefix(reported) {
+            if !action.is_empty() && !action.contains(" and ") {
+                return Some(format!("{direct}{action}?"));
+            }
+        }
+    }
     let (wh, tail) = body.split_once(' ')?;
     if !matches!(wh, "where" | "who" | "when" | "what" | "how" | "which") {
         return None;
@@ -492,4 +504,59 @@ pub fn event_clauses(sentence: &str) -> Option<Vec<EventClause>> {
         }
     }
     Some(events)
+}
+
+/// A first-person intention interrupted by another event. Keep the contrast
+/// distinct from an explicit reason, and never assume the plan was cancelled.
+pub fn interrupted_plan(line: &str) -> Option<(&str, &str, bool)> {
+    let (action, event, explicit) = if let Some(rest) = line.strip_prefix("because ") {
+        let (reason, action) = rest.split_once(", i couldn't ")?;
+        (action, reason, true)
+    } else if let Some(rest) = ["i couldn't ", "i didn't ", "i could not ", "i did not "]
+        .iter()
+        .find_map(|p| line.strip_prefix(p))
+    {
+        let (action, reason) = rest.split_once(" because ")?;
+        (action, reason, true)
+    } else {
+        let rest = [
+            "i was going to ",
+            "i planned to ",
+            "i had planned to ",
+            "i wanted to ",
+            "i was hoping to ",
+            "i intended to ",
+            "i was about to ",
+        ]
+        .iter()
+        .find_map(|p| line.strip_prefix(p))?;
+        let (action, event) = rest.split_once(" but ")?;
+        (action.trim_end_matches(','), event, false)
+    };
+    let simple = |part: &str| {
+        !part.is_empty()
+            && part.len() <= 96
+            && part
+                .chars()
+                .all(|c| c.is_alphabetic() || matches!(c, ' ' | '\'' | '-'))
+            && !part
+                .split_whitespace()
+                .any(|w| matches!(w, "if" | "unless" | "maybe" | "perhaps" | "or"))
+    };
+    (simple(action) && simple(event) && !action.starts_with("not "))
+        .then_some((action, event, explicit))
+}
+
+/// Normalize equivalent activity descriptions without dropping destinations.
+pub fn activity_phrase(action: &str) -> &str {
+    match action {
+        "ride my bike" | "ride a bike" | "ride my bicycle" | "go biking" | "cycle" | "bike" | "cycling" | "biking" => {
+            "go cycling"
+        }
+        "take a walk" | "go for a walk" | "walking" => "walk",
+        "go for a run" | "running" => "go running",
+        "go for a swim" | "swimming" => "go swimming",
+        "go for a hike" | "hiking" => "go hiking",
+        _ => action,
+    }
 }
