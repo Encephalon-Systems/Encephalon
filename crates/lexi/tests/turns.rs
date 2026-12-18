@@ -26,6 +26,14 @@ fn turns() {
         ("remember_me_is_answered_from_memory", remember_me_is_answered_from_memory),
         ("feeling_today_is_a_statement", feeling_today_is_a_statement),
         ("a_concept_is_explained_not_dumped", a_concept_is_explained_not_dumped),
+        ("have_a_dog_named_is_a_naming", have_a_dog_named_is_a_naming),
+        ("a_taught_name_is_not_the_word", a_taught_name_is_not_the_word),
+        ("a_kind_of_chains_to_the_kind", a_kind_of_chains_to_the_kind),
+        ("questions_about_lexi_itself", questions_about_lexi_itself),
+        ("a_help_request_is_answered_by_what_follows", a_help_request_is_answered_by_what_follows),
+        ("a_word_problem_in_one_sentence", a_word_problem_in_one_sentence),
+        ("is_this_sentence_correct", is_this_sentence_correct),
+        ("conversation_small_fixes", conversation_small_fixes),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -214,4 +222,92 @@ fn a_concept_is_explained_not_dumped(lex: &Lexicon) {
     assert!(r[0].contains("which meaning"), "{}", r[0]);
     assert!(r[1].contains("element 2"), "{}", r[1]);
     assert_eq!(r[2], "a hammer is a hand tool.");
+}
+
+// ---- the 2026-12-17 conversation (two sessions with the binary) -----------
+
+fn have_a_dog_named_is_a_naming(lex: &Lexicon) {
+    let v = Validator::new(lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    reply_to_turn(&mut ctx, &mut mind, lex, &v, "I have a dog named Biscuit.");
+    // Raw case: the reply opens a sentence, so "Your", not "your".
+    let r = reply_to_turn(&mut ctx, &mut mind, lex, &v, "What is my dog called?");
+    assert_eq!(r, "Your dog's name is Biscuit.");
+    // Control: "named after" a lowercase thing is no naming.
+    let r = talk(lex, &["I have a friend named after a saint.", "What is my friend called?"]);
+    assert!(!r[1].contains("saint"), "{}", r[1]);
+}
+
+fn a_taught_name_is_not_the_word(lex: &Lexicon) {
+    let r = talk(lex, &["I have a dog named Biscuit.", "Biscuit likes to chase squirrels."]);
+    assert!(!r[1].contains("doesn't add up"), "{}", r[1]);
+    // Controls: the word itself, uncapitalised, is still the food — and an
+    // untaught word is still objected to.
+    let r = talk(lex, &["I have a dog named Biscuit.", "The biscuit likes to sing."]);
+    assert!(r[1].contains("doesn't add up"), "{}", r[1]);
+    let r = talk(lex, &["The rock sleeps."]);
+    assert!(r[0].contains("doesn't add up"), "{}", r[0]);
+}
+
+fn a_kind_of_chains_to_the_kind(lex: &Lexicon) {
+    let r = talk(lex, &["A gizmo is a kind of widget.", "Widgets are small.", "Is a gizmo small?"]);
+    assert!(r[2].starts_with("yes"), "{}", r[2]);
+    let r = talk(lex, &["Gadgets are a type of device.", "Devices are useful.", "Is a gadget useful?"]);
+    assert!(r[2].starts_with("yes"), "{}", r[2]);
+    // A direct answer says Yes too.
+    let r = talk(lex, &["Widgets are small.", "Is a widget small?"]);
+    assert!(r[1].starts_with("yes"), "{}", r[1]);
+}
+
+fn questions_about_lexi_itself(lex: &Lexicon) {
+    let r = talk(lex, &["What's your favorite color?", "Tell me a joke."]);
+    assert!(r[0].contains("favourites"), "{}", r[0]);
+    assert!(!r[1].contains("valid statement"), "{}", r[1]);
+    assert!(r[1].contains("comma"), "{}", r[1]);
+}
+
+fn a_help_request_is_answered_by_what_follows(lex: &Lexicon) {
+    let r = talk(lex, &["Can you help me with some math? What is 15 percent of 80?"]);
+    // Not just "12": the help text's own example is "what is 12 * 7".
+    assert!(r[0].contains("= 12") && !r[0].starts_with("try"), "{}", r[0]);
+    // Control: a bare request still gets the help text.
+    let r = talk(lex, &["Can you help me?"]);
+    assert!(r[0].starts_with("try"), "{}", r[0]);
+}
+
+fn a_word_problem_in_one_sentence(lex: &Lexicon) {
+    let r = talk(lex, &["If I have 12 apples and give 5 to my sister, how many do I have left?"]);
+    assert_eq!(r[0], "7.");
+    let r = talk(lex, &["If she has 10 marbles and loses 3, how many marbles does she have?"]);
+    assert_eq!(r[0], "7.");
+    // Controls: an unnamed unit with two units is ambiguous, and so is
+    // "she" among two named owners.
+    let r = talk(lex, &["I have 3 red balls and 4 blue cards. How many do I have?"]);
+    assert_ne!(r[0], "3.");
+    assert_ne!(r[0], "4.");
+    let r = talk(lex, &["Ann has 10 marbles. Bo has 4 cards. How many cards does she have?"]);
+    assert_ne!(r[0], "4.");
+    // "cards" is also a verb: the second count was dropped.
+    let r = talk(lex, &["Tom has 3 red balls and 4 blue cards. How many cards does Tom have?"]);
+    assert_eq!(r[0], "4.");
+}
+
+fn is_this_sentence_correct(lex: &Lexicon) {
+    let r = talk(lex, &["Is this sentence correct: me and him went to the store?"]);
+    assert!(r[0].starts_with("no"), "{}", r[0]);
+    assert!(r[0].contains("he and i went to the store"), "{}", r[0]);
+    let r = talk(lex, &["Is this grammatical: She has eaten the cake."]);
+    assert!(r[0].starts_with("yes"), "{}", r[0]);
+}
+
+fn conversation_small_fixes(lex: &Lexicon) {
+    let r = talk(lex, &["Remind me to call my mom tomorrow.", "What do I need to do tomorrow?"]);
+    assert!(r[1].contains("call your mom"), "{}", r[1]);
+    let r = talk(lex, &["Had I known, I would have come."]);
+    assert!(!r[0].contains("can't answer"), "{}", r[0]);
+    // Control: an inverted question is still a question.
+    let r = talk(lex, &["Had you seen it?"]);
+    assert!(!r[0].contains("valid statement"), "{}", r[0]);
+    let r = talk(lex, &["My name is Sam.", "Do you remember my name?"]);
+    assert!(r[1].contains("sam"), "{}", r[1]);
 }

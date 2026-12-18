@@ -835,7 +835,7 @@ fn load_s_verbs(lexicon: &mut Lexicon) {
         "slave", "sled", "sledge", "sleet", "sleeve", "sleuth", "slice", "slick",
         "slight", "slim", "slime", "slink", "slip", "slit", "slither", "sliver", "slob", "slobber",
         "slog", "slogan", "slop", "slope", "slot", "slouch", "slough", "slow",
-        "sludge", "slug", "sluice", "slum", "slumber", "slump", "slur", "slurp", "smack", "smart", "smash", "smear", "smelt", "smile", "smirk", "smock",
+        "sludge", "slug", "sluice", "slum", "slumber", "slump", "slur", "slurp", "smack", "smart", "smash", "smear", "smell", "smelt", "smile", "smirk", "smock",
         "smoke", "smooth", "smother", "smudge", "smuggle", "snack", "snaffle", "snag",
         "snake", "snap", "snare", "snark", "snarl", "snatch", "sneak", "sneer", "sneeze", "snicker",
         "sniff", "sniffle", "snip", "snipe", "snitch", "snivel", "snob", "snog", "snood", "snook",

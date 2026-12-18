@@ -225,7 +225,9 @@ pub(super) fn respond(
             .plans()
             .iter()
             .filter(|p| p.date() == Some(day))
-            .map(|p| p.title.clone())
+            // The title is in the user's words ("call my mom"); said back, it
+            // is "call your mom", as the confirmation already said it.
+            .map(|p| super::conversation::swap_person(&p.title))
             .collect();
         return Some(if due.is_empty() {
             format!("I don't have anything noted for {}.", label(day))

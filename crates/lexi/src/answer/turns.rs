@@ -167,6 +167,12 @@ pub fn reply_to_turn(
     if let Some(reply) = ctx.multiple_choice(input, validator, mind) {
         return reply;
     }
+    if let Some(target) = grammar_check_request(input) {
+        return judge_sentence(validator, &target);
+    }
+    if let Some(story) = conditional_word_problem(input) {
+        return reply_to_turn(ctx, mind, lexicon, validator, &story);
+    }
     let parts: Vec<String> = split_sentences(input)
         .into_iter()
         .flat_map(|p| split_introduction(&p))
@@ -192,6 +198,12 @@ pub fn reply_to_turn(
     while rest.len() > 1 && is_social(&rest[0]) {
         let reply = reply_with_mind(ctx, mind, lexicon, validator, &rest[0]);
         replies.push(first_sentence(&reply).to_string());
+        rest = &rest[1..];
+    }
+    // "Can you help me with some math? What is 15 percent of 80?" — the
+    // request is answered by answering what follows it. Replying to it alone
+    // printed the help text and dropped the question.
+    while rest.len() > 1 && is_help_request(&rest[0]) {
         rest = &rest[1..];
     }
     // An introduction is a move of its own as well: "I'm Priya. I work as a
@@ -225,6 +237,86 @@ pub fn reply_to_turn(
         _ => replies.push(reply_with_mind(ctx, mind, lexicon, validator, &rest.join(" "))),
     }
     replies.join("\n")
+}
+
+/// "Can you help me with some math?" / "I need help with a word." — a request
+/// whose content is the next sentence.
+fn is_help_request(sentence: &str) -> bool {
+    let lower = normalize(sentence);
+    lower.split_whitespace().count() <= 8
+        && ["can you help", "could you help", "would you help", "will you help", "i need help",
+            "help me"]
+            .iter()
+            .any(|p| lower.starts_with(p))
+}
+
+/// "Is this sentence correct: me and him went to the store?" — the sentence
+/// after the colon is the thing to judge, not a question to answer. Without
+/// this the whole turn was taken for a question nothing could answer.
+fn grammar_check_request(input: &str) -> Option<String> {
+    let (head, target) = input.split_once(':')?;
+    let head = normalize(head);
+    let asks = ["is this sentence correct", "is this correct", "is this grammatical",
+        "is this sentence grammatical", "is this right", "is this sentence right",
+        "check this sentence", "check this", "is it correct to say", "is it grammatical to say"];
+    if !asks.iter().any(|a| head == *a) {
+        return None;
+    }
+    let target = target.trim().trim_matches(['"', '“', '”', '\'']).trim();
+    // The question mark belongs to the request, not to the sentence judged.
+    let target = target.strip_suffix('?').unwrap_or(target).trim();
+    if target.split_whitespace().count() < 2 {
+        return None;
+    }
+    let mut chars = target.chars();
+    let first = chars.next()?;
+    let body: String = first.to_uppercase().chain(chars).collect();
+    Some(if body.ends_with(['.', '!', '?']) { body } else { format!("{body}.") })
+}
+
+/// The verdict on a sentence the user asked about, in the validator's words.
+fn judge_sentence(validator: &Validator, sentence: &str) -> String {
+    use lexicon_grammaticae::validator::ValidationResult;
+    let details = validator.validate(sentence);
+    if matches!(details.result, ValidationResult::Valid) {
+        return format!("Yes — “{sentence}” is grammatical.");
+    }
+    match super::explain_reject(&details.grammar_issues) {
+        Some(why) => format!("No. {why}"),
+        None => format!("No — “{sentence}” doesn't parse as a grammatical sentence."),
+    }
+}
+
+/// "If I have 12 apples and give 5 to my sister, how many do I have left?" —
+/// a word problem told in ONE sentence. The ledger reader reads a passage,
+/// so the condition becomes its sentences ("I have 12 apples. I give 5 to my
+/// sister.") and the question follows. Only for a pronoun subject, whose
+/// coordinated verbs share it, and only before how many/how much.
+fn conditional_word_problem(input: &str) -> Option<String> {
+    let body = input.trim();
+    let rest = body.strip_prefix("If ").or_else(|| body.strip_prefix("if "))?;
+    let (condition, question) = rest.split_once(", ")?;
+    let q = question.trim();
+    if !(q.starts_with("how many") || q.starts_with("how much")) || !q.ends_with('?') {
+        return None;
+    }
+    let subject = condition.split_whitespace().next()?;
+    if !matches!(subject, "I" | "we" | "you" | "he" | "she" | "they") {
+        return None;
+    }
+    let mut sentences = Vec::new();
+    for (k, part) in condition.split(" and ").enumerate() {
+        let part = part.trim();
+        let first = part.split_whitespace().next()?;
+        let starts_with_subject = matches!(first, "I" | "we" | "you" | "he" | "she" | "they");
+        let clause = if k == 0 || starts_with_subject { part.to_string() } else { format!("{subject} {part}") };
+        let mut chars = clause.chars();
+        let c = chars.next()?;
+        sentences.push(format!("{}{}.", c.to_uppercase(), chars.as_str()));
+    }
+    let mut chars = q.chars();
+    let c = chars.next()?;
+    Some(format!("{} {}{}", sentences.join(" "), c.to_uppercase(), chars.as_str()))
 }
 
 /// "I'm Priya and I work as a nurse." is two moves: an introduction, and a

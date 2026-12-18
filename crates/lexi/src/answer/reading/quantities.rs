@@ -225,9 +225,14 @@ impl Quantities {
             // its own clause with no verb. It belongs to the owner of a STATE
             // clause just read — never to an eat/give clause, where it would
             // be read as a holding rather than a change.
-            let verbless = !ws.iter().skip(1).any(|w| Logic::verb_at(v, w).is_some());
+            // A noun phrase covering the whole rest is a count however its
+            // head can ALSO be read: "4 blue CARDS" (card is a verb) was
+            // dropped, leaving the owner a single unit.
+            let unit = Self::unit_phrase(v, ws, 1);
+            let covers = unit.as_ref().is_some_and(|u| u.split_whitespace().count() == ws.len() - 1);
+            let verbless = covers || !ws.iter().skip(1).any(|w| Logic::verb_at(v, w).is_some());
             if verbless && self.last_state && !last_owner.is_empty() {
-                if let Some(unit) = Self::unit_phrase(v, ws, 1) {
+                if let Some(unit) = unit {
                     self.set(&last_owner.clone(), &unit, Base::Num(n));
                     return true;
                 }
@@ -397,7 +402,20 @@ impl Quantities {
         if ws.len() < 3 || ws[0] != "how" || ws[1] != "many" {
             return None;
         }
-        let unit = Self::unit_phrase(v, &ws, 2).unwrap_or_else(|| Self::unit(v, &ws[2]));
+        // "how many do I have left?" names no unit: it is the owner's ONLY
+        // one, the same rule an elided unit in a statement follows ("gives 2
+        // to Ann"). With two units it is ambiguous and is not answered.
+        let elided = matches!(ws[2].as_str(), "do" | "does" | "did" | "are" | "is" | "were" | "was");
+        let only_unit = |owner: &str| {
+            let mut units = self.ledger.keys().filter(|(o, _)| o == owner).map(|(_, u)| u.clone());
+            let first = units.next()?;
+            units.next().is_none().then_some(first)
+        };
+        let unit = if elided {
+            String::new()
+        } else {
+            Self::unit_phrase(v, &ws, 2).unwrap_or_else(|| Self::unit(v, &ws[2]))
+        };
         let (n, work) = if ws.contains(&"empty".to_string()) || ws.contains(&"free".to_string()) {
             // Capacity minus whatever occupies it, one each.
             let (cap, w) = self.ledger.iter().filter(|((_, u), _)| *u == unit).find_map(|(k, _)| self.value(k, 0))?;
@@ -417,10 +435,18 @@ impl Quantities {
             let end = (start + 1..ws.len()).find(|&i| {
                 Logic::verb_at(v, &ws[i]).is_some_and(|verb| STATE.contains(&verb.as_str()))
             })?;
-            let owner = ws[start..end].join(" ");
+            let mut owner = ws[start..end].join(" ");
+            // "She has 10 marbles. She loses 3." — a pronoun with no named
+            // antecedent is filed in the pool, so its question asks the pool.
+            if matches!(owner.as_str(), "he" | "she" | "they" | "it")
+                && !self.ledger.keys().any(|(o, _)| *o == owner)
+            {
+                owner = String::new();
+            }
             if self.doubtful.contains(&owner) {
                 return None;
             }
+            let unit = if elided { only_unit(&owner)? } else { unit };
             self.total(&owner, &unit)?
         } else {
             // "how many slices are left", "how many crayons are there in all":
@@ -428,6 +454,7 @@ impl Quantities {
             if self.doubtful.iter().any(String::is_empty) {
                 return None;
             }
+            let unit = if elided { only_unit("")? } else { unit };
             self.total("", &unit)?
         };
         let evidence = format!("{} So {work} = {n}.", self.sentences.join(" "));

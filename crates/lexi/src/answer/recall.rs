@@ -27,6 +27,9 @@ use super::{after, bare};
 /// asks about "my mother's name" as an entity. The natural fact is about the
 /// PERSON, so the possessor becomes the subject and the relation is HasName.
 pub(super) fn parse_possessive_name(claim: &str, original: &str) -> Option<Fact> {
+    if let Some(fact) = parse_have_named(claim, original) {
+        return Some(fact);
+    }
     let (possessor, lower_name) = match claim
         .find("'s name is ")
         .or_else(|| claim.find("s' name is "))
@@ -44,6 +47,30 @@ pub(super) fn parse_possessive_name(claim: &str, original: &str) -> Option<Fact>
         .map(|i| original[i..i + lower_name.len()].trim())
         .unwrap_or(lower_name);
     (!name.is_empty()).then(|| Fact::naming(possessor, name))
+}
+
+/// "I have a dog named Biscuit" / "we have a cat called Luna" -> "my dog"
+/// has_name Biscuit, the same fact "my dog is called Biscuit" files, so
+/// "what is my dog called?" meets it. The same two guards as `called_name`:
+/// the name must be capitalised as typed (so "I have a friend named after
+/// a saint" is no naming) and at most three words; the kind at most two.
+fn parse_have_named(claim: &str, original: &str) -> Option<Fact> {
+    let claim = claim.trim_end_matches(['.', '!']);
+    let (owner, rest) = [("i have a ", "my"), ("i have an ", "my"), ("we have a ", "our"), ("we have an ", "our")]
+        .iter()
+        .find_map(|(p, o)| claim.strip_prefix(p).map(|r| (*o, r)))?;
+    let (kind, name) = [" named ", " called "].iter().find_map(|v| rest.split_once(v))?;
+    let (kind, name) = (kind.trim(), name.trim());
+    if kind.is_empty() || kind.split_whitespace().count() > 2
+        || name.is_empty() || name.split_whitespace().count() > 3
+    {
+        return None;
+    }
+    let lower = original.to_lowercase();
+    let at = lower.rfind(name)?;
+    let typed = original[at..at + name.len()].trim();
+    typed.starts_with(char::is_uppercase)
+        .then(|| Fact::naming(&format!("{owner} {kind}"), typed))
 }
 
 /// "my cat is called Luna" / "our dog is named Rex" — the naming said with a
@@ -220,7 +247,7 @@ pub(super) fn parse_fact(claim: &str) -> Option<Fact> {
                     || looks_plural(object)
                     || starts_with_article(raw_object);
                 return Some(if kind {
-                    Fact::new(&subject, relation.clone(), &singular(object))
+                    Fact::new(&subject, relation.clone(), &singular(category_of(object)))
                 } else {
                     Fact::new(&subject, Relation::HasProperty, object)
                 });
@@ -237,10 +264,28 @@ pub(super) fn parse_fact(claim: &str) -> Option<Fact> {
                 };
                 return Some(Fact::new(&subject, relation.clone(), &singular(object)));
             }
+            let object = if *relation == Relation::IsA { category_of(object) } else { object };
             return Some(Fact::new(&subject, relation.clone(), object));
         }
     }
     None
+}
+
+/// The category a kind-statement names: "a kind of widget" is a widget. Filed
+/// as "kind of widget", the fact chained to nothing — "Is a gizmo small?"
+/// could not reach "widgets are small".
+fn category_of(object: &str) -> &str {
+    for prefix in ["kind of ", "kinds of ", "type of ", "types of ", "sort of ", "sorts of ",
+        "form of ", "variety of ", "species of "]
+    {
+        if let Some(rest) = object.strip_prefix(prefix) {
+            let rest = bare(rest.trim());
+            if !rest.is_empty() {
+                return rest;
+            }
+        }
+    }
+    object
 }
 
 /// Whether a noun phrase names a PARTICULAR thing rather than a kind — it is
@@ -570,7 +615,7 @@ pub fn respond_with_original(
                 let said = speak_of(possessor);
                 return Some(match memory.recall_one(&key, &Relation::HasName) {
                     Some(f) if key == USER => format!("You're {}.", f.object),
-                    Some(f) => format!("{}'s name is {}.", said, f.object),
+                    Some(f) => capitalize_first(&format!("{}'s name is {}.", said, f.object)),
                     None => format!("I don't know {said}'s name yet."),
                 });
             }
@@ -583,6 +628,8 @@ pub fn respond_with_original(
             | "what's my name"
             | "whats my name"
             | "do you know my name"
+            | "do you remember my name"
+            | "remember my name"
             | "who am i"
             | "who am i?"
     ) {
@@ -652,4 +699,14 @@ fn is_person_role(role: &str) -> bool {
 
 fn article(word: &str) -> &'static str {
     if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }
+}
+
+/// Upper-case the first letter of a reply: "your dog's name is Biscuit."
+/// opened lowercase because the possessor is spoken as "your dog".
+fn capitalize_first(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => String::new(),
+    }
 }

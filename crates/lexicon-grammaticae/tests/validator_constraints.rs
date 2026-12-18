@@ -2345,3 +2345,19 @@ fn participles_need_an_auxiliary() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// `smell` was registered only as a noun, so "We smell the bread." read it
+/// as one and "smelled" had no stem — an Unknown word (found by Lexi).
+#[test]
+fn smell_is_a_verb() {
+    let lex = build();
+    for (s, w, t) in [
+        ("We smell the bread.", "smell", WordType::VerbBase),
+        ("We smelled the bread.", "smelled", WordType::VerbPast),
+        ("It smells good.", "smells", WordType::VerbSg),
+        // Control: the noun is still a noun.
+        ("The smell was strong.", "smell", WordType::NounSg),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}

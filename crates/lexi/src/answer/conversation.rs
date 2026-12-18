@@ -72,6 +72,25 @@ pub fn respond(lower: &str) -> Option<String> {
         return Some("Glad to hear it!".into());
     }
 
+    // Lexi's own tastes: "What's your favorite color?" printed the
+    // dictionary entry for "color". Rule-based, so it has none — say so and
+    // turn the question back.
+    if contains_any(lower, &["your favorite", "your favourite", "your fave"]) {
+        return Some("I don't have favourites — I'm rule-based. What's yours?".into());
+    }
+
+    // "Tell me a joke." was answered "Noted — a valid statement."
+    if contains_any(
+        lower,
+        &["tell me a joke", "tell a joke", "know any jokes", "know a joke", "say something funny", "make me laugh"],
+    ) {
+        return Some(
+            "What's the difference between a cat and a comma? A cat has claws at the end of \
+             its paws; a comma is a pause at the end of a clause."
+                .into(),
+        );
+    }
+
     // Identity.
     if contains_any(
         lower,

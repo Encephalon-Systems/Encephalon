@@ -291,7 +291,7 @@ fn learn_from_statement(
     if !matches!(details.result, ValidationResult::Valid) {
         return None;
     }
-    if let Some(objection) = sense_objection(&details) {
+    if let Some(objection) = sense_objection_in(&details, input, Some(mind.memory())) {
         // Say why it was not believed, rather than silently declining to learn.
         return Some(objection);
     }
@@ -304,6 +304,15 @@ fn learn_from_statement(
         .zip(details.tags.iter())
         .filter(|(_, t)| matches!(t, lexicon_grammaticae::lexicon::WordType::ProperNoun))
         .map(|(w, _)| w.to_lowercase())
+        // A taught name is a name even where the resolver read the word:
+        // "Biscuit likes to chase squirrels." echoed "biscuit likes…".
+        .chain(mind.memory().facts().iter()
+            .filter(|f| f.relation == crate::memory::Relation::HasName)
+            .map(|f| f.object.to_lowercase())
+            .filter(|n| input.split_whitespace().any(|w| {
+                w.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case(n)
+                    && w.starts_with(char::is_uppercase)
+            })))
         .collect();
 
     // Through Mind::learn, so the concept graph gains the edge and the very next
@@ -525,7 +534,7 @@ fn answer_turn(
             // it comes before the reflective follow-up because an incoherent
             // claim is worth more than "Why do you like that?".
             if !is_interrogative(&lower, input) {
-                if let Some(objection) = sense_objection(&details) {
+                if let Some(objection) = sense_objection_in(&details, input, memory) {
                     return objection;
                 }
             }
@@ -612,7 +621,7 @@ fn answer_turn(
 
 /// A reject explained in the validator's own words: the first diagnosis, then
 /// its suggested correction when there is one. None when it gave no reason.
-fn explain_reject(issues: &[String]) -> Option<String> {
+pub(super) fn explain_reject(issues: &[String]) -> Option<String> {
     let (fixes, reasons): (Vec<&String>, Vec<&String>) =
         issues.iter().partition(|i| i.starts_with("Did you mean"));
     let reason = reasons.first()?;
@@ -679,6 +688,16 @@ fn is_interrogative(lower: &str, raw: &str) -> bool {
     let mut words = lower.split_whitespace();
     if matches!(words.next(), Some("will" | "may"))
         && matches!(words.next(), Some("is" | "was" | "has" | "had" | "does" | "did"))
+    {
+        return false;
+    }
+    // An inverted CONDITIONAL is a statement: "Had I known, I would have
+    // come.", "Were it true, …", "Should you need help, …" — the inversion
+    // opens a clause that a comma then closes. It was answered "That parses
+    // fine, but I can't answer it."
+    if matches!(lower.split_whitespace().next(), Some("had" | "were" | "should"))
+        && raw.contains(',')
+        && raw.trim_end().ends_with('.')
     {
         return false;
     }
@@ -852,6 +871,36 @@ pub fn sense_objection(details: &ValidationDetails) -> Option<String> {
         "That's grammatical, but it doesn't add up: {}.",
         join_clauses(&reasons)
     ))
+}
+
+/// [`sense_objection`], unless the word it faults is a NAME the user taught.
+/// "I have a dog named Biscuit." then "Biscuit likes to chase squirrels."
+/// drew "'biscuit' (inanimate) can't 'like'": the checker reads the word, and
+/// the word is a food. A taught name says which thing it is, so an objection
+/// about the word is about the wrong thing and is withheld.
+pub fn sense_objection_in(
+    details: &ValidationDetails,
+    input: &str,
+    memory: Option<&crate::memory::LongTermMemory>,
+) -> Option<String> {
+    let objection = sense_objection(details)?;
+    let sense = details.sense.as_ref()?;
+    // Written AS a name — capitalised where it was typed — so "The biscuit
+    // likes to sing." is still about the food.
+    let as_name = |name: &str| {
+        input.split(|c: char| !c.is_alphanumeric() && c != '\'')
+            .any(|w| w.eq_ignore_ascii_case(name) && w.starts_with(char::is_uppercase))
+    };
+    let taught = |v: &String| {
+        memory.is_some_and(|m| {
+            m.facts().iter().any(|f| {
+                f.relation == crate::memory::Relation::HasName
+                    && v.contains(&format!("'{}'", f.object.to_lowercase()))
+                    && as_name(&f.object)
+            })
+        })
+    };
+    (!sense.violations.iter().any(taught)).then_some(objection)
 }
 
 /// A soft aside for a sentence the checker finds ODD but not wrong — the

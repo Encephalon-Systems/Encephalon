@@ -73,7 +73,7 @@ impl Entailment {
     /// Give each premise its own subject when the speaker asks how we know.
     pub fn explain_steps(&self) -> String {
         if self.because.is_empty() {
-            return format!("I have this recorded directly: {}", self.explain());
+            return format!("I have this recorded directly: {}", self.clause());
         }
         let mut from = self.because.from.as_str();
         let mut claims = Vec::new();
@@ -91,9 +91,17 @@ impl Entailment {
         format!("Because {}.", claims.join(", and "))
     }
 
+    /// The bare fact, "widget is small." — the premise of a direct answer.
+    /// The subject is left as stored: it may be a person ("sam is tall").
+    fn clause(&self) -> String {
+        format!("{} {} {}.", self.subject, self.edge.phrase(), self.object)
+    }
+
     pub fn explain(&self) -> String {
+        // A direct answer is still an answer: "Is a widget small?" came back
+        // "widget is small." with no Yes, unlike every inherited one.
         if self.because.is_empty() {
-            return format!("{} {} {}.", self.subject, self.edge.phrase(), self.object);
+            return format!("Yes — {}", self.clause());
         }
         let mut text = self.because.explain();
         // An inherited property needs its last step spelled out. The chain only

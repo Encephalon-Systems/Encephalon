@@ -1488,6 +1488,35 @@ A third session (2026-12-16) found three more, all FIXED and stub-verified:
   am", which the prose reader then answered with the last statement's
   subject, "My name.").
 
+A fourth session (2026-12-17, two conversations, ~40 turns) found eight,
+all FIXED and stub-verified (`tests/turns.rs`, the last eight cases):
+
+- **"I have a dog named Biscuit."** was not a naming — `parse_have_named`
+  files it as "my dog" has_name Biscuit (capitalised name only: "a friend
+  named after a saint" is no naming). The answer opened lowercase ("your
+  dog's name…").
+- **A taught name read as its word**: "Biscuit likes to chase squirrels."
+  drew "'biscuit' (inanimate) can't 'like'". `sense_objection_in` withholds
+  an objection whose faulted word is a taught name written capitalised —
+  "The biscuit likes to sing." is still the food.
+- **"A gizmo is a KIND OF widget."** filed the category "kind of widget",
+  so taught properties never chained. `category_of` strips kind/type/sort
+  of. A DIRECT property answer now says Yes ("Yes — widget is small.").
+- `smell` was registered only as a NOUN in the engine, so "smelled" was
+  Unknown — missing from the alphabetical verb list between smear and smelt.
+- "What's your favorite color?" printed the dictionary entry for color;
+  "Tell me a joke." was "a valid statement".
+- "Can you help me with some math? What is …?" answered the request and
+  dropped the question (a help request is now peeled like a greeting);
+  "If I have 12 apples and give 5 …, how many do I have left?" is rewritten
+  into a passage + question; a question with NO unit takes the owner's only
+  unit, and an unnamed "she" asks the pool. That exposed a reader bug: "4
+  blue CARDS" was dropped as a second count because `cards` is also a verb
+  — and with one unit left the fallback answered a confident wrong number.
+- "Is this sentence correct: …?" judges the quoted sentence.
+- Reminders echoed "call MY mom"; "Had I known, I would have come." was
+  read as a question; "Do you remember my name?" got a generic Yes.
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words. Still generic: agreement errors
