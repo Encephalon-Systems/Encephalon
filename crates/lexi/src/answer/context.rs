@@ -58,6 +58,7 @@ pub struct Context {
     /// never a passage, but it is still something the user said.
     said: Option<String>,
     pub(super) agenda: lexicon_chronos::Agenda,
+    pub(super) review: Option<[crate::memory::Fact; 2]>,
     pub(super) paused_learning: Option<super::learning::Clarification>,
     pub(super) paused_plan: bool,
     pub(super) choose_plan: bool,

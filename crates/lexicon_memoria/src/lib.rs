@@ -2,6 +2,7 @@
 //! The host owns persistence and the lifetime of the conversation.
 
 pub mod lessons;
+mod review;
 use std::collections::HashMap;
 
 /// The relations Lexi can learn from a conversation.

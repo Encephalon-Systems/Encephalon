@@ -42,7 +42,7 @@ pub struct LongTermMemory {
     pub(crate) episodes: Vec<crate::answer::events::Event>,
     pub(crate) lessons: lexicon_memoria::lessons::Notebook,
     pub(crate) threads: std::collections::BTreeMap<String, Thread>,
-    semantic: FactStore,
+    pub(crate) semantic: FactStore,
     dirty: bool,
 }
 

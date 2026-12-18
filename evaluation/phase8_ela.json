@@ -1,0 +1,198 @@
+{
+  "4": {
+    "source": "https://www.doe.mass.edu/mcas/2022/release/gr4-ela.pdf",
+    "sha256": "1959975eaf9b6739e2a4f3ec4f3c132bd762c5e8ef32057f56e320eb5c825167",
+    "correct": 0,
+    "unselected": 16,
+    "items": [
+      {
+        "item": 1,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 3,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 4,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 5,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 6,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 7,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 8,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 9,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 10,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 14,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 15,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 16,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 17,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 18,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 19,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 20,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      }
+    ]
+  },
+  "6": {
+    "source": "https://www.doe.mass.edu/mcas/2022/release/gr6-ela.pdf",
+    "sha256": "4215247ab46640b1cdc38811c3b65623efa124706850a07517cebbbdfb92af46",
+    "correct": 0,
+    "unselected": 14,
+    "items": [
+      {
+        "item": 1,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 2,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 3,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 4,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 6,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 7,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 8,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 9,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 10,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 13,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 14,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 15,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 16,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      },
+      {
+        "item": 18,
+        "selected": null,
+        "correct": false,
+        "abstained": true
+      }
+    ]
+  }
+}

@@ -1878,3 +1878,9 @@ neural language modeling
 ```
 
 The result is intended to be a language system where each component has a defined responsibility and where no single component has to pretend to be the entire intelligence.
+
+### Reviewing saved facts
+
+Use `review memory` to check for opposing preferences, positive and negative category statements about the same subject and object, or competing names in an imported profile. Lexi shows one pair at a time. Reply immediately with `keep the first` or `keep the second` to remove the other assertion. `Keep both` or `cancel review` leaves both records intact and ends the review. An unrelated reply expires the choice. Run the review again to restart.
+
+Use `consolidate memory` to merge exact duplicate facts and begin review. The strongest record survives, with the newest timestamp breaking confidence ties. Ordinary teaching already avoids exact duplicates. This check covers stored semantic facts. It does not merge lesson notebooks, personal events or indirect conclusions.

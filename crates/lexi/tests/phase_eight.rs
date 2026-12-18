@@ -168,3 +168,44 @@ fn cancel_and_clear_suspended_goals() {
         ("Resume my plan.", "!rain"),
     ]);
 }
+
+#[test]
+fn review_requires_an_explicit_choice_and_survives_reload() {
+    use lexi::memory::Relation;
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let validator = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::default(), Mind::new());
+    let mut say = |q| reply_to_turn(&mut ctx, &mut mind, &lex, &validator, q);
+    say("Elena likes jazz.");
+    say("Elena likes chess.");
+    say("Elena dislikes jazz.");
+    let prompt = say("Review memory.");
+    assert!(
+        prompt.contains("likes jazz") && prompt.contains("dislikes jazz"),
+        "{prompt}"
+    );
+    say("Yes.");
+    say("Keep the first.");
+    assert!(say("Review memory.").contains("conflict between"));
+    assert!(say("Keep both.").contains("unchanged"));
+    assert!(say("Consolidate memory.").contains("conflict between"));
+    assert!(say("Keep the second.").contains("Kept"));
+    assert!(say("Review memory.").contains("no direct conflicts"));
+    let path = std::env::temp_dir().join(format!("lexi-reviewed-{}.postcard", std::process::id()));
+    mind.save(&path).unwrap();
+    let loaded = Mind::load(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let likes = loaded.memory().recall_relation("elena", &Relation::Likes);
+    assert_eq!(likes.len(), 1);
+    assert_eq!(likes[0].object, "chess");
+    assert_eq!(
+        loaded
+            .memory()
+            .recall_one("elena", &Relation::Dislikes)
+            .unwrap()
+            .object,
+        "jazz"
+    );
+}

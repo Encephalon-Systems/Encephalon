@@ -38,6 +38,7 @@ mod social;
 mod subjects;
 mod plans;
 mod dispatch;
+mod review;
 pub mod dictionary;
 mod math;
 mod science;
@@ -194,6 +195,12 @@ pub fn reply_with_mind(
         return reply;
     }
     let lower = normalize(input);
+    if let Some(reply) = review::respond(ctx, mind, if input.contains('?') { "" } else { &lower }) {
+        if let Some(goal) = ctx.learning.take() { ctx.paused_learning = Some(goal); }
+        ctx.last_reply = Some(reply.clone());
+        ctx.explanation = None;
+        return reply;
+    }
     if lower.starts_with("tell me about ") || lower.starts_with("describe ")
         || matches!(lower.as_str(), "say that another way" | "rephrase that") {
         #[cfg(feature = "lingua")]

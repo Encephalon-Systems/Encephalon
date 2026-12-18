@@ -316,4 +316,5 @@ Run `cargo test --release --locked -p lexi --test phase_eight`. These scripted d
 7. **Dialogos** keeps one pending plan and one pending definition within a session. After a digression, “Resume the question” repeats a prompt. If both are waiting, choose “Resume my plan” or “Resume the definition”. “Cancel the definition” drops an unsaved proposal. A stray “yes” after a digression cannot approve it.
 8. **Logos** distinguishes possible and confirmed explanations. When two plans compete, “What got in the way?” asks which one you mean. Answer “the earlier one”, “the latter” or name the action. Unrelated sentences and failed evidence searches prompt a narrower request.
 
-Remaining work includes memory consolidation and independent evaluation.
+9. **Memoria** can review saved facts and resolve directly opposed statements. “Review memory” presents the first conflicting pair. Reply “keep the first”, “keep the second” or “keep both”. “Consolidate memory” merges exact duplicates, preferring higher confidence and then newer records. User choices update the concept graph and survive profile saves.
+10. **Independent evaluation** found 30 abstentions on fresh Grade 4 and Grade 6 English items and another 15 on the Grade 5 retest. See [methods and results](evaluation/phase8.md). The reading target remains open.
