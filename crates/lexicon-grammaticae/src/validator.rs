@@ -4705,7 +4705,12 @@ impl<'a> Validator<'a> {
         use WordType::*;
         for i in 0..words.len().saturating_sub(3) {
             let q = words[i].to_lowercase();
-            if !matches!(q.as_str(), "each" | "one") || words[i + 1].to_lowercase() != "of" {
+            // The plural twin: "Some of you HAS come", "Most of the men IS".
+            // Here the verb agrees with the noun phrase after "of", so only a
+            // PLURAL one is judged ("All of the cake is gone" is right), and
+            // none/any are left alone — either number is English after them.
+            let plural_q = matches!(q.as_str(), "some" | "many" | "most" | "several" | "few" | "both" | "all");
+            if !(matches!(q.as_str(), "each" | "one") || plural_q) || words[i + 1].to_lowercase() != "of" {
                 continue;
             }
             if i > 0 && !matches!(tags[i - 1], Conjunction | Adverb) {
@@ -4722,6 +4727,31 @@ impl<'a> Validator<'a> {
                 continue;
             }
             let verb = words[j].to_lowercase();
+            if plural_q {
+                let last = words[j - 1].to_lowercase();
+                let plural_np = tags[j - 1] == NounPl
+                    || matches!(last.as_str(), "us" | "you" | "them" | "these" | "those");
+                if !plural_np {
+                    continue;
+                }
+                let corrected = match verb.as_str() {
+                    "has" => "have",
+                    "is" => "are",
+                    "was" => "were",
+                    "does" => "do",
+                    _ if tags[j] == VerbSg => "",
+                    _ => continue,
+                };
+                let suggestion = (!corrected.is_empty()).then(|| {
+                    let mut fixed = words.to_vec();
+                    fixed[j] = corrected.to_string();
+                    Self::recapitalize(&fixed)
+                });
+                return Some((
+                    format!("'{q} of {last}' is plural — '{verb}' needs the plural verb"),
+                    suggestion,
+                ));
+            }
             let corrected = match verb.as_str() {
                 "have" => "has",
                 "are" => "is",

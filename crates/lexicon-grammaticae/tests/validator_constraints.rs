@@ -2153,3 +2153,101 @@ fn perfect_questions_and_final_prepositions() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// The declarative perfect (rule 2b-perf2): a participle whose form is also
+/// the base (come, become, run) read as a present verb after has/have/had, so
+/// "Had I known, I would have come." and "She has come." rejected while their
+/// "gone" twins passed.
+#[test]
+fn declarative_perfect_tags_right() {
+    let lex = build();
+    for (s, w, t) in [
+        ("Had I known, I would have come.", "come", WordType::VerbPast),
+        ("She has come.", "come", WordType::VerbPast),
+        ("She has never come.", "come", WordType::VerbPast),
+        ("They have become friends.", "become", WordType::VerbPast),
+        ("Having come home, he slept.", "come", WordType::VerbPast),
+        // Controls: "had better" takes a bare verb, and a bare verb that is
+        // no participle keeps its form.
+        ("He had better come.", "come", WordType::VerbPl),
+        ("She has eat it.", "eat", WordType::VerbPl),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+}
+
+/// perfect_statements.rs: noun-phrase subjects × has/have/had (after a modal
+/// too) × one adverb or `not` × a complement.
+#[test]
+fn declarative_perfect_statements() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Had I known, I would have come.",
+        "I would have come.",
+        "He would have come.",
+        "She has come.",
+        "They will have come.",
+        "She has never come.",
+        "He has not come home.",
+        "They have become friends.",
+        "She had seen it.",
+        "They had gone home.",
+        "She had never seen it.",
+        "He has never gone home.",
+        "They have not gone home.",
+        "She had not seen it.",
+        "She had not seen the man.",
+        "He had better come.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "He has go.",
+        "He have gone.",
+        "They has gone.",
+        "I has seen it.",
+        "He have never gone home.",
+        "He would has come.",
+        // The licence: the auxiliary is the literal word, before a participle.
+        "She saw ate it.",
+        "She had saw it.",
+        "She had ate the cake.",
+        "He would like seen it.",
+        "The dog likes eaten the bone.",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
+
+/// A plural quantifier + "of" + a PLURAL noun phrase takes a plural verb.
+/// "Some of you has come here." used to reject only because `come` was
+/// mis-tagged; its "gone" twin validated through `trailing_adjunct`.
+#[test]
+fn plural_partitive_agreement() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Some of you have come here.",
+        "Some of the men have gone.",
+        "Most of them are tall.",
+        "Many of the boys were late.",
+        // A singular noun phrase takes a singular verb; none/any go either way.
+        "All of the cake is gone.",
+        "Some of the water was cold.",
+        "None of them is here.",
+        "None of them are here.",
+        "Each of the students has a book.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Some of you has gone.",
+        "Some of the men has come.",
+        "Most of the boys is tall.",
+        "All of them was happy.",
+        "Both of us likes it.",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

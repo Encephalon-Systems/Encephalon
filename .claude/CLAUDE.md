@@ -1901,8 +1901,32 @@ validate. Pinned by `benchmark_residue_*`, every mechanism stub-verified.
   - `licensed` now runs in `match_by_purpose` too, so it judges EVERY
     purpose: `inv_cond_had_*` (Fragment) names "had" by tag, and "Wanted
     he gone?" rode it. It now needs the literal "had".
-  - Open, pre-existing: "Had I known, I would have come." rejects ("have
-    come" tags VerbPl VerbPl).
+  - "Had I known, I would have come." FIXED: EVERY "have come" rejected
+    ("She has come.", "They will have come.") while the "gone" twins
+    passed — a participle whose form is also the base (come, become,
+    run) read as a present verb. Rule 2b-perf2 retags it after
+    has/have/had/having (across not or one adverb; never after "had
+    better/rather", which takes a bare verb). Probing that showed the
+    declarative perfect itself was patchy — "She had seen it.", "They had
+    gone home.", "They have not gone home." rejected, and much that passed
+    rode `trailing_adjunct` — so `patterns/perfect_statements.rs` composes
+    NP subject × has/have/had (and modal + have) × opt adverb × participle
+    × complement, licensed (`perf_st_`) only by a literal has/have/had
+    before a participle ("The dog likes eaten the bone." leaks without it).
+  - The retag broke `predicate_complements_do_not_over_accept`: "Some of
+    you has come here." had rejected only because `come` was mis-tagged —
+    the "gone" twin validated. `check_partitive_agreement` now also judges
+    some/many/most/several/few/both/all + of + a PLURAL noun phrase (a
+    singular one takes a singular verb: "All of the cake is gone";
+    none/any are left alone).
+  - Open, pre-existing (validate on HEAD too, through `trailing_adjunct`):
+    a noun-phrase subject + has/have does not agree ("The boys has
+    left.", "The boy have left.", "John and Mary has left.") —
+    `check_do_have_agreement` judges he/she/it only, because a singular
+    collective takes notional plural ("the staff have decided"); a
+    declarative bare verb after has/have ("She has eat it.", "They have
+    walk."); a non-auxiliary verb before a participle ("He walked gone
+    home.", "The boy wants eaten the cake.").
   - Left alone on purpose: "Are these of the apples?" (grammatical — "are
     these [photos] of the apples", like "Is this of any use?") and "Is it
     going to rains?" — "going to RAINS" and "going to SCHOOLS" are the same

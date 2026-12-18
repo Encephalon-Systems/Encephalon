@@ -3363,6 +3363,39 @@ impl Lexicon {
             }
         }
 
+        // 2b-perf2. The declarative PERFECT, the sibling of 2b-perf: a
+        //     has/have/had/having auxiliary directly before (or across `not`
+        //     or one adverb) an irregular participle whose form is also the
+        //     base — come, become, run, overcome — makes it the participle.
+        //     "I would have COME" read `come` as a plural present verb, so
+        //     "She has come." rejected while "She has gone." passed. "had
+        //     better/rather come" is a modal idiom with a BARE verb, and is
+        //     left alone. Only a bare-verb tag is retagged; "has eat" keeps
+        //     its form and stays an error.
+        for i in 0..words.len() {
+            if !matches!(words[i].as_str(), "has" | "have" | "had" | "having")
+                || !matches!(
+                    tags[i],
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBase | WordType::VerbIng
+                )
+            {
+                continue;
+            }
+            let mut j = i + 1;
+            if words.get(j).is_some_and(|w| matches!(w.as_str(), "better" | "best" | "rather")) {
+                continue;
+            }
+            if words.get(j).is_some_and(|w| w == "not") || tags.get(j) == Some(&WordType::Adverb) {
+                j += 1;
+            }
+            if j < words.len()
+                && matches!(tags[j], WordType::VerbPl | WordType::VerbBase | WordType::VerbSg)
+                && verbs::is_irregular_participle(&words[j])
+            {
+                tags[j] = WordType::VerbPast;
+            }
+        }
+
         // 2c. NEGATED do-support predicate, declarative order. Rule 2b above only
         //     fires on the INVERTED operator ("Does the wolf hunt?"); in
         //     "He does not care." the operator sits after the subject and nothing

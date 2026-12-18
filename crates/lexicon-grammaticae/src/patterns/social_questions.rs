@@ -325,6 +325,16 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
             && !words.iter().skip(2).any(|w| nominative(w))
             && (!name.starts_with("soc_whsubj_to_") || is(2, &["to"]))
             && (!name.starts_with("soc_whsubj_not_") || (is(1, &["does", "did"]) && is(2, &["not"])))
+    } else if name.starts_with("perf_st_") {
+        // perfect_statements.rs: has/have/had(/having) before a participle,
+        // directly or across one word (not, never, just…).
+        let participle = |j: usize| {
+            words.get(j).is_some_and(|w| w.ends_with("ed") || crate::lexicon::is_irregular_participle(w))
+        };
+        words.iter().enumerate().any(|(i, w)| {
+            ["has", "have", "had"].iter().any(|h| w.eq_ignore_ascii_case(h))
+                && (participle(i + 1) || participle(i + 2))
+        })
     } else if name.starts_with("soc_perf_") {
         // has/have/had in operator position: first, or after the wh-word
         // and its adverb ("how often HAS he…").
