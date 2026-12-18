@@ -317,6 +317,10 @@ pub fn count_focus<'a>(q: &'a str, unit: &str) -> Option<&'a str> {
     noun.eq_ignore_ascii_case(unit).then_some(tail)
 }
 
+pub fn transport_verb(verb: &str) -> bool {
+    matches!(verb, "carried" | "took" | "brought" | "transported")
+}
+
 /// Identify the main event without treating a simultaneous activity as
 /// evidence that someone witnessed (or missed) it.
 pub fn movement_clause<'a>(line: &'a str, previous: Option<&'a str>) -> Option<(&'a str, &'a str, &'static str, &'a str)> {
@@ -336,9 +340,13 @@ pub fn movement_clause<'a>(line: &'a str, previous: Option<&'a str>) -> Option<(
         name => name,
     };
     let (verb, rest) = action.split_once(' ')?;
-    if !matches!(verb, "placed"|"put"|"hid"|"carried"|"took"|"moved"|"relocated"|"slid") {return None;}
+    let insert = matches!(verb, "slipped" | "tucked" | "packed" | "inserted");
+    if !insert && !transport_verb(verb) && !matches!(verb, "placed" | "put" | "hid" | "moved" | "relocated" | "slid") {
+        return None;
+    }
     for (sep,relation) in [(" into ","in"),(" in ","in"),(" onto ","on"),(" on ","on"),(" to ","at")] {
         if let Some((object,target))=rest.split_once(sep) {
+            if insert && relation != "in" { return None; }
             return Some((actor,object,relation,target));
         }
     }

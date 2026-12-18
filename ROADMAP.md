@@ -233,3 +233,12 @@ The [integration tests](crates/lexi/tests/phase_six.rs) check nested movement, e
 10. **Lingua** ranks wording for a two-part sales summary and clarification through the existing phrase selector. Try “Summarize the sale.” Rust supplies the amounts and preserves both readings when the question is ambiguous.
 11. **Integration** joins shared conditions in a passage with contrasting Prolog environment levels to suggest a possible experimental factor. The sales reader connects noun references, checked arithmetic and follow-up explanations.
 12. **Evaluation** records [fresh results and retests](evaluation/phase6.md). The 9/9 development retest did not generalize to new passages.
+
+## Phase 7 — Generalizing passage questions
+
+1. **Movement and reference**. Grammaticae recognizes more ways to put an object inside another or carry it somewhere. The reader follows nested locations after a named person goes home. It checks transport evidence before answering “Who took …?” Unsupported events still disable location replay.
+2. **Daily sales**. Two weekdays and a unit price suffice for counts and gross revenue. Lexi compares the days in either order, corrects reversed assumptions and explains the difference. Donation answers require an explicit expense and donation. Money remains limited to whole dollars.
+
+The [Phase 6 diagnostic](evaluation/phase6_reading.tsv) improved from 3/9 to 6/9. The three weather questions remain open. The [new authored cases](evaluation/phase7_reading.tsv) scored 4/6 before adding “end up” and “difference in revenue” phrasing. The retest scored 6/6. These cases now serve as regression tests. Future evaluations should use unseen stories.
+
+Next, connect time expressions to observed events, track contrasting descriptions of similar objects and distinguish observations from possible causes.

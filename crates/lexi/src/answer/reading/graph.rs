@@ -1,6 +1,6 @@
 //! Join source-backed descriptions to spatial paths. Unsupported events
 //! disable spatial replay so it cannot report an obsolete position.
-use lexicon_grammaticae::rephrase::movement_clause;
+use lexicon_grammaticae::rephrase::{movement_clause, transport_verb};
 use lexicon_semantica::passage::{PassageGraph, Placement};
 
 #[derive(Debug, Clone, Default)]
@@ -102,7 +102,7 @@ impl Scene {
                 .filter(|(name, _)| lexicon_semantica::named(name))
             {
                 match action {
-                    "left" | "left the room" | "went outside" => {
+                    "left" | "left the room" | "went outside" | "went home" | "went away" => {
                         away.push(person.to_lowercase());
                         previous = None;
                         continue;
@@ -222,14 +222,21 @@ impl Scene {
         if !self.spatial {
             return None;
         }
-        if let Some((item, dest)) = q
-            .strip_prefix("who moved the ")
-            .and_then(|s| s.split_once(" to the "))
+        if let Some((verb, route)) = q
+            .strip_prefix("who ")
+            .and_then(|s| s.split_once(" the "))
+            .filter(|(v, _)| *v == "moved" || transport_verb(v))
         {
-            let mut hits = g
-                .placements
-                .iter()
-                .filter(|e| e.item == item && e.target == dest);
+            let (item, dest) = route.split_once(" to the ")?;
+            let mut hits = g.placements.iter().filter(|e| {
+                let source = g.sources[e.source].rsplit(", ").next().unwrap_or_default();
+                let main = source.strip_prefix("Then ").unwrap_or(source);
+                e.item == item
+                    && e.target == dest
+                    && (verb == "moved"
+                        || (e.relation == "at"
+                            && main.split_whitespace().nth(1).is_some_and(transport_verb)))
+            });
             let event = hits.next()?;
             if hits.next().is_some() {
                 return None;
@@ -281,6 +288,8 @@ impl Scene {
             } else {
                 rest
             }
+        } else if let Some(rest) = q.strip_prefix("where did the ") {
+            rest.strip_suffix(" end up")?
         } else {
             let rest = q.strip_prefix("where is the ")?;
             rest.strip_suffix(" now").unwrap_or(rest)
@@ -301,6 +310,7 @@ impl Scene {
         if !belief
             && proof.is_empty()
             && !q.ends_with(" now")
+            && !q.ends_with(" end up")
             && !g.sources.iter().any(|s| s.starts_with("While "))
         {
             return None;
@@ -354,4 +364,15 @@ mod tests {
                 .contains("shelf")
         );
     }
+}
+
+#[test]
+fn transport_needs_evidence() {
+    let s = Scene::parse("Ben put the coin in the box. Rosa moved the box to the desk.").unwrap();
+    assert!(s.answer("who carried the box to the desk").is_none());
+    assert!(
+        Scene::parse("Ben packed the coin into the box. Rosa did not take the box to the desk.")
+            .and_then(|s| s.answer("where is the coin now"))
+            .is_none()
+    );
 }
