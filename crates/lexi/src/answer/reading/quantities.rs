@@ -73,8 +73,10 @@ pub(super) struct Quantities {
     doubtful: Vec<String>,
     /// Purchases with a stated price: (buyer, total, currency, working).
     /// "I bought 3 notebooks for 2 dollars each" -> ("i", 6, "dollar",
-    /// "3 × 2"). Kept apart from the ledger: the buyer's MONEY was never
-    /// counted, so the cost is an amount spent, not a change to a holding.
+    /// "3 × 2"). Kept apart from the ledger, because the buyer's money is
+    /// usually not counted, so the cost is an amount spent. When it IS
+    /// counted ("I had 20 dollars. I bought a sandwich for 7 dollars."),
+    /// `pay` also takes the price off it: that answered "20." before.
     costs: Vec<(String, i64, String, String)>,
     /// The buyer of the clause just read, when it was a priced purchase:
     /// "…a hat for 7 dollars AND a scarf for 3 euros" — the verbless second
@@ -145,6 +147,16 @@ impl Quantities {
         Some((n, work))
     }
 
+    /// A priced purchase: record the cost, and take it off the buyer's OWN
+    /// count of that currency when one was stated (never the pool's, and an
+    /// unstated count stays unstated — it is not zero).
+    fn pay(&mut self, owner: &str, total: i64, currency: String, work: String) {
+        if let Some(c) = self.ledger.get_mut(&(owner.to_string(), currency.clone())) {
+            c.changes.push(-total);
+        }
+        self.costs.push((owner.to_string(), total, currency, work));
+    }
+
     fn set(&mut self, owner: &str, unit: &str, base: Base) {
         self.ledger.insert((owner.into(), unit.into()), Count { base, changes: Vec::new() });
     }
@@ -211,7 +223,7 @@ impl Quantities {
                         let (total, work) =
                             if each { (n.checked_mul(price), format!("{n} × {price}")) } else { (Some(price), price.to_string()) };
                         if let Some(total) = total {
-                            self.costs.push((buyer.clone(), total, Self::unit(v, cur), work));
+                            self.pay(&buyer, total, Self::unit(v, cur), work);
                             self.last_buyer = Some(buyer);
                             return true;
                         }
@@ -300,7 +312,7 @@ impl Quantities {
             if let Some(p) = (vi + 2..ws.len()).find(|&i| matches!(ws[i].as_str(), "for" | "at")) {
                 if let (Some(price), Some(cur)) = (ws.get(p + 1).and_then(|w| number(w)), ws.get(p + 2)) {
                     *last_owner = owner.clone();
-                    self.costs.push((owner.clone(), price, Self::unit(v, cur), price.to_string()));
+                    self.pay(&owner, price, Self::unit(v, cur), price.to_string());
                     self.last_buyer = Some(owner);
                     return true;
                 }
@@ -336,7 +348,7 @@ impl Quantities {
                         (Some(price), price.to_string())
                     };
                     if let Some(total) = total {
-                        self.costs.push((owner.clone(), total, currency, work));
+                        self.pay(&owner, total, currency, work);
                         self.last_buyer = Some(owner.clone());
                     }
                 }

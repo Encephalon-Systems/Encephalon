@@ -338,6 +338,9 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
             && !words.iter().skip(2).any(|w| nominative(w))
             && (!name.starts_with("soc_whsubj_to_") || is(2, &["to"]))
             && (!name.starts_with("soc_whsubj_not_") || (is(1, &["does", "did"]) && is(2, &["not"])))
+    } else if name.starts_with("neg_st_") {
+        // negated_statements.rs: do/does/did directly followed by "not".
+        words.windows(2).any(|w| DO_FORMS.iter().any(|d| w[0].eq_ignore_ascii_case(d)) && w[1].eq_ignore_ascii_case("not"))
     } else if name.starts_with("perf_st_") {
         // perfect_statements.rs: has/have/had(/having) before a participle,
         // directly or across one word (not, never, just…).

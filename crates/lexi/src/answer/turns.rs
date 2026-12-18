@@ -176,6 +176,7 @@ pub fn reply_to_turn(
     let parts: Vec<String> = split_sentences(input)
         .into_iter()
         .flat_map(|p| split_greeting(&p))
+        .map(|p| without_lead_in(&p))
         .flat_map(|p| split_introduction(&p))
         .collect();
     if parts.len() < 2 {
@@ -186,6 +187,12 @@ pub fn reply_to_turn(
                 scratch.set_topic(topic);
             }
             return super::reply_in_context(&mut scratch, lexicon, validator, &format!("{q}?"));
+        }
+        // One part, but rewritten (a lead-in peeled): answer what remains.
+        if let [only] = parts.as_slice() {
+            if split_sentences(input).first().is_some_and(|s| s.trim() != only.trim()) {
+                return reply_with_mind(ctx, mind, lexicon, validator, only);
+            }
         }
         return reply_with_mind(ctx, mind, lexicon, validator, input);
     }
@@ -349,6 +356,23 @@ fn about_speaker(sentence: &str) -> bool {
             .any(|p| t.starts_with(p))
 }
 
+/// "I forgot to tell you, Hiro has two daughters." — a lead-in says only
+/// that something follows; what follows is the statement. Kept whole, it
+/// was answered "Tell me more about that." and the fact was lost. Not
+/// "actually," — that marks a CORRECTION, which the event reader needs.
+fn without_lead_in(sentence: &str) -> String {
+    const LEAD_INS: &[&str] = &[
+        "i forgot to tell you", "i forgot to mention", "by the way", "btw", "oh",
+        "also", "one more thing", "oh by the way", "guess what",
+    ];
+    let Some((head, rest)) = sentence.split_once(", ") else { return sentence.to_string() };
+    if !LEAD_INS.contains(&normalize(head).as_str()) || rest.split_whitespace().count() < 2 {
+        return sentence.to_string();
+    }
+    let mut c = rest.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 /// "Hey Lexi, I'm Marcus." — a greeting set off by a comma is a move of its
 /// own. The turn splitter cuts only at sentence ends, so the whole sentence
 /// was answered as a greeting and the name was lost.
@@ -378,7 +402,15 @@ fn split_greeting(sentence: &str) -> Vec<String> {
 /// which the introduction already answers as one.
 fn split_introduction(sentence: &str) -> Vec<String> {
     let keep = || vec![sentence.to_string()];
-    let Some((intro, rest)) = sentence.split_once(" and I ") else { return keep() };
+    // "and I'm a teacher" as well as "and I work as…": the contraction kept
+    // the turn whole, and it was answered "Why are you Ada and I'm a
+    // teacher?".
+    let Some((intro, rest, subject)) = [(" and I'm ", "I'm"), (" and I’m ", "I’m"), (" and I ", "I")]
+        .iter()
+        .find_map(|(sep, subj)| sentence.split_once(sep).map(|(a, b)| (a, b, *subj)))
+    else {
+        return keep();
+    };
     let name = ["I'm ", "I’m ", "I am "].iter().find_map(|p| intro.strip_prefix(p));
     // A name ("I'm Priya") or an occupation ("I'm a teacher and I live in
     // Chicago" — the residence was lost with the whole turn).
@@ -391,11 +423,11 @@ fn split_introduction(sentence: &str) -> Vec<String> {
         return keep();
     };
     let verb = rest.split_whitespace().next().unwrap_or("");
-    if matches!(verb, "like" | "enjoy" | "love") {
+    if subject == "I" && matches!(verb, "like" | "enjoy" | "love") {
         return keep();
     }
     let end = if rest.ends_with(['.', '!', '?']) { "" } else { "." };
-    vec![format!("I'm {name}."), format!("I {rest}{end}")]
+    vec![format!("I'm {name}."), format!("{subject} {rest}{end}")]
 }
 
 /// "I'm Priya." / "My name is Sam." / "Call me Jo." — one capitalised name.

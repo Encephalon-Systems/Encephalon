@@ -217,6 +217,9 @@ pub fn reply_with_mind(
             }
             return r;
         }
+        if let Some(r) = how_old(mind.memory(), lower, input) {
+            return r;
+        }
         // "What does Priya grow?" / "Does Elena like jazz?" — from memory.
         if let Some(r) = verb_facts::answer(validator, mind.memory(), lower, input) {
             return r;
@@ -237,7 +240,10 @@ pub fn reply_with_mind(
             Some(format!("is {topic} {predicate}"))
         });
         if let Some(r) = thinking::respond(ctx, mind, resolved.as_deref().unwrap_or(lower)) {
-            return r;
+            if let Some(why) = ctx.explanation.take() {
+                ctx.explanation = Some(with_names(&why, mind.memory()));
+            }
+            return with_names(&r, mind.memory());
         }
 
         // Ordinary statements teach too. Telling Lexi "A gizmo is a dog." and
@@ -350,10 +356,30 @@ fn learn_from_statement(
     }
     // A comparison first: the generic " is " form would file "bigger than
     // earth" as a property and then refuse it as too long.
+    // A comparison that CONTRADICTS what was told is said so, not stored:
+    // "Everest is taller than Fuji." after "Fuji is taller than Everest."
+    if let Some(f) = reading::comparison_fact(input) {
+        if let crate::memory::Relation::Other(rel) = &f.relation {
+            let adj = rel.trim_start_matches("is ").trim_end_matches(" than");
+            let question = format!("is {} {adj} than {}", f.object, f.subject);
+            if let Some((reply, why)) = reading::compare_from_memory(mind.memory().facts(), &question) {
+                if reply.starts_with("Yes") {
+                    ctx.explanation = Some(why.clone());
+                    // Name the way out: "Forget X." drops what was told
+                    // about X, and the comparison can then be told again.
+                    let first = why.split(" is ").next().unwrap_or("").trim();
+                    return Some(format!(
+                        "That contradicts what you told me: {why} If that was a mistake, say “Forget {first}.” and tell me again."
+                    ));
+                }
+            }
+        }
+    }
     let fact = reading::comparison_fact(input)
         .or_else(|| recall::parse_possessive_name(lower, input))
         .or_else(|| recall::parse_fact(lower))
-        .or_else(|| verb_facts::parse(validator, input))?;
+        .or_else(|| verb_facts::parse(validator, input, &taught_names(mind.memory())))
+        .or_else(|| verb_facts::parse_dislike(input, &taught_names(mind.memory())))?;
     if !is_learnable_subject(&fact.subject) || !is_learnable_object(&fact) {
         return None;
     }
@@ -406,6 +432,79 @@ fn learn_from_statement(
     Some(report)
 }
 
+/// An age property, "three years old" / "6 months old": a standing fact,
+/// though it is three words. Returns it as given.
+fn age_of(object: &str) -> Option<&str> {
+    let w: Vec<&str> = object.split_whitespace().collect();
+    let unit = ["year", "years", "month", "months", "week", "weeks", "day", "days"];
+    (w.len() == 3 && unit.contains(&w[1]) && w[2] == "old").then_some(object)
+}
+
+/// "How old is Mochi?" / "How old is my cat?", from a remembered age —
+/// under the name or the role it names.
+fn how_old(memory: &crate::memory::LongTermMemory, lower: &str, original: &str) -> Option<String> {
+    let who = lower.trim_end_matches(['?', '.']).strip_prefix("how old is ")?.trim();
+    let who = who.replacen("your ", "my ", 1);
+    let key = recall::resolve_named(memory, &who);
+    let age = [key.as_str(), who.as_str()].iter().find_map(|k| {
+        memory.recall(k).into_iter().find(|f| {
+            f.relation == crate::memory::Relation::HasProperty && age_of(&f.object).is_some()
+        })
+    })?;
+    let said = original
+        .split_whitespace()
+        .last()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| w.starts_with(char::is_uppercase))
+        .map(str::to_string)
+        .unwrap_or_else(|| recall::speak_of(&key));
+    let mut c = said.chars();
+    let opening: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+    Some(format!("{opening} is {}.", age.object))
+}
+
+/// A reasoning reply speaks of concepts, which are lowercase — and a taught
+/// NAME is one now ("Yes — mochi is a cat"; "a mochi is a cat, and nothing
+/// is both…"). Put the name's capital back and take off the article that
+/// a concept gets and a name never does.
+fn with_names(reply: &str, memory: &crate::memory::LongTermMemory) -> String {
+    let mut out = reply.to_string();
+    for f in memory.facts().iter().filter(|f| f.relation == crate::memory::Relation::HasName) {
+        let name = &f.object;
+        if !name.starts_with(char::is_uppercase) {
+            continue;
+        }
+        let lower = name.to_lowercase();
+        let words: Vec<String> = out.split(' ').map(str::to_string).collect();
+        let mut fixed: Vec<String> = Vec::new();
+        for w in words {
+            let core = w.trim_matches(|c: char| !c.is_alphanumeric());
+            if core == lower {
+                // "a mochi is a cat" -> "Mochi is a cat": a name takes no
+                // article, and it carries its own capital where it opens.
+                if fixed.last().is_some_and(|p| matches!(p.as_str(), "a" | "an" | "A" | "An")) {
+                    fixed.pop();
+                }
+                fixed.push(w.replacen(core, name, 1));
+            } else {
+                fixed.push(w);
+            }
+        }
+        out = fixed.join(" ");
+    }
+    out
+}
+
+/// The names the user has taught ("My brother Hiro…"), lowercased.
+fn taught_names(memory: &crate::memory::LongTermMemory) -> Vec<String> {
+    memory
+        .facts()
+        .iter()
+        .filter(|f| f.relation == crate::memory::Relation::HasName)
+        .map(|f| f.object.to_lowercase())
+        .collect()
+}
+
 /// Whether a parsed subject is a topic worth filing under. Pronouns and
 /// deictics are not: "that is interesting" is a remark about the conversation,
 /// and filing it under "that" produces a memory full of junk.
@@ -434,7 +533,9 @@ fn is_learnable_object(fact: &crate::memory::Fact) -> bool {
         return false;
     }
     match fact.relation {
-        crate::memory::Relation::HasProperty => fact.object.split_whitespace().count() == 1,
+        crate::memory::Relation::HasProperty => {
+            fact.object.split_whitespace().count() == 1 || age_of(&fact.object).is_some()
+        }
         _ => true,
     }
 }
@@ -633,7 +734,17 @@ fn answer_turn(
             // after "what is a chicken", asking "do you have the ability to
             // reason?" replied "I don't have that information about chicken".
             if is_interrogative(&lower, input) {
-                return match ctx.topic().filter(|t| refers_to_topic(&lower, t)) {
+                // A passage LABEL ("the comparisons", "the story") names a
+                // reader, not a thing "it" can point at; and a conditional
+                // question names its own antecedent ("If a train leaves at
+                // 3 pm …, when does IT arrive?" was answered about "the
+                // comparisons" read two turns before).
+                const LABELS: &[&str] = &["the comparisons", "the passage", "the story", "your plan"];
+                let own_antecedent = lower.starts_with("if ");
+                return match ctx
+                    .topic()
+                    .filter(|t| !own_antecedent && !LABELS.contains(t) && refers_to_topic(&lower, t))
+                {
                     Some(t) => format!(
                         "That parses fine, but I don't have that information about \"{t}\". I can give you its definition, synonyms, or related words."
                     ),

@@ -67,6 +67,23 @@ thread_local! {
     /// Memo MISSES in the current `validate()` — the distinct sub-analyses
     /// actually computed. See `CLAUSE_BUDGET`.
     static CLAUSE_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Words the whole sentence's resolution read as NAMES that the lexicon
+    /// does not know ("Kenji"). A clause re-judged on its own is re-resolved
+    /// lowercase, with no capitals to go on, so "kenji" came back Unknown
+    /// there — and "I'm Kenji and I'm a nurse." rejected while the "Sam"
+    /// twin validated with identical tags. `clause_is_valid` reads these as
+    /// a registered name instead. Set per `validate` and restored after it,
+    /// because `validate` re-enters itself.
+    static NAME_STANDINS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Restores the enclosing `validate`'s name stand-ins on drop.
+struct StandinGuard(Vec<String>);
+impl Drop for StandinGuard {
+    fn drop(&mut self) {
+        let previous = std::mem::take(&mut self.0);
+        NAME_STANDINS.with(|n| *n.borrow_mut() = previous);
+    }
 }
 
 /// Inflected comparative and superlative adjective forms. Module-level so the
@@ -214,6 +231,18 @@ impl<'a> Validator<'a> {
         if depth == 0 {
             return false;
         }
+        // An unknown NAME of the whole sentence is judged as a known one.
+        let standins = NAME_STANDINS.with(|n| n.borrow().clone());
+        let mapped: Vec<String>;
+        let words = if standins.is_empty() || !words.iter().any(|w| standins.contains(&w.to_lowercase())) {
+            words
+        } else {
+            mapped = words
+                .iter()
+                .map(|w| if standins.contains(&w.to_lowercase()) { "mary".to_string() } else { w.clone() })
+                .collect();
+            &mapped[..]
+        };
         let key = words.join("\u{1}");
         if let Some(v) = CLAUSE_MEMO.with(|m| m.borrow().get(&key).copied()) {
             return v;
@@ -1945,6 +1974,13 @@ impl<'a> Validator<'a> {
         };
         
         let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
+        let standins: Vec<String> = words
+            .iter()
+            .zip(tagged.iter())
+            .filter(|(w, t)| **t == WordType::ProperNoun && self.lexicon.get_types(&w.to_lowercase()).is_none())
+            .map(|(w, _)| w.to_lowercase())
+            .collect();
+        let _standin_guard = StandinGuard(NAME_STANDINS.with(|n| std::mem::replace(&mut *n.borrow_mut(), standins)));
         let mut pattern_matches = pattern_matches;
         let mut has_match = !pattern_matches.is_empty();
 
@@ -2673,6 +2709,17 @@ impl<'a> Validator<'a> {
                 if self.is_valid(&fixed) {
                     grammar_issues.push(issue);
                     grammar_issues.push(format!("Did you mean: \"{fixed}\"?"));
+                }
+            }
+        }
+
+        // A suggestion is built from the EXPANDED words, so "She don't like
+        // coffee" was answered "She does not like coffee". Where the user
+        // wrote a contraction, give it back contracted.
+        if sentence.contains("n't") || sentence.contains("n’t") {
+            for issue in grammar_issues.iter_mut() {
+                if issue.starts_with("Did you mean") {
+                    *issue = Self::recontract(issue);
                 }
             }
         }
@@ -4039,6 +4086,30 @@ impl<'a> Validator<'a> {
     /// boy run", "They is". Returns the reason and the corrected sentence.
     /// Used only to EXPLAIN a reject already made (see `validate`), so it may
     /// be generous; the caller checks that its correction validates.
+    /// "does not" -> "doesn't", and the other negated auxiliaries, for a
+    /// suggestion whose original was contracted.
+    fn recontract(s: &str) -> String {
+        const PAIRS: &[(&str, &str)] = &[
+            ("does not", "doesn't"), ("do not", "don't"), ("did not", "didn't"),
+            ("is not", "isn't"), ("are not", "aren't"), ("was not", "wasn't"),
+            ("were not", "weren't"), ("has not", "hasn't"), ("have not", "haven't"),
+            ("had not", "hadn't"), ("can not", "can't"), ("will not", "won't"),
+            ("would not", "wouldn't"), ("could not", "couldn't"), ("should not", "shouldn't"),
+        ];
+        let capitalize = |w: &str| {
+            let mut c = w.chars();
+            c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+        };
+        let mut out = s.to_string();
+        for (long, short) in PAIRS {
+            for (l, sh) in [(long.to_string(), short.to_string()), (capitalize(long), capitalize(short))] {
+                out = out.replace(&format!(" {l} "), &format!(" {sh} "))
+                    .replace(&format!("\"{l} "), &format!("\"{sh} "));
+            }
+        }
+        out
+    }
+
     fn explain_subject_agreement(&self, words: &[String], tags: &[WordType]) -> Option<(String, String)> {
         use WordType::*;
         // "The boy RUN fast." tags as the compound "boy run" with no verb.

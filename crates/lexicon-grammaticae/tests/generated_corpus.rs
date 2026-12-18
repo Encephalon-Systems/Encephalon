@@ -438,6 +438,25 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         // apples red?".
         if aux_fills {
             let base_at = |k: usize| matches!(types.get(k), Some(VerbBase) | Some(VerbPl));
+            // A declarative do-support negation (negated_statements.rs
+            // `neg_st_`): subject + do/does/did + NOT (+ adverb) + bare verb.
+            let after_subject = i >= 1 && types[0] != QuestionWord && types[0] != VerbBe
+                && matches!(prev, Some(PronounSubj | PronounSg3 | NounSg | NounPl | ProperNoun));
+            let bare_after_not = base_at(i + 2)
+                || (matches!(types.get(i + 2), Some(Adverb)) && base_at(i + 3));
+            if after_subject && matches!(t, VerbPast | VerbSg | VerbPl)
+                && matches!(next, Some(Adverb)) && bare_after_not
+            {
+                out.push(match t { VerbPast => "did", VerbSg => "does", _ => "do" }.to_string());
+                continue;
+            }
+            if i >= 2 && *t == Adverb && matches!(prev, Some(VerbPast | VerbSg | VerbPl))
+                && types[0] != QuestionWord
+                && out.last().is_some_and(|w| ["do", "does", "did"].contains(&w.as_str()))
+            {
+                out.push("not".to_string());
+                continue;
+            }
             if i == 1 && matches!(t, VerbPast | VerbSg) && types[0] == QuestionWord
                 && matches!(next, Some(Adverb)) && base_at(i + 2)
             {

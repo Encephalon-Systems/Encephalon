@@ -2621,3 +2621,63 @@ fn agreement_rejects_say_why() {
         assert!(!v.validate(good).grammar_issues.iter().any(|i| i.contains("so the verb is")), "{good}");
     }
 }
+
+/// Do-support negation with any subject and a plural object: "I don't like
+/// dogs." and "Tom doesn't like dogs." rejected (negation.rs never had the
+/// shapes) while "I don't like broccoli." passed. negated_statements.rs.
+#[test]
+fn negated_statements_take_any_subject_and_object() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in [
+        "I don't like dogs.",
+        "He doesn't like dogs.",
+        "Tom doesn't like dogs.",
+        "The man doesn't like dogs.",
+        "Tom and Mary don't like dogs.",
+        "The boys didn't eat the apples.",
+        "She does not really want to go home.",
+        "They don't talk to me.",
+    ] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    // The operator is licensed by its WORDS, and agreement still holds.
+    for bad in [
+        "He wants not eat apples.",
+        "He likes never eat apples.",
+        "He don't like dogs.",
+        "The boys doesn't like dogs.",
+        "Tom and Mary doesn't like dogs.",
+        "He doesn't likes dogs.",
+        "She doesn't liked dogs.",
+    ] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// A clause re-judged alone is re-resolved lowercase, so a name the lexicon
+/// does not know ("Kenji") came back Unknown there: "I'm Kenji and I'm a
+/// nurse." rejected while the "Sam" twin validated with identical tags.
+#[test]
+fn an_unknown_name_survives_a_clause_split() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in ["I'm Kenji and I'm a nurse.", "Kenji is tall and Kenji is kind.", "I'm Kenji and I like tea."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in ["I'm Kenji and I is a nurse.", "Kenji are tall and Kenji is kind."] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// A suggestion is built from the expanded words; where the user wrote a
+/// contraction it is given back contracted.
+#[test]
+fn suggestions_keep_the_users_contractions() {
+    let lex = build();
+    let v = validator(&lex);
+    let issues = v.validate("She don't like coffee.").grammar_issues;
+    assert!(issues.iter().any(|i| i.contains("\"She doesn't like coffee\"")), "{issues:?}");
+    let issues = v.validate("She do not like coffee.").grammar_issues;
+    assert!(issues.iter().any(|i| i.contains("\"She does not like coffee\"")), "{issues:?}");
+}

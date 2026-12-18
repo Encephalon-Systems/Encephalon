@@ -1614,6 +1614,58 @@ eleven cases; `validator_constraints.rs`, last four tests):
   no specific diagnosis (see below); "a rainbow pattern" validates with
   `pattern` tagged as a verb.
 
+A seventh session (2026-12-18, ~40 turns, two sittings) found these, all
+FIXED and stub-verified (`tests/turns.rs`, last seven cases;
+`validator_constraints.rs`, last three tests):
+
+- **"I don't like dogs." REJECTED — on main, for months.** So did "He/Tom/
+  The man doesn't like dogs."; "I don't like broccoli." passed. negation.rs
+  was authored one shape at a time and the present tense never got a
+  plural object, a name or a noun-phrase subject. `patterns/
+  negated_statements.rs` composes subject × do/does/did + not (+ adverb) ×
+  bare verb × complement, `licensed` (`neg_st_`) only by the literal
+  do-form + "not" ("He wants not eat apples." leaks without it). The
+  ratchet caught the cross product authoring "it do not…" (PronounSg3 ×
+  do) — that cell is skipped, like "X and Y does". The generator writes
+  do/does/did + not for the shape on aux seeds.
+- **An unknown NAME failed every clause split**: "I'm Kenji and I'm a
+  nurse." rejected while the "Sam" twin validated with IDENTICAL tags. A
+  re-judged clause is re-resolved lowercase, so "kenji" became Unknown
+  there. `NAME_STANDINS` (validator.rs): a word the whole sentence's
+  resolution read as a name and the lexicon does not know is judged as
+  "mary" inside `clause_is_valid` — set per `validate`, restored on drop
+  (`validate` re-enters itself). Lowercase "kenji" is still an unknown.
+- A suggestion built from expanded words is RECONTRACTED when the user
+  contracted ("She doesn't like coffee", not "does not").
+- **A wrong number**: "I had 20 dollars. I bought a sandwich for 7
+  dollars." answered 20 — the price went to `costs` (for "how much did X
+  spend") and never left the money. `Quantities::pay` takes it off the
+  buyer's OWN stated count of that currency; unstated money stays unknown.
+- The topic fallback quoted a passage LABEL ("I don't have that
+  information about "the comparisons"") for a conditional question with
+  its own antecedent. Labels and "If …" questions are excluded.
+- Memory: a TAUGHT name is a verb-fact subject though the resolver reads
+  it as a noun ("Hiro teaches math"); a verb fact's object keeps typed
+  capitals; "where/when does X V" read place/time phrases; "what does X
+  do" lists X's verb facts (not residence); asked by NAME, answered by
+  name. Ages are facts ("three years old"; "How old is Mochi?"). "Mochi
+  doesn't like dogs." is a Dislikes fact, which earns "Does Mochi like
+  dogs?" its No. A naming "my cat is named Mochi" adds the edge Mochi IS-A
+  cat to the concept graph, and reasoning replies restore the name's
+  capital and drop its article (`with_names`). "What do you know about
+  Mochi?" reads the name AND its role; "What did I tell you about X?" is
+  the same question.
+- Turns: "My name is Kenji and I'm a nurse." / "I'm Ada and I'm a
+  teacher." keep the occupation; a lead-in ("I forgot to tell you,", "By
+  the way,") is peeled — never "actually,", which marks a correction.
+- Comparisons take multi-word names ("Mount Fuji"), and one that
+  CONTRADICTS what was told is refused with the chain and the way out
+  ("say “Forget Mount Fuji.” and tell me again").
+- Left alone: time arithmetic ("leaves at 3 pm, takes 2 hours — when does
+  it arrive?") is a missing feature; "Can you tell me a fun fact?";
+  passage comparisons are not memories, so the next sitting cannot answer
+  from them (by design).
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words.

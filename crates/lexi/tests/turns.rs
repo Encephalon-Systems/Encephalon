@@ -57,6 +57,13 @@ fn turns() {
         ("a_mass_category_takes_no_article", a_mass_category_takes_no_article),
         ("comparisons_chain_across_turns", comparisons_chain_across_turns),
         ("an_agreement_reject_says_why", an_agreement_reject_says_why),
+        ("a_purchase_spends_stated_money", a_purchase_spends_stated_money),
+        ("a_passage_label_is_not_a_topic", a_passage_label_is_not_a_topic),
+        ("facts_about_a_named_relative", facts_about_a_named_relative),
+        ("a_pet_named_is_the_kind", a_pet_named_is_the_kind),
+        ("an_occupation_after_a_name", an_occupation_after_a_name),
+        ("a_lead_in_is_peeled", a_lead_in_is_peeled),
+        ("comparisons_with_long_names_and_contradictions", comparisons_with_long_names_and_contradictions),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -509,10 +516,11 @@ fn facts_with_any_verb(lex: &Lexicon) {
         "Does Elena like jazz?",
     ]);
     assert!(r[0].contains("named priya") && r[0].contains("grows tomatoes"), "{}", r[0]);
-    assert_eq!(r[1], "your neighbour grows tomatoes.");
+    // Asked by name, answered by name (the fact sits under the role).
+    assert_eq!(r[1], "priya grows tomatoes.");
     assert!(r[2].starts_with("yes"), "{}", r[2]);
     assert!(r[3].starts_with("i don't know"), "{}", r[3]);
-    assert_eq!(r[5], "your neighbour has a garden.");
+    assert_eq!(r[5], "priya has a garden.");
     assert!(r[7].starts_with("no"), "{}", r[7]);
     // Controls: a negated statement is not filed as its positive (by the
     // subject shape: "never" sits inside it), and a noun
@@ -625,4 +633,100 @@ fn an_agreement_reject_says_why(lex: &Lexicon) {
     let r = talk(lex, &["The children was playing outside."]);
     assert!(r[0].contains("'were', not 'was'"), "{}", r[0]);
     assert!(r[0].contains("the children were playing outside"), "{}", r[0]);
+}
+
+fn a_purchase_spends_stated_money(lex: &Lexicon) {
+    let r = talk(lex, &["I had 20 dollars. I bought a sandwich for 7 dollars. How much money do I have left?"]);
+    assert_eq!(r[0], "13.");
+    let r = talk(lex, &["Ann had 30 dollars. She bought 3 pens for 2 dollars each. How much money does Ann have left?"]);
+    assert_eq!(r[0], "24.");
+    // Controls: unstated money stays unknown; another currency is untouched.
+    let r = talk(lex, &["Ann bought a hat for 7 dollars. How much money does Ann have left?"]);
+    assert!(!r[0].starts_with('-') && !r[0].contains('7'), "{}", r[0]);
+    let r = talk(lex, &["Ann had 30 dollars. She bought a hat for 5 euros. How much money does Ann have left?"]);
+    assert_eq!(r[0], "30.");
+}
+
+fn a_passage_label_is_not_a_topic(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "Tokyo is bigger than Osaka. Osaka is bigger than Kyoto. Which city is the smallest?",
+        "When does it arrive?",
+    ]);
+    assert!(!r[1].contains("comparisons"), "{}", r[1]);
+    // Control: a real topic is still what "it" refers to.
+    let r = talk(lex, &["What is a chicken?", "Where does it live?"]);
+    assert!(r[1].contains("chicken"), "{}", r[1]);
+}
+
+fn facts_about_a_named_relative(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My brother Hiro lives in Osaka.",
+        "Hiro teaches math at a high school.",
+        "Where does Hiro live?",
+        "What does Hiro do?",
+        "Does Hiro live in Osaka?",
+        "What did I tell you about my brother?",
+        "I forgot to tell you, Hiro has two daughters.",
+        "How many daughters does Hiro have?",
+    ]);
+    assert_eq!(r[1], "Noted: Hiro teaches math at a high school.");
+    assert_eq!(r[2], "Hiro lives in Osaka.");
+    assert_eq!(r[3], "Hiro teaches math at a high school.");
+    assert!(r[4].starts_with("Yes"), "{}", r[4]);
+    assert!(r[5].contains("named Hiro") && r[5].contains("Osaka") && r[5].contains("teaches math"), "{}", r[5]);
+    assert_eq!(r[7], "2.");
+}
+
+fn a_pet_named_is_the_kind(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My cat Mochi is three years old.",
+        "How old is Mochi?",
+        "Is Mochi a cat?",
+        "Is Mochi a dog?",
+        "Mochi doesn't like dogs.",
+        "Does Mochi like dogs?",
+        "Does Mochi like fish?",
+        "What do you know about Mochi?",
+    ]);
+    assert!(r[0].contains("three years old"), "{}", r[0]);
+    assert_eq!(r[1], "Mochi is three years old.");
+    assert_eq!(r[2], "Yes — Mochi is a cat.");
+    assert!(r[3].starts_with("No — Mochi is a cat"), "{}", r[3]);
+    assert_eq!(r[5], "No — Mochi dislikes dogs.");
+    // A No is earned: nothing was said about fish.
+    assert!(!r[6].starts_with("No"), "{}", r[6]);
+    // Asked by NAME, the role's facts come too (age and kind sit under "my cat").
+    assert!(r[7].contains("three years old") && r[7].contains("Mochi"), "{}", r[7]);
+}
+
+fn an_occupation_after_a_name(lex: &Lexicon) {
+    let r = talk(lex, &["My name is Kenji and I'm a nurse.", "What is my job?"]);
+    assert_eq!(r[1], "you're a nurse.");
+    let r = talk(lex, &["I'm Ada and I'm a teacher.", "What is my job?", "What is my name?"]);
+    assert_eq!(r[1], "you're a teacher.");
+    assert_eq!(r[2], "you're ada.");
+    // Control: a state is not an occupation.
+    let r = talk(lex, &["My name is Sam and I'm a bit tired.", "What is my job?"]);
+    assert!(!r[1].contains("tired"), "{}", r[1]);
+}
+
+fn a_lead_in_is_peeled(lex: &Lexicon) {
+    let r = talk(lex, &["By the way, my sister is a doctor.", "What is my sister?"]);
+    assert!(r[0].starts_with("noted: your sister is a doctor"), "{}", r[0]);
+}
+
+fn comparisons_with_long_names_and_contradictions(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "Mount Fuji is taller than Mount Everest.",
+        "Mount Everest is taller than Mount Fuji.",
+        "Is Mount Fuji taller than Mount Everest?",
+        "Forget Mount Fuji.",
+        "Mount Everest is taller than Mount Fuji.",
+        "Is Mount Everest taller than Mount Fuji?",
+    ]);
+    assert_eq!(r[0], "Noted: Mount Fuji is taller than Mount Everest.");
+    assert!(r[1].starts_with("That contradicts what you told me"), "{}", r[1]);
+    assert!(r[2].starts_with("Yes"), "{}", r[2]);
+    assert!(r[4].starts_with("Noted"), "{}", r[4]);
+    assert!(r[5].starts_with("Yes"), "{}", r[5]);
 }

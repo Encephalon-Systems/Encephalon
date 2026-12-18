@@ -161,6 +161,13 @@ impl lexicon_logos::KnowledgeSource for LongTermMemory {
                 Relation::PartOf => Edge::PartOf,
                 Relation::HasProperty => Edge::HasProperty,
                 Relation::DistinctFrom => Edge::DistinctFrom,
+                // "My cat is named Mochi" says Mochi IS a cat, so "Is Mochi
+                // a cat / an animal?" can be reasoned about. Only the user's
+                // own role ("my cat", "my brother"); never the user's name.
+                Relation::HasName => {
+                    let role = f.subject.strip_prefix("my ")?;
+                    return Some((f.object.as_str(), Edge::IsA, role));
+                }
                 _ => return None,
             };
             Some((f.subject.as_str(), edge, f.object.as_str()))

@@ -37,7 +37,10 @@ fn lemma(v: &Validator, form: &str) -> String {
 /// A statement "S verb O" as a fact, when S is a name ("Priya") or the
 /// user's own ("my sister", "our neighbour"). A subject of "the dog" is a
 /// story, not someone the user will ask about, and is left to the readers.
-pub(super) fn parse(v: &Validator, input: &str) -> Option<Fact> {
+/// `names` are the names the user has TAUGHT: "My brother Hiro…" makes
+/// "Hiro teaches math." a fact even where the resolver reads "hiro" as a
+/// common noun (it did, and the fact was forgotten).
+pub(super) fn parse(v: &Validator, input: &str, names: &[String]) -> Option<Fact> {
     let d = v.validate(input);
     let words: Vec<String> = d.words.iter().map(|w| w.to_lowercase()).collect();
     let tags = &d.tags;
@@ -53,7 +56,11 @@ pub(super) fn parse(v: &Validator, input: &str) -> Option<Fact> {
     }
     let noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
     let subject_ok = match i {
-        1 => tags[0] == WordType::ProperNoun,
+        1 => {
+            tags[0] == WordType::ProperNoun
+                || (names.contains(&words[0])
+                    && input.trim_start().starts_with(char::is_uppercase))
+        }
         2 | 3 => matches!(words[0].as_str(), "my" | "our") && tags[1..i].iter().all(noun),
         _ => false,
     };
@@ -61,7 +68,41 @@ pub(super) fn parse(v: &Validator, input: &str) -> Option<Fact> {
         return None;
     }
     let object = words[i + 1..].join(" ");
-    Some(Fact::new(&words[..i].join(" "), Relation::Other(words[i].clone()), &object))
+    let mut fact = Fact::new(&words[..i].join(" "), Relation::Other(words[i].clone()), &object);
+    // The object keeps the capitals typed mid-sentence: "lives in Osaka"
+    // read back "lives in osaka". (The subject stays folded — memory keys
+    // on it.)
+    let typed: Vec<&str> = input
+        .split_whitespace()
+        .skip(1)
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| w.starts_with(char::is_uppercase))
+        .collect();
+    fact.object = fact
+        .object
+        .split(' ')
+        .map(|w| typed.iter().find(|t| t.eq_ignore_ascii_case(w)).map_or(w.to_string(), |t| t.to_string()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some(fact)
+}
+
+/// "Mochi doesn't like dogs." / "My sister does not like jazz." as a
+/// DISLIKE, the one negated statement worth keeping: it is what earns a No
+/// to "Does Mochi like dogs?". Same subjects as `parse`.
+pub(super) fn parse_dislike(input: &str, names: &[String]) -> Option<Fact> {
+    let lower = input.trim().trim_end_matches(['.', '!']).to_lowercase().replace('’', "'");
+    let (subject, object) = ["doesn't like ", "does not like ", "don't like ", "do not like "]
+        .iter()
+        .find_map(|p| lower.split_once(&format!(" {p}")))?;
+    let words: Vec<&str> = subject.split_whitespace().collect();
+    let ok = match words.as_slice() {
+        [name] => names.contains(&name.to_string()) || input.trim_start().starts_with(char::is_uppercase) && !matches!(*name, "i" | "you" | "he" | "she" | "it" | "we" | "they" | "this" | "that"),
+        ["my" | "our", _] | ["my" | "our", _, _] => true,
+        _ => false,
+    };
+    (ok && !object.is_empty() && object.split_whitespace().count() <= 4)
+        .then(|| Fact::new(subject, Relation::Dislikes, object))
 }
 
 /// Whether a stored relation answers a question asked with `asked` (a base
@@ -79,7 +120,8 @@ fn answers(v: &Validator, relation: &Relation, asked: &str) -> bool {
 /// -s: "tomatoes" meets "tomatoes", "a garden" meets "garden".
 fn same_thing(a: &str, b: &str) -> bool {
     let norm = |s: &str| {
-        let s = s.trim();
+        let s = s.trim().to_lowercase();
+        let s = s.as_str();
         let s = ["a ", "an ", "the ", "some "].iter().find_map(|p| s.strip_prefix(p)).unwrap_or(s);
         s.trim_end_matches('s').to_string()
     };
@@ -91,7 +133,18 @@ fn same_thing(a: &str, b: &str) -> bool {
 /// answer — so the rest of the pipeline still gets its turn.
 pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, original: &str) -> Option<String> {
     let lower = lower.trim_end_matches(['?', '.', '!']).trim();
+    // "Where does Hiro live?" / "When does Mochi sleep?" are open questions
+    // whose answer is a place or a time phrase among the verb's objects.
+    let mut wants: Option<&[&str]> = None;
+    const PLACE: &[&str] = &["in", "at", "near", "on", "by", "under", "inside", "outside", "with"];
+    const TIME: &[&str] = &["at", "on", "in", "every", "all", "during", "after", "before", "until"];
     let (open, rest) = if let Some(r) = lower.strip_prefix("what does ").or_else(|| lower.strip_prefix("what did ")) {
+        (true, r)
+    } else if let Some(r) = lower.strip_prefix("where does ").or_else(|| lower.strip_prefix("where did ")) {
+        wants = Some(PLACE);
+        (true, r)
+    } else if let Some(r) = lower.strip_prefix("when does ").or_else(|| lower.strip_prefix("when did ")) {
+        wants = Some(TIME);
         (true, r)
     } else if let Some(r) = lower.strip_prefix("does ").or_else(|| lower.strip_prefix("did ")) {
         (false, r)
@@ -110,8 +163,8 @@ pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, origin
     let who = words[..subject_len].join(" ").replacen("your ", "my ", 1);
     let verb = *words.get(subject_len)?;
     let object = words[subject_len + 1..].join(" ");
-    if open != object.is_empty() || verb == "do" {
-        return None; // "what does X do" has its own route
+    if open != object.is_empty() {
+        return None;
     }
     let key = recall::resolve_named(memory, &who);
     // A person's facts may sit under their ROLE ("my neighbour grows
@@ -124,17 +177,35 @@ pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, origin
         }
         out
     };
-    let facts = about(&|f: &Fact| answers(v, &f.relation, verb));
+    // "What does Hiro do?" asks for everything he does: each verb fact
+    // (not possession) and an occupation.
+    // Where someone LIVES is not something they do.
+    let doing = |f: &Fact| match &f.relation {
+        Relation::Other(r) => r != "has" && !r.ends_with(" than") && !matches!(r.as_str(), "lives" | "lived"),
+        _ => false,
+    };
+    let facts = if verb == "do" && wants.is_none() {
+        about(&doing)
+    } else {
+        about(&|f: &Fact| {
+            answers(v, &f.relation, verb)
+                // The phrase may follow an object: "teaches math AT a school".
+                && wants.is_none_or(|set| f.object.split(' ').any(|p| set.contains(&p)))
+        })
+    };
     // How the subject is said: as the user typed a name, else "your sister"
     // — capitalised only where it opens the reply.
-    let said = if key.contains(' ') || key == recall::USER {
-        recall::speak_of(&key)
-    } else {
-        original
-            .split_whitespace()
-            .find(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case(&who))
-            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string())
-            .unwrap_or_else(|| who.clone())
+    // Asked by a typed NAME ("Does Mochi like dogs?"), answer by it;
+    // asked by role ("Does my sister…"), by the role.
+    let typed_name = original
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .find(|w| w.eq_ignore_ascii_case(&who) && w.starts_with(char::is_uppercase))
+        .map(str::to_string);
+    let said = match typed_name {
+        Some(name) if !who.contains(' ') => name,
+        _ if key.contains(' ') || key == recall::USER => recall::speak_of(&key),
+        _ => who.clone(),
     };
     let phrased = |f: &Fact| format!("{} {}", f.relation.phrase(), f.object);
     if open {

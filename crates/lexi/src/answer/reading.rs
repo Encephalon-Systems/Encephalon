@@ -436,11 +436,11 @@ impl Plan {
 pub(super) fn comparison_fact(input: &str) -> Option<crate::memory::Fact> {
     let line = input.trim().trim_end_matches(['.', '!']);
     comparisons::Comparisons::parse(&format!("{line}."))?;
-    let w: Vec<&str> = line.split_whitespace().collect();
+    let (a, word, b) = comparisons::Comparisons::sides(line)?;
     Some(crate::memory::Fact::new(
-        w[0],
-        crate::memory::Relation::Other(format!("is {} than", w[2].to_lowercase())),
-        w[4],
+        &a,
+        crate::memory::Relation::Other(format!("is {} than", word.to_lowercase())),
+        &b,
     ))
 }
 
@@ -448,9 +448,15 @@ pub(super) fn comparison_fact(input: &str) -> Option<crate::memory::Fact> {
 /// the remembered facts are read as one passage by the same transitive,
 /// evidence-carrying reader a passage uses. Returns (reply, evidence).
 pub(super) fn compare_from_memory(facts: &[crate::memory::Fact], question: &str) -> Option<(String, String)> {
+    // Each word of a side: "mount fuji" -> "Mount Fuji".
     let cap = |s: &str| {
-        let mut c = s.chars();
-        c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect::<String>())
+        s.split(' ')
+            .map(|w| {
+                let mut c = w.chars();
+                c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect::<String>())
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
     };
     let text: Vec<String> = facts
         .iter()
