@@ -436,3 +436,21 @@ mod tests {
         }
     }
 }
+
+/// Count only full sessions strictly between today and the current deadline.
+pub(super) fn practice_time(agenda: &Agenda, today: Date, q: &str) -> Option<(String,String)> {
+    let body = q.strip_prefix("how many minutes will i spend ")?;
+    let (activity, schedule) = body.split_once(" from ")?;
+    if !super::social::activity(activity) {return None;}
+    let (range, schedule) = schedule.split_once(" every ")?;
+    let (weekday, title) = schedule.split_once(" before my ")?;
+    let duration = lexicon_chronos::TimeRange::parse(range)?.minutes();
+    if !lexicon_chronos::WEEK.contains(&weekday) {return None;}
+    let Some(deadline) = agenda.scheduled_date(title) else {
+        return Some((format!("When is your {title}?"),"I need the deadline to count sessions.".into()));
+    };
+    let count = agenda.weekdays_before(today, weekday, title)?;
+    let minutes = duration.checked_mul(count)?;
+    let day = super::events::cap(weekday);
+    Some((format!("You'd spend {minutes} minutes {activity}."),format!("Counting each {day} after {today} and before {deadline}, excluding both dates, gives {count} × {duration} minutes = {minutes} minutes.")))
+}

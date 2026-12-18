@@ -205,3 +205,9 @@ Try the [dialogue tests](crates/lexi/tests/phase_five.rs) with “I left my ice 
 9. **Disciplina** answers “What else do you need to know?” during a lesson. It asks for the next missing property and can suggest a possible answer when two or more confirmed examples with the same definition agree. Ask “Why?” for the evidence. An explicit answer can differ from the suggestion without requiring a correction.
 
 The [restart test](crates/lexi/tests/phase_five.rs) checks all three using a saved profile. No transcript or additional profile fields are required.
+
+### Steps 10–12 — phrasing, integration and evaluation
+
+10. **Lingua** ranks two complete endings to a shared-activity question using summed log probabilities. Rust preserves the name and activity, and supplies a fallback. Try “Lina and I went out rowing.” No weights changed.
+11. **Integration** combines a remembered deadline, weekday recurrence and clock arithmetic. After “My exam is in 15 days”, ask “How many minutes will I spend rowing from 08:40 to 09:15 every Tuesday before my exam?” Ask “Why?” for the calculation. A second path connects clock intervals to the exposure dialogue. For “I left my chocolate in the sun from 09:45 to 11:00”, the reader treats at least 60 minutes as prolonged exposure for its qualitative estimate. This heuristic cannot determine the actual condition.
+12. **Evaluation** covers a scripted 25-turn dialogue, 144 external questions and nine authored reading questions. See [results and limitations](evaluation/phase5.md). General reading comprehension remains open.

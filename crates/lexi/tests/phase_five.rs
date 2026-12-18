@@ -152,3 +152,59 @@ fn saved_lessons_events_and_deadlines() {
     check!("It lives in forests.", "remember");
     check!("What is missing?", "usual details");
 }
+
+#[test]
+fn integrated_conversation() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut failures = Vec::new();
+    for (input, expected) in [
+        ("My exam is in 15 days.", "remember"),
+        (
+            "How many minutes will I spend rowing from 08:40 to 09:15 every Tuesday before my exam?",
+            "70 minutes",
+        ),
+        ("Why?", "2 × 35"),
+        ("Switch to thread weather.", "weather"),
+        (
+            "I left my chocolate in the sun from 09:45 to 11:00.",
+            "75 minutes",
+        ),
+        ("Why do you ask?", "heat"),
+        ("No.", "probably melted"),
+        ("Actually, yes.", "protected"),
+        ("Switch to thread main.", "main"),
+        ("I went out rowing with Lina.", "lina"),
+        ("My concert is tomorrow.", "remember"),
+        ("How many days between my concert and my exam?", "14 days"),
+        ("Switch to thread packing.", "packing"),
+        ("Lina put the token in the pouch.", "pouch"),
+        ("Lina put the pouch in the suitcase.", "suitcase"),
+        ("Is the token still in the suitcase?", "yes"),
+        ("Why?", "pouch"),
+        ("Switch to thread weather.", "weather"),
+        ("Why?", "protection"),
+        ("Switch to thread main.", "main"),
+        ("Move my exam 7 days later.", "remember"),
+        (
+            "How many minutes will I spend rowing from 08:40 to 09:15 every Tuesday before my exam?",
+            "105 minutes",
+        ),
+        ("Why?", "3 × 35"),
+        (
+            "How many minutes will I spend hiking from 12:00 to 12:45 every Monday before my recital?",
+            "when is your recital",
+        ),
+        ("How many days between my exam and my concert?", "21 days"),
+    ] {
+        let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, input);
+        println!("{input} => {reply}");
+        if !reply.to_lowercase().contains(expected) {
+            failures.push((input, expected, reply));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}

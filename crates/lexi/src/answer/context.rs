@@ -455,6 +455,10 @@ impl Context {
             }
             lower = change;
         }
+        if let Some((reply,why)) = super::calendar::practice_time(&self.agenda, today, &lower) {
+            self.explanation = Some(why);
+            return reply;
+        }
         if let Some(reply) = self.calendar_turn(input, &lower, today) {
             return reply;
         }

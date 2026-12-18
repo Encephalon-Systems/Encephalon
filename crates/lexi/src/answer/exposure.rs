@@ -7,6 +7,7 @@ pub(super) struct Scenario {
     item: String,
     hazard: &'static str,
     prolonged: bool,
+    minutes: Option<i64>,
     pending: bool,
     protected: Option<bool>,
 }
@@ -18,6 +19,13 @@ impl Scenario {
             .strip_prefix("my ")
             .or_else(|| text.strip_prefix("the "))
             .unwrap_or(text);
+        let (text, minutes) = match text.rsplit_once(" from ") {
+            Some((body, range)) => (
+                body,
+                Some(lexicon_chronos::TimeRange::parse(range)?.minutes()),
+            ),
+            None => (text, None),
+        };
         let (text, prolonged) = [
             " for an hour",
             " for two hours",
@@ -27,6 +35,9 @@ impl Scenario {
         .iter()
         .find_map(|suffix| text.strip_suffix(suffix).map(|s| (s, true)))
         .unwrap_or((text, false));
+        if prolonged && minutes.is_some() {
+            return None;
+        }
         let (item, hazard) = if let Some(item) = text.strip_suffix(" in the sun") {
             (item, "heat")
         } else {
@@ -42,7 +53,8 @@ impl Scenario {
         Some(Self {
             item: item.into(),
             hazard,
-            prolonged,
+            prolonged: prolonged || minutes.is_some_and(|n| n >= 60),
+            minutes,
             pending: true,
             protected: None,
         })
@@ -74,6 +86,9 @@ impl Scenario {
             reply.push(' ');
             reply.push_str(prompt);
         }
+        if let Some(minutes) = self.minutes {
+            reply = format!("That was {minutes} minutes. {reply}");
+        }
         let evidence = match self.protected {
             Some(true) => "You mentioned protection, which can reduce exposure.",
             Some(false) if self.prolonged => {
@@ -82,10 +97,14 @@ impl Scenario {
             Some(false) => "You said it lacked that protection.",
             None => "I don't know whether it was protected.",
         };
+        let timing = self
+            .minutes
+            .map(|n| format!(" The interval was {n} minutes."))
+            .unwrap_or_default();
         (
             reply,
             format!(
-                "{cause} can affect the {}. {evidence} I can't verify its condition.",
+                "{cause} can affect the {}.{timing} {evidence} I can't verify its condition.",
                 self.item
             ),
         )

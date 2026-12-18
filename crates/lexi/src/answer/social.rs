@@ -101,10 +101,11 @@ fn name(s: &str) -> bool {
 pub(super) fn outing(raw: &str) -> Option<(String, String)> {
     let text = raw.trim_end_matches(['.', '!']);
     let (verb, person) = text
-        .strip_prefix("I went ")
+        .strip_prefix("I went out ")
+        .or_else(|| text.strip_prefix("I went "))
         .or_else(|| text.strip_prefix("I tried "))
         .and_then(|s| s.split_once(" with "))
-        .or_else(|| text.split_once(" and I went ").or_else(|| text.split_once(" and I tried ")).map(|(p, v)| (v, p)))?;
+        .or_else(|| text.split_once(" and I went out ").or_else(|| text.split_once(" and I went ")).or_else(|| text.split_once(" and I tried ")).map(|(p, v)| (v, p)))?;
     if !name(person) || !activity(verb) {
         return None;
     }

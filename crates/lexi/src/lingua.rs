@@ -161,14 +161,35 @@ impl Model {
     }
 
     pub(crate) fn shared_activity_verb(&self) -> Option<&'static str> {
-        self.rank_pair(
-            &[
-                "i", "went", "hobby", "with", "person", ".", "<reply>", "did", "you", "and",
-                "person",
-            ],
-            "enjoy",
-            "like",
-        )
+        // Score both complete continuations, including the activity and
+        // question boundary. Only the verb can vary in the rendered reply.
+        let mut context = [0; 12];
+        let id = |word: &str| self.vocab.iter().position(|s| s == word);
+        for word in [
+            "i", "went", "hobby", "with", "person", ".", "<reply>", "did", "you", "and", "person",
+        ] {
+            context.rotate_left(1);
+            context[11] = id(word)?;
+        }
+        let score = |verb: &str| -> Option<f32> {
+            let mut window = context;
+            let mut sum = 0.0;
+            for word in [verb, "hobby", "?", "<end>"] {
+                let token = id(word)?;
+                let logits = self.logits(&window);
+                let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                let z = logits.iter().map(|x| (x - max).exp()).sum::<f32>();
+                sum += logits[token] - max - z.ln();
+                window.rotate_left(1);
+                window[11] = token;
+            }
+            sum.is_finite().then_some(sum)
+        };
+        Some(if score("enjoy")? >= score("like")? {
+            "enjoy"
+        } else {
+            "like"
+        })
     }
 
     pub(crate) fn alternative_question(&self) -> Option<&'static str> {
@@ -184,7 +205,13 @@ impl Model {
     /// hobby", the placeholder standing for the concept as it does in
     /// training. The engine supplies every fact; this is wording only.
     pub(crate) fn fact_join(&self) -> Option<&'static str> {
-        self.rank_pair(&["what", "is", "it", "?", "<reply>", "it", "is", "a", "hobby", ","], "and", ".")
+        self.rank_pair(
+            &[
+                "what", "is", "it", "?", "<reply>", "it", "is", "a", "hobby", ",",
+            ],
+            "and",
+            ".",
+        )
     }
 
     fn rank_pair(&self, prefix: &[&str], a: &'static str, b: &'static str) -> Option<&'static str> {
