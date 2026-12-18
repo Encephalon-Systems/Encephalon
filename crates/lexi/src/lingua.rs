@@ -234,6 +234,34 @@ impl Model {
             .map(|(i, _)| i)
     }
 
+    /// The words Lingua was trained on — 73 social words, plus the two slot
+    /// tokens "person" and "hobby" that names and activities are mapped to.
+    pub fn vocabulary(&self) -> &[String] {
+        &self.vocab
+    }
+
+    /// The words of `prompt` Lingua cannot read: not in its vocabulary, not a
+    /// capitalised name (copied into the "person" slot) and not a listed
+    /// activity (the "hobby" slot). Why `reply` returned None, said plainly.
+    pub fn unknown_words(&self, prompt: &str) -> Vec<String> {
+        let activities = include_str!("../../../experiments/lingua/activities.txt");
+        let mut out = Vec::new();
+        for word in prompt.replace('’', "'").split_whitespace() {
+            let w = word.trim_matches(|c: char| matches!(c, '.' | ',' | '?' | '!'));
+            let lower = w.to_lowercase();
+            if w.is_empty()
+                || self.vocab.contains(&lower)
+                || activities.split_whitespace().any(|a| a == lower)
+                || (w.starts_with(char::is_uppercase) && w.chars().all(char::is_alphabetic))
+                || out.contains(&lower)
+            {
+                continue;
+            }
+            out.push(lower);
+        }
+        out
+    }
+
     pub fn reply(&self, prompt: &str) -> Option<String> {
         let mut input = prompt.trim().replace('’', "'");
         if input.is_empty() || input.len() > 256 {

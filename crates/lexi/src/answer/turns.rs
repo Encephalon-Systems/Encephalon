@@ -175,6 +175,7 @@ pub fn reply_to_turn(
     }
     let parts: Vec<String> = split_sentences(input)
         .into_iter()
+        .flat_map(|p| split_greeting(&p))
         .flat_map(|p| split_introduction(&p))
         .collect();
     if parts.len() < 2 {
@@ -213,6 +214,15 @@ pub fn reply_to_turn(
         rest = &rest[1..];
     }
 
+    // "I'm a teacher. I live in Chicago." — statements ABOUT THE SPEAKER are
+    // facts to keep, one each, not a passage to read: glued together they
+    // drew "Why are you a teacher. you live in chicago?" and neither was kept.
+    if rest.len() > 1 && rest.iter().all(|p| about_speaker(p)) {
+        for p in rest {
+            replies.push(reply_with_mind(ctx, mind, lexicon, validator, p));
+        }
+        return replies.join("\n");
+    }
     let asks = |s: &String| is_interrogative(&normalize(s), s);
     match rest.split_last() {
         Some((question, passage))
@@ -262,9 +272,18 @@ fn grammar_check_request(input: &str) -> Option<String> {
     if !asks.iter().any(|a| head == *a) {
         return None;
     }
-    let target = target.trim().trim_matches(['"', '“', '”', '\'']).trim();
-    // The question mark belongs to the request, not to the sentence judged.
-    let target = target.strip_suffix('?').unwrap_or(target).trim();
+    // The question mark belongs to the REQUEST: it sits outside the quotes
+    // (`"…"?`) or, unquoted, at the end. A quoted question keeps its own.
+    let quote = |c: char| matches!(c, '"' | '“' | '”' | '\'');
+    let mut target = target.trim();
+    if target.strip_suffix('?').is_some_and(|t| t.ends_with(quote)) {
+        target = &target[..target.len() - 1];
+    }
+    let quoted = target.starts_with(quote) || target.ends_with(quote);
+    let mut target = target.trim_matches(quote).trim();
+    if !quoted {
+        target = target.strip_suffix('?').unwrap_or(target).trim();
+    }
     if target.split_whitespace().count() < 2 {
         return None;
     }
@@ -319,6 +338,38 @@ fn conditional_word_problem(input: &str) -> Option<String> {
     Some(format!("{} {}{}", sentences.join(" "), c.to_uppercase(), chars.as_str()))
 }
 
+/// A self-DESCRIPTION: "I'm a teacher.", "I live in Chicago.", "My sister
+/// is a doctor." Not narration — "I went to the store. I bought milk." is
+/// still read as one passage.
+fn about_speaker(sentence: &str) -> bool {
+    let t = sentence.trim();
+    !t.ends_with('?')
+        && ["I'm ", "I’m ", "I am ", "I live ", "I work ", "I come from ", "I was born ", "My "]
+            .iter()
+            .any(|p| t.starts_with(p))
+}
+
+/// "Hey Lexi, I'm Marcus." — a greeting set off by a comma is a move of its
+/// own. The turn splitter cuts only at sentence ends, so the whole sentence
+/// was answered as a greeting and the name was lost.
+fn split_greeting(sentence: &str) -> Vec<String> {
+    let keep = || vec![sentence.to_string()];
+    let Some((head, rest)) = sentence.split_once(", ") else { return keep() };
+    let h = normalize(head);
+    let greeting = ["hello", "hi", "hey", "hiya", "howdy", "good morning", "good afternoon",
+        "good evening", "greetings"];
+    let words: Vec<&str> = h.split_whitespace().collect();
+    let is_greeting = greeting.iter().any(|g| {
+        h == *g || h.strip_prefix(g).is_some_and(|r| {
+            r.starts_with(' ') && r.split_whitespace().count() == 1 && words.len() <= 3
+        })
+    });
+    if !is_greeting || rest.split_whitespace().count() < 2 {
+        return keep();
+    }
+    vec![format!("{head}!"), rest.to_string()]
+}
+
 /// "I'm Priya and I work as a nurse." is two moves: an introduction, and a
 /// statement about the user. The introduction handler reads only a few
 /// follow-ups after the name (an interest, "how are you"), and gave up on the
@@ -329,8 +380,13 @@ fn split_introduction(sentence: &str) -> Vec<String> {
     let keep = || vec![sentence.to_string()];
     let Some((intro, rest)) = sentence.split_once(" and I ") else { return keep() };
     let name = ["I'm ", "I’m ", "I am "].iter().find_map(|p| intro.strip_prefix(p));
+    // A name ("I'm Priya") or an occupation ("I'm a teacher and I live in
+    // Chicago" — the residence was lost with the whole turn).
     let Some(name) = name.filter(|n| {
-        n.starts_with(char::is_uppercase) && n.chars().all(char::is_alphabetic)
+        (n.starts_with(char::is_uppercase) && n.chars().all(char::is_alphabetic))
+            || ((n.starts_with("a ") || n.starts_with("an "))
+                && n.split_whitespace().count() <= 3
+                && n.chars().all(|c| c.is_alphabetic() || c == ' '))
     }) else {
         return keep();
     };

@@ -71,6 +71,15 @@ pub(super) struct Quantities {
     /// known: answering from the ledger would report the count BEFORE the
     /// change as if it were after.
     doubtful: Vec<String>,
+    /// Purchases with a stated price: (buyer, total, currency, working).
+    /// "I bought 3 notebooks for 2 dollars each" -> ("i", 6, "dollar",
+    /// "3 × 2"). Kept apart from the ledger: the buyer's MONEY was never
+    /// counted, so the cost is an amount spent, not a change to a holding.
+    costs: Vec<(String, i64, String, String)>,
+    /// The buyer of the clause just read, when it was a priced purchase:
+    /// "…a hat for 7 dollars AND a scarf for 3 euros" — the verbless second
+    /// part is another purchase, and skipping it answered 7 dollars.
+    last_buyer: Option<String>,
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -183,6 +192,37 @@ impl Quantities {
         if ws.is_empty() {
             return false;
         }
+        let buyer = self.last_buyer.take();
+        // A verbless purchase continuing the last one: "and a scarf for 3
+        // euros", "and 2 pens for 1 dollar each".
+        if let Some(buyer) = buyer {
+            let count = match ws[0].as_str() {
+                "a" | "an" => Some(1),
+                w => number(w),
+            };
+            // Count + noun + for/at + price IS a purchase, however its noun
+            // can also be read ("2 PADS at 1 dollar each": pad is a verb).
+            let p = ws.iter().position(|w| matches!(w.as_str(), "for" | "at"));
+            let shaped = count.is_some() && p.is_some_and(|p| (2..=4).contains(&p));
+            if shaped || !ws.iter().any(|w| Logic::verb_at(v, w).is_some()) {
+                if let (Some(n), Some(p)) = (count, p) {
+                    if let (Some(price), Some(cur)) = (ws.get(p + 1).and_then(|w| number(w)), ws.get(p + 2)) {
+                        let each = ws.get(p + 3).is_some_and(|w| matches!(w.as_str(), "each" | "apiece"));
+                        let (total, work) =
+                            if each { (n.checked_mul(price), format!("{n} × {price}")) } else { (Some(price), price.to_string()) };
+                        if let Some(total) = total {
+                            self.costs.push((buyer.clone(), total, Self::unit(v, cur), work));
+                            self.last_buyer = Some(buyer);
+                            return true;
+                        }
+                    }
+                }
+                // Something verbless we cannot price: the buyer's total is no
+                // longer known.
+                self.doubtful.push(buyer);
+                return false;
+            }
+        }
         // "There are 4 boxes."
         if ws[0] == "there" {
             if let Some(i) = (1..ws.len()).find(|&i| number(&ws[i]).is_some()) {
@@ -254,6 +294,18 @@ impl Quantities {
             owner = last_owner.clone();
         }
         let lemma = Logic::verb_at(v, &ws[vi]).unwrap_or_default();
+        // "He bought a book for 5 dollars": ONE thing, and its price is the
+        // only number — never the count.
+        if lemma == "buy" && ws.get(vi + 1).is_some_and(|w| matches!(w.as_str(), "a" | "an")) {
+            if let Some(p) = (vi + 2..ws.len()).find(|&i| matches!(ws[i].as_str(), "for" | "at")) {
+                if let (Some(price), Some(cur)) = (ws.get(p + 1).and_then(|w| number(w)), ws.get(p + 2)) {
+                    *last_owner = owner.clone();
+                    self.costs.push((owner.clone(), price, Self::unit(v, cur), price.to_string()));
+                    self.last_buyer = Some(owner);
+                    return true;
+                }
+            }
+        }
         let Some(mut ni) = (vi + 1..ws.len()).find(|&i| number(&ws[i]).is_some()) else { return false };
         let n = number(&ws[ni]).unwrap_or(0);
         *last_owner = owner.clone();
@@ -269,6 +321,26 @@ impl Quantities {
             let by = if cmp == "more" { n } else { -n };
             self.set(&owner, &Self::unit(v, u), Base::Relative { other, by });
             return true;
+        }
+        // "bought 3 notebooks for 2 dollars each" / "at 2 dollars each" /
+        // "for 6 dollars" (a total). A price needs the count's own unit to
+        // differ from the currency, or "spent 6 dollars" would price itself.
+        if lemma == "buy" {
+            if let Some(p) = (ni + 1..ws.len()).find(|&i| matches!(ws[i].as_str(), "for" | "at")) {
+                if let (Some(price), Some(cur)) = (ws.get(p + 1).and_then(|w| number(w)), ws.get(p + 2)) {
+                    let currency = Self::unit(v, cur);
+                    let each = ws.get(p + 3).is_some_and(|w| matches!(w.as_str(), "each" | "apiece"));
+                    let (total, work) = if each {
+                        (n.checked_mul(price), format!("{n} × {price}"))
+                    } else {
+                        (Some(price), price.to_string())
+                    };
+                    if let Some(total) = total {
+                        self.costs.push((owner.clone(), total, currency, work));
+                        self.last_buyer = Some(owner.clone());
+                    }
+                }
+            }
         }
         // Holdings, additions and transfers must use the same ledger key.
         let changes = TAKE_AWAY.contains(&lemma.as_str()) || ADD.contains(&lemma.as_str());
@@ -350,7 +422,7 @@ impl Quantities {
         if std::env::var_os("LEXI_QUANTITY_TRACE").is_some() {
             eprintln!("QUANTITY ledger {:?} occupants {:?}", q.ledger, q.occupants);
         }
-        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty()).then_some(q)
+        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty() || !q.costs.is_empty()).then_some(q)
     }
 
     /// The value of a count, with its working, or None if it rests on
@@ -399,6 +471,34 @@ impl Quantities {
             return Some((format!("{}.", t.quantity()), self.sentences.get(*source)?.clone()));
         }
         let ws = words(q);
+        // "How much did I spend?" / "How much money did Sam pay?"
+        if ws.len() >= 4 && ws[0] == "how" && ws[1] == "much" {
+            let d = ws.iter().position(|w| matches!(w.as_str(), "did" | "does" | "do"))?;
+            let verb = ws.last()?;
+            if !matches!(verb.as_str(), "spend" | "pay" | "cost") || d + 1 >= ws.len() - 1 {
+                return None;
+            }
+            let owner = ws[d + 1..ws.len() - 1].join(" ");
+            if self.doubtful.contains(&owner) {
+                return None;
+            }
+            let mine: Vec<&(String, i64, String, String)> =
+                self.costs.iter().filter(|(o, ..)| *o == owner).collect();
+            let first = mine.first()?;
+            // Two currencies do not add up to one number.
+            if mine.iter().any(|(_, _, c, _)| *c != first.2) {
+                return None;
+            }
+            let total = mine.iter().try_fold(0i64, |sum, (_, t, ..)| sum.checked_add(*t))?;
+            let work = mine.iter().map(|(_, _, _, w)| w.as_str()).collect::<Vec<_>>().join(" + ");
+            let currency = if total == 1 {
+                first.2.clone()
+            } else {
+                lexicon_grammaticae::lexicon::plural_form(&first.2)
+            };
+            let evidence = format!("{} So {work} = {total}.", self.sentences.join(" "));
+            return Some((format!("{total} {currency}."), evidence));
+        }
         if ws.len() < 3 || ws[0] != "how" || ws[1] != "many" {
             return None;
         }

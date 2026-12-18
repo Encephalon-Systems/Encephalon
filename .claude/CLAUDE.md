@@ -1517,6 +1517,48 @@ all FIXED and stub-verified (`tests/turns.rs`, the last eight cases):
 - Reminders echoed "call MY mom"; "Had I known, I would have come." was
   read as a question; "Do you remember my name?" got a generic Yes.
 
+A fifth session (2026-12-17, branch `lexi-conversation-fixes`) found
+these, all FIXED and stub-verified (`tests/turns.rs`, last ten cases;
+`validator_constraints.rs`, the last five tests):
+
+- **Engine.** "I could have done better." rejected — `better` took its verb
+  reading (rule 0-better: clause-final better/worse after a verb is the
+  adverb, after be/a linking verb the adjective; "had better" untouched).
+  "She drinks cold water." rejected while "She drinks water." passed:
+  adjective + bare SINGULAR object had no frame (the plural twin did;
+  `log_august.rs` `_adj_nounsg`). "Give me a synonym for big." had no frame
+  (`imp_dat_*` in imperative_infinitive.rs: double object + PP/adverb).
+- **A homograph object took its verb reading** ("erupts rock and gas",
+  "bought milk and bread"): rule 0-vobj makes it the noun when the object
+  ENDS there, never after a verb taking a bare verb (did eat, let go).
+  Pure vocabulary on the way: `molten` and `lava` sat in the verb list,
+  and the irregular table gave "molten" as melt's past; and `noun_form`
+  read every -s noun as PLURAL, so `gas`/`bus` were NounPl — it now asks
+  the lexicon first. Lexi's description of a volcano was refused by all
+  of it, which is how it surfaced — a consultation is a probe.
+- **Errors named**: "Me and my friends played soccer." VALIDATED (the
+  coordinated-pronoun check needed one-word conjuncts;
+  `check_coordinated_object_pronoun_np`); "would of", their/there for
+  they're, and an invented past ("goed" -> "the past of go is went",
+  `verbs::correct_invented_past`) now say what is wrong.
+- **`rephrase::direct_question` split a wh-PHRASE**: "do you know what
+  time it is" became "what is time it". The word after what/which/how
+  joins it unless it opens the subject (a determiner or pronoun).
+- Lexi: "Hey Lexi, I'm Marcus." lost the name (a comma greeting is now
+  peeled); "I'm a teacher and I live in Chicago" lost both (an occupation
+  intro splits like a name one, and self-descriptions are answered one by
+  one rather than read as a passage — narration still is one); "My sister
+  Elena is a doctor." filed a subject nobody asks about
+  (`split_appositive_name`); "Why do you think…?" got the faculty "No — I
+  don't think"; quoted mentions ('What does "x" mean?') are unquoted;
+  dislikes are FACTS (`Relation::Dislikes`) — small talk kept only likes,
+  and the checkpoint is positional postcard, so a new field there would
+  break every save file; "how much did X spend" sums stated prices,
+  refusing mixed currencies and an unpriced item.
+- Left alone on purpose: "Half of them are girls. How many boys?" — only
+  answerable by assuming every student is a girl or a boy, an unstated
+  premise of exactly the kind the readers refuse.
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words. Still generic: agreement errors
@@ -1695,6 +1737,17 @@ On Lingua's own 64 prompts that took silent turns from 15 to 1. Three rules:
   controls failing too ("Did you and John enjoy the game?"). Now 16/16 — see
   "The small-talk wave" below. Battery:
   `crates/lexicon-grammaticae/examples/probe_lingua_replies.rs`.
+
+`:lingua <prompt>` talks to Lingua with nothing between: its raw reply
+plus the engine's verdict (the gate the hybrid applies), or the words it
+cannot read when it declines; bare `:lingua` lists its vocabulary. It is
+not remembered and changes no state. (`:lingua X` used to be a prefix
+stripped off an ordinary turn; `:raw-lingua X`, the bare reply, is what
+`experiments/lingua/check_native.py` drives and is unchanged.) Lingua
+is NOT to be retrained — widen what it reads only from outside, with the
+engines (synonyms into its vocabulary, clause cores, taxonomy slots).
+Found with it: its "Nice to meet you, Ada. How are you?" is REJECTED by the
+engine, so that greeting always falls back to the rules.
 
 Elsewhere Lingua only picks between strings Rust already wrote (the interest
 verb and the dislike question are constants of a fixed prompt), which is why

@@ -32,7 +32,7 @@ pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
 pub use verbs::transitivity::intransitive_prep;
-pub use verbs::{is_simple_past_only, base_equals_past};
+pub use verbs::{is_simple_past_only, base_equals_past, correct_invented_past};
 pub use verbs::{is_participle_only, participle_of_past, past_of_participle};
 pub use thesaurus::LexicalEntry;
 
@@ -1133,7 +1133,11 @@ impl Lexicon {
                 "people", "children", "men", "women", "mice", "feet", "teeth",
                 "geese", "oxen", "police", "clergy", "cattle", "folk",
             ];
-            if has_s_suffix(w) || IRREGULAR_PLURALS.contains(&w) {
+            // A word whose only registered noun reading is SINGULAR is
+            // singular whatever it ends in: "gas", "bus", "lens" are not
+            // plurals ("erupts rock and gas" read `gas` as NounPl).
+            let sg_only = self.has_type(w, &WordType::NounSg) && !self.has_type(w, &WordType::NounPl);
+            if (has_s_suffix(w) && !sg_only) || IRREGULAR_PLURALS.contains(&w) {
                 WordType::NounPl
             } else {
                 WordType::NounSg
@@ -1493,6 +1497,94 @@ impl Lexicon {
             {
                 tags[i] = WordType::Adverb;
             }
+        }
+
+        // 0-vobj. A noun/verb homograph that is the OBJECT of a finite verb
+        //    is the noun: "erupts rock and gas", "bought milk and bread".
+        //    Verbs load first, so `rock`/`milk`/`gas` arrived as bare verbs and
+        //    a description such as "A volcano is a mountain that erupts molten
+        //    rock and gas." rejected. Only where the object then ENDS (sentence
+        //    end, a preposition, or "and" + another such noun) — a following
+        //    word could make it a serial-verb or complement reading — and never
+        //    after a verb that takes a bare verb (do, let, make, help, see,
+        //    hear, watch, go, come), or "did eat" and "let go" would lose
+        //    their verb.
+        {
+            let bare_takers = |w: &str| {
+                matches!(w,
+                    "do" | "does" | "did" | "let" | "lets" | "make" | "makes" | "made"
+                    | "help" | "helps" | "helped" | "see" | "sees" | "saw" | "hear" | "hears"
+                    | "heard" | "watch" | "watches" | "watched" | "go" | "goes" | "went"
+                    | "come" | "comes" | "came" | "bid" | "had" | "have" | "has" | "dare"
+                    | "need" | "needs" | "rather" | "better" | "feel" | "feels" | "felt"
+                    | "notice" | "noticed" | "try" | "and")
+            };
+            let finite = |t: &WordType| matches!(t, WordType::VerbSg | WordType::VerbPast | WordType::VerbPl);
+            let mut i = 1;
+            while i < words.len() {
+                let j0 = i;
+                // The verb, then an optional adjective ("erupts MOLTEN rock").
+                let mut k = i;
+                if tags[k] == WordType::Adjective && k + 1 < words.len() {
+                    k += 1;
+                }
+                let prev = j0 - 1;
+                let homograph = |n: usize| {
+                    matches!(tags[n], WordType::VerbBase | WordType::VerbPl)
+                        && self.has_type(&words[n], &WordType::NounSg)
+                };
+                if finite(&tags[prev]) && !bare_takers(&words[prev]) && homograph(k) {
+                    let ends = |n: usize| match words.get(n + 1) {
+                        None => true,
+                        Some(_) => tags[n + 1] == WordType::Preposition,
+                    };
+                    // "rock and gas": the second conjunct too.
+                    let second = (words.get(k + 1).is_some_and(|w| w == "and" || w == "or")
+                        && k + 2 < words.len()
+                        && (homograph(k + 2) || matches!(tags[k + 2], WordType::NounSg | WordType::NounPl))
+                        && ends(k + 2))
+                    .then_some(k + 2);
+                    let second_too = second.filter(|&n| homograph(n));
+                    if ends(k) || second.is_some() {
+                        tags[k] = WordType::NounSg;
+                        if let Some(n) = second_too {
+                            tags[n] = WordType::NounSg;
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+
+        // 0-better. A clause-final better/worse after a verb is its MANNER
+        //    adverb ("I could have done better.", "You could do better."), or
+        //    the predicate adjective after be or a linking verb ("I could have
+        //    been better.", "I feel better."). Both carry a verb reading ("to
+        //    better"), which needs an object and so cannot close the clause —
+        //    every one of these rejected, and "She did better." passed only as
+        //    emphatic "did" + bare verb. "had better" is the modal idiom and is
+        //    left alone. "than"/a time word may follow ("did better than me").
+        for i in 1..words.len() {
+            if !matches!(words[i].as_str(), "better" | "worse")
+                || !matches!(tags[i], WordType::VerbBase | WordType::VerbPl)
+                || words[i - 1] == "had"
+            {
+                continue;
+            }
+            let closes = match words.get(i + 1) {
+                None => true,
+                Some(w) => w == "than" || tags[i + 1] == WordType::Adverb,
+            };
+            let prev = &tags[i - 1];
+            if !closes || !(verb_tag(prev) || matches!(prev, WordType::VerbBe | WordType::VerbIng)) {
+                continue;
+            }
+            let linking = matches!(prev, WordType::VerbBe)
+                || matches!(words[i - 1].as_str(),
+                    "been" | "be" | "being" | "feel" | "feels" | "felt" | "feeling" | "look" | "looks"
+                    | "looked" | "seem" | "seems" | "seemed" | "get" | "gets" | "got" | "getting"
+                    | "become" | "becomes" | "became" | "sound" | "sounds" | "sounded");
+            tags[i] = if linking { WordType::Adjective } else { WordType::Adverb };
         }
 
         // 0-gerund. A gerund OBJECT is a noun phrase. "Ada likes rowing." and

@@ -146,6 +146,43 @@ pub fn load(lexicon: &mut Lexicon) {
         }
     }
 
+    // ---- adjective-modified bare SINGULAR (mass) object ---------------------
+    // "She drinks cold water.", "He makes fresh bread.", "erupts molten rock
+    // and gas" — the twin of the plural family above. "He makes bread." has
+    // always validated; with the adjective nothing did. The engine does not
+    // judge count vs mass ("He makes car." already passes), so this adds no
+    // new kind of acceptance. Found when Lexi's own description of a volcano
+    // was refused. Also with a coordinated second noun and a trailing PP.
+    for (subj_name, subj) in subjects() {
+        for (v_name, v) in [("vsg", VerbSg), ("vpl", VerbPl), ("vpast", VerbPast)] {
+            if matches!(subj_name, "proper" | "proper2" | "proper3" | "detnoun") && v_name == "vpl" {
+                continue;
+            }
+            if subj_name == "detnounpl" && v_name == "vsg" {
+                continue;
+            }
+            let tails: Vec<(&str, Vec<Slot>)> = vec![
+                ("", vec![]),
+                ("_and_sg", vec![r(Conjunction), o(Adjective), r(NounSg)]),
+                ("_and_pl", vec![r(Conjunction), o(Adjective), r(NounPl)]),
+                ("_pp", vec![r(Preposition), o(Determiner), r(NounSg)]),
+            ];
+            for (t_name, tail) in tails {
+                let mut slots = subj.clone();
+                slots.push(r(v.clone()));
+                slots.push(r(Adjective));
+                slots.push(o(Adjective));
+                slots.push(r(NounSg));
+                slots.extend(tail);
+                lexicon.add_pattern_with_purpose(
+                    &format!("logs_{subj_name}_{v_name}_adj_nounsg{t_name}"),
+                    slots,
+                    s.clone(),
+                );
+            }
+        }
+    }
+
     // ---- let-us hortative with a complement ---------------------------------
     // "Let us develop a kind of dangerous unselfishness.", "Let us keep the
     // issues where they are.", "Secondly, let us keep the issues."

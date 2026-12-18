@@ -130,6 +130,17 @@ pub fn respond(lower: &str) -> Option<String> {
         ));
     }
 
+    // Asked for an OPINION ("Why do you think people get stressed?", "Do
+    // you think it will rain?", "What's your opinion of jazz?"). Lexi has
+    // none, and says so rather than "I can't answer that one".
+    if contains_any(lower, &["do you think", "do you believe", "your opinion", "your view on", "your thoughts on"])
+        && self_faculty_query(lower).is_none()
+    {
+        return Some(
+            "I don't have opinions of my own — I'm rule-based. I can tell you what I know: try “what is …?”, or teach me something.".into(),
+        );
+    }
+
     // Capabilities / help.
     if contains_any(
         lower,
@@ -308,6 +319,27 @@ fn self_faculty_query(lower: &str) -> Option<&'static str> {
     ];
     if !ABILITY_FRAMES.iter().any(|f| lower.contains(f)) {
         return None;
+    }
+    // A wh-question ASKS for an opinion or an explanation ("Why do you think
+    // people get stressed?", "What do you think of it?"), and "do you think
+    // it will rain?" asks for a view on its CLAUSE — neither is about Lexi's
+    // faculties, and both drew "No — I don't think the way a person does."
+    let words: Vec<&str> = lower
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''))
+        .collect();
+    const WH: &[&str] = &["why", "what", "how", "who", "when", "where", "which", "whom", "whose"];
+    if words.first().is_some_and(|w| WH.contains(w)) {
+        return None;
+    }
+    if let Some(i) = words.iter().position(|w| matches!(*w, "think" | "believe" | "feel" | "imagine" | "suppose")) {
+        let rest = &words[i + 1..];
+        let about_self = rest.is_empty()
+            || rest.len() <= 2
+            || matches!(rest.first(), Some(&("anything" | "like" | "for" | "at" | "independently" | "for yourself")));
+        if !about_self {
+            return None;
+        }
     }
     FACULTIES
         .iter()
@@ -754,11 +786,14 @@ impl SmallTalk {
             .find_map(|prefix| statement.strip_prefix(prefix))
             {
                 let item = item.strip_suffix(" anymore").unwrap_or(item);
+                // "I don't like it when it rains" dislikes a SITUATION, and
+                // "What would you prefer instead of it when it rains?" was
+                // the reply.
                 if item.is_empty()
                     || item.len() > 120
                     || item
                         .split_whitespace()
-                        .any(|w| matches!(w, "but" | "if" | "unless"))
+                        .any(|w| matches!(w, "but" | "if" | "unless" | "when" | "because" | "whenever"))
                 {
                     return None;
                 }

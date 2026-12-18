@@ -22,6 +22,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (":plans", "", "upcoming plans by date"),
     (":resume", "", "pick up an unfinished conversation"),
     (":save", "", "save memory now"),
+    #[cfg(feature = "lingua")]
+    (":lingua", "[prompt]", "talk to Lingua directly, with the engine's verdict"),
     #[cfg(feature = "ml")]
     (":act", "<utterance>", "what the dialogue-act model takes a turn to be"),
     (":quit", "", "save and leave"),
@@ -179,6 +181,21 @@ impl<'a> Session<'a> {
             return false;
         }
 
+        // ":lingua <prompt>" — Lingua with nothing between (`:raw-lingua`,
+        // above, is the bare reply that experiments/lingua/check_native.py
+        // reads; this is the inspectable form): its raw reply,
+        // then whether the grammar engine would let the hybrid say it (the
+        // gate `social::phrase` applies). A bare ":lingua" lists what it can
+        // read.
+        #[cfg(feature = "lingua")]
+        if input.to_lowercase() == ":lingua" || input.to_lowercase().starts_with(":lingua ") {
+            out.push(match lexi::lingua::model() {
+                None => Entry::Note("(no Lingua weights found — experiments/lingua/dialogue4.npz)".into(), Tone::Dim),
+                Some(m) => Entry::Detail(report_lingua(self.validator, m, input[":lingua".len()..].trim())),
+            });
+            return false;
+        }
+
         // ":act <utterance>" — inspect the classifier directly. Present only
         // when the model is compiled in.
         #[cfg(feature = "ml")]
@@ -246,7 +263,6 @@ impl<'a> Session<'a> {
             _ => {}
         }
 
-        let input = input.strip_prefix(":lingua ").unwrap_or(input);
         // The net reads the turn, but the rule-based pipeline still answers it
         // first — see `Understander` for why the neural verdict may only
         // replace a last-resort reply.
@@ -336,6 +352,47 @@ impl<'a> Session<'a> {
 /// Both verdicts for a sentence, separately: grammar first, then sense. They
 /// are independent stages — a sentence can parse perfectly and still be
 /// nonsense — and seeing them apart is the point of the command.
+#[cfg(feature = "lingua")]
+fn report_lingua(validator: &Validator, model: &lexi::lingua::Model, prompt: &str) -> Vec<Line> {
+    if prompt.is_empty() {
+        let words: Vec<&str> = model
+            .vocabulary()
+            .iter()
+            .map(String::as_str)
+            .filter(|w: &&str| w.chars().any(char::is_alphabetic))
+            .collect();
+        return vec![
+            one("usage: :lingua <prompt>   e.g. :lingua I feel tired.", Tone::Dim),
+            line([seg(format!("vocabulary ({}): ", words.len()), Tone::Bold), seg(words.join(" "), Tone::Plain)]),
+            one("A capitalised name fills its person slot; an activity from activities.txt fills its hobby slot.", Tone::Dim),
+        ];
+    }
+    match model.reply(prompt) {
+        Some(reply) => {
+            let details = validator.validate(&reply);
+            let verdict = match details.result {
+                ValidationResult::Valid => seg("grammatical — the hybrid may say it", Tone::Good),
+                ValidationResult::Warning => seg("valid, with unfamiliar words", Tone::Warn),
+                ValidationResult::Error => seg("rejected — the hybrid would fall back to the rules", Tone::Bad),
+            };
+            vec![
+                line([seg("lingua:  ", Tone::Bold), seg(reply, Tone::Accent)]),
+                line([seg("engine:  ", Tone::Bold), verdict]),
+            ]
+        }
+        None => {
+            let unknown = model.unknown_words(prompt);
+            let mut lines = vec![line([seg("lingua:  ", Tone::Bold), seg("(no reply)", Tone::Dim)])];
+            lines.push(if unknown.is_empty() {
+                one("It declined: the prompt is too long (11 words at most), names two people or two activities, or its reply dropped one.", Tone::Dim)
+            } else {
+                line([seg("words it doesn't know: ", Tone::Bold), seg(unknown.join(", "), Tone::Warn)])
+            });
+            lines
+        }
+    }
+}
+
 fn report_sense(validator: &Validator, sentence: &str) -> Vec<Line> {
     let details = validator.validate(sentence);
     let grammar = match details.result {
@@ -455,6 +512,8 @@ fn help() -> Vec<Line> {
         ("my name is Joey", "I'll remember you"),
         (":sense The rock sleeps.", "grammar and sense, judged separately"),
         (":sense The dog ate the theorem.", "odd is a third answer, not a refusal"),
+        #[cfg(feature = "lingua")]
+        (":lingua I feel tired.", "talk to Lingua directly (bare :lingua lists its words)"),
         (":know dog", "everything I hold about a concept, with sources"),
         (":element iron", "browse the periodic table (bare :element summarises)"),
         (":particle muon", "browse the particle ontology (bare :particle lists)"),

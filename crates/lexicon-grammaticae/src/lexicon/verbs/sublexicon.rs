@@ -493,7 +493,7 @@ fn load_l_verbs(lexicon: &mut Lexicon) {
         "laminate", "lamp", "lance", "land", "landscape", "languish", "lap",
         "lapse", "lard", "lark", "larrup", "lash", "lass",
         "lasso", "last", "latch", "lather", "laud",
-        "laugh", "launch", "launder", "laurel", "lava", "lavish", "lawn", 
+        "laugh", "launch", "launder", "laurel", "lavish", "lawn", 
         "lay", "layer", "laze", "leach", "leaf", "leaflet", "league", "leak", "lean",
         "leap", "lease", "leash", "leaven", "lecture", "leech", "leer",
         // Removed noun pollution: leg, legacy, legend, leisure, length, lens
@@ -550,7 +550,7 @@ fn load_m_verbs(lexicon: &mut Lexicon) {
         "misstate", "misstep", "mist", "mistake", "mistime", "mistitle", "mistranslate", "mistreat",
         "mistrust", "misunderstand", "misuse", "mitigate", "mix", "moan", "mob", "mobilize",
         "mock", "model", "moderate", "modernize", "modify", "modulate", "moisturize", "mold",
-        "molder", "molt", "molten", "molest", "mollify", "mollycoddle", "moment", "monitor",
+        "molder", "molt", "molest", "mollify", "mollycoddle", "moment", "monitor",
         "monkey", "monologue", "monopolize", "monster", "montage", "month", "monumentalize",
         "moo", "moon", "moonlight", "moor", "moot", "mop", "mope", "moralize", "morph",
         "morrow", "mortar", "mortgage", "mortify", "mosey", "mothball", "mother",

@@ -2361,3 +2361,126 @@ fn smell_is_a_verb() {
         assert_eq!(tag_in(&lex, s, w), t, "{s}");
     }
 }
+
+/// Found by talking to Lexi (third session). A clause-final better/worse
+/// after a verb is its adverb, after be/a linking verb its adjective; the
+/// verb reading ("to better") needs an object (rule 0-better).
+#[test]
+fn better_after_a_verb_is_not_the_verb() {
+    let lex = build();
+    for (s, w, t) in [
+        ("I could have done better.", "better", WordType::Adverb),
+        ("You could do better.", "better", WordType::Adverb),
+        ("He did better than me.", "better", WordType::Adverb),
+        ("I could have been better.", "better", WordType::Adjective),
+        ("Things got worse.", "worse", WordType::Adjective),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+    // Controls: the verb, and the "had better" idiom.
+    assert_ne!(tag_in(&lex, "They want to better themselves.", "better"), WordType::Adverb);
+    assert_ne!(tag_in(&lex, "You had better go.", "better"), WordType::Adverb);
+    let v = validator(&lex);
+    for s in ["I could have done better.", "She has done better.", "You could do better.", "I could have been better."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+}
+
+/// The OBJECT of a finite verb that is a noun/verb homograph is the noun
+/// (rule 0-vobj); `molten` is an adjective and `lava` a noun (they sat in
+/// the verb list); and a singular-only noun ending in -s is not a plural.
+/// Found when Lexi's own description of a volcano was refused.
+#[test]
+fn homograph_objects_are_nouns() {
+    let lex = build();
+    for (s, w, t) in [
+        ("The volcano erupts rock and gas.", "rock", WordType::NounSg),
+        ("The volcano erupts rock and gas.", "gas", WordType::NounSg),
+        ("She bought milk and bread.", "milk", WordType::NounSg),
+        ("It erupts molten rock.", "molten", WordType::Adjective),
+        ("It erupts molten rock.", "rock", WordType::NounSg),
+        ("The lava cooled.", "lava", WordType::NounSg),
+        ("A volcano is a mountain that erupts molten rock and gas.", "gas", WordType::NounSg),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+    // Controls: a verb that takes a bare verb keeps it, and "melted" is the
+    // past of melt (not "molten").
+    assert_eq!(tag_in(&lex, "He did eat.", "eat"), WordType::VerbPl);
+    assert_eq!(tag_in(&lex, "I let go.", "go"), WordType::VerbPl);
+    assert_eq!(tag_in(&lex, "The ice has melted.", "melted"), WordType::VerbPast);
+}
+
+/// Adjective + bare singular (mass) object had no frame: "She drinks cold
+/// water." rejected while "She drinks water." passed. The plural twin
+/// existed (patterns/log_august.rs).
+#[test]
+fn adjective_mass_objects() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "She drinks cold water.",
+        "He makes fresh bread.",
+        "I like hot tea.",
+        "She sells fresh bread and milk.",
+        "A volcano is a mountain that erupts molten rock and gas.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["She drink cold water.", "He make fresh bread.", "The boys drinks cold water."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
+
+/// Imperative + indirect object + direct object + PP/adverb: "Give me a
+/// synonym for big." had no frame (only the bare double object did).
+#[test]
+fn imperative_double_object_with_a_tail() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Give me a book for John.",
+        "Give me a synonym for big.",
+        "Tell me a story about dogs.",
+        "Show me the way to the park.",
+        "Give me the book now.",
+        "Give me 5 apples.",
+        "Give me three red apples.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["Give he a book for John.", "Gives me a book for John.", "Give me a books for John.", "Give me a book for he."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
+
+/// Error explanations found by talking to Lexi: a coordinated object
+/// pronoun with a NOUN PHRASE ("Me and my friends played" VALIDATED), "would
+/// of", and their/there for they're.
+#[test]
+fn common_errors_are_named() {
+    let lex = build();
+    let v = validator(&lex);
+    for (s, says) in [
+        ("Me and my friends played soccer.", "My friends and I played soccer"),
+        ("My friends and me played soccer.", "My friends and I played soccer"),
+        ("Him and the boys left.", "He and the boys left"),
+        ("She would of come.", "She would have come"),
+        ("I could of done better.", "I could have done better"),
+        ("Their going to the park tomorrow.", "They're going to the park tomorrow"),
+    ] {
+        let d = v.validate(s);
+        assert!(!v.is_valid(s), "{s}");
+        assert!(d.grammar_issues.iter().any(|i| i.contains(says)), "{s}: {:?}", d.grammar_issues);
+    }
+    for s in [
+        "My friends and I played soccer.",
+        "They saw me and my friends.",
+        "The cat and the dog played.",
+        "She would think of him.",
+        "Their going away was sad.",
+        "There is a dog.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+}

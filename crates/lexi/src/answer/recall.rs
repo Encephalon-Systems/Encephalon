@@ -49,6 +49,60 @@ pub(super) fn parse_possessive_name(claim: &str, original: &str) -> Option<Fact>
     (!name.is_empty()).then(|| Fact::naming(possessor, name))
 }
 
+/// "I don't like broccoli." / "I hate spiders." -> file (user, dislikes, X).
+/// Small talk answers the turn; this only REMEMBERS it, so "What did I say I
+/// don't like?" has an answer. One plain noun phrase only — a clause ("I
+/// don't like it when…") or a hedge ("…but") is not a dislike of a thing.
+pub(super) fn note_dislike(memory: &mut LongTermMemory, lower: &str) -> bool {
+    let statement = lower.trim().trim_end_matches(['.', '!']);
+    let Some(item) = [
+        "i don't like ", "i do not like ", "i dislike ", "i hate ", "i can't stand ",
+        "i cannot stand ", "i'm not fond of ", "i am not fond of ", "i don't enjoy ",
+        "i do not enjoy ",
+    ]
+    .iter()
+    .find_map(|p| statement.strip_prefix(p)) else {
+        return false;
+    };
+    let item = item.strip_suffix(" anymore").unwrap_or(item).trim();
+    if item.is_empty()
+        || item.split_whitespace().count() > 4
+        || matches!(item, "it" | "that" | "this" | "them" | "you")
+        || item.split_whitespace().any(|w| {
+            matches!(w, "but" | "if" | "when" | "unless" | "because" | "and" | "or" | "to")
+        })
+    {
+        return false;
+    }
+    memory.remember(Fact::new(USER, Relation::Dislikes, item));
+    true
+}
+
+/// "My sister Elena is a doctor." -> ("my sister" has_name Elena, "My sister
+/// is a doctor."). The name must be one capitalised word right after a
+/// one- or two-word possessive phrase, and a verb must follow it; "My dog
+/// Biscuit" with nothing after is no statement.
+pub(super) fn split_appositive_name(lower: &str, original: &str) -> Option<(Fact, String)> {
+    let typed: Vec<&str> = original.split_whitespace().collect();
+    let low: Vec<&str> = lower.split_whitespace().collect();
+    if typed.len() != low.len() || !matches!(low.first(), Some(&("my" | "our"))) {
+        return None;
+    }
+    let verbs = ["is", "was", "lives", "works", "likes", "has", "loves", "plays", "teaches"];
+    // The name sits at index 2 or 3, followed by a verb.
+    let at = (2..=3).find(|&i| {
+        typed.get(i).is_some_and(|w| {
+            w.starts_with(char::is_uppercase) && w.chars().all(char::is_alphabetic)
+        }) && low.get(i + 1).is_some_and(|v| verbs.contains(v))
+            && typed[1..i].iter().all(|w| w.chars().all(|c| c.is_lowercase()))
+    })?;
+    let owner = low[..at].join(" ");
+    let name = typed[at];
+    let mut rest: Vec<&str> = typed[..at].to_vec();
+    rest.extend_from_slice(&typed[at + 1..]);
+    Some((Fact::naming(&owner, name), rest.join(" ")))
+}
+
 /// "I have a dog named Biscuit" / "we have a cat called Luna" -> "my dog"
 /// has_name Biscuit, the same fact "my dog is called Biscuit" files, so
 /// "what is my dog called?" meets it. The same two guards as `called_name`:
@@ -367,6 +421,18 @@ fn resolve_subject(memory: &LongTermMemory, subject: &str) -> String {
     s
 }
 
+/// A subject as the user may NAME it: "elena" -> "my sister" when the user
+/// taught that name; otherwise as `resolve_subject` has it.
+fn resolve_named(memory: &LongTermMemory, subject: &str) -> String {
+    let key = resolve_subject(memory, subject);
+    memory
+        .facts()
+        .iter()
+        .find(|f| f.relation == Relation::HasName && f.object.eq_ignore_ascii_case(&key))
+        .map(|f| f.subject.clone())
+        .unwrap_or(key)
+}
+
 /// A subject as LEXI should say it back.
 ///
 /// Facts are filed the way the user said them, so the store holds "user" and
@@ -523,6 +589,36 @@ pub fn respond_with_original(
 
     // ---- query ------------------------------------------------------------
 
+    // "What did I say I don't like?" — dislikes are filed as facts by
+    // `note_dislike`; small talk keeps only what the user LIKES.
+    if matches!(
+        s,
+        "what don't i like" | "what do i not like" | "what do i dislike" | "what do i hate"
+            | "what did i say i don't like" | "what did i say i dislike" | "what did i say i hate"
+            | "what did i tell you i don't like"
+    ) {
+        let items: Vec<String> = memory
+            .recall(USER)
+            .iter()
+            .filter(|f| f.relation == Relation::Dislikes)
+            .map(|f| f.object.clone())
+            .collect();
+        return Some(match items.split_last() {
+            None => "You haven't told me anything you dislike.".to_string(),
+            Some((last, [])) => format!("You said you don't like {last}."),
+            Some((last, rest)) => format!("You said you don't like {} or {last}.", rest.join(", ")),
+        });
+    }
+    if let Some(item) = after(s, &["do i like ", "do i enjoy "]) {
+        let disliked = memory
+            .recall(USER)
+            .iter()
+            .any(|f| f.relation == Relation::Dislikes && f.object == item.trim());
+        if disliked {
+            return Some(format!("No — you told me you don't like {}.", item.trim()));
+        }
+    }
+
     // "what do I do for work?" — the user's occupation, if one was taught.
     if matches!(
         s,
@@ -542,6 +638,27 @@ pub fn respond_with_original(
         });
     }
 
+    // "what does my sister do?" — the user's question about their OWN
+    // occupation, asked of someone they told us about.
+    if let Some(who) = after(s, &["what does "]).and_then(|r| {
+        ["do for a living", "do for work", "do"].iter().find_map(|t| r.strip_suffix(t)).map(str::trim)
+    }) {
+        if who.split_whitespace().count() >= 1 && who != "it" && who != "that" {
+            let key = resolve_named(memory, who);
+            let roles: Vec<String> = memory
+                .recall(&key)
+                .iter()
+                .filter(|f| f.relation == Relation::IsA && is_person_role(&f.object))
+                .map(|f| format!("{} {}", article(&f.object), f.object))
+                .collect();
+            if !roles.is_empty() {
+                let said = speak_of(&key);
+                let said = if said.starts_with("your ") { capitalize_first(&said) } else { said };
+                return Some(format!("{said} is {}.", roles.join(" and ")));
+            }
+        }
+    }
+
     // "who is Arjun?" — a NAME taught for something ("my brother is called
     // Arjun") answers before the dictionary, whose bulk import lists many
     // given names as placeholder common nouns ("a thing or concept: an arjun").
@@ -555,10 +672,20 @@ pub fn respond_with_original(
                 .collect();
             if let Some(f) = holders.first() {
                 let display = f.object.clone();
+                // "Elena is your sister — a doctor." The holder's role, when
+                // one was taught, is what "who is" asks for.
+                let roles: Vec<String> = memory
+                    .recall(&f.subject)
+                    .iter()
+                    .filter(|r| r.relation == Relation::IsA && is_person_role(&r.object))
+                    .map(|r| format!("{} {}", article(&r.object), r.object))
+                    .collect();
                 return Some(if f.subject == USER {
                     format!("You are — you told me your name is {display}.")
-                } else {
+                } else if roles.is_empty() {
                     format!("{display} is {}.", speak_of(&f.subject))
+                } else {
+                    format!("{display} is {} — {}.", speak_of(&f.subject), roles.join(" and "))
                 });
             }
             // A capitalised name nobody taught: say so plainly, rather than

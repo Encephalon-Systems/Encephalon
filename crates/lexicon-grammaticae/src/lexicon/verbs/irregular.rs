@@ -159,7 +159,7 @@ const IRREGULARS: &[(&str, &str, &str)] = &[
         ("may",      "may",       "might"),
         ("mean",     "means",     "meant"),
         ("meet",     "meets",     "met"),
-        ("melt",     "melts",     "melted/molten"),
+        ("melt",     "melts",     "melted"),
         ("mishear",  "mishears",  "misheard"),
         ("mislay",   "mislays",   "mislaid"),
         ("mislead",  "misleads",  "misled"),
@@ -539,7 +539,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("make", "made"),
         ("mean", "meant"),
         ("meet", "met"),
-        ("melt", "molten"),
+        ("melt", "melted"),
         ("mishear", "misheard"),
         ("mislay", "mislaid"),
         ("mislead", "misled"),
@@ -1031,6 +1031,30 @@ pub fn is_invalid_ed_past(word: &str) -> bool {
         }
     }
     false
+}
+
+/// For an invented regular past ("goed", "runned", "eated"): the verb it was
+/// built on and that verb's real past — ("go", "went"). None for any word
+/// `is_invalid_ed_past` does not reject. Lets a caller SAY what is wrong
+/// rather than only that the word is unknown.
+pub fn correct_invented_past(word: &str) -> Option<(&'static str, &'static str)> {
+    if !is_invalid_ed_past(word) {
+        return None;
+    }
+    let w = word.to_lowercase();
+    let stem = &w[..w.len() - 2];
+    let mut candidates = vec![stem.to_string(), format!("{stem}e")];
+    if stem.len() > 1 && stem.chars().last() == stem.chars().rev().nth(1) {
+        candidates.push(stem[..stem.len() - 1].to_string());
+    }
+    if let Some(front) = stem.strip_suffix('i') {
+        candidates.push(format!("{front}y"));
+    }
+    candidates.iter().find_map(|c| {
+        IRREGULARS.iter().find(|(b, _, _)| b == c).map(|&(b, _, pasts)| {
+            (b, pasts.split('/').next().unwrap_or(pasts).trim())
+        })
+    })
 }
 
 /// True when `word` is an irregular PAST PARTICIPLE ("gone", "eaten", and the

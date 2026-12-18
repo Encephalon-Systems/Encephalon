@@ -2520,6 +2520,8 @@ impl<'a> Validator<'a> {
         // the park" matches no pattern once the fragment route stops taking it.
         let object_pronoun_subject_issue = if !is_question && !has_unknowns {
             Self::check_object_pronoun_subject(&words, &tagged)
+                .or_else(|| Self::check_modal_of(&words, &tagged))
+                .or_else(|| Self::check_their_theyre(&words, &tagged))
         } else {
             None
         };
@@ -5068,6 +5070,9 @@ impl<'a> Validator<'a> {
         tags: &[WordType],
     ) -> Option<(String, Option<String>)> {
         use WordType::*;
+        if let Some(found) = Self::check_coordinated_object_pronoun_np(words, tags) {
+            return Some(found);
+        }
         if words.len() < 4 || !matches!(words[1].to_lowercase().as_str(), "and" | "or") {
             return None;
         }
@@ -5106,6 +5111,124 @@ impl<'a> Validator<'a> {
             ),
             Some(Self::recapitalize(&fixed)),
         ))
+    }
+
+    /// "Their going to the park tomorrow." — their/there for they're. A
+    /// possessive + gerund is English when the clause has its own verb
+    /// ("Their going away was sad."), so only a clause with NO other finite
+    /// verb is judged. It rejected before, but with no reason given.
+    fn check_their_theyre(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        let first = words.first()?.to_lowercase();
+        if !matches!(first.as_str(), "their" | "there") || !words.get(1)?.ends_with("ing") {
+            return None;
+        }
+        if tags.iter().skip(2).any(|t| matches!(t, VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary)) {
+            return None;
+        }
+        let mut fixed = words.to_vec();
+        fixed[0] = "they're".into();
+        Some((
+            format!("'{first}' should be 'they're' (they are) before '{}'", words[1]),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// "I could of done better." / "She would of come." — "of" is a misheard
+    /// "'ve" (have). It rejected with no reason, or validated through the
+    /// "ought to" patterns, whose to-slot is any Preposition. A modal, then
+    /// "of", then a verb is never English. Runs on a non-match too, so the
+    /// reject says why.
+    fn check_modal_of(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 1..words.len().saturating_sub(1) {
+            if words[i] != "of"
+                || !matches!(words[i - 1].as_str(),
+                    "could" | "would" | "should" | "must" | "might" | "may" | "will" | "can" | "shall")
+                || !matches!(tags[i + 1], VerbPast | VerbPl | VerbBase | VerbSg)
+            {
+                continue;
+            }
+            let mut fixed = words.to_vec();
+            fixed[i] = "have".into();
+            return Some((
+                format!("'{} of' should be '{} have' — 'of' here is a misheard 've", words[i - 1], words[i - 1]),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// The noun-phrase twin of the check above: "Me and my friends played
+    /// soccer." / "My friends and me played soccer." validated, because the
+    /// single-word check needs the conjunct to be one word. The noun phrase is
+    /// [Det] [Adj]* Noun+ and a finite verb must follow the whole subject.
+    fn check_coordinated_object_pronoun_np(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        let case = |w: &str| match w {
+            "me" => Some("I"),
+            "him" => Some("he"),
+            "her" => Some("she"),
+            "us" => Some("we"),
+            "them" => Some("they"),
+            _ => None,
+        };
+        let np = |mut j: usize| -> Option<usize> {
+            if tags.get(j) == Some(&Determiner) {
+                j += 1;
+            }
+            while tags.get(j) == Some(&Adjective) {
+                j += 1;
+            }
+            let head = j;
+            while matches!(tags.get(j), Some(NounSg | NounPl | ProperNoun)) {
+                j += 1;
+            }
+            (j > head).then_some(j)
+        };
+        let finite = |j: usize| matches!(tags.get(j), Some(VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary));
+        let conj = |j: usize| words.get(j).is_some_and(|w| matches!(w.to_lowercase().as_str(), "and" | "or"));
+        let low = |j: usize| words[j].to_lowercase();
+        // pronoun + and + NP + verb
+        if words.len() >= 4 && case(&low(0)).is_some() && conj(1) {
+            if let Some(end) = np(2) {
+                if end > 3 && finite(end) {
+                    let p = low(0);
+                    let right = case(&p)?;
+                    let mut fixed: Vec<String> = Vec::new();
+                    let np_words: Vec<String> = words[2..end].to_vec();
+                    if right == "I" {
+                        fixed.extend(np_words);
+                        fixed.push(low(1));
+                        fixed.push("I".into());
+                    } else {
+                        fixed.push(right.into());
+                        fixed.push(low(1));
+                        fixed.extend(np_words);
+                    }
+                    fixed.extend_from_slice(&words[end..]);
+                    return Some((
+                        format!("'{p}' is an object pronoun used as part of the subject — use '{right}'"),
+                        Some(Self::recapitalize(&fixed)),
+                    ));
+                }
+            }
+        }
+        // NP + and + pronoun + verb
+        if let Some(end) = np(0) {
+            if end >= 2 && conj(end) && words.len() > end + 2 && finite(end + 2) {
+                let p = low(end + 1);
+                if let Some(right) = case(&p) {
+                    let mut fixed = words.to_vec();
+                    fixed[end + 1] = right.to_string();
+                    return Some((
+                        format!("'{p}' is an object pronoun used as part of the subject — use '{right}'"),
+                        Some(Self::recapitalize(&fixed)),
+                    ));
+                }
+            }
+        }
+        None
     }
 
     /// Detect a personal subject pronoun paired with a finite verb of the wrong

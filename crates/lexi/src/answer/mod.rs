@@ -144,6 +144,16 @@ pub fn reply_with_mind(
         ordered_actions(input).filter(|story| events::Events::movements(story).is_some())
     });
     let input = rewritten.as_deref().unwrap_or(input);
+    // 'What does "ubiquitous" mean?' — a quoted MENTION of one word is the
+    // word. Left quoted it reached the dictionary as `"ubiquitous"` and had
+    // no entry. A quoted SENTENCE ("Is this correct: "…"?") is left alone.
+    let unquoted = unquote_single_words(input);
+    let input = unquoted.as_deref().unwrap_or(input);
+    // A dislike is answered by small talk, which runs before memory is ever
+    // consulted, so it is REMEMBERED here, first.
+    if recall::note_dislike(mind.memory_mut(), &normalize(input)) {
+        mind.resync();
+    }
     ctx.restore(mind.memory());
     // Story turns must also bypass pending learning and post-turn teaching.
     if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
@@ -282,6 +292,20 @@ fn learn_from_statement(
     // to the generic " is " form and was filed as a PROPERTY of the phrase "my
     // mother's name" — so "what is my mother's name?", which looks up "my
     // mother", found nothing and answered "I don't know my mother's name".
+    // "My sister Elena is a doctor." — an appositive NAME inside the subject.
+    // Filed whole, "my sister elena" was a subject nobody asks about: neither
+    // "What does my sister do?" nor "Who is Elena?" could reach it. Keep the
+    // naming, then learn the rest about "my sister".
+    if let Some((naming, rest_input)) = recall::split_appositive_name(lower, input) {
+        let named = recall::store_and_report(mind.memory_mut(), naming, input);
+        mind.resync();
+        let rest_lower = normalize(&rest_input);
+        let more = learn_from_statement(ctx, mind, validator, &rest_input, &rest_lower);
+        return Some(match more {
+            Some(r) => format!("{named}\n{r}"),
+            None => named,
+        });
+    }
     let fact = recall::parse_possessive_name(lower, input).or_else(|| recall::parse_fact(lower))?;
     if !is_learnable_subject(&fact.subject) || !is_learnable_object(&fact) {
         return None;
@@ -642,6 +666,14 @@ fn name_unfamiliar(details: &lexicon_grammaticae::validator::ValidationDetails) 
             unknown.push(w);
         }
     }
+    // "Yesterday I goed to the store." — not an unfamiliar word but an
+    // invented past; say what the real one is.
+    if let Some((w, (base, past))) = unknown
+        .iter()
+        .find_map(|w| lexicon_grammaticae::lexicon::correct_invented_past(w).map(|c| (*w, c)))
+    {
+        return Some(format!("“{w}” isn't a word — the past of “{base}” is “{past}”."));
+    }
     let quoted: Vec<String> = unknown.iter().take(3).map(|w| format!("“{w}”")).collect();
     match quoted.as_slice() {
         [] => None,
@@ -968,6 +1000,35 @@ pub fn acknowledge(result: &ValidationResult, input: &str) -> Option<String> {
 }
 
 /// Lowercase and drop trailing sentence punctuation for matching.
+/// Strip quotation marks that wrap a single word: `"big"`, `“big”`, `'big'`.
+/// None when there is nothing to strip.
+fn unquote_single_words(input: &str) -> Option<String> {
+    let quote = |c: char| matches!(c, '"' | '“' | '”' | '\'' | '‘' | '’');
+    let mut changed = false;
+    let out: Vec<String> = input
+        .split(' ')
+        .map(|tok| {
+            let core = tok.trim_end_matches(|c: char| matches!(c, '?' | '.' | '!' | ','));
+            let tail = &tok[core.len()..];
+            let first = core.chars().next();
+            let last = core.chars().last();
+            if core.chars().count() > 2
+                && first.is_some_and(quote)
+                && last.is_some_and(quote)
+                && core.chars().filter(|c| quote(*c)).count() == 2
+            {
+                let inner: String = core.chars().skip(1).take(core.chars().count() - 2).collect();
+                if inner.chars().all(|c| c.is_alphabetic() || c == '-') {
+                    changed = true;
+                    return format!("{inner}{tail}");
+                }
+            }
+            tok.to_string()
+        })
+        .collect();
+    changed.then(|| out.join(" "))
+}
+
 fn normalize(input: &str) -> String {
     input
         .trim()
