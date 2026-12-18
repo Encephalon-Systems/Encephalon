@@ -140,7 +140,7 @@ pub(super) fn solve(
         } else {
             Vec::new()
         };
-        for choice in choices {
+        for &choice in &choices {
             let canonical = |s: &str| {
                 let normalized = normalize(s);
                 let text = bare(&normalized);
@@ -157,6 +157,24 @@ pub(super) fn solve(
             };
             if values.iter().any(|s| canonical(s) == canonical(choice)) {
                 matches.push(choice);
+            }
+        }
+    }
+    // Exact symbolic answers have priority. A self-contained stem must
+    // never borrow a previous passage when its own evidence is insufficient.
+    if matches.is_empty() && inverse.is_none() {
+        let inline = stem.rsplit_once(". ");
+        let source = inline
+            .map(|(s, _)| s)
+            .or_else(|| ctx.passage.as_ref().map(|p| p.source.as_str()));
+        if let Some(source) = source {
+            let text = super::reading::explicit_passage(source).unwrap_or(source);
+            let query = inline.map(|(_, q)| normalize(q)).unwrap_or(q);
+            if let Some(report) = lexicon_hermeneia::read(v.lexicon, text, &query, &choices) {
+                reason = report.explanation;
+                if let Some(index) = report.selected {
+                    matches.push(choices[index]);
+                }
             }
         }
     }

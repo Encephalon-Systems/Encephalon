@@ -1,0 +1,400 @@
+//! Compare each proposed answer to passage evidence without storing the options.
+use lexicon_grammaticae::{
+    Lexicon,
+    paraphrase::{equivalent, terms},
+    utils::split_sentences,
+};
+use lexicon_logos::evidence::{Evidence, select};
+use lexicon_semantica::passage::{Discourse, Proposition};
+
+pub struct Reading {
+    pub selected: Option<usize>,
+    pub evidence: Vec<Evidence>,
+    pub explanation: String,
+}
+
+fn proposition(lex: &Lexicon, text: &str) -> Proposition {
+    let (terms, negative) = terms(lex, text);
+    Proposition {
+        terms,
+        negative,
+        antecedent: None,
+        links: vec![],
+    }
+}
+
+fn discourse(lex: &Lexicon, lines: &[String]) -> Discourse {
+    let mut graph = Discourse::default();
+    let mut referent: Option<(String, usize)> = None;
+    for (i, line) in lines.iter().enumerate() {
+        let mut p = proposition(lex, line);
+        let names: Vec<_> = line
+            .split_whitespace()
+            .filter(|w| {
+                w.starts_with(char::is_uppercase)
+                    && !matches!(*w, "The" | "A" | "An" | "He" | "She" | "It" | "They")
+            })
+            .collect();
+        let single = !p.terms.iter().any(|t| t == "and");
+        if let Some(first) = p.terms.first_mut() {
+            if matches!(first.as_str(), "she" | "he") && names.is_empty() {
+                if let Some((name, index)) = referent.take() {
+                    let gender = lexicon_grammaticae::lexicon::gender::gender_of(&name);
+                    use lexicon_grammaticae::lexicon::gender::Gender;
+                    if matches!(
+                        (first.as_str(), gender),
+                        ("she", Some(Gender::Female)) | ("he", Some(Gender::Male))
+                    ) {
+                        *first = name.clone();
+                        p.antecedent = Some(index);
+                        referent = Some((name, index));
+                    }
+                }
+            } else {
+                referent = match names.as_slice() {
+                    [name] if name.eq_ignore_ascii_case(first) && single => {
+                        Some((first.clone(), i))
+                    }
+                    _ => None,
+                };
+            }
+        }
+        graph.push(p);
+    }
+    graph
+}
+
+// One lexical substitution needs two stable anchors. Never substitute
+// the subject, or reverse the order of the participants.
+fn aligned(lex: &Lexicon, a: &[String], b: &[String]) -> bool {
+    if a.is_empty() || a.len() != b.len() || a[0] != b[0] {
+        return false;
+    }
+    let mut changes = a.iter().zip(b).filter(|(x, y)| x != y);
+    match changes.next() {
+        None => true,
+        Some((x, y)) => a.len() >= 3 && changes.next().is_none() && equivalent(lex, x, y),
+    }
+}
+
+fn evidence_for(lex: &Lexicon, graph: &Discourse, claim: &Proposition) -> Evidence {
+    let mut result = Evidence::default();
+    for (i, line) in graph.sentences.iter().enumerate() {
+        let size = claim.terms.len();
+        let witnesses = aligned(lex, &claim.terms, &line.terms)
+            || (size >= 3
+                && !claim.negative
+                && !line.negative
+                && line.terms.get(size).is_some_and(|w| {
+                    matches!(
+                        w.as_str(),
+                        "because" | "during" | "after" | "before" | "while"
+                    )
+                })
+                && aligned(lex, &claim.terms, &line.terms[..size]));
+        if !witnesses {
+            // A positive adjective can rule out its direct opposite for
+            // the same subject. "Not hot" alone does not establish "cold".
+            if !claim.negative
+                && !line.negative
+                && size == 3
+                && line.terms.len() == 3
+                && claim.terms[1] == "be"
+                && claim.terms[..2] == line.terms[..2]
+                && lex.antonyms(&line.terms[2]).contains(&claim.terms[2])
+                && [&line.terms[2], &claim.terms[2]]
+                    .iter()
+                    .all(|w| lex.has_type(w, &lexicon_grammaticae::WordType::Adjective))
+            {
+                result.against.extend(line.antecedent);
+                result.against.push(i);
+            }
+            continue;
+        }
+        let ids = if line.negative == claim.negative {
+            &mut result.support
+        } else {
+            &mut result.against
+        };
+        ids.extend(line.antecedent);
+        ids.push(i);
+    }
+    result
+}
+
+fn meaning(q: &str) -> Option<&str> {
+    if !q.contains("mean") && !q.contains("synonym") {
+        return None;
+    }
+    if let Some((_, tail)) = q.split_once("what does the word ") {
+        if let Some((word, _)) = tail.split_once(" mean") {
+            if word.chars().all(char::is_alphabetic) {
+                return Some(word);
+            }
+        }
+    }
+    let (_, tail) = q.split_once('“').or_else(|| q.split_once('"'))?;
+    let word = tail.split(['”', '"']).next()?;
+    word.chars().all(char::is_alphabetic).then_some(word)
+}
+
+/// Bind the shared head in "Who carried the box that contained the tools?".
+/// Require both predicates and an actual mention link. No support from a
+/// matching noun alone or from the wrong actor.
+fn relative(lex: &Lexicon, graph: &Discourse, choice: &str, left: &str, right: &str) -> Evidence {
+    let first = proposition(lex, &format!("{choice} {left}"));
+    let mut evidence = Evidence::default();
+    let Some(head) = first.terms.last() else {
+        return evidence;
+    };
+    let second = proposition(lex, &format!("{head} {right}"));
+    if first.terms.len() < 3 || second.terms.len() < 2 {
+        return evidence;
+    }
+    for (j, clause) in graph.sentences.iter().enumerate() {
+        if !aligned(lex, &clause.terms, &second.terms) || clause.negative != second.negative {
+            continue;
+        }
+        for &i in &clause.links {
+            let actor = &graph.sentences[i];
+            if aligned(lex, &actor.terms, &first.terms) {
+                let ids = if actor.negative == first.negative {
+                    &mut evidence.support
+                } else {
+                    &mut evidence.against
+                };
+                ids.extend(actor.antecedent);
+                ids.extend([i, j]);
+            }
+        }
+    }
+    evidence
+}
+
+// Match the effect and the reason separately. A reason from an unrelated
+// sentence cannot be attached to the event in the question.
+fn reason(lex: &Lexicon, lines: &[String], question: &str, answer: &str) -> Evidence {
+    let mut result = Evidence::default();
+    let effect = proposition(lex, question);
+    let normalized = answer.trim_end_matches('.').to_lowercase();
+    let cause = proposition(
+        lex,
+        normalized.strip_prefix("because ").unwrap_or(&normalized),
+    );
+    for (id, text) in lines.iter().enumerate() {
+        let lower = text.trim_end_matches('.').to_lowercase();
+        let pair = lower
+            .split_once(" because ")
+            .or_else(|| {
+                let (cause, effect) = lower.strip_prefix("because ")?.split_once(", ")?;
+                Some((effect, cause))
+            })
+            .or_else(|| {
+                let (cause, effect) = lower.split_once(", so ")?;
+                Some((effect, cause))
+            });
+        let Some((event, explanation)) = pair else {
+            continue;
+        };
+        let observed = proposition(lex, event);
+        let stated = proposition(lex, explanation);
+        if effect.negative == observed.negative
+            && aligned(lex, &effect.terms, &observed.terms)
+            && aligned(lex, &cause.terms, &stated.terms)
+        {
+            if cause.negative == stated.negative {
+                result.support.push(id);
+            } else {
+                result.against.push(id);
+            }
+        }
+    }
+    result
+}
+
+// Show related evidence on abstention. Mere lexical overlap cannot make
+// an option true, especially when both participants occur in reverse order.
+fn related(lex: &Lexicon, graph: &Discourse, question: &str, option: &str) -> Option<usize> {
+    let content = |s: &str| {
+        terms(lex, s)
+            .0
+            .into_iter()
+            .filter(|w| {
+                w.len() > 2
+                    && !matches!(
+                        w.as_str(),
+                        "have"
+                            | "they"
+                            | "their"
+                            | "that"
+                            | "for"
+                            | "from"
+                            | "with"
+                            | "she"
+                            | "him"
+                            | "her"
+                            | "which"
+                            | "what"
+                            | "how"
+                            | "why"
+                            | "when"
+                            | "this"
+                            | "and"
+                            | "but"
+                            | "about"
+                            | "paragraph"
+                            | "passage"
+                            | "story"
+                            | "most"
+                            | "likely"
+                            | "author"
+                            | "sentence"
+                            | "can"
+                            | "would"
+                            | "could"
+                    )
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let prompt = content(question);
+    let option = content(option);
+    graph
+        .sentences
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| {
+            let mut a = 0;
+            let mut b = 0;
+            for w in p.terms.iter().collect::<std::collections::BTreeSet<_>>() {
+                if prompt.contains(w) {
+                    a += 1;
+                } else if option.contains(w) {
+                    b += 1;
+                }
+            }
+            (a >= 1 && b >= 1).then_some(((a + b, b, std::cmp::Reverse(i)), i))
+        })
+        .max()
+        .map(|(_, i)| i)
+}
+
+fn interpretation(
+    lex: &Lexicon,
+    graph: &Discourse,
+    lines: &[String],
+    q: &str,
+    choice: &str,
+) -> Evidence {
+    let q = [
+        "according to the passage, ",
+        "based on the passage, ",
+        "according to the story, ",
+        "based on the story, ",
+    ]
+    .iter()
+    .find_map(|p| q.strip_prefix(p))
+    .unwrap_or(q);
+    if let Some(action) = q
+        .strip_prefix("why did ")
+        .or_else(|| q.strip_prefix("why does "))
+    {
+        return reason(lex, lines, action, choice);
+    }
+    if let Some(word) = meaning(q) {
+        let mut evidence = Evidence::default();
+        let option = choice.trim_end_matches('.').to_lowercase();
+        let term = terms(lex, word).0;
+        if let [base] = term.as_slice() {
+            if option != *base && equivalent(lex, base, &option) {
+                for (i, s) in graph.sentences.iter().enumerate() {
+                    if s.terms.contains(base) {
+                        evidence.support.push(i);
+                    }
+                }
+            }
+        }
+        return evidence;
+    }
+    let mut claim = proposition(lex, choice);
+    if let Some((_, focus)) = q.split_once("statement about ") {
+        let topic = terms(lex, focus).0;
+        if !topic.iter().any(|w| claim.terms.contains(w)) {
+            return Evidence::default();
+        }
+    }
+    if let Some(predicate) = q.strip_prefix("who ") {
+        if let Some((left, right)) = predicate
+            .split_once(" that ")
+            .or_else(|| predicate.split_once(" which "))
+        {
+            return relative(lex, graph, choice, left, right);
+        }
+        claim = proposition(lex, &format!("{choice} {predicate}"));
+    } else if let Some(subject) = q.strip_prefix("what did ") {
+        claim = proposition(lex, &format!("{subject} {choice}"));
+    } else if let Some(subject) = q.strip_prefix("what does ") {
+        claim = proposition(lex, &format!("{subject} {choice}"));
+    } else if !q.contains("statement")
+        && !q.contains("true")
+        && !q.contains("false")
+        && !q.contains("supported")
+        && !q.contains("contradict")
+        && !q.contains("according to")
+    {
+        return Evidence::default();
+    }
+    evidence_for(lex, graph, &claim)
+}
+
+pub fn read(lex: &Lexicon, source: &str, q: &str, choices: &[&str]) -> Option<Reading> {
+    if source.len() > 16384
+        || choices.len() < 2
+        || choices.len() > 8
+        || q.contains("except")
+        || q.contains("not supported")
+        || q.contains("least")
+        || q.contains("not false")
+        || q.contains("not contradicted")
+    {
+        return None;
+    }
+    let lines: Vec<_> = split_sentences(source)
+        .into_iter()
+        .map(|s| s.trim().to_owned())
+        .collect();
+    if lines.is_empty() || lines.len() > 256 {
+        return None;
+    }
+    let graph = discourse(lex, &lines);
+    let evidence: Vec<_> = choices
+        .iter()
+        .map(|choice| interpretation(lex, &graph, &lines, q, choice))
+        .collect();
+
+    let seek_false = q.contains("false") || q.contains("contradict") || q.contains("not true");
+    let selected = select(&evidence, seek_false);
+    let mut explanation = String::new();
+    for (i, e) in evidence.iter().enumerate() {
+        let mut ids: Vec<_> = e.support.iter().chain(&e.against).copied().collect();
+        ids.sort_unstable();
+        ids.dedup();
+        explanation.push_str(&format!("{} is {}. ", (b'A' + i as u8) as char, e.status()));
+        if ids.is_empty() {
+            if let Some(id) = related(lex, &graph, q, choices[i]) {
+                explanation.push_str(&format!(
+                    "Related sentence {} is inconclusive. “{}” ",
+                    id + 1,
+                    lines[id]
+                ));
+            }
+        }
+        for &id in ids.iter().take(3) {
+            explanation.push_str(&format!("Sentence {} says “{}” ", id + 1, lines[id]));
+        }
+    }
+    Some(Reading {
+        selected,
+        evidence,
+        explanation: explanation.trim_end().to_owned(),
+    })
+}

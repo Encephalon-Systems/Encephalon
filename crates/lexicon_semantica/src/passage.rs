@@ -30,3 +30,39 @@ impl PassageGraph {
             .join(" ")
     }
 }
+
+/// Each sentence keeps its source position. A resolved pronoun points to
+/// the sentence introducing the referent, not just the substituted text.
+#[derive(Debug)]
+pub struct Proposition {
+    pub terms: Vec<String>,
+    pub negative: bool,
+    pub antecedent: Option<usize>,
+    pub links: Vec<usize>,
+}
+
+#[derive(Default)]
+pub struct Discourse {
+    pub sentences: Vec<Proposition>,
+    recent: std::collections::HashMap<String, usize>,
+}
+
+impl Discourse {
+    /// Link mentions to the preceding sentence about each concept.
+    pub fn push(&mut self, mut p: Proposition) {
+        let id = self.sentences.len();
+        for term in &p.terms {
+            if term.len() < 3 {
+                continue;
+            }
+            if let Some(prev) = self.recent.insert(term.clone(), id) {
+                if prev != id {
+                    p.links.push(prev);
+                }
+            }
+        }
+        p.links.sort_unstable();
+        p.links.dedup();
+        self.sentences.push(p);
+    }
+}

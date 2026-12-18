@@ -1,6 +1,7 @@
 //! Lexicon Logos provides symbolic inference and planning over grammar
 //! knowledge and facts supplied by the host application.
 pub mod concepts;
+pub mod evidence;
 pub mod planning;
 pub mod rankings;
 pub mod reasoning;

@@ -318,3 +318,14 @@ Run `cargo test --release --locked -p lexi --test phase_eight`. These scripted d
 
 9. **Memoria** can review saved facts and resolve directly opposed statements. “Review memory” presents the first conflicting pair. Reply “keep the first”, “keep the second” or “keep both”. “Consolidate memory” merges exact duplicates, preferring higher confidence and then newer records. User choices update the concept graph and survive profile saves.
 10. **Independent evaluation** found 30 abstentions on fresh Grade 4 and Grade 6 English items and another 15 on the Grade 5 retest. See [methods and results](evaluation/phase8.md). The reading target remains open.
+
+## Phase 9 — Reading comprehension and generalization
+
+[Lexicon Hermeneia](crates/lexicon_hermeneia/src/lib.rs) coordinates the first four steps. It runs when the existing solver cannot match an option and the question has a passage. No model weights or Prolog packs changed.
+
+1. **Semantica** links repeated terms to earlier sentences and records the source of resolved subject pronouns. A relative clause can connect two propositions, as in “Elena carried the box. The box contained the tools.”
+2. **Grammaticae** normalizes inflections, supported passives and simple negation. A direct thesaurus substitution requires matching context and a shared part of speech. Subject order matters.
+3. **Hermeneia** compares each option with the text. Ask “Why?” for sentence references. A sentence sharing content words with the question and a choice can be shown as inconclusive.
+4. **Logos** separates supported, contradicted, conflicting and unknown choices. One unopposed witness is required. A false-statement question requires explicit counterevidence. Eliminating a distractor cannot prove the remaining choice.
+
+See the [retest and limits](evaluation/phase9.md). Steps 5–10 remain open, covering character motivation, themes, vocabulary in context, learned ranking, calibrated uncertainty and unseen assessments.

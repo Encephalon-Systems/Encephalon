@@ -30,6 +30,7 @@ path = "src/main.rs"
 
 [dependencies]
 lexicon_semantica.workspace = true
+lexicon_hermeneia.workspace = true
 lexicon_arithmetica.workspace = true
 lexicon_memoria.workspace = true
 lexicon_cosmos.workspace = true

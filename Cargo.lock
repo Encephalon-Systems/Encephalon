@@ -4223,6 +4223,7 @@ dependencies = [
  "lexicon_disciplina",
  "lexicon_enkyklios",
  "lexicon_grammaticae",
+ "lexicon_hermeneia",
  "lexicon_logos",
  "lexicon_memoria",
  "lexicon_semantica",
@@ -4382,6 +4383,15 @@ dependencies = [
  "rand 0.8.6",
  "rodio 0.17.3",
  "rustyline",
+]
+
+[[package]]
+name = "lexicon_hermeneia"
+version = "0.3.0"
+dependencies = [
+ "lexicon_grammaticae",
+ "lexicon_logos",
+ "lexicon_semantica",
 ]
 
 [[package]]

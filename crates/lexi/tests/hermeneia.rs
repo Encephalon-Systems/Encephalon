@@ -1,0 +1,114 @@
+use lexi::answer::{Context, Mind, reply_to_turn};
+use lexicon_grammaticae::{Lexicon, Validator, init_patterns};
+
+#[test]
+fn evidence_and_elimination() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    assert!(
+        ask("Read passage: Lena opened the gate. She did not carry the basket.").contains("read")
+    );
+    let items = "(A) Lena carried the basket. (B) Lena opened the gate. (C) Lena saw the basket.";
+    assert_eq!(
+        ask(&format!("Which statement is true? {items}")),
+        "Lena opened the gate."
+    );
+    let proof = ask("Why?");
+    for part in [
+        "A is contradicted",
+        "B is supported",
+        "C is unknown",
+        "Sentence 1",
+        "Sentence 2",
+    ] {
+        assert!(proof.contains(part), "{proof}");
+    }
+    assert_eq!(
+        ask(&format!("Which statement is false? {items}")),
+        "Lena carried the basket."
+    );
+    assert!(
+        ask("Which statement is true? (A) Lena carried the basket. (B) Lena saw the basket.")
+            .contains("couldn't verify")
+    );
+    ask("Read passage: Mira bought a lamp. She placed the lamp on the shelf.");
+    assert_eq!(
+        ask("Who placed the lamp on the shelf? (A) Mira (B) Tom"),
+        "Mira"
+    );
+    assert_eq!(
+        ask("Which statement is supported? (A) Mira purchased a lamp. (B) Mira bought a boat."),
+        "Mira purchased a lamp."
+    );
+    ask("Read passage: Elena carried the box. The box contained the tools.");
+    assert_eq!(
+        ask("Who carried the box that contained the tools? (A) Mark (B) Elena"),
+        "Elena"
+    );
+    let proof = ask("Why?");
+    assert!(
+        proof.contains("Sentence 1") && proof.contains("Sentence 2"),
+        "{proof}"
+    );
+    assert!(
+        ask("Who carried the box that contained the coins? (A) Mark (B) Elena")
+            .contains("couldn't verify")
+    );
+    ask("Read passage: Ben helped Ada. Ada helped Mira.");
+    assert!(
+        ask("Which statement is true? (A) Ada helped Ben. (B) Mira helped Ada.")
+            .contains("couldn't verify")
+    );
+    assert!(
+        ask("Which statement is true? (A) Ben helped Ada. (B) Ada helped Mira.")
+            .contains("couldn't verify")
+    );
+    ask("Read passage: Maya painted the wall. Maya did not paint the wall.");
+    assert!(
+        ask("Which statement is true? (A) Maya painted the wall. (B) Maya painted the door.")
+            .contains("couldn't verify")
+    );
+    assert!(ask("Why?").contains("conflicting"));
+    ask(
+        "Read passage: Daniel closed the window because rain entered the room. Ava left because the bus arrived.",
+    );
+    assert_eq!(
+        ask("Why did Daniel close the window? (A) The bus arrived. (B) Rain entered the room."),
+        "Rain entered the room."
+    );
+    assert_eq!(
+        ask("Which statement is true? (A) Daniel closed the window. (B) Daniel opened the window."),
+        "Daniel closed the window."
+    );
+    assert!(ask("Which statement about Ava is true? (A) Daniel closed the window. (B) Ava opened the window.").contains("couldn't verify"));
+    ask("Read passage: Because the trail flooded, Maya stayed home. Ben visited the library.");
+    assert_eq!(
+        ask(
+            "Based on the passage, why did Maya stay home? (A) The trail flooded. (B) The library closed."
+        ),
+        "The trail flooded."
+    );
+    ask("Read passage: Mira and Elena saw a lamp. She purchased the lamp.");
+    assert!(ask("Who purchased the lamp? (A) Elena (B) Mira").contains("couldn't verify"));
+    ask("Read passage: The soup was hot. The plates were clean.");
+    assert_eq!(
+        ask("Which statement is false? (A) The soup was cold. (B) The plates were clean."),
+        "The soup was cold."
+    );
+    ask("Read passage: The soup was not hot. The plates were clean.");
+    assert!(
+        ask("Which statement is true? (A) The soup was cold. (B) The soup was hot.")
+            .contains("couldn't verify")
+    );
+    ask("Read passage: Ben carried the bag. Mark opened a box.");
+    assert!(
+        ask("Which statement about Ben is true? (A) Ben opened a bag. (B) Mark opened a box.")
+            .contains("couldn't verify")
+    );
+    assert!(ask("Why?").contains("inconclusive"));
+    assert!(mind.memory().is_empty());
+}

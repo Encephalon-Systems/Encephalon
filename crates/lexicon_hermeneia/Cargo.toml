@@ -1,0 +1,12 @@
+[package]
+name = "lexicon_hermeneia"
+description = "Passage interpretation and option-level evidence"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+lexicon_grammaticae = { path = "../lexicon-grammaticae", default-features = false }
+lexicon_semantica.workspace = true
+lexicon_logos.workspace = true

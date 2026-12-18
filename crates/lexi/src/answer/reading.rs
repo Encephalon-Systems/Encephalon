@@ -90,7 +90,7 @@ enum Reader {
     Vocabulary(vocabulary::Vocabulary),
 }
 
-fn explicit_passage(raw: &str) -> Option<&str> {
+pub(super) fn explicit_passage(raw: &str) -> Option<&str> {
     let (label, text) = raw.split_once(':')?;
     label.trim().eq_ignore_ascii_case("read passage").then(|| text.trim())
 }

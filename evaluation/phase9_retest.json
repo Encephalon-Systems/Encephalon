@@ -1,0 +1,293 @@
+{
+  "4": {
+    "correct": 0,
+    "unselected": 16,
+    "related": 5,
+    "items": [
+      {
+        "item": 1,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 3,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 4,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 5,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 6,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 7,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 8,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 9,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 10,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 14,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 15,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 16,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 17,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 18,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 19,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 20,
+        "selected": null,
+        "correct": false,
+        "related": false
+      }
+    ]
+  },
+  "5": {
+    "correct": 0,
+    "unselected": 15,
+    "related": 9,
+    "items": [
+      {
+        "item": 1,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 2,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 3,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 4,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 5,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 6,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 7,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 8,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 9,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 13,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 14,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 16,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 17,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 18,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 19,
+        "selected": null,
+        "correct": false,
+        "related": false
+      }
+    ]
+  },
+  "6": {
+    "correct": 0,
+    "unselected": 14,
+    "related": 9,
+    "items": [
+      {
+        "item": 1,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 2,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 3,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 4,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 6,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 7,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 8,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 9,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 10,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 13,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 14,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 15,
+        "selected": null,
+        "correct": false,
+        "related": true
+      },
+      {
+        "item": 16,
+        "selected": null,
+        "correct": false,
+        "related": false
+      },
+      {
+        "item": 18,
+        "selected": null,
+        "correct": false,
+        "related": true
+      }
+    ]
+  }
+}
