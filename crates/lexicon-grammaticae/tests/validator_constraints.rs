@@ -2251,3 +2251,57 @@ fn plural_partitive_agreement() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// A clause-opening noun-phrase subject agrees with has/have
+/// (`check_np_have_agreement`), and a declarative has/have/had takes a
+/// participle (`check_declarative_perfect_bare`).
+#[test]
+fn has_have_agreement_with_noun_phrases() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "The boys have left.",
+        "The boy has left.",
+        "John and Mary have left.",
+        "The boys and I have left.",
+        "Yesterday the boys have left.",
+        // Notional plural, invariant and plural-only nouns, -s names.
+        "The staff have decided.",
+        "The team has won.",
+        "The family have moved.",
+        "The sheep has gone.",
+        "The data have been checked.",
+        "The scissors have gone.",
+        "James has left.",
+        "The Smiths have left.",
+        "Ten dollars has been paid.",
+        // The verb's subject is not the nearest noun.
+        "The leader of the rebels has fled.",
+        "The boys' teacher has left.",
+        "The boy I have seen is tall.",
+        // Possession and bare-verb idioms.
+        "They have work.",
+        "She has fun.",
+        "He had better eat.",
+        "I had rather eat.",
+        "I have to go.",
+        "She has let him go.",
+        "They have run home.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "The boys has left.",
+        "The boy have left.",
+        "John and Mary has left.",
+        "The man and the boy has gone.",
+        "The big dogs has eaten.",
+        "The children has gone.",
+        "John have gone home.",
+        "She has eat it.",
+        "He has take it.",
+        "I have eat.",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

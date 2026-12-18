@@ -416,6 +416,9 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             (VerbPl, Some(VerbPast)) => Some("have"),
             (VerbSg, Some(VerbPast)) => Some("has"),
             (VerbPast, Some(VerbIng)) if matches!(prev, Some(VerbPast)) => Some("been"),
+            // The perfect participle phrase: "the race HAVING ended"
+            // (participle_phrases `abs_phrase_perfect`).
+            (VerbIng, Some(VerbPast)) => Some("having"),
             (VerbPl, _) if final_subj_pron || do_support => Some("do"),
             (VerbSg, _) if final_subj_pron || do_support => Some("does"),
             (VerbPast, _) if final_subj_pron || do_support => Some("did"),

@@ -2454,6 +2454,8 @@ impl<'a> Validator<'a> {
         };
         let do_have_issue = if has_match && !is_question && !has_unknowns {
             Self::check_do_have_agreement(&words, &tagged)
+                .or_else(|| Self::check_np_have_agreement(&words, &tagged))
+                .or_else(|| self.check_declarative_perfect_bare(&words, &tagged))
         } else {
             None
         };
@@ -3965,6 +3967,129 @@ impl<'a> Validator<'a> {
             return Some((
                 format!("subject '{sw}' disagrees with '{w}' — use '{corrected}'"),
                 Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// A clause-opening NOUN-PHRASE subject directly before has/have must
+    /// agree with it: "The boys has left.", "The boy have left.", "John and
+    /// Mary has left." all validated, because `check_do_have_agreement`
+    /// judges he/she/it only. The subject must be the whole stretch from
+    /// the clause start (after leading adverbs), so a PP or relative never
+    /// lends the verb its noun ("The leader of the rebels has fled", "The
+    /// book the boys have read"). Left alone: a COLLECTIVE noun with "have"
+    /// (notional plural: "the staff have decided"), invariant nouns (sheep,
+    /// data, rest), names ending in -s (James / the Smiths), numerals ("Ten
+    /// dollars has been paid"), possessives, or/nor, and a singular-tagged
+    /// head ending in -s with "have" (scissors, trousers).
+    fn check_np_have_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        const COLLECTIVES: [&str; 22] = ["staff", "team", "family", "government", "committee", "crew",
+            "audience", "class", "band", "jury", "board", "company", "public", "couple", "group",
+            "majority", "minority", "council", "army", "club", "crowd", "firm"];
+        let mut i = 0;
+        while tags.get(i) == Some(&Adverb) {
+            i += 1;
+        }
+        // One noun phrase: [Det] [Adj|Ord]* Noun+. Returns (end, head index).
+        let np = |mut j: usize| -> Option<(usize, usize)> {
+            if tags.get(j) == Some(&Determiner) {
+                j += 1;
+            }
+            while matches!(tags.get(j), Some(Adjective | Ordinal)) {
+                j += 1;
+            }
+            let start = j;
+            while matches!(tags.get(j), Some(NounSg | NounPl | ProperNoun)) {
+                j += 1;
+            }
+            (j > start).then(|| (j, j - 1))
+        };
+        let (mut j, head) = np(i)?;
+        let mut coordinated = false;
+        if words.get(j).is_some_and(|w| w == "and") {
+            let (end, _) = np(j + 1).or_else(|| {
+                matches!(tags.get(j + 1), Some(PronounSubj | PronounSg3)).then(|| (j + 2, j + 1))
+            })?;
+            j = end;
+            coordinated = true;
+        }
+        while tags.get(j) == Some(&Adverb) {
+            j += 1;
+        }
+        let verb = words.get(j)?.to_lowercase();
+        if !matches!(verb.as_str(), "has" | "have") || !matches!(tags[j], VerbSg | VerbPl) {
+            return None;
+        }
+        let head_word = words[head].to_lowercase();
+        let plural = if coordinated {
+            true
+        } else if crate::lexicon::nouns::is_invariant_noun(&head_word)
+            || (tags[head] == ProperNoun && head_word.ends_with('s'))
+        {
+            return None;
+        } else {
+            tags[head] == NounPl
+        };
+        let corrected = match (plural, verb.as_str()) {
+            (true, "has") => "have",
+            // A "singular" head in -s is usually a plural-only noun the
+            // lexicon files as NounSg ("The scissors have gone"): unjudged.
+            (false, "have") if !COLLECTIVES.contains(&head_word.as_str()) && !head_word.ends_with('s') => "has",
+            _ => return None,
+        };
+        let mut fixed = words.to_vec();
+        fixed[j] = corrected.to_string();
+        let subject = words[i..j].join(" ");
+        Some((
+            format!("subject '{subject}' disagrees with '{verb}' — use '{corrected}'"),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// The declarative twin of `check_perfect_operator_bare`: after a subject
+    /// and has/have/had the verb is a participle, so "She has eat it." and
+    /// "I have eat." are errors. Only a word with NO noun or adjective
+    /// reading is judged — "They have work/fun/water" is possession — and
+    /// never after "had better/best/rather", which take a bare verb.
+    fn check_declarative_perfect_bare(&self, words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 1..words.len() {
+            let op = words[i].to_lowercase();
+            if !matches!(op.as_str(), "has" | "have" | "had")
+                || !matches!(tags[i], VerbSg | VerbPl | VerbPast)
+                || !matches!(tags[i - 1], PronounSubj | PronounSg3 | NounSg | NounPl | ProperNoun)
+            {
+                continue;
+            }
+            let mut j = i + 1;
+            if words.get(j).is_some_and(|w| matches!(w.as_str(), "better" | "best" | "rather")) {
+                continue;
+            }
+            if words.get(j).is_some_and(|w| w == "not") || tags.get(j) == Some(&Adverb) {
+                j += 1;
+            }
+            let Some(verb) = words.get(j).map(|w| w.to_lowercase()) else { continue };
+            if !matches!(tags[j], VerbBase | VerbPl)
+                || verb.ends_with("ed")
+                || crate::lexicon::is_irregular_participle(&verb)
+                || [NounSg, NounPl, Adjective].iter().any(|t| self.lexicon.has_type(&verb, t))
+            {
+                continue;
+            }
+            let participle = crate::lexicon::participle_of_base(&verb);
+            let fix = participle.map(|p| {
+                let mut fixed = words.to_vec();
+                fixed[j] = p.to_string();
+                Self::recapitalize(&fixed)
+            });
+            return Some((
+                match participle {
+                    Some(p) => format!("after '{op}' the verb is a participle: '{p}', not '{verb}'"),
+                    None => format!("after '{op}' the verb is a participle, not the bare '{verb}'"),
+                },
+                fix,
             ));
         }
         None

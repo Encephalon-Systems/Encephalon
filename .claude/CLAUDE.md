@@ -1919,14 +1919,28 @@ validate. Pinned by `benchmark_residue_*`, every mechanism stub-verified.
     some/many/most/several/few/both/all + of + a PLURAL noun phrase (a
     singular one takes a singular verb: "All of the cake is gone";
     none/any are left alone).
-  - Open, pre-existing (validate on HEAD too, through `trailing_adjunct`):
-    a noun-phrase subject + has/have does not agree ("The boys has
-    left.", "The boy have left.", "John and Mary has left.") —
-    `check_do_have_agreement` judges he/she/it only, because a singular
-    collective takes notional plural ("the staff have decided"); a
-    declarative bare verb after has/have ("She has eat it.", "They have
-    walk."); a non-auxiliary verb before a participle ("He walked gone
-    home.", "The boy wants eaten the cake.").
+  - has/have agreement leaks, FIXED: `check_np_have_agreement` judges a
+    noun-phrase subject that OPENS the clause and sits directly before
+    has/have ("The boys has left.", "The boy have left.", "John and Mary
+    has left.") — never the nearest noun of a PP or relative ("The leader
+    of the rebels has fled"). Unjudged: collectives with have ("the staff
+    have"), invariant nouns, -s names (James, the Smiths), numerals,
+    possessives, or/nor, and a NounSg head in -s with have — `scissors`
+    tags NounSg, and "The scissors have gone." was a false reject until
+    that exemption (its "are sharp" twin already rejects; a tag fix).
+    `check_declarative_perfect_bare` rejects "She has eat it." — only a
+    word with no noun/adjective reading ("They have work/fun" is
+    possession), never after had better/best/rather.
+    The zero ratchet then caught 9 patterns AUTHORED AS the error:
+    `logfront_*_have_vpast_*` paired a singular subject with VerbPl
+    "have" (now skipped, like the module's `vpl_adj_nounpl`), and
+    `abs_phrase_perfect` spelled "having" as VerbPl, so it matched only
+    "the boy have made the boy walked" — now VerbIng, and the generator
+    writes "having" before a participle.
+  - Open, pre-existing: "They have walk." (walk is also a noun — a
+    count noun with no determiner, not a perfect question); a
+    non-auxiliary verb before a participle ("He walked gone home.",
+    "The boy wants eaten the cake.") — both through `trailing_adjunct`.
   - Left alone on purpose: "Are these of the apples?" (grammatical — "are
     these [photos] of the apples", like "Is this of any use?") and "Is it
     going to rains?" — "going to RAINS" and "going to SCHOOLS" are the same

@@ -96,9 +96,11 @@ pub fn load(lexicon: &mut Lexicon) {
         r(WordType::PronounSg3), r(WordType::VerbPast), r(WordType::Adverb)
     ], sentence.clone());
     
-    // The race having ended, the crowd left
+    // The race having ended, the crowd left. ("having" is VerbIng; the slot
+    // was VerbPl, so this only ever matched "the boy have made the boy
+    // walked", an agreement error.)
     lexicon.add_pattern_with_purpose("abs_phrase_perfect", vec![
-        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPl), r(WordType::VerbPast),
+        r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbIng), r(WordType::VerbPast),
         r(WordType::Determiner), r(WordType::NounSg), r(WordType::VerbPast)
     ], sentence.clone());
     

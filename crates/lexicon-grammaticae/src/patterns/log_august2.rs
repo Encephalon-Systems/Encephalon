@@ -86,7 +86,10 @@ pub fn load(lexicon: &mut Lexicon) {
         for (pred_name, pred) in predicates() {
             // Agreement the slot language cannot state: a singular subject
             // never licenses the bare plural present, and vice versa.
-            if pred_name == "vpl_adj_nounpl"
+            // The perfect's "have" (VerbPl) is the same case: "the boy have
+            // seen the land" is the agreement error check_np_have_agreement
+            // rejects.
+            if (pred_name == "vpl_adj_nounpl" || pred_name.starts_with("have_"))
                 && matches!(subj_name, "det_noun" | "det_adj_noun" | "proper" | "proper2")
             {
                 continue;
