@@ -430,3 +430,50 @@ impl Plan {
         Some((reply, format!("The passage says “{}”", self.evidence)))
     }
 }
+
+/// "Jupiter is bigger than Earth." as a FACT to keep: subject, relation
+/// "is bigger than", object. Only the shapes the comparisons reader reads.
+pub(super) fn comparison_fact(input: &str) -> Option<crate::memory::Fact> {
+    let line = input.trim().trim_end_matches(['.', '!']);
+    comparisons::Comparisons::parse(&format!("{line}."))?;
+    let w: Vec<&str> = line.split_whitespace().collect();
+    Some(crate::memory::Fact::new(
+        w[0],
+        crate::memory::Relation::Other(format!("is {} than", w[2].to_lowercase())),
+        w[4],
+    ))
+}
+
+/// A comparison question answered from comparisons taught in SEPARATE turns:
+/// the remembered facts are read as one passage by the same transitive,
+/// evidence-carrying reader a passage uses. Returns (reply, evidence).
+pub(super) fn compare_from_memory(facts: &[crate::memory::Fact], question: &str) -> Option<(String, String)> {
+    let cap = |s: &str| {
+        let mut c = s.chars();
+        c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect::<String>())
+    };
+    let text: Vec<String> = facts
+        .iter()
+        .filter_map(|f| match &f.relation {
+            crate::memory::Relation::Other(r) => {
+                let adj = r.strip_prefix("is ")?.strip_suffix(" than")?;
+                Some(format!("{} is {adj} than {}.", cap(&f.subject), cap(&f.object)))
+            }
+            _ => None,
+        })
+        .collect();
+    if text.is_empty() {
+        return None;
+    }
+    let order = comparisons::Comparisons::parse(&text.join(" "))?;
+    let q = question.trim().trim_end_matches('?').to_lowercase();
+    let (reply, why) = order.answer(&q)?;
+    let reply = if reply.starts_with("The passage doesn't say") {
+        "I don't know — what you've told me doesn't settle it.".to_string()
+    } else if reply.starts_with("The comparisons conflict") {
+        "What you've told me conflicts, so I can't say.".to_string()
+    } else {
+        reply
+    };
+    Some((reply, why))
+}

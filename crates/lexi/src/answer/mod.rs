@@ -221,6 +221,11 @@ pub fn reply_with_mind(
         if let Some(r) = verb_facts::answer(validator, mind.memory(), lower, input) {
             return r;
         }
+        // "Is Jupiter bigger than Mars?" from comparisons told turn by turn.
+        if let Some((r, why)) = reading::compare_from_memory(mind.memory().facts(), lower) {
+            ctx.explanation = Some(why);
+            return r;
+        }
 
         // Resolve the subject only for simple predicate questions. Never
         // rewrite a statement that might subsequently enter long-term memory.
@@ -343,7 +348,10 @@ fn learn_from_statement(
             None => named,
         });
     }
-    let fact = recall::parse_possessive_name(lower, input)
+    // A comparison first: the generic " is " form would file "bigger than
+    // earth" as a property and then refuse it as too long.
+    let fact = reading::comparison_fact(input)
+        .or_else(|| recall::parse_possessive_name(lower, input))
         .or_else(|| recall::parse_fact(lower))
         .or_else(|| verb_facts::parse(validator, input))?;
     if !is_learnable_subject(&fact.subject) || !is_learnable_object(&fact) {
@@ -361,6 +369,14 @@ fn learn_from_statement(
 
     // The resolver already decided which words are names; pass that along so
     // the echo can restore their capitals even sentence-initially.
+    // A comparison's two sides are capitalised by construction (the reader
+    // takes no other), so both are names for the echo.
+    let compared: Vec<String> = match &fact.relation {
+        crate::memory::Relation::Other(r) if r.starts_with("is ") && r.ends_with(" than") => {
+            vec![fact.subject.clone(), fact.object.clone()]
+        }
+        _ => Vec::new(),
+    };
     let proper: Vec<String> = details
         .words
         .iter()
@@ -376,6 +392,7 @@ fn learn_from_statement(
                 w.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case(n)
                     && w.starts_with(char::is_uppercase)
             })))
+        .chain(compared)
         .collect();
 
     // Through Mind::learn, so the concept graph gains the edge and the very next

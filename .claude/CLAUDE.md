@@ -1616,11 +1616,31 @@ eleven cases; `validator_constraints.rs`, last four tests):
 
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
-"doesn't parse", and names unknown words. Still generic: agreement errors
-("The cats is sleeping.") — the validator rejects them without an issue
-string, so there is nothing to say yet. Open: comparisons taught across
-SEPARATE turns ("Jupiter is bigger than Earth." / "Earth is bigger than
-Mars." / "Is Jupiter bigger than Mars?") are not chained — only a passage is.
+"doesn't parse", and names unknown words.
+
+**Agreement rejects now say why** (2026-12-18). "The cats is sleeping."
+was rejected with NO issue: the agreement checks run only when a pattern
+matched, and a disagreeing sentence usually matches none, so the commonest
+learner error was refused in silence. `explain_subject_agreement` runs
+AFTER the verdict, only on an Error with no issue — so it cannot create a
+reject — and speaks only if its corrected sentence VALIDATES, which is
+what keeps it honest about "sheep" or "the team are". It reads the
+clause-opening subject (pronoun, NP, "X and Y") and the verb after it;
+"The boy RUN fast" tags as the compound "boy run", so in a verbless clause
+a compound's last noun with a plain verb reading is read as the verb —
+here only. Clause-initial only: "I saw that the cats is asleep." still
+gets no reason. Found on the way, open: "The dog bark." VALIDATES, as the
+heading fragment `hf_compound_det_sg_sg`.
+
+**Comparisons chain across turns** (2026-12-18). "Jupiter is bigger than
+Earth." is filed as a fact (`reading::comparison_fact`, relation "is
+bigger than"; the generic " is " parser used to file "bigger than earth"
+as a property and then refuse it as too long), and a comparison question
+reads EVERY remembered comparison as one passage through the same
+`Comparisons` reader (`compare_from_memory`) — one transitive ranking, not
+a second closure. "Why?" gives the chain; no chain is "I don't know", and
+another axis never chains in. The echo now restores capitals in the
+OBJECT as well as the subject ("... than Earth").
 
 ## The embedded-wh wave (patterns/embedded_wh_crossed.rs)
 

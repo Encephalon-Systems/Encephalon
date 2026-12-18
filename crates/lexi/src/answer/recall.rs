@@ -185,6 +185,12 @@ pub(super) fn store_and_report_tagged(
     // recovered from what the user actually typed.
     let said = restore_caps(&fact.subject, original, proper);
     let mut echo = phrase_fact_as(&fact, &said);
+    // The object's capitals too ("Jupiter is bigger than Earth" came back
+    // "... than earth"); only words typed capitalised mid-sentence or known
+    // names change, so a common noun stays as it was.
+    if let Some(stem) = echo.strip_suffix(fact.object.as_str()) {
+        echo = format!("{stem}{}", restore_caps(&fact.object, original, proper));
+    }
     // An invariant noun's number is the user's: "The data are inconclusive"
     // must not come back as "data is inconclusive".
     let typed_plural = original.to_lowercase().contains(&format!("{} are ", fact.subject));

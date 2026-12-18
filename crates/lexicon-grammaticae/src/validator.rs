@@ -2642,6 +2642,41 @@ impl<'a> Validator<'a> {
             ValidationResult::Error
         };
 
+        // A reject with no reason: say so when it is a subject that does not
+        // agree with its verb ("The cats is sleeping."). The agreement checks
+        // above run only when a pattern matched, and a disagreeing sentence
+        // usually matches none — so the commonest learner error was refused
+        // in silence. EXPLAIN-ONLY: it runs after the verdict, so it cannot
+        // create a reject, and it speaks only if its correction validates.
+        if grammar_result == ValidationResult::Error
+            && grammar_issues.is_empty()
+            && !is_question
+            && !has_unknowns
+        {
+            if let Some((issue, fixed)) = self.explain_subject_agreement(&words, &tagged) {
+                // Capitals as typed: "Tom and Ann were here", not "ann".
+                // Mid-sentence only: the first word's capital is the sentence's.
+                let typed: Vec<&str> = sentence.split_whitespace().skip(1).map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).collect();
+                let recase = |t: &str| -> String {
+                    t.split(' ')
+                        .map(|piece| {
+                            let w = piece.trim_matches(|c: char| !c.is_alphanumeric());
+                            typed
+                                .iter()
+                                .find(|x| !w.is_empty() && x.eq_ignore_ascii_case(w) && **x != w && x.chars().next().is_some_and(char::is_uppercase))
+                                .map_or(piece.to_string(), |x| piece.replacen(w, x, 1))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
+                let (issue, fixed) = (recase(&issue), recase(&fixed));
+                if self.is_valid(&fixed) {
+                    grammar_issues.push(issue);
+                    grammar_issues.push(format!("Did you mean: \"{fixed}\"?"));
+                }
+            }
+        }
+
         // Semantic analysis. Sentiment is always computed (it is informative
         // even for imperfect input); the tag-aware sense check runs only once
         // grammar validation has passed.
@@ -3999,6 +4034,117 @@ impl<'a> Validator<'a> {
     /// data, rest), names ending in -s (James / the Smiths), numerals ("Ten
     /// dollars has been paid"), possessives, or/nor, and a singular-tagged
     /// head ending in -s with "have" (scissors, trousers).
+    /// The subject that opens the clause and the finite verb right after it,
+    /// when their NUMBERS disagree: "The cats is", "My friends was", "The
+    /// boy run", "They is". Returns the reason and the corrected sentence.
+    /// Used only to EXPLAIN a reject already made (see `validate`), so it may
+    /// be generous; the caller checks that its correction validates.
+    fn explain_subject_agreement(&self, words: &[String], tags: &[WordType]) -> Option<(String, String)> {
+        use WordType::*;
+        // "The boy RUN fast." tags as the compound "boy run" with no verb.
+        // Here, and only here, a compound's last noun that has a PLAIN verb
+        // reading is that verb when nothing else in the clause is one.
+        let no_verb = !tags.iter().any(|t| matches!(t, VerbSg | VerbPl | VerbPast | VerbBase | VerbBe | Auxiliary));
+        let mut tags = tags.to_vec();
+        if no_verb {
+            if let Some(k) = (2..tags.len()).find(|&k| {
+                matches!(tags[k - 1], NounSg | NounPl)
+                    && tags[k] == NounSg
+                    && (self.lexicon.has_type(&words[k].to_lowercase(), &VerbPl)
+                        || self.lexicon.has_type(&words[k].to_lowercase(), &VerbBase))
+            }) {
+                tags[k] = VerbPl;
+            }
+        }
+        let tags = &tags[..];
+        const COLLECTIVES: [&str; 12] = ["staff", "team", "family", "government", "committee", "crew",
+            "audience", "class", "band", "jury", "police", "people"];
+        let low = |j: usize| words[j].to_lowercase();
+        let mut i = 0;
+        while tags.get(i) == Some(&Adverb) {
+            i += 1;
+        }
+        // (end of subject, plural?, the pronoun "i"?)
+        let (mut j, plural, first_person) = match low(i).as_str() {
+            "i" => (i + 1, false, true),
+            "you" | "we" | "they" => (i + 1, true, false),
+            "he" | "she" | "it" => (i + 1, false, false),
+            _ => {
+                let np = |mut k: usize| -> Option<(usize, usize)> {
+                    if matches!(tags.get(k), Some(Determiner | Number)) {
+                        k += 1;
+                    }
+                    while matches!(tags.get(k), Some(Adjective | Ordinal)) {
+                        k += 1;
+                    }
+                    let start = k;
+                    while matches!(tags.get(k), Some(NounSg | NounPl | ProperNoun)) {
+                        k += 1;
+                    }
+                    (k > start).then(|| (k, k - 1))
+                };
+                let (end, head) = np(i)?;
+                if words.get(end).is_some_and(|w| w == "and") {
+                    let (end2, _) = np(end + 1)
+                        .or_else(|| matches!(tags.get(end + 1), Some(PronounSubj | PronounSg3)).then(|| (end + 2, end + 1)))?;
+                    (end2, true, false)
+                } else {
+                    let h = low(head);
+                    // Unjudged: collectives, a name in -s (James), a
+                    // singular-tagged noun in -s (scissors). An invariant noun
+                    // ("sheep") needs no guard: either number validates, so it
+                    // is never rejected for agreement in the first place.
+                    if COLLECTIVES.contains(&h.as_str())
+                        || (tags[head] != NounPl && h.ends_with('s'))
+                    {
+                        return None;
+                    }
+                    (end, tags[head] == NounPl, false)
+                }
+            }
+        };
+        while tags.get(j) == Some(&Adverb) {
+            j += 1;
+        }
+        let v = words.get(j)?.to_lowercase();
+        let corrected = match (v.as_str(), plural, first_person) {
+            ("is" | "are", _, true) => "am".to_string(),
+            ("were", _, true) => "was".to_string(),
+            ("is", true, _) => "are".to_string(),
+            ("was", true, _) => "were".to_string(),
+            ("are", false, false) => "is".to_string(),
+            ("were", false, false) => "was".to_string(),
+            ("am" | "is" | "are" | "was" | "were", ..) => return None,
+            _ if tags[j] == VerbSg && (plural || first_person) => Self::base_of_3sg(&v),
+            _ if matches!(tags[j], VerbPl | VerbBase) && !plural && !first_person => Self::third_sg_of_base(&v),
+            _ => return None,
+        };
+        if corrected == v {
+            return None;
+        }
+        let subject = (i..j)
+            .map(|k| {
+                let w = &words[k];
+                if tags[k] == ProperNoun {
+                    let mut c = w.chars();
+                    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+                } else {
+                    w.clone()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let number = if first_person { "'I'" } else if plural { "plural" } else { "singular" };
+        let issue = if first_person {
+            format!("'I' takes '{corrected}', not '{v}'")
+        } else {
+            format!("the subject '{subject}' is {number}, so the verb is '{corrected}', not '{v}'")
+        };
+        let mut fixed = words.to_vec();
+        fixed[j] = corrected;
+        Some((issue, Self::recapitalize(&fixed)))
+    }
+
     fn check_np_have_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
         use WordType::*;
         const COLLECTIVES: [&str; 22] = ["staff", "team", "family", "government", "committee", "crew",

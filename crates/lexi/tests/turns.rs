@@ -55,6 +55,8 @@ fn turns() {
         ("a_suggestion_agrees", a_suggestion_agrees),
         ("addressing_lexi_and_describing", addressing_lexi_and_describing),
         ("a_mass_category_takes_no_article", a_mass_category_takes_no_article),
+        ("comparisons_chain_across_turns", comparisons_chain_across_turns),
+        ("an_agreement_reject_says_why", an_agreement_reject_says_why),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -386,7 +388,9 @@ fn a_mention_in_quotes_is_the_word(lex: &Lexicon) {
     // question mark outside the quotes is not part of it.
     let r = talk(lex, &["Is this sentence correct: \"The cats is sleeping.\"?"]);
     assert!(r[0].starts_with("no"), "{}", r[0]);
-    assert!(r[0].contains("“the cats is sleeping.”"), "{}", r[0]);
+    // It names the agreement error and its fix (it used to only quote the
+    // sentence back as unparseable).
+    assert!(r[0].contains("the cats are sleeping"), "{}", r[0]);
 }
 
 fn give_me_a_synonym(lex: &Lexicon) {
@@ -589,4 +593,36 @@ fn a_mass_category_takes_no_article(lex: &Lexicon) {
     assert_eq!(r[0], "yes — shoe is clothing.");
     assert_eq!(r[1], "yes — chair is furniture.");
     assert_eq!(r[2], "yes — ant is an insect.");
+}
+
+fn comparisons_chain_across_turns(lex: &Lexicon) {
+    // Taught one per turn, answered by chaining, both directions.
+    let r = talk(lex, &[
+        "Jupiter is bigger than Earth.",
+        "Earth is bigger than Mars.",
+        "Is Jupiter bigger than Mars?",
+        "Why?",
+        "Is Mars bigger than Jupiter?",
+        "Who is the biggest?",
+    ]);
+    let raw = talk_raw(lex, &["Jupiter is bigger than Earth."]);
+    assert_eq!(raw[0], "Noted: Jupiter is bigger than Earth.");
+    assert!(r[2].starts_with("yes, jupiter is bigger than mars"), "{}", r[2]);
+    assert!(r[3].contains("earth is bigger than mars"), "{}", r[3]);
+    assert!(r[4].starts_with("no"), "{}", r[4]);
+    assert_eq!(r[5], "jupiter.");
+    // Controls: no chain is no answer, never a guessed one; and a comparison
+    // on another axis does not chain into this one.
+    let r = talk(lex, &[
+        "Jupiter is bigger than Earth.",
+        "Venus is hotter than Earth.",
+        "Is Venus bigger than Jupiter?",
+    ]);
+    assert!(r[2].starts_with("i don't know"), "{}", r[2]);
+}
+
+fn an_agreement_reject_says_why(lex: &Lexicon) {
+    let r = talk(lex, &["The children was playing outside."]);
+    assert!(r[0].contains("'were', not 'was'"), "{}", r[0]);
+    assert!(r[0].contains("the children were playing outside"), "{}", r[0]);
 }

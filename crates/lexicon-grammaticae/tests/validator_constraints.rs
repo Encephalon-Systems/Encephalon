@@ -2597,3 +2597,27 @@ fn mass_nouns() {
     let v = validator(&lex);
     assert!(!v.is_valid("The clothings are dirty."));
 }
+
+/// A subject that disagrees with its verb is rejected WITH a reason and a
+/// correction (it used to be rejected in silence). Explain-only: the
+/// verdicts are unchanged, and a correct sentence gets no such issue.
+#[test]
+fn agreement_rejects_say_why() {
+    use lexicon_grammaticae::ValidationResult;
+    let lex = build();
+    let v = validator(&lex);
+    for (bad, fix) in [
+        ("The cats is sleeping.", "The cats are sleeping"),
+        ("The children was playing outside.", "The children were playing outside"),
+        ("They is happy.", "They are happy"),
+        ("The boy run fast.", "The boy runs fast"),
+        ("Tom and Ann was here.", "'Tom and Ann' is plural"),
+    ] {
+        let d = v.validate(bad);
+        assert_eq!(d.result, ValidationResult::Error, "{bad}");
+        assert!(d.grammar_issues.iter().any(|i| i.contains(fix)), "{bad}: {:?}", d.grammar_issues);
+    }
+    for good in ["The cats are sleeping.", "The sheep is white.", "The team are winning."] {
+        assert!(!v.validate(good).grammar_issues.iter().any(|i| i.contains("so the verb is")), "{good}");
+    }
+}
