@@ -224,7 +224,8 @@ impl Logic {
             }
         }
         // Membership: "a robin is a bird", "Priya is a student in the class".
-        if let Some(is) = ws.iter().position(|w| w == "is" || w == "are") {
+        // "I am an engineer." — the speaker, a member like anyone named.
+        if let Some(is) = ws.iter().position(|w| w == "is" || w == "are" || (w == "am" && ws[0] == "i")) {
             if ws.get(is + 1).is_some_and(|w| matches!(w.as_str(), "a" | "an")) && is > 0 && !ws[..is].contains(&"not".to_string()) {
                 return vec![Claim::Member { who: individual(&ws[..is]), kind: kind_key(v, &ws[is + 2..]) }];
             }
@@ -348,7 +349,9 @@ impl Logic {
 
     fn yes_no(yes: bool, because: &[&String]) -> (String, String) {
         let label = if yes { "Yes" } else { "No" };
-        let why: Vec<&str> = because.iter().map(|s| s.as_str()).collect();
+        // Quoted back to the user, the speaker's own sentence is theirs:
+        // "I am an engineer." is "You are an engineer." from Lexi.
+        let why: Vec<String> = because.iter().map(|s| to_second_person(s)).collect();
         (format!("{label} — {}", why.join(" ")), why.join(" "))
     }
 
@@ -598,4 +601,23 @@ impl Logic {
             "No stated fact or applicable rule settles this for that individual.".into(),
         ))
     }
+}
+
+/// "I am an engineer." -> "You are an engineer."; other sentences as given.
+fn to_second_person(s: &str) -> String {
+    let swapped: Vec<String> = s
+        .split(' ')
+        .enumerate()
+        .map(|(i, w)| match (i, w) {
+            (0, "I") => "You".to_string(),
+            (_, "am") if s.starts_with("I am") && i == 1 => "are".to_string(),
+            (_, "I") => "you".to_string(),
+            (_, "my") => "your".to_string(),
+            (_, "My") => "Your".to_string(),
+            (_, "me") => "you".to_string(),
+            (_, "me.") => "you.".to_string(),
+            _ => w.to_string(),
+        })
+        .collect();
+    swapped.join(" ")
 }

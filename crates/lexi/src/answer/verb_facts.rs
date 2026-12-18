@@ -24,6 +24,25 @@ const HANDLED: &[&str] = &[
     "should", "may", "might", "must",
 ];
 
+/// First-person PAST verbs that are talk about the speaker's mind or a
+/// conversation, not a thing they did: "I thought…", "I said…" stay chat.
+const NOT_DEEDS: &[&str] = &[
+    "thought", "felt", "wanted", "needed", "hoped", "wished", "loved", "hated", "said", "told",
+    "guessed", "knew", "believed", "meant", "liked", "enjoyed", "forgot", "remembered", "wondered",
+    "realized", "realised", "decided", "tried", "got", "went",
+];
+
+/// Whether a first-person statement is a DEED worth filing about the user:
+/// "I grew tomatoes this summer." (a past verb with something after it).
+pub(super) fn is_first_person_deed(v: &Validator, lower: &str) -> bool {
+    let w: Vec<&str> = lower.trim_end_matches(['.', '!']).split_whitespace().collect();
+    w.len() >= 3
+        && w[0] == "i"
+        && !NOT_DEEDS.contains(&w[1])
+        && !HANDLED.contains(&w[1])
+        && v.lexicon.has_type(w[1], &WordType::VerbPast)
+}
+
 /// The lemma of a stored or asked verb form ("grows", "grew" -> grow).
 fn lemma(v: &Validator, form: &str) -> String {
     let lex = v.lexicon;
@@ -55,6 +74,13 @@ pub(super) fn parse(v: &Validator, input: &str, names: &[String]) -> Option<Fact
         return None;
     }
     let noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
+    if i == 1 && words[0] == "i" {
+        // "I grew tomatoes and peppers this summer." — the user's own deed.
+        if tags[1] != WordType::VerbPast || !is_first_person_deed(v, &words.join(" ")) {
+            return None;
+        }
+        return Some(Fact::new(recall::USER, Relation::Other(words[1].clone()), &words[2..].join(" ")));
+    }
     let subject_ok = match i {
         1 => {
             tags[0] == WordType::ProperNoun
@@ -130,7 +156,18 @@ fn same_thing(a: &str, b: &str) -> bool {
         let s = ["a ", "an ", "the ", "some "].iter().find_map(|p| s.strip_prefix(p)).unwrap_or(s);
         s.trim_end_matches('s').to_string()
     };
-    norm(a) == norm(b)
+    if norm(a) == norm(b) {
+        return true;
+    }
+    // "tomatoes and peppers this summer" holds tomatoes: one conjunct of
+    // the stored object, once a trailing time phrase is set aside.
+    let words: Vec<&str> = a.split_whitespace().collect();
+    let cut = words
+        .iter()
+        .position(|w| matches!(*w, "this" | "last" | "next" | "every" | "yesterday" | "today" | "on" | "in" | "at"))
+        .unwrap_or(words.len());
+    let head = words[..cut].join(" ");
+    head.split(" and ").flat_map(|p| p.split(", ")).any(|p| norm(p) == norm(b))
 }
 
 /// "Who plays the violin?" — the remembered subjects of that verb and
@@ -180,7 +217,8 @@ pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, origin
     // "Where does Hiro live?" / "When does Mochi sleep?" are open questions
     // whose answer is a place or a time phrase among the verb's objects.
     let mut wants: Option<&[&str]> = None;
-    const PLACE: &[&str] = &["in", "at", "near", "on", "by", "under", "inside", "outside", "with"];
+    // "to": "walked to the harbor" answers "where did I walk?".
+    const PLACE: &[&str] = &["in", "at", "near", "on", "by", "under", "inside", "outside", "with", "to"];
     const TIME: &[&str] = &["at", "on", "in", "every", "all", "during", "after", "before", "until"];
     // "What instrument does Amara play?" asks what Amara plays: the noun
     // after "what" only names the kind of answer.
@@ -210,13 +248,18 @@ pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, origin
         Some(&("my" | "our" | "your")) => (2..=3).find(|&n| {
             words.get(n).is_some_and(|w| v.lexicon.has_type(w, &WordType::VerbBase) || v.lexicon.has_type(w, &WordType::VerbPl))
         })?,
-        Some(w) if !matches!(*w, "i" | "you" | "it" | "he" | "she" | "they" | "we" | "that" | "this") => 1,
+        Some(w) if !matches!(*w, "you" | "it" | "he" | "she" | "they" | "we" | "that" | "this") => 1,
         _ => return None,
     };
     let who = words[..subject_len].join(" ").replacen("your ", "my ", 1);
+    // "What did I grow?" asks about the user.
+    let who = if who == "i" { recall::USER.to_string() } else { who };
     let verb = *words.get(subject_len)?;
     let object = words[subject_len + 1..].join(" ");
-    if open != object.is_empty() {
+    // "When does Olga bake BREAD?" names the object; the time or place is
+    // what follows it in the stored fact ("bakes bread every Saturday").
+    let asked_object = (wants.is_some() && !object.is_empty()).then(|| object.clone());
+    if open != object.is_empty() && asked_object.is_none() {
         return None;
     }
     let key = recall::resolve_named(memory, &who);
@@ -250,7 +293,12 @@ pub(super) fn answer(v: &Validator, memory: &LongTermMemory, lower: &str, origin
             moved
                 || (answers(v, &f.relation, verb)
                     // The phrase may follow an object: "teaches math AT a school".
-                    && wants.is_none_or(|set| f.object.split(' ').any(|p| set.contains(&p))))
+                    && wants.is_none_or(|set| f.object.split(' ').any(|p| set.contains(&p)))
+                    && asked_object.as_ref().is_none_or(|o| {
+                        let stored = f.object.to_lowercase();
+                        let o = o.trim_start_matches("the ").trim_start_matches("a ");
+                        stored.starts_with(o) || stored.starts_with(&format!("the {o}")) || stored.starts_with(&format!("a {o}"))
+                    }))
         })
     };
     // How the subject is said: as the user typed a name, else "your sister"

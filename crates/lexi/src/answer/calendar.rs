@@ -229,6 +229,9 @@ pub(super) fn respond(
         &[
             "what do i need to do ",
             "what do i have to do ",
+            "what should i do ",
+            "what am i doing ",
+            "what am i supposed to do ",
             "what do i have planned for ",
             "what are my plans for ",
             "what do i have ",

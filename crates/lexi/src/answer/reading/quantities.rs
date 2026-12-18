@@ -34,6 +34,8 @@ const TAKE_AWAY: &[&str] = &["give", "lose", "eat", "use", "spend", "sell", "dro
 const ADD: &[&str] = &["get", "receive", "find", "buy", "win", "earn", "collect", "pick", "catch", "make", "bake", "grow", "borrow"];
 /// Verbs that STATE a count.
 const STATE: &[&str] = &["have", "own", "hold", "contain", "carry", "keep"];
+/// Verbs that COUNT without owning: what was seen is not held.
+const SEE: &[&str] = &["see", "spot", "count", "notice", "watch"];
 /// Verbs that OCCUPY a place, one each: "18 people are sitting on the bus"
 /// fill 18 of its seats.
 const OCCUPY: &[&str] = &["sit", "stand", "ride", "sleep", "park", "stay"];
@@ -86,6 +88,12 @@ pub(super) struct Quantities {
     /// ("spider", 8, "leg", sentence). "How many legs do two spiders have?"
     /// multiplies it. It is not anyone's holding, so it stays off the ledger.
     rates: Vec<(String, i64, String, String)>,
+    /// Counts SEEN, not held: "I saw three boats and two seagulls."
+    /// (owner, unit, n). Off the ledger, or "how many boats do I have"
+    /// would answer 3.
+    sightings: Vec<(String, String, i64)>,
+    /// The seer of the clause just read, for "… and two seagulls".
+    seer: Option<String>,
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -223,6 +231,14 @@ impl Quantities {
         if ws.is_empty() {
             return false;
         }
+        // "… and two seagulls": a bare count continuing a sighting.
+        if let (Some(seer), Some(n)) = (self.seer.clone(), number(&ws[0])) {
+            if let Some(u) = Self::unit_phrase(v, ws, 1) {
+                self.sightings.push((seer, u, n));
+                return true;
+            }
+        }
+        self.seer = None;
         let buyer = self.last_buyer.take();
         // A verbless purchase continuing the last one: "and a scarf for 3
         // euros", "and 2 pens for 1 dollar each".
@@ -328,6 +344,13 @@ impl Quantities {
                 return true;
             }
         }
+        // "Yesterday Tom walked…" / "Then he bought…": a leading time
+        // adverb is not part of the owner.
+        let ws: &[String] = if ws.len() > 2 && matches!(ws[0].as_str(), "yesterday" | "today" | "then" | "later" | "next" | "finally" | "first" | "afterwards" | "after" | "so") && !matches!(ws[1].as_str(), "of") {
+            &ws[1..]
+        } else {
+            ws
+        };
         // Subject + verb + count.
         let start = if matches!(ws[0].as_str(), "a" | "an" | "the" | "this" | "that" | "his" | "her" | "my") { 2 } else { 1 };
         let Some(vi) = (start..ws.len()).find(|&i| Logic::verb_at(v, &ws[i]).is_some()) else { return false };
@@ -336,6 +359,11 @@ impl Quantities {
             owner = last_owner.clone();
         }
         let lemma = Logic::verb_at(v, &ws[vi]).unwrap_or_default();
+        // Whoever a sentence is about is who "he" means next, count or not:
+        // "Tom walked to the harbor. He saw three boats."
+        if !owner.is_empty() && !owner.contains(' ') {
+            *last_owner = owner.clone();
+        }
         // "He bought a book for 5 dollars": ONE thing, and its price is the
         // only number — never the count.
         if lemma == "buy" && ws.get(vi + 1).is_some_and(|w| matches!(w.as_str(), "a" | "an")) {
@@ -383,6 +411,12 @@ impl Quantities {
                     }
                 }
             }
+        }
+        if SEE.contains(&lemma.as_str()) {
+            let Some(u) = Self::unit_phrase(v, ws, ni + 1) else { return false };
+            self.sightings.push((owner.clone(), u, n));
+            self.seer = Some(owner);
+            return true;
         }
         // Holdings, additions and transfers must use the same ledger key.
         let changes = TAKE_AWAY.contains(&lemma.as_str()) || ADD.contains(&lemma.as_str());
@@ -476,7 +510,7 @@ impl Quantities {
         if std::env::var_os("LEXI_QUANTITY_TRACE").is_some() {
             eprintln!("QUANTITY ledger {:?} occupants {:?}", q.ledger, q.occupants);
         }
-        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty() || !q.costs.is_empty() || !q.rates.is_empty())
+        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty() || !q.costs.is_empty() || !q.rates.is_empty() || !q.sightings.is_empty())
             .then_some(q)
     }
 
@@ -568,6 +602,21 @@ impl Quantities {
         }
         if ws.len() < 3 || ws[0] != "how" || ws[1] != "many" {
             return None;
+        }
+        // "How many boats did I see?" — from what was seen.
+        if ws.len() >= 6 && matches!(ws[3].as_str(), "did" | "do" | "does") {
+            let verb = ws.last()?;
+            let seen = SEE.iter().any(|s| Logic::verb_at(v, verb).as_deref() == Some(*s));
+            if seen {
+                let owner = ws[4..ws.len() - 1].join(" ");
+                let unit = Self::unit(v, &ws[2]);
+                let hits: Vec<i64> = self.sightings.iter().filter(|(o, u, _)| *o == owner && *u == unit).map(|t| t.2).collect();
+                if hits.is_empty() {
+                    return None;
+                }
+                let total = hits.iter().try_fold(0i64, |a, b| a.checked_add(*b))?;
+                return Some((format!("{total}."), self.sentences.join(" ")));
+            }
         }
         // "How many legs do two spiders have?" / "…does a spider have?"
         if ws.len() == 7 && matches!(ws[3].as_str(), "do" | "does") && matches!(ws[6].as_str(), "have" | "has") {

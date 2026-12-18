@@ -268,6 +268,12 @@ impl WordNet {
         hyp("sparrow", &["bird", "animal"]);
         hyp("penguin", &["bird", "animal"]);
         hyp("duck", &["bird", "animal"]);
+        // Shore and wading birds: "Is a seagull a bird?" had no answer.
+        hyp("gull", &["bird", "animal"]);
+        hyp("seagull", &["gull", "bird", "animal"]);
+        hyp("pelican", &["bird", "animal"]);
+        hyp("heron", &["bird", "animal"]);
+        hyp("stork", &["bird", "animal"]);
         hyp("salmon", &["fish", "animal"]);
         hyp("shark", &["fish", "animal"]);
         hyp("snake", &["reptile", "animal"]);

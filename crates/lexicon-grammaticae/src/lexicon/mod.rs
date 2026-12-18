@@ -33,6 +33,7 @@ pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
 pub use verbs::transitivity::intransitive_prep;
 pub use verbs::{is_simple_past_only, base_equals_past, correct_invented_past};
+pub use nouns::correct_double_plural;
 pub use verbs::{is_participle_only, participle_of_past, past_of_participle};
 pub use thesaurus::LexicalEntry;
 
@@ -2080,6 +2081,35 @@ impl Lexicon {
                 tags[i + 2] = WordType::NounPl;
             }
         }
+        //    The same with a GERUND between: "Sofia loves drawing horses."
+        //    read the compound "Sofia loves" with `horses` its verb, while
+        //    "She loves drawing horses." was right. Same gates; the gerund
+        //    keeps the noun reading its pronoun twin has.
+        for i in 0..words.len().saturating_sub(3) {
+            if tags[i] != WordType::ProperNoun && !animate(&words[i]) {
+                continue;
+            }
+            let agreeing = match tags[i] {
+                WordType::NounPl => (WordType::NounSg, WordType::VerbPl),
+                WordType::NounSg | WordType::ProperNoun => (WordType::NounPl, WordType::VerbSg),
+                _ => continue,
+            };
+            if tags[i + 1] == agreeing.0
+                && words[i + 2].ends_with("ing")
+                && matches!(tags[i + 2], WordType::NounSg | WordType::VerbIng)
+                && tags[i + 3] == WordType::VerbSg
+                && self.has_type(&words[i + 1], &agreeing.1)
+                && self.has_type(&words[i + 3], &WordType::NounPl)
+                && !tags.iter().enumerate().any(|(j, t)| {
+                    j != i + 3 && matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBe)
+                })
+                && (i == 0 || matches!(tags[i - 1], WordType::Determiner | WordType::Adjective | WordType::Number))
+            {
+                tags[i + 1] = agreeing.1;
+                tags[i + 2] = WordType::NounSg;
+                tags[i + 3] = WordType::NounPl;
+            }
+        }
 
         // 0-link. A LINKING verb's complement is a predicate adjective:
         //    "They felt cozy.", "The soup tasted sour.", "She felt calm." took
@@ -3681,6 +3711,34 @@ impl Lexicon {
                 || self.has_type(w, &WordType::VerbBase)
             {
                 tags[i] = WordType::VerbPl;
+            }
+        }
+
+        // 0-vobj2 (late: earlier rules restore the verb reading). The PLURAL twin of 0-vobj, when a time phrase closes the object:
+        //    "I grew tomatoes and PEPPERS this summer." read `peppers` as a
+        //    verb whose object was "this summer". A coordinated predicate
+        //    would agree with the first verb, so only when that verb is not
+        //    third-singular ("She sells eggs and milks cows" is two verbs).
+        {
+            const TIME_HEADS: &[&str] = &["summer", "winter", "spring", "autumn", "fall", "year", "week",
+                "month", "morning", "evening", "afternoon", "night", "weekend", "time", "day", "season"];
+            let time_follows = |n: usize, tags: &[WordType]| match words.get(n + 1).map(String::as_str) {
+                None => true,
+                Some("yesterday" | "today" | "tonight" | "tomorrow") => true,
+                Some("this" | "last" | "next" | "every") => words.get(n + 2).is_some_and(|w| TIME_HEADS.contains(&w.as_str())),
+                Some(_) => tags[n + 1] == WordType::Preposition,
+            };
+            for w in 3..words.len() {
+                let closes = time_follows(w, &tags);
+                if tags[w] == WordType::VerbSg
+                    && self.has_type(&words[w], &WordType::NounPl)
+                    && words[w - 1] == "and"
+                    && tags[w - 2] == WordType::NounPl
+                    && matches!(tags[w - 3], WordType::VerbPast | WordType::VerbPl)
+                    && closes
+                {
+                    tags[w] = WordType::NounPl;
+                }
             }
         }
 

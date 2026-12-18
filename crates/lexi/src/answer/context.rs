@@ -39,6 +39,10 @@ pub struct Context {
     pub(super) active_side: Option<String>,
     pub(super) lesson: lexicon_disciplina::Session,
     residence: Option<String>,
+    /// The person the last learned statement was about, as typed ("Sofia",
+    /// or "my neighbour"), so "She loves drawing horses." can be filed
+    /// about them.
+    pub(super) last_person: Option<String>,
     pub(super) recent_plan: Option<String>,
     premises: String,
     exercise: super::conditions::Exercise,
@@ -288,6 +292,13 @@ impl Context {
         let statement = q.strip_prefix("actually, ").or_else(|| q.strip_prefix("correction: ")).unwrap_or(q);
         let place = super::after(statement, &["i live in ", "i now live in ", "i moved to "])?;
         let raw = input.trim().trim_end_matches(['.', '!']);
+        // "I live in a small town near the sea." — a DESCRIPTION, not a
+        // name, is still where the user lives.
+        if (place.starts_with("a ") || place.starts_with("an ")) && place.split_whitespace().count() <= 8 {
+            let place = place.trim_end_matches(['.', '!']).to_string();
+            self.residence = Some(place.clone());
+            return Some(format!("I'll remember that you live in {place} for this conversation."));
+        }
         let name = raw.get(raw.len().checked_sub(place.len())?..)?;
         if name.to_lowercase() != place || place.len() > 64 || name.split_whitespace().count() > 4
             || !name.split(' ').all(|part| part.starts_with(char::is_uppercase)
@@ -629,6 +640,10 @@ impl Context {
                 // statement: over "My name is Maya.", "do you know who I am"
                 // was read as "who is the subject?" and answered "My name."
                 .filter(|_| self.passage.is_none() && super::is_interrogative(&lower, input.trim()) && !REMEMBER_ME.contains(&lower.as_str()))
+                // The object tracker knows more than the last statement: with
+                // a key in the bag and another in the jar, "Where did she put
+                // the key?" is ITS question ("which one?"), not "In the jar."
+                .filter(|_| !(lower.starts_with("where ") && self.events.tracks_objects()))
                 .and_then(|said| {
                     // The reader works on folded words: give back the capitals
                     // the statement was typed with ("My best friend amara.").

@@ -1700,6 +1700,53 @@ FIXED and stub-verified (`tests/turns.rs`, last four cases;
   refused generically; "I last saw him in May." rejects (`may` tags
   Auxiliary).
 
+A ninth session (2026-12-18, ~40 turns, two sittings) found these, all
+FIXED and stub-verified (`tests/turns.rs`, last six cases;
+`validator_constraints.rs`, last five tests):
+
+- **Engine.** `sofia` (and `nigel`) were BULK common nouns, so "Sofia loves
+  horses." read the compound "sofia loves" with `horses` its verb — the
+  census-name residue again; removed from the bulk list. "Sofia is seven."
+  rejected: a number predicate had a frame only for a pronoun subject
+  (`meas_np_be_num`, composed NP). 0-plsubj gained a GERUND twin ("Maria
+  loves drawing horses." read `horses` as the verb). **"The childrens are
+  playing outside." VALIDATED**: `children` carries a stray singular
+  reading, so the plural generator built "childrens"; `DOUBLE_PLURAL_STEMS`
+  guards the generator and the dynamic detector, and Lexi says why
+  ("“children” is already plural"). 0-vobj2 (late in the cascade — an
+  earlier rule restores the verb): "tomatoes and PEPPERS this summer" is a
+  coordinated object, not a verb with "this summer" as its object; gated on
+  the first verb NOT being third-singular ("sells eggs and milks every
+  morning" is two predicates).
+- **Pronouns across turns**: "My granddaughter Sofia is seven. She loves
+  drawing horses." files the second about Sofia (`Context::last_person`,
+  gender-checked; the echo shows the reading).
+- **The user's deeds are facts** ("I grew tomatoes and peppers this
+  summer."): a first-person PAST verb with something after it, never a
+  mental or speech verb (`NOT_DEEDS`: thought, said, felt…) — so "I like
+  cats" and "I thought about it" stay chat. A yes/no question matches one
+  conjunct of the stored object. "where did I walk" reads "to".
+- **Grammar checks**: "Can you check this sentence: …" and 'Is "…"
+  correct?' are judged.
+- **A first-person passage was no passage**: prose read no subject in "I
+  walked…", so "What did I buy?" had no answer. I/we are fixed referents in
+  prose; "where did X V" answers the place phrase; a coordinated object is
+  answered whole. Counting what was SEEN ("saw three boats and two
+  seagulls") is a sighting, off the ledger — "how many boats do I have"
+  stays unanswered. The ledger now carries the last subject through
+  sentences with no count ("Tom walked… He saw three boats") and drops a
+  leading "Yesterday"/"Then" from the owner.
+- Logic: "I am an engineer." is a membership; the reply quotes it back as
+  "You are an engineer." Taxonomy: gull, seagull, pelican, heron, stork.
+- "What should I do on Sunday?" reads the agenda; "When does Olga bake
+  bread?" matches a fact whose object starts with "bread"; "I live in a
+  small town near the sea." is a residence (still per conversation, by
+  design).
+- Open, pre-existing: "Maria love drawing horses." and "The girls loves
+  drawing horses." VALIDATE (read as compounds); "Can penguins fly?" has no
+  ability knowledge; "Yes — seagull is a bird." lacks its article (the
+  reasoning crate cannot tell a noun from an untaught name there).
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
 "doesn't parse", and names unknown words.

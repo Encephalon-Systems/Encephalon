@@ -2734,3 +2734,65 @@ fn tag_questions() {
         assert!(!v.is_valid(bad), "{bad}");
     }
 }
+
+/// Given names in the bulk word list: "sofia" was a common noun, so "Sofia
+/// loves horses." read the compound "sofia loves" with `horses` its verb.
+#[test]
+fn sofia_is_a_name() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "Sofia loves horses.", "sofia"), WordType::ProperNoun);
+    assert_eq!(tag_in(&lex, "Sofia loves horses.", "loves"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "Nigel likes tea.", "nigel"), WordType::ProperNoun);
+}
+
+/// A number predicate after a name or noun phrase: "Sofia is seven."
+/// rejected (only the pronoun subject had a frame).
+#[test]
+fn an_age_predicate_takes_any_subject() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in ["Maria is seven.", "My granddaughter is seven.", "The boys are ten."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in ["The boys is ten.", "The boy are ten.", "Maria are seven."] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// A name or noun-phrase subject + verb + gerund + object: "Maria loves
+/// drawing horses." read `loves` as a noun and `horses` as the verb. TAGS:
+/// it validated either way.
+#[test]
+fn a_gerund_object_after_a_named_subject() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "Maria loves drawing horses.", "loves"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "Maria loves drawing horses.", "horses"), WordType::NounPl);
+    assert_eq!(tag_in(&lex, "The girl loves drawing horses.", "loves"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "The boys love painting houses.", "love"), WordType::VerbPl);
+}
+
+/// "childrens" was generated as the plural of a stray singular reading of
+/// "children", and "The childrens are playing outside." validated.
+#[test]
+fn a_double_plural_is_not_a_word() {
+    let lex = build();
+    let v = validator(&lex);
+    assert!(!v.is_valid("The childrens are playing outside."));
+    assert!(v.is_valid("The children are playing outside."));
+    assert!(v.is_valid("The peoples of Europe are diverse."));
+    assert_eq!(lexicon_grammaticae::lexicon::correct_double_plural("childrens"), Some("children"));
+}
+
+/// A coordinated plural object before a time phrase: "I grew tomatoes and
+/// peppers this summer." read `peppers` as a verb with "this summer" its
+/// object. TAGS: the sentence validated either way.
+#[test]
+fn a_coordinated_object_before_a_time_phrase() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "I grew tomatoes and peppers this summer.", "peppers"), WordType::NounPl);
+    assert_eq!(tag_in(&lex, "We bought eggs and plants yesterday.", "plants"), WordType::NounPl);
+    // Two predicates stay two: the second verb agrees with the first.
+    assert_eq!(tag_in(&lex, "She sells eggs and milks cows.", "milks"), WordType::VerbSg);
+    // …even before a time phrase, where only that agreement tells them apart.
+    assert_eq!(tag_in(&lex, "She sells eggs and milks every morning.", "milks"), WordType::VerbSg);
+}

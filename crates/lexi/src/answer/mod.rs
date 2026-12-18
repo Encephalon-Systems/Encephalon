@@ -340,8 +340,23 @@ fn learn_from_statement(
     // and "I am ..." is the naming route's or the reflector's) — EXCEPT
     // possession, which is a plain fact about the speaker: "I have two mothers"
     // used to draw "Tell me more about that." and be forgotten.
-    let first_person_fact = lower.starts_with("i have ") || lower.starts_with("i've got ");
+    let first_person_fact = lower.starts_with("i have ") || lower.starts_with("i've got ")
+        || verb_facts::is_first_person_deed(validator, lower);
     if (lower.starts_with("i ") || lower.starts_with("i'm ")) && !first_person_fact {
+        return None;
+    }
+    // "My granddaughter Sofia is seven. She loves drawing horses." — the
+    // pronoun is the person just talked about, when the gender agrees.
+    // Rewritten and learned as "Sofia loves …", so the echo shows the
+    // reading ("Noted: Sofia loves drawing horses.").
+    if let Some((pronoun, rest)) = lower.split_once(' ').filter(|(p, _)| matches!(*p, "he" | "she")) {
+        let who = ctx.last_person.clone()?;
+        if person_agrees(&who, pronoun) {
+            let typed_rest = input.trim_start().split_once(' ').map_or(rest, |(_, r)| r).to_string();
+            let rewritten = format!("{who} {typed_rest}");
+            let rewritten_lower = normalize(&rewritten);
+            return learn_from_statement(ctx, mind, validator, &rewritten, &rewritten_lower);
+        }
         return None;
     }
 
@@ -441,10 +456,50 @@ fn learn_from_statement(
     let report =
         recall::store_and_report_tagged(mind.memory_mut(), fact.clone(), input, &proper);
     mind.resync();
+    // Who a following "he"/"she" means: the person this fact is about, by
+    // the name they were given if they have one.
+    ctx.last_person = (fact.subject != recall::USER)
+        .then(|| {
+            let named = mind.memory().recall_one(&fact.subject, &crate::memory::Relation::HasName).map(|n| n.object.clone());
+            let is_name = proper.contains(&fact.subject);
+            match named {
+                Some(n) => Some(n),
+                None if is_name => Some(title_case_name(&fact.subject)),
+                None if fact.subject.starts_with("my ")
+                    && needs::wordnet().is_a(fact.subject.rsplit(' ').next().unwrap_or(""), "person") =>
+                {
+                    Some(fact.subject.clone())
+                }
+                None => None,
+            }
+        })
+        .flatten();
     if fact.relation == crate::memory::Relation::IsA {
         ctx.set_topic(fact.subject);
     }
     Some(report)
+}
+
+/// Whether "he"/"she" can stand for `who` — a name by its census gender, a
+/// role ("my granddaughter") by its lexical one; unmarked agrees with both.
+fn person_agrees(who: &str, pronoun: &str) -> bool {
+    use lexicon_grammaticae::lexicon::gender::Gender;
+    let head = who.rsplit(' ').next().unwrap_or(who).to_lowercase();
+    match lexicon_grammaticae::lexicon::gender::gender_of(&head) {
+        Some(Gender::Female) => pronoun == "she",
+        Some(Gender::Male) => pronoun == "he",
+        None => true,
+    }
+}
+
+fn title_case_name(s: &str) -> String {
+    s.split(' ')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// An age property, "three years old" / "6 months old": a standing fact,
@@ -474,7 +529,7 @@ fn how_old(memory: &crate::memory::LongTermMemory, lower: &str, original: &str) 
         .map(str::to_string)
         .unwrap_or_else(|| recall::speak_of(&key));
     let mut c = said.chars();
-    let opening: String = c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default();
+    let opening: String = c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default();
     Some(format!("{opening} is {}.", age.object))
 }
 
@@ -839,6 +894,12 @@ pub(super) fn explain_reject(issues: &[String]) -> Option<String> {
     Some(reply)
 }
 
+/// "“childrens” isn't a word — “children” is already plural."
+pub(super) fn double_plural(word: &str) -> Option<String> {
+    let plural = lexicon_grammaticae::lexicon::correct_double_plural(word)?;
+    Some(format!("“{word}” isn't a word — “{plural}” is already plural."))
+}
+
 /// "I follow, though some words are unfamiliar." — but WHICH. The words the
 /// resolver could not tag, in sentence order, at most three.
 fn name_unfamiliar(details: &lexicon_grammaticae::validator::ValidationDetails) -> Option<String> {
@@ -855,6 +916,9 @@ fn name_unfamiliar(details: &lexicon_grammaticae::validator::ValidationDetails) 
         .find_map(|w| lexicon_grammaticae::lexicon::correct_invented_past(w).map(|c| (*w, c)))
     {
         return Some(format!("“{w}” isn't a word — the past of “{base}” is “{past}”."));
+    }
+    if let Some(why) = unknown.iter().find_map(|w| double_plural(w)) {
+        return Some(why);
     }
     let quoted: Vec<String> = unknown.iter().take(3).map(|w| format!("“{w}”")).collect();
     match quoted.as_slice() {

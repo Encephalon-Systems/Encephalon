@@ -271,11 +271,25 @@ fn is_help_request(sentence: &str) -> bool {
 /// after the colon is the thing to judge, not a question to answer. Without
 /// this the whole turn was taken for a question nothing could answer.
 fn grammar_check_request(input: &str) -> Option<String> {
+    // 'Is "The childrens are playing." correct?' — the quoted sentence sits
+    // INSIDE the question.
+    if let Some(inner) = quoted_inside_check(input) {
+        return finish_target(inner, true);
+    }
     let (head, target) = input.split_once(':')?;
     let head = normalize(head);
+    // A polite opener asks the same thing: "Can you check this sentence: …".
+    let head = ["can you ", "could you ", "would you ", "please "]
+        .iter()
+        .find_map(|p| head.strip_prefix(p))
+        .unwrap_or(&head)
+        .trim_end_matches(" please")
+        .trim()
+        .to_string();
     let asks = ["is this sentence correct", "is this correct", "is this grammatical",
         "is this sentence grammatical", "is this right", "is this sentence right",
-        "check this sentence", "check this", "is it correct to say", "is it grammatical to say"];
+        "check this sentence", "check this", "is it correct to say", "is it grammatical to say",
+        "check this sentence for me", "check this for me", "check my sentence", "check my grammar"];
     if !asks.iter().any(|a| head == *a) {
         return None;
     }
@@ -287,6 +301,24 @@ fn grammar_check_request(input: &str) -> Option<String> {
         target = &target[..target.len() - 1];
     }
     let quoted = target.starts_with(quote) || target.ends_with(quote);
+    finish_target(target, quoted)
+}
+
+/// `Is "…" correct?` / `Is "…" grammatical?` — the quoted sentence.
+fn quoted_inside_check(input: &str) -> Option<&str> {
+    let t = input.trim();
+    let rest = t.strip_prefix("Is ").or_else(|| t.strip_prefix("is "))?;
+    let rest = rest.trim_end_matches('?').trim_end();
+    let quote = |c: char| matches!(c, '"' | '“' | '”');
+    let rest = ["correct", "grammatical", "right", "proper english", "good english"]
+        .iter()
+        .find_map(|w| rest.strip_suffix(w))?
+        .trim_end();
+    (rest.starts_with(quote) && rest.ends_with(quote) && rest.chars().count() > 2).then(|| rest.trim_matches(quote))
+}
+
+fn finish_target(target: &str, quoted: bool) -> Option<String> {
+    let quote = |c: char| matches!(c, '"' | '“' | '”' | '\'');
     let mut target = target.trim_matches(quote).trim();
     if !quoted {
         target = target.strip_suffix('?').unwrap_or(target).trim();
@@ -306,6 +338,9 @@ fn judge_sentence(validator: &Validator, sentence: &str) -> String {
     let details = validator.validate(sentence);
     if matches!(details.result, ValidationResult::Valid) {
         return format!("Yes — “{sentence}” is grammatical.");
+    }
+    if let Some(why) = details.words.iter().find_map(|w| super::double_plural(w)) {
+        return format!("No — {why}");
     }
     match super::explain_reject(&details.grammar_issues) {
         Some(why) => format!("No. {why}"),

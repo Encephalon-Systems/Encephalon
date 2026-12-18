@@ -68,6 +68,12 @@ fn turns() {
         ("who_does_and_what_kind", who_does_and_what_kind),
         ("rates_and_kinds_in_counting", rates_and_kinds_in_counting),
         ("a_weather_remark", a_weather_remark),
+        ("a_pronoun_continues_the_person", a_pronoun_continues_the_person),
+        ("the_users_own_deeds", the_users_own_deeds),
+        ("grammar_checks_asked_politely", grammar_checks_asked_politely),
+        ("a_first_person_passage", a_first_person_passage),
+        ("the_speaker_in_a_syllogism", the_speaker_in_a_syllogism),
+        ("agenda_and_when_and_where", agenda_and_when_and_where),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -794,4 +800,93 @@ fn rates_and_kinds_in_counting(lex: &Lexicon) {
 fn a_weather_remark(lex: &Lexicon) {
     let r = talk(lex, &["The weather is nice today, isn't it?"]);
     assert!(r[0].contains("take your word"), "{}", r[0]);
+}
+
+fn a_pronoun_continues_the_person(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My granddaughter Sofia is seven years old.",
+        "She loves drawing horses.",
+        "What does Sofia love?",
+        "He likes jazz.",
+    ]);
+    assert!(r[0].contains("seven years old"), "{}", r[0]);
+    assert_eq!(r[1], "Noted: Sofia loves drawing horses.");
+    assert_eq!(r[2], "Sofia loves drawing horses.");
+    // A pronoun that disagrees with the last person is not filed about them.
+    assert!(!r[3].contains("Sofia"), "{}", r[3]);
+}
+
+fn the_users_own_deeds(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "I grew tomatoes and peppers this summer.",
+        "What did I grow?",
+        "Did I grow peppers?",
+        "Did I grow carrots?",
+        "I thought about it.",
+        "I walked to the harbor.",
+        "Where did I walk?",
+    ]);
+    assert_eq!(r[0], "Noted: you grew tomatoes and peppers this summer.");
+    // Answered from the statement just made, or from memory — either way
+    // both things grown.
+    assert!(r[1].to_lowercase().contains("tomatoes and peppers"), "{}", r[1]);
+    assert!(r[2].starts_with("Yes"), "{}", r[2]);
+    assert!(!r[3].starts_with("Yes"), "{}", r[3]);
+    assert!(!r[4].starts_with("Noted"), "{}", r[4]);
+    assert!(r[6].to_lowercase().contains("to the harbor"), "{}", r[6]);
+    // From memory, a turn later: the statement is no longer the last one.
+    let r = talk_raw(lex, &["I walked to the harbor.", "The sea was calm.", "Where did I walk?"]);
+    assert_eq!(r[2], "You walked to the harbor.");
+}
+
+fn grammar_checks_asked_politely(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "Can you check this sentence: \"Sofia and me went fishing yesterday.\"",
+        "Is \"The childrens are playing outside.\" correct?",
+        "Is \"She runs every morning.\" grammatical?",
+    ]);
+    assert!(r[0].contains("sofia and i went fishing"), "{}", r[0]);
+    assert!(r[1].starts_with("no") && r[1].contains("“children” is already plural"), "{}", r[1]);
+    assert!(r[2].starts_with("yes"), "{}", r[2]);
+}
+
+fn a_first_person_passage(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "Yesterday I walked to the harbor. I saw three boats and two seagulls. Then I bought some fish for dinner. How many boats did I see?",
+        "How many seagulls did I see?",
+        "What did I buy?",
+        "Where did I walk?",
+        "How many boats do I have?",
+    ]);
+    assert_eq!(r[0], "3.");
+    assert_eq!(r[1], "2.");
+    assert_eq!(r[2], "some fish.");
+    assert_eq!(r[3], "to the harbor.");
+    // What was seen is not held.
+    assert!(!r[4].starts_with('3'), "{}", r[4]);
+    let r = talk(lex, &["Yesterday Tom walked to the harbor. He saw three boats. Then he bought some fish. How many boats did Tom see?"]);
+    assert_eq!(r[0], "3.");
+}
+
+fn the_speaker_in_a_syllogism(lex: &Lexicon) {
+    let r = talk_raw(lex, &["All engineers like puzzles. I am an engineer. Do I like puzzles?"]);
+    assert_eq!(r[0], "Yes — You are an engineer. All engineers like puzzles.");
+    let r = talk_raw(lex, &["Is a seagull a bird?"]);
+    assert!(r[0].starts_with("Yes"), "{}", r[0]);
+}
+
+fn agenda_and_when_and_where(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "Remind me to call my daughter on Sunday.",
+        "What should I do on Sunday?",
+        "My neighbor Olga bakes bread every Saturday.",
+        "When does Olga bake bread?",
+        "When does Olga bake cakes?",
+        "I live in a small town near the sea.",
+        "Where do I live?",
+    ]);
+    assert!(r[1].contains("call your daughter"), "{}", r[1]);
+    assert_eq!(r[3], "Olga bakes bread every Saturday.");
+    assert!(!r[4].contains("Saturday"), "{}", r[4]);
+    assert_eq!(r[6], "You told me you live in a small town near the sea.");
 }

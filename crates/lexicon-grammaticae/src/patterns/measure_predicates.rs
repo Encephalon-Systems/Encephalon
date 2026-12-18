@@ -2,7 +2,7 @@
 // "She is ten years old", "It costs five dollars", "The room is three meters wide"
 // All are COMPLETE SENTENCES.
 
-use crate::lexicon::{Lexicon, WordType, PatternPurpose};
+use crate::lexicon::{Category, Lexicon, PatternPurpose, Slot, WordType};
 use super::r;
 
 pub fn load(lexicon: &mut Lexicon) {
@@ -19,6 +19,13 @@ pub fn load(lexicon: &mut Lexicon) {
 
     lexicon.add_pattern_with_purpose("meas_sg3_be_num", vec![
         r(WordType::PronounSubj), r(WordType::VerbBe), r(WordType::Number),
+    ], s.clone());
+
+    // "Sofia is seven.", "My granddaughter is seven.", "The boys are ten."
+    // Only the pronoun subject had a frame; a name rejected and a noun
+    // phrase rode `trailing_adjunct`. The agreement walk judges is/are.
+    lexicon.add_pattern_with_purpose("meas_np_be_num", vec![
+        Slot::sub(Category::NounPhrase), r(WordType::VerbBe), r(WordType::Number),
     ], s.clone());
 
     lexicon.add_pattern_with_purpose("meas_det_noun_be_num_noun_adj", vec![
