@@ -47,6 +47,8 @@ pub fn load(lexicon: &mut Lexicon) {
         ("name", vec![r(ProperNoun)]),
         ("sg", vec![r(Determiner), o(Adjective), r(NounSg)]),
         ("pl", vec![r(Determiner), o(Adjective), r(NounPl)]),
+        // A bare plural: "Tell me about DOGS", "a story about dogs".
+        ("bare_pl", vec![o(Adjective), r(NounPl)]),
     ];
     for (vi, verb) in verbs.iter().enumerate() {
         for (oname, object) in objects.iter().filter(|(n, _)| *n != "none") {
@@ -58,6 +60,45 @@ pub fn load(lexicon: &mut Lexicon) {
                 slots.push(o(Adverb));
                 let name = format!("imp_pp_v{vi}_{oname}_{pname}");
                 lexicon.add_pattern_with_purpose(&name, slots, PatternPurpose::Fragment);
+            }
+        }
+    }
+    // "Give me a book for John.", "Tell me a story about dogs.", "Show me
+    // the way to the park.", "Give me the book now." — the DOUBLE object with
+    // a prepositional phrase or an adverb after it. Only the bare "Give me a
+    // book." had a shape. The PP may also close on a MENTIONED adjective:
+    // "Give me a synonym for big." (found talking to Lexi).
+    let indirect: Vec<(&str, Vec<Slot>)> = vec![
+        ("pron", vec![r(PronounObj)]),
+        ("name", vec![r(ProperNoun)]),
+    ];
+    let direct: Vec<(&str, Vec<Slot>)> = vec![
+        ("sg", vec![r(Determiner), o(Adjective), r(NounSg)]),
+        ("pl", vec![r(Determiner), o(Adjective), r(NounPl)]),
+        ("num", vec![r(Number), o(Adjective), r(NounPl)]),
+        // "Give me fresh apples." — and "three red apples", where the numeral
+        // before an adjective is itself read as one.
+        ("adj_pl", vec![r(Adjective), o(Adjective), r(NounPl)]),
+    ];
+    let mut after: Vec<(String, Vec<Slot>)> = vec![("none".into(), vec![]), ("adv".into(), vec![r(Adverb)])];
+    for (pname, pp) in pp_objects.iter().filter(|(n, _)| *n != "pron_neutral") {
+        let mut v = vec![r(Preposition)];
+        v.extend(pp.iter().cloned());
+        v.push(o(Adverb));
+        after.push((format!("pp_{pname}"), v));
+    }
+    after.push(("pp_adj".into(), vec![r(Preposition), r(Adjective)]));
+    for (vi, verb) in verbs.iter().enumerate() {
+        for (iname, ind) in &indirect {
+            for (dname, dir) in &direct {
+                for (aname, tail) in &after {
+                    let mut slots = vec![r(verb.clone())];
+                    slots.extend(ind.iter().cloned());
+                    slots.extend(dir.iter().cloned());
+                    slots.extend(tail.iter().cloned());
+                    let name = format!("imp_dat_v{vi}_{iname}_{dname}_{aname}");
+                    lexicon.add_pattern_with_purpose(&name, slots, PatternPurpose::Fragment);
+                }
             }
         }
     }

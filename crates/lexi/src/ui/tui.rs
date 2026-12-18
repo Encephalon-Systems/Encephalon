@@ -404,6 +404,12 @@ struct App {
     view_height: usize,
     palette_sel: usize,
     palette_dismissed: bool,
+    /// When the command list's ticker cycle began: reset on every key, so a
+    /// newly selected row starts from its beginning.
+    ticker_epoch: Instant,
+    /// Whether the last drawn command list cut any row short — the only
+    /// time the loop needs to wake up on its own to scroll it.
+    palette_overflow: std::cell::Cell<bool>,
     status: Status,
     store_name: String,
     facts: usize,
@@ -438,6 +444,8 @@ impl App {
             view_height: 10,
             palette_sel: 0,
             palette_dismissed: false,
+            ticker_epoch: Instant::now(),
+            palette_overflow: std::cell::Cell::new(false),
             status: Status::Ready,
             store_name,
             facts: 0,
@@ -453,18 +461,29 @@ impl App {
 
     fn run(&mut self, terminal: &mut Term, session: &mut Session) -> io::Result<()> {
         loop {
+            self.palette_overflow.set(false);
             terminal.draw(|f| self.draw(f))?;
             // The steady display has no animation. Block in read until an
-            // event arrives, with a deadline only for transient messages.
-            if let Status::Flash(_, at) = self.status {
-                let remaining = Duration::from_secs(4).saturating_sub(at.elapsed());
-                if remaining.is_zero() || !event::poll(remaining)? {
-                    self.status = Status::Ready;
+            // event arrives, with a deadline only for transient messages —
+            // and, while the command list cuts a row short, for its ticker.
+            let flash = match self.status {
+                Status::Flash(_, at) => Some(Duration::from_secs(4).saturating_sub(at.elapsed())),
+                _ => None,
+            };
+            let ticker = self.palette_overflow.get().then_some(TICKER_STEP);
+            if let Some(wait) = [flash, ticker].into_iter().flatten().min() {
+                if wait.is_zero() || !event::poll(wait)? {
+                    if flash.is_some_and(|f| f <= wait) {
+                        self.status = Status::Ready;
+                    }
                     continue;
                 }
             }
             let action = match event::read()? {
-                Event::Key(k) if k.kind != KeyEventKind::Release => self.on_key(k),
+                Event::Key(k) if k.kind != KeyEventKind::Release => {
+                    self.ticker_epoch = Instant::now();
+                    self.on_key(k)
+                }
                 Event::Mouse(m) => {
                     match m.kind {
                         MouseEventKind::ScrollUp => self.scroll = self.scroll.saturating_add(3),
@@ -941,15 +960,70 @@ impl App {
     }
 
     fn draw_transcript(&mut self, f: &mut Frame, area: Rect) {
-        let area = Rect { x: area.x + 1, width: area.width.saturating_sub(2), ..area };
+        let mut area = Rect { x: area.x + 1, width: area.width.saturating_sub(2), ..area };
+        let lines = self.transcript_lines(area.width as usize, area.height as usize);
+        // Clamped against the FINAL height below: the box takes rows, and
+        // "scrolled to the top" must still reach the top.
+        let wanted = self.scroll;
+        self.scroll = self.scroll.min(lines.len().saturating_sub(area.height as usize));
+        // Scrolled up, the newest message is (at least partly) out of view:
+        // pin it in a box at the top, taking rows from the transcript rather
+        // than covering any.
+        if self.scroll > 0 {
+            if let Some(pin) = self.latest_pin(area.width.saturating_sub(2) as usize) {
+                let h = (pin.len() as u16 + 2).min(area.height.saturating_sub(3));
+                if h >= 3 {
+                    let rect = Rect { height: h, ..area };
+                    f.render_widget(
+                        Paragraph::new(pin).block(
+                            Block::bordered()
+                                .border_type(BorderType::Rounded)
+                                .border_style(fg(pal().line))
+                                .title(Span::styled(" latest ", fg(pal().violet).add_modifier(Modifier::BOLD)))
+                                .title_bottom(Line::from(Span::styled(" esc to return ", fg(pal().faint))).right_aligned()),
+                        ),
+                        rect,
+                    );
+                    area = Rect { y: area.y + h, height: area.height - h, ..area };
+                }
+            }
+        }
         let height = area.height as usize;
-        let lines = self.transcript_lines(area.width as usize, height);
         self.view_height = height;
         let max_scroll = lines.len().saturating_sub(height);
-        self.scroll = self.scroll.min(max_scroll);
+        self.scroll = wanted.min(max_scroll);
         let top = max_scroll - self.scroll;
         let visible: Vec<Line> = lines.into_iter().skip(top).take(height).collect();
         f.render_widget(Paragraph::new(visible), area);
+    }
+
+    /// The newest message — Lexi's last reply, or the user's own turn while
+    /// it is being answered — wrapped to `width`, at most three lines, the
+    /// last ending in "…" when cut. None before anything has been said.
+    fn latest_pin(&self, width: usize) -> Option<Vec<Line<'static>>> {
+        const ROWS: usize = 3;
+        let (mark, text, style) = self.items.iter().rev().find_map(|item| match item {
+            Item::Entry(Entry::Reply(t)) => {
+                Some((Span::styled("◆ ", fg(pal().violet).add_modifier(Modifier::BOLD)), t.clone(), Style::new()))
+            }
+            Item::User(t) => Some((
+                Span::styled("› ", fg(pal().green).add_modifier(Modifier::BOLD)),
+                t.clone(),
+                Style::new().add_modifier(Modifier::BOLD),
+            )),
+            _ => None,
+        })?;
+        let mut lines = wrap(&[(text, style)], width, &[mark], &[Span::raw("  ")]);
+        if lines.len() > ROWS {
+            lines.truncate(ROWS);
+            if let Some(last) = lines.last_mut() {
+                let body: String = last.spans.iter().map(|s| s.content.as_ref()).collect();
+                let cut = ellipsize(&format!("{} ", body.trim_end()), width.max(1));
+                let cut = if cut.ends_with('…') { cut } else { format!("{}…", body.trim_end()) };
+                *last = Line::from(Span::raw(cut));
+            }
+        }
+        Some(lines)
     }
 
     /// The command list, opened just above `anchor` (the rule over the input).
@@ -977,7 +1051,13 @@ impl App {
                 let room = (width as usize).saturating_sub(2 + 2 + name_w + 2);
                 // Padded to the row's end, so a selected row is highlighted
                 // across the whole list and not just under its text.
-                let what = format!("{:<room$}", ellipsize(what, room));
+                // A description too long for the box scrolls (ticker);
+                // its first frame is the plain cut-off text.
+                if what.chars().count() > room {
+                    self.palette_overflow.set(true);
+                }
+                let step = (self.ticker_epoch.elapsed().as_millis() / TICKER_STEP.as_millis()) as usize;
+                let what = format!("{:<room$}", ticker(what, room, step));
                 Line::from(vec![
                     Span::styled(if chosen { "▸ " } else { "  " }, base.fg(pal().violet)),
                     Span::styled(*name, base.fg(pal().teal).add_modifier(Modifier::BOLD)),
@@ -1062,6 +1142,33 @@ fn plural(n: usize, noun: &str) -> String {
     if n == 1 { format!("1 {noun}") } else { format!("{n} {noun}s") }
 }
 
+/// How often the command list's ticker advances one column.
+const TICKER_STEP: Duration = Duration::from_millis(150);
+/// Steps the ticker rests at each end, so either end can be read.
+const TICKER_HOLD: usize = 8;
+
+/// `text` in a window of `cols` columns at ticker step `step`: it holds at
+/// the start, scrolls one column a step until the end shows, holds there,
+/// then starts over. A "…" marks hidden text on either side. Text that fits
+/// is returned whole, and step 0 is exactly `ellipsize`.
+fn ticker(text: &str, cols: usize, step: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= cols || cols < 3 {
+        return ellipsize(text, cols);
+    }
+    let overflow = chars.len() - cols;
+    let cycle = TICKER_HOLD + overflow + TICKER_HOLD;
+    let offset = (step % cycle).saturating_sub(TICKER_HOLD).min(overflow);
+    let mut window: Vec<char> = chars[offset..offset + cols].to_vec();
+    if offset > 0 {
+        window[0] = '…';
+    }
+    if offset < overflow {
+        window[cols - 1] = '…';
+    }
+    window.into_iter().collect()
+}
+
 /// `text` cut to `cols` columns, with an ellipsis when anything was cut.
 fn ellipsize(text: &str, cols: usize) -> String {
     if text.chars().count() <= cols {
@@ -1096,6 +1203,66 @@ mod tests {
     use super::*;
     use crate::ui::out::{line, seg};
     use ratatui::backend::TestBackend;
+
+    #[test]
+    fn the_ticker_scrolls_cut_text_and_leaves_short_text_alone() {
+        let text = "the quick brown fox jumps over the lazy dog";
+        // Fits: unchanged, whatever the step.
+        assert_eq!(ticker("short", 10, 37), "short");
+        // Step 0 (and the whole first hold) is the plain cut-off text.
+        assert_eq!(ticker(text, 12, 0), ellipsize(text, 12));
+        assert_eq!(ticker(text, 12, TICKER_HOLD - 1), ellipsize(text, 12));
+        // Mid-scroll: hidden text on both sides is marked.
+        let mid = ticker(text, 12, TICKER_HOLD + 5);
+        assert!(mid.starts_with('…') && mid.ends_with('…'), "{mid}");
+        assert_eq!(mid.chars().count(), 12);
+        // The end is reached and held, with the last word readable…
+        let overflow = text.chars().count() - 12;
+        let end = ticker(text, 12, TICKER_HOLD + overflow);
+        assert!(end.ends_with("lazy dog") && end.starts_with('…'), "{end}");
+        assert_eq!(ticker(text, 12, TICKER_HOLD + overflow + TICKER_HOLD - 1), end);
+        // …and then it starts over.
+        assert_eq!(ticker(text, 12, 2 * TICKER_HOLD + overflow), ellipsize(text, 12));
+    }
+
+    #[test]
+    fn scrolling_up_pins_the_latest_message() {
+        let mut app = App::blank("test.postcard");
+        for i in 0..30 {
+            app.items.push(Item::User(format!("question number {i}")));
+            app.items.push(Item::Entry(Entry::Reply(format!("answer number {i}"))));
+        }
+        // At the bottom: no box — the latest message is in view.
+        let bottom = screen(&mut app, 60, 20);
+        assert!(!bottom.iter().any(|l| l.contains("latest")), "{bottom:#?}");
+        assert!(bottom.iter().any(|l| l.contains("answer number 29")));
+        // Scrolled up past it: the box is pinned at the top of the transcript
+        // and shows the newest reply, which the transcript no longer does.
+        app.scroll = 20;
+        let up = screen(&mut app, 60, 20);
+        let at = up.iter().position(|l| l.contains("latest")).expect("a pinned box");
+        assert!(at <= 2, "the box sits at the top: {up:#?}");
+        assert!(up[at + 1].contains("answer number 29"), "{up:#?}");
+        assert_eq!(up.iter().filter(|l| l.contains("answer number 29")).count(), 1);
+        // A long reply is cut to three lines.
+        app.items.push(Item::Entry(Entry::Reply("word ".repeat(80))));
+        let long = screen(&mut app, 60, 20);
+        let at = long.iter().position(|l| l.contains("latest")).unwrap();
+        assert!(long[at + 3].contains('…'), "{long:#?}");
+        assert!(long[at + 4].contains("esc to return"), "{long:#?}");
+    }
+
+    #[test]
+    fn only_a_cut_row_makes_the_list_tick() {
+        let mut app = App::blank("test.postcard");
+        app.input = ":".into();
+        screen(&mut app, 40, 20);
+        assert!(app.palette_overflow.get(), "a narrow list cuts descriptions");
+        let mut app = App::blank("test.postcard");
+        app.input = ":".into();
+        screen(&mut app, 200, 20);
+        assert!(!app.palette_overflow.get(), "a wide list shows every description whole");
+    }
 
     fn screen(app: &mut App, w: u16, h: u16) -> Vec<String> {
         let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();

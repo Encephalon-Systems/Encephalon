@@ -22,6 +22,8 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (":plans", "", "upcoming plans by date"),
     (":resume", "", "pick up an unfinished conversation"),
     (":save", "", "save memory now"),
+    #[cfg(feature = "lingua")]
+    (":lingua", "[prompt]", "talk to Lingua directly, with the engine's verdict"),
     #[cfg(feature = "ml")]
     (":act", "<utterance>", "what the dialogue-act model takes a turn to be"),
     (":quit", "", "save and leave"),
@@ -179,6 +181,25 @@ impl<'a> Session<'a> {
             return false;
         }
 
+        // ":lingua <prompt>" — Lingua with nothing between (`:raw-lingua`,
+        // above, is the bare reply that experiments/lingua/check_native.py
+        // reads; this is the inspectable form): its raw reply,
+        // then whether the grammar engine would let the hybrid say it (the
+        // gate `social::phrase` applies). A bare ":lingua" lists what it can
+        // read.
+        #[cfg(feature = "lingua")]
+        if input.to_lowercase() == ":lingua" || input.to_lowercase().starts_with(":lingua ") {
+            out.push(match lexi::lingua::model() {
+                None => Entry::Note("(no Lingua weights found — experiments/lingua/dialogue4.npz)".into(), Tone::Dim),
+                Some(m) => {
+                    let graph = self.mind.graph();
+                    let kind_of = |w: &str| lexi::answer::activity_kind(graph, w);
+                    Entry::Detail(report_lingua(self.validator, m, input[":lingua".len()..].trim(), &kind_of))
+                }
+            });
+            return false;
+        }
+
         // ":act <utterance>" — inspect the classifier directly. Present only
         // when the model is compiled in.
         #[cfg(feature = "ml")]
@@ -246,7 +267,6 @@ impl<'a> Session<'a> {
             _ => {}
         }
 
-        let input = input.strip_prefix(":lingua ").unwrap_or(input);
         // The net reads the turn, but the rule-based pipeline still answers it
         // first — see `Understander` for why the neural verdict may only
         // replace a last-resort reply.
@@ -336,6 +356,78 @@ impl<'a> Session<'a> {
 /// Both verdicts for a sentence, separately: grammar first, then sense. They
 /// are independent stages — a sentence can parse perfectly and still be
 /// nonsense — and seeing them apart is the point of the command.
+#[cfg(feature = "lingua")]
+fn report_lingua(
+    validator: &Validator,
+    model: &lexi::lingua::Model,
+    prompt: &str,
+    kind_of: &dyn Fn(&str) -> Option<String>,
+) -> Vec<Line> {
+    if prompt.is_empty() {
+        let words: Vec<&str> = model
+            .vocabulary()
+            .iter()
+            .map(String::as_str)
+            .filter(|w: &&str| w.chars().any(char::is_alphabetic))
+            .collect();
+        return vec![
+            one("usage: :lingua <prompt>   e.g. :lingua I feel tired.", Tone::Dim),
+            line([seg(format!("vocabulary ({}): ", words.len()), Tone::Bold), seg(words.join(" "), Tone::Plain)]),
+            one("A capitalised name fills its person slot; an activity from activities.txt fills its hobby slot.", Tone::Dim),
+        ];
+    }
+    // As typed first; only if Lingua declines, as the engine reads it.
+    let mut lines = Vec::new();
+    let mut reply = model.reply(prompt);
+    let mut unreadable = None;
+    if reply.is_none() {
+        match lexi::answer::lingua_read::read(prompt, model.vocabulary(), validator.lexicon, kind_of) {
+            Ok(reading) if !reading.steps.is_empty() => {
+                lines.push(line([seg("read as: ", Tone::Bold), seg(reading.text.clone(), Tone::Plain)]));
+                for step in &reading.steps {
+                    lines.push(one(format!("         {step}"), Tone::Dim));
+                }
+                reply = model.reply_with(&reading.text, &|w| reading.activities.iter().any(|a| a == w));
+            }
+            Ok(_) => {}
+            Err(word) => unreadable = Some(word),
+        }
+    }
+    let mut out = match reply {
+        Some(reply) => {
+            // Sentence by sentence, as the hybrid judges it: "Nice to meet
+            // you, Ada. How are you?" is two sentences, each valid.
+            let sentences = lexicon_grammaticae::utils::split_sentences(&reply);
+            let ok = !sentences.is_empty()
+                && sentences.iter().all(|s| matches!(validator.validate(s.trim()).result, ValidationResult::Valid));
+            let verdict = if ok {
+                seg("grammatical — the hybrid may say it", Tone::Good)
+            } else {
+                seg("rejected — the hybrid would fall back to the rules", Tone::Bad)
+            };
+            vec![
+                line([seg("lingua:  ", Tone::Bold), seg(reply, Tone::Accent)]),
+                line([seg("engine:  ", Tone::Bold), verdict]),
+            ]
+        }
+        None => {
+            let unknown = model.unknown_words(prompt);
+            let mut lines = vec![line([seg("lingua:  ", Tone::Bold), seg("(no reply)", Tone::Dim)])];
+            if let Some(word) = &unreadable {
+                lines.push(line([seg("the engine could not read: ", Tone::Bold), seg(word.clone(), Tone::Warn)]));
+            }
+            lines.push(if unknown.is_empty() {
+                one("It declined: the prompt is too long (11 words at most), names two people or two activities, or its reply dropped one.", Tone::Dim)
+            } else {
+                line([seg("words it doesn't know: ", Tone::Bold), seg(unknown.join(", "), Tone::Warn)])
+            });
+            lines
+        }
+    };
+    lines.append(&mut out);
+    lines
+}
+
 fn report_sense(validator: &Validator, sentence: &str) -> Vec<Line> {
     let details = validator.validate(sentence);
     let grammar = match details.result {
@@ -455,6 +547,8 @@ fn help() -> Vec<Line> {
         ("my name is Joey", "I'll remember you"),
         (":sense The rock sleeps.", "grammar and sense, judged separately"),
         (":sense The dog ate the theorem.", "odd is a third answer, not a refusal"),
+        #[cfg(feature = "lingua")]
+        (":lingua I feel tired.", "talk to Lingua directly (bare :lingua lists its words)"),
         (":know dog", "everything I hold about a concept, with sources"),
         (":element iron", "browse the periodic table (bare :element summarises)"),
         (":particle muon", "browse the particle ontology (bare :particle lists)"),

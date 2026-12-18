@@ -149,11 +149,28 @@ pub(super) fn respond(
             dates.into_iter().map(label).collect::<Vec<_>>().join(", ")
         ));
     }
+    // "Do you know what time it is?" / "Can you tell me what day it is?" —
+    // the embedded forms ask the same thing.
+    let direct = ["do you know ", "can you tell me ", "could you tell me ", "tell me "]
+        .iter()
+        .find_map(|w| s.strip_prefix(w))
+        .map(|q| match q {
+            "what time it is" => "what time is it",
+            "what day it is" | "what day it is today" => "what day is it",
+            "what the date is" | "what today's date is" | "what the date is today" => "what is today's date",
+            other => other,
+        })
+        .unwrap_or(s);
     if matches!(
-        s,
+        direct,
         "what day is it" | "what's today's date" | "what is today's date" | "what day is it today"
+            | "what is the date" | "what's the date" | "what is the date today" | "what's the date today"
     ) {
         return Some(format!("Today is {}.", label(today)));
+    }
+    if matches!(direct, "what time is it" | "what's the time" | "what is the time" | "what time is it now") {
+        let now = chrono::Local::now();
+        return Some(format!("It's {} on {}.", now.format("%-I:%M %p"), label(today)));
     }
     if let Some(day) = s
         .strip_prefix("what day is ")
@@ -212,6 +229,9 @@ pub(super) fn respond(
         &[
             "what do i need to do ",
             "what do i have to do ",
+            "what should i do ",
+            "what am i doing ",
+            "what am i supposed to do ",
             "what do i have planned for ",
             "what are my plans for ",
             "what do i have ",

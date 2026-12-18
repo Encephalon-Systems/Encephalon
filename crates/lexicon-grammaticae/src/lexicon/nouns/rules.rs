@@ -124,6 +124,9 @@ const NO_REGULAR_PLURAL: &[&str] = &[
     "richness", "goodness", "sweetness", "bitterness", "warmth", "wisdom",
     "courage", "patience", "honesty", "knowledge", "information", "advice",
     "furniture", "luggage", "equipment", "homework", "progress", "research",
+    // Taxonomy categories that are MASS nouns: "a shoe is clothing", never
+    // "a clothing" (and "clothings" is not a word).
+    "clothing", "jewelry", "jewellery", "footwear", "music",
     "traffic",
 ];
 
@@ -151,7 +154,9 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
             continue;
         }
         let plural = make_plural(sg);
-        if ADVERB_NOT_PLURAL.contains(&plural.as_str()) {
+        // "children"/"mice" carry a stray singular reading too, which
+        // generated "childrens" and "mices".
+        if ADVERB_NOT_PLURAL.contains(&plural.as_str()) || is_invalid_s_plural(&plural) {
             continue;
         }
         if !lexicon.has_type(&plural, &WordType::NounPl) {
@@ -176,8 +181,22 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
 pub fn is_invalid_s_plural(word: &str) -> bool {
     word.to_lowercase()
         .strip_suffix('s')
-        .map_or(false, |stem| NO_S_PLURAL.contains(&stem))
+        .map_or(false, |stem| NO_S_PLURAL.contains(&stem) || DOUBLE_PLURAL_STEMS.contains(&stem))
 }
+
+/// "childrens" -> "children": the plural a doubled plural was made from.
+pub fn correct_double_plural(word: &str) -> Option<&'static str> {
+    let stem = word.to_lowercase();
+    let stem = stem.strip_suffix('s')?;
+    DOUBLE_PLURAL_STEMS.iter().find(|s| **s == stem).copied()
+}
+
+/// Irregular plurals that take no second "-s": "childrens", "mices" and
+/// "teeths" validated, read as regular plurals of a plural. Not "people"
+/// ("the peoples of Europe" is English) nor the Latin plurals.
+const DOUBLE_PLURAL_STEMS: &[&str] = &[
+    "men", "women", "klansmen", "children", "teeth", "feet", "geese", "mice", "lice", "oxen",
+];
 
 /// True for invariant / pluralia-tantum / uncountable nouns that have no
 /// regular "-s" plural ("species", "means", "crossroads", "series", "sheep",
@@ -212,6 +231,14 @@ const INVARIANT_NOUNS: &[&str] = &[
     // Latin plural used as both numbers: "the data are/is inconclusive".
     "data",
 ];
+
+/// A MASS noun: no plural and no indefinite article — "clothing",
+/// "furniture", "advice". The no-plural set minus the invariant nouns (a
+/// sheep, two sheep) and the pluralia tantum (scissors), which do count.
+pub fn is_mass_noun(word: &str) -> bool {
+    let w = word.to_lowercase();
+    NO_REGULAR_PLURAL.contains(&w.as_str()) && !w.ends_with('s')
+}
 
 pub fn takes_no_regular_plural(word: &str) -> bool {
     let w = word.to_lowercase();
@@ -333,7 +360,7 @@ pub fn detect_noun_form(lexicon: &Lexicon, word: &str) -> Option<WordType> {
         // A native mutation plural ("child" -> "children") makes the regular
         // "-s" form a non-word: don't let "childs"/"womans"/"foots" strip back
         // to their registered singular and pass as a plural.
-        if NO_S_PLURAL.contains(&sg.as_str()) {
+        if NO_S_PLURAL.contains(&sg.as_str()) || DOUBLE_PLURAL_STEMS.contains(&sg.as_str()) {
             continue;
         }
         // The singular is registered ("cats" -> "cat").
@@ -467,11 +494,11 @@ mod tests {
         lex.load_all();
 
         // The predicate flags the invalid "-s" plural of a suppletive noun...
-        for bad in ["childs", "womans", "foots", "tooths", "mouses", "mans", "gooses"] {
+        for bad in ["childs", "womans", "foots", "tooths", "mouses", "mans", "gooses", "childrens", "mices", "teeths"] {
             assert!(is_invalid_s_plural(bad), "'{bad}' should be flagged invalid");
         }
         // ...but NOT regular plurals or irregular nouns that also take "-s".
-        for ok in ["dogs", "persons", "cats", "cactuses", "buses", "children"] {
+        for ok in ["dogs", "persons", "cats", "cactuses", "buses", "children", "peoples"] {
             assert!(!is_invalid_s_plural(ok), "'{ok}' should NOT be flagged");
         }
 

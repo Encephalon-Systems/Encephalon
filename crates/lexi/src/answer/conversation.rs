@@ -130,6 +130,17 @@ pub fn respond(lower: &str) -> Option<String> {
         ));
     }
 
+    // Asked for an OPINION ("Why do you think people get stressed?", "Do
+    // you think it will rain?", "What's your opinion of jazz?"). Lexi has
+    // none, and says so rather than "I can't answer that one".
+    if contains_any(lower, &["do you think", "do you believe", "your opinion", "your view on", "your thoughts on"])
+        && self_faculty_query(lower).is_none()
+    {
+        return Some(
+            "I don't have opinions of my own — I'm rule-based. I can tell you what I know: try “what is …?”, or teach me something.".into(),
+        );
+    }
+
     // Capabilities / help.
     if contains_any(
         lower,
@@ -309,6 +320,27 @@ fn self_faculty_query(lower: &str) -> Option<&'static str> {
     if !ABILITY_FRAMES.iter().any(|f| lower.contains(f)) {
         return None;
     }
+    // A wh-question ASKS for an opinion or an explanation ("Why do you think
+    // people get stressed?", "What do you think of it?"), and "do you think
+    // it will rain?" asks for a view on its CLAUSE — neither is about Lexi's
+    // faculties, and both drew "No — I don't think the way a person does."
+    let words: Vec<&str> = lower
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\''))
+        .collect();
+    const WH: &[&str] = &["why", "what", "how", "who", "when", "where", "which", "whom", "whose"];
+    if words.first().is_some_and(|w| WH.contains(w)) {
+        return None;
+    }
+    if let Some(i) = words.iter().position(|w| matches!(*w, "think" | "believe" | "feel" | "imagine" | "suppose")) {
+        let rest = &words[i + 1..];
+        let about_self = rest.is_empty()
+            || rest.len() <= 2
+            || matches!(rest.first(), Some(&("anything" | "like" | "for" | "at" | "independently" | "for yourself")));
+        if !about_self {
+            return None;
+        }
+    }
     FACULTIES
         .iter()
         .find(|(word, _)| {
@@ -358,6 +390,22 @@ mod tests {
         assert!(respond("what can you do").is_some_and(|r| r.contains("Try:")));
         assert!(respond("who are you").is_some_and(|r| r.contains("I'm Lexi")));
     }
+}
+
+/// "climbing on weekends" is the activity climbing: WHEN or HOW OFTEN it is
+/// done is not part of what is liked, and kept it made "What do you like
+/// about climbing on weekends?" and a list of likes nobody would say.
+fn without_when(item: &str) -> &str {
+    const WHEN: &[&str] = &[
+        " on weekends", " on the weekend", " on the weekends", " at the weekend",
+        " at weekends", " in my free time", " in my spare time", " every day",
+        " every week", " every weekend", " every morning", " every evening",
+        " most days", " sometimes", " a lot", " so much", " very much", " a little",
+    ];
+    WHEN.iter()
+        .find_map(|w| item.strip_suffix(w))
+        .filter(|rest| !rest.trim().is_empty())
+        .unwrap_or(item)
 }
 
 /// Conversational preferences are saved separately from facts. A "because"
@@ -434,6 +482,11 @@ impl SmallTalk {
                     .is_some_and(|r| super::mentions(r, subject))
         });
         removed || count != self.interests.len()
+    }
+
+    /// The name from an introduction ("I'm Tomás."), if one was made.
+    pub(super) fn introduction(&self) -> Option<&str> {
+        self.introduction.as_deref()
     }
 
     pub fn preference(&self) -> Option<String> {
@@ -754,11 +807,14 @@ impl SmallTalk {
             .find_map(|prefix| statement.strip_prefix(prefix))
             {
                 let item = item.strip_suffix(" anymore").unwrap_or(item);
+                // "I don't like it when it rains" dislikes a SITUATION, and
+                // "What would you prefer instead of it when it rains?" was
+                // the reply.
                 if item.is_empty()
                     || item.len() > 120
                     || item
                         .split_whitespace()
-                        .any(|w| matches!(w, "but" | "if" | "unless"))
+                        .any(|w| matches!(w, "but" | "if" | "unless" | "when" | "because" | "whenever"))
                 {
                     return None;
                 }
@@ -805,6 +861,11 @@ impl SmallTalk {
                 "i also love ",
                 "i really like ",
                 "i really enjoy ",
+                "i really love ",
+                "i adore ",
+                "i'm fond of ",
+                "i am fond of ",
+                "i'm a big fan of ",
             ],
         ) {
             if item.is_empty() || item.len() > 120 {
@@ -819,7 +880,7 @@ impl SmallTalk {
             if raw.contains('?') {
                 return None;
             }
-            return Some(self.remember_interest(item, reason));
+            return Some(self.remember_interest(without_when(item), reason));
         }
         if let Some(mood) = lower
             .strip_prefix("i am ")

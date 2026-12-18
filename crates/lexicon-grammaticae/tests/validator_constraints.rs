@@ -2361,3 +2361,438 @@ fn smell_is_a_verb() {
         assert_eq!(tag_in(&lex, s, w), t, "{s}");
     }
 }
+
+/// Found by talking to Lexi (third session). A clause-final better/worse
+/// after a verb is its adverb, after be/a linking verb its adjective; the
+/// verb reading ("to better") needs an object (rule 0-better).
+#[test]
+fn better_after_a_verb_is_not_the_verb() {
+    let lex = build();
+    for (s, w, t) in [
+        ("I could have done better.", "better", WordType::Adverb),
+        ("You could do better.", "better", WordType::Adverb),
+        ("He did better than me.", "better", WordType::Adverb),
+        ("I could have been better.", "better", WordType::Adjective),
+        ("Things got worse.", "worse", WordType::Adjective),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+    // Controls: the verb, and the "had better" idiom.
+    assert_ne!(tag_in(&lex, "They want to better themselves.", "better"), WordType::Adverb);
+    assert_ne!(tag_in(&lex, "You had better go.", "better"), WordType::Adverb);
+    let v = validator(&lex);
+    for s in ["I could have done better.", "She has done better.", "You could do better.", "I could have been better."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+}
+
+/// The OBJECT of a finite verb that is a noun/verb homograph is the noun
+/// (rule 0-vobj); `molten` is an adjective and `lava` a noun (they sat in
+/// the verb list); and a singular-only noun ending in -s is not a plural.
+/// Found when Lexi's own description of a volcano was refused.
+#[test]
+fn homograph_objects_are_nouns() {
+    let lex = build();
+    for (s, w, t) in [
+        ("The volcano erupts rock and gas.", "rock", WordType::NounSg),
+        ("The volcano erupts rock and gas.", "gas", WordType::NounSg),
+        ("She bought milk and bread.", "milk", WordType::NounSg),
+        ("It erupts molten rock.", "molten", WordType::Adjective),
+        ("It erupts molten rock.", "rock", WordType::NounSg),
+        ("The lava cooled.", "lava", WordType::NounSg),
+        ("A volcano is a mountain that erupts molten rock and gas.", "gas", WordType::NounSg),
+    ] {
+        assert_eq!(tag_in(&lex, s, w), t, "{s}");
+    }
+    // Controls: a verb that takes a bare verb keeps it, and "melted" is the
+    // past of melt (not "molten").
+    assert_eq!(tag_in(&lex, "He did eat.", "eat"), WordType::VerbPl);
+    assert_eq!(tag_in(&lex, "I let go.", "go"), WordType::VerbPl);
+    assert_eq!(tag_in(&lex, "The ice has melted.", "melted"), WordType::VerbPast);
+}
+
+/// Adjective + bare singular (mass) object had no frame: "She drinks cold
+/// water." rejected while "She drinks water." passed. The plural twin
+/// existed (patterns/log_august.rs).
+#[test]
+fn adjective_mass_objects() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "She drinks cold water.",
+        "He makes fresh bread.",
+        "I like hot tea.",
+        "She sells fresh bread and milk.",
+        "A volcano is a mountain that erupts molten rock and gas.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["She drink cold water.", "He make fresh bread.", "The boys drinks cold water."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
+
+/// Imperative + indirect object + direct object + PP/adverb: "Give me a
+/// synonym for big." had no frame (only the bare double object did).
+#[test]
+fn imperative_double_object_with_a_tail() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "Give me a book for John.",
+        "Give me a synonym for big.",
+        "Tell me a story about dogs.",
+        "Show me the way to the park.",
+        "Give me the book now.",
+        "Give me 5 apples.",
+        "Give me three red apples.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["Give he a book for John.", "Gives me a book for John.", "Give me a books for John.", "Give me a book for he."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
+
+/// Error explanations found by talking to Lexi: a coordinated object
+/// pronoun with a NOUN PHRASE ("Me and my friends played" VALIDATED), "would
+/// of", and their/there for they're.
+#[test]
+fn common_errors_are_named() {
+    let lex = build();
+    let v = validator(&lex);
+    for (s, says) in [
+        ("Me and my friends played soccer.", "My friends and I played soccer"),
+        ("My friends and me played soccer.", "My friends and I played soccer"),
+        ("Him and the boys left.", "He and the boys left"),
+        ("She would of come.", "She would have come"),
+        ("I could of done better.", "I could have done better"),
+        ("Their going to the park tomorrow.", "They're going to the park tomorrow"),
+    ] {
+        let d = v.validate(s);
+        assert!(!v.is_valid(s), "{s}");
+        assert!(d.grammar_issues.iter().any(|i| i.contains(says)), "{s}: {:?}", d.grammar_issues);
+    }
+    for s in [
+        "My friends and I played soccer.",
+        "They saw me and my friends.",
+        "The cat and the dog played.",
+        "She would think of him.",
+        "Their going away was sad.",
+        "There is a dog.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+}
+
+/// Found through Lingua's replies: "How did surfing go?" rejected while
+/// "How did the game go?" passed — a gerund SUBJECT after a do-operator kept
+/// its verb tag (rule 0-gersubj). An -ing verb's object is a noun too
+/// ("stop eating LUNCH", rule 0-vobj).
+#[test]
+fn gerund_subjects_and_objects_of_ing_verbs() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "How did surfing go?", "surfing"), WordType::NounSg);
+    assert_eq!(tag_in(&lex, "Did he stop eating lunch?", "lunch"), WordType::NounSg);
+    // Controls: an -ing complement keeps its verb tag, and see/watch take a
+    // NOUN object directly ("watching dance"), a bare verb only after one.
+    assert_eq!(tag_in(&lex, "Did he stop running?", "running"), WordType::VerbIng);
+    assert_eq!(tag_in(&lex, "She was watching dance.", "dance"), WordType::NounSg);
+    assert_eq!(tag_in(&lex, "He did eat.", "eat"), WordType::VerbPl);
+}
+
+/// The yes/no do-question with a bare subject ("Does music help?") and an
+/// -ing complement ("Did he stop running?") had no frames.
+#[test]
+fn do_questions_with_bare_subjects_and_ing_complements() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "How did surfing go?",
+        "Does music help?",
+        "Does swimming help?",
+        "Did he stop running?",
+        "Why did he stop eating lunch?",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "Do music help?",
+        "Do he stop running?",
+        "Did he stops running?",
+        "Stopped he running?",
+        "Wanted he swimming?",
+        "How did surfing went?",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}
+
+/// Found in a conversation with Lexi: music genres were verb-only (jazz, rap,
+/// funk) or missing (blues, techno), so "Elena likes jazz." rejected.
+#[test]
+fn music_genres_are_nouns() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "Elena likes jazz.", "jazz"), WordType::NounSg);
+    for s in ["Elena likes jazz.", "She loves the blues.", "He listens to rap.", "They played techno."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    // Controls: the verbs survive.
+    for s in ["She jazzed up the room.", "He raps on the door."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+}
+
+/// concrete.rs nouns known only as ADJECTIVES (metal, plastic) or not at all
+/// (arc) had no noun reading. Colours stay adjectives before a noun.
+#[test]
+fn material_nouns_are_nouns_but_colours_still_modify() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "Plastic is cheap.", "plastic"), WordType::NounSg);
+    for s in ["Plastic is cheap.", "The bottle is made of plastic.", "The ball flew in an arc."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    assert_eq!(tag_in(&lex, "The crimson ball rolled.", "crimson"), WordType::Adjective);
+    assert_eq!(tag_in(&lex, "He bought a plastic cup.", "plastic"), WordType::Adjective);
+}
+
+/// A name + two -s homographs: "Sam watches films" read "Sam watches" as a
+/// plural noun subject with `films` its verb (rule 0-plsubj, name case).
+/// `movie` was in the verb list, so "movies" was a verb too.
+#[test]
+fn a_name_and_two_homographs() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "Sam watches films.", "watches"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "Sam watches films.", "films"), WordType::NounPl);
+    assert_eq!(tag_in(&lex, "Sam and Ada watch films.", "watch"), WordType::VerbPl);
+    assert_eq!(tag_in(&lex, "Sam watches movies.", "movies"), WordType::NounPl);
+    // `movie` is not a verb (it sat in verbs/sublexicon.rs).
+    assert!(!lex.has_type("movie", &WordType::VerbBase));
+    for s in ["Sam watches films.", "Sam and Ada watch films.", "You and Ada watch films."] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    // The agreement errors stay errors.
+    for s in ["Sam and Ada watches films.", "Sam and Ada films birds."] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+    // Control: a brand modifier before a plural noun is untouched.
+    assert_eq!(tag_in(&lex, "The Rolex watches cost money.", "watches"), WordType::NounPl);
+}
+
+/// Mass nouns take no plural and no article — "a shoe is clothing".
+#[test]
+fn mass_nouns() {
+    use lexicon_grammaticae::lexicon::is_mass_noun;
+    for w in ["clothing", "furniture", "jewelry", "music", "advice"] {
+        assert!(is_mass_noun(w), "{w}");
+    }
+    // Invariant and plural-only nouns DO count.
+    for w in ["sheep", "scissors", "dog"] {
+        assert!(!is_mass_noun(w), "{w}");
+    }
+    let lex = build();
+    let v = validator(&lex);
+    assert!(!v.is_valid("The clothings are dirty."));
+}
+
+/// A subject that disagrees with its verb is rejected WITH a reason and a
+/// correction (it used to be rejected in silence). Explain-only: the
+/// verdicts are unchanged, and a correct sentence gets no such issue.
+#[test]
+fn agreement_rejects_say_why() {
+    use lexicon_grammaticae::ValidationResult;
+    let lex = build();
+    let v = validator(&lex);
+    for (bad, fix) in [
+        ("The cats is sleeping.", "The cats are sleeping"),
+        ("The children was playing outside.", "The children were playing outside"),
+        ("They is happy.", "They are happy"),
+        ("The boy run fast.", "The boy runs fast"),
+        ("Tom and Ann was here.", "'Tom and Ann' is plural"),
+    ] {
+        let d = v.validate(bad);
+        assert_eq!(d.result, ValidationResult::Error, "{bad}");
+        assert!(d.grammar_issues.iter().any(|i| i.contains(fix)), "{bad}: {:?}", d.grammar_issues);
+    }
+    for good in ["The cats are sleeping.", "The sheep is white.", "The team are winning."] {
+        assert!(!v.validate(good).grammar_issues.iter().any(|i| i.contains("so the verb is")), "{good}");
+    }
+}
+
+/// Do-support negation with any subject and a plural object: "I don't like
+/// dogs." and "Tom doesn't like dogs." rejected (negation.rs never had the
+/// shapes) while "I don't like broccoli." passed. negated_statements.rs.
+#[test]
+fn negated_statements_take_any_subject_and_object() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in [
+        "I don't like dogs.",
+        "He doesn't like dogs.",
+        "Tom doesn't like dogs.",
+        "The man doesn't like dogs.",
+        "Tom and Mary don't like dogs.",
+        "The boys didn't eat the apples.",
+        "She does not really want to go home.",
+        "They don't talk to me.",
+    ] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    // The operator is licensed by its WORDS, and agreement still holds.
+    for bad in [
+        "He wants not eat apples.",
+        "He likes never eat apples.",
+        "He don't like dogs.",
+        "The boys doesn't like dogs.",
+        "Tom and Mary doesn't like dogs.",
+        "He doesn't likes dogs.",
+        "She doesn't liked dogs.",
+    ] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// A clause re-judged alone is re-resolved lowercase, so a name the lexicon
+/// does not know ("Kenji") came back Unknown there: "I'm Kenji and I'm a
+/// nurse." rejected while the "Sam" twin validated with identical tags.
+#[test]
+fn an_unknown_name_survives_a_clause_split() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in ["I'm Kenji and I'm a nurse.", "Kenji is tall and Kenji is kind.", "I'm Kenji and I like tea."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in ["I'm Kenji and I is a nurse.", "Kenji are tall and Kenji is kind."] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// A suggestion is built from the expanded words; where the user wrote a
+/// contraction it is given back contracted.
+#[test]
+fn suggestions_keep_the_users_contractions() {
+    let lex = build();
+    let v = validator(&lex);
+    let issues = v.validate("She don't like coffee.").grammar_issues;
+    assert!(issues.iter().any(|i| i.contains("\"She doesn't like coffee\"")), "{issues:?}");
+    let issues = v.validate("She do not like coffee.").grammar_issues;
+    assert!(issues.iter().any(|i| i.contains("\"She does not like coffee\"")), "{issues:?}");
+}
+
+/// "last" before a time noun is its modifier, not the verb "to last" — the
+/// TAG, since "Tom moved to Paris last year." validated either way.
+#[test]
+fn last_before_a_time_noun_modifies_it() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "He moved to Canada last year.", "last"), WordType::Adjective);
+    assert_eq!(tag_in(&lex, "I saw him last night.", "last"), WordType::Adjective);
+    // The verb keeps its reading before an article or a plural.
+    assert_eq!(tag_in(&lex, "It will last a year.", "last"), WordType::VerbBase);
+    let v = validator(&lex);
+    for ok in ["I saw him last night.", "Amara moved to Canada last year.", "We will meet next week.", "She calls me every evening."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+}
+
+/// An object pronoun followed by an adjunct was invisible to the case
+/// check: "I saw she yesterday." validated (on main).
+#[test]
+fn object_case_is_judged_before_an_adjunct() {
+    let lex = build();
+    let v = validator(&lex);
+    for bad in ["I saw she yesterday.", "I saw she last night.", "She called he again."] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+    for ok in ["I saw her last night.", "So do I now.", "I love you too."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+}
+
+/// Tag questions: every one rejected, positive or negative.
+#[test]
+fn tag_questions() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in [
+        "You like tea, don't you?",
+        "The weather is nice today, isn't it?",
+        "They left, did they?",
+        "She can swim, can't she?",
+        "I'm right, aren't I?",
+    ] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in [
+        "You like tea, doesn't you?",
+        "The weather is nice, aren't it?",
+        "The weather are nice, isn't it?",
+        "He go home, didn't he?",
+    ] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// Given names in the bulk word list: "sofia" was a common noun, so "Sofia
+/// loves horses." read the compound "sofia loves" with `horses` its verb.
+#[test]
+fn sofia_is_a_name() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "Sofia loves horses.", "sofia"), WordType::ProperNoun);
+    assert_eq!(tag_in(&lex, "Sofia loves horses.", "loves"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "Nigel likes tea.", "nigel"), WordType::ProperNoun);
+}
+
+/// A number predicate after a name or noun phrase: "Sofia is seven."
+/// rejected (only the pronoun subject had a frame).
+#[test]
+fn an_age_predicate_takes_any_subject() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in ["Maria is seven.", "My granddaughter is seven.", "The boys are ten."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in ["The boys is ten.", "The boy are ten.", "Maria are seven."] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// A name or noun-phrase subject + verb + gerund + object: "Maria loves
+/// drawing horses." read `loves` as a noun and `horses` as the verb. TAGS:
+/// it validated either way.
+#[test]
+fn a_gerund_object_after_a_named_subject() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "Maria loves drawing horses.", "loves"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "Maria loves drawing horses.", "horses"), WordType::NounPl);
+    assert_eq!(tag_in(&lex, "The girl loves drawing horses.", "loves"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "The boys love painting houses.", "love"), WordType::VerbPl);
+}
+
+/// "childrens" was generated as the plural of a stray singular reading of
+/// "children", and "The childrens are playing outside." validated.
+#[test]
+fn a_double_plural_is_not_a_word() {
+    let lex = build();
+    let v = validator(&lex);
+    assert!(!v.is_valid("The childrens are playing outside."));
+    assert!(v.is_valid("The children are playing outside."));
+    assert!(v.is_valid("The peoples of Europe are diverse."));
+    assert_eq!(lexicon_grammaticae::lexicon::correct_double_plural("childrens"), Some("children"));
+}
+
+/// A coordinated plural object before a time phrase: "I grew tomatoes and
+/// peppers this summer." read `peppers` as a verb with "this summer" its
+/// object. TAGS: the sentence validated either way.
+#[test]
+fn a_coordinated_object_before_a_time_phrase() {
+    let lex = build();
+    assert_eq!(tag_in(&lex, "I grew tomatoes and peppers this summer.", "peppers"), WordType::NounPl);
+    assert_eq!(tag_in(&lex, "We bought eggs and plants yesterday.", "plants"), WordType::NounPl);
+    // Two predicates stay two: the second verb agrees with the first.
+    assert_eq!(tag_in(&lex, "She sells eggs and milks cows.", "milks"), WordType::VerbSg);
+    // …even before a time phrase, where only that agreement tells them apart.
+    assert_eq!(tag_in(&lex, "She sells eggs and milks every morning.", "milks"), WordType::VerbSg);
+}

@@ -39,6 +39,10 @@ pub struct Context {
     pub(super) active_side: Option<String>,
     pub(super) lesson: lexicon_disciplina::Session,
     residence: Option<String>,
+    /// The person the last learned statement was about, as typed ("Sofia",
+    /// or "my neighbour"), so "She loves drawing horses." can be filed
+    /// about them.
+    pub(super) last_person: Option<String>,
     pub(super) recent_plan: Option<String>,
     premises: String,
     exercise: super::conditions::Exercise,
@@ -288,6 +292,13 @@ impl Context {
         let statement = q.strip_prefix("actually, ").or_else(|| q.strip_prefix("correction: ")).unwrap_or(q);
         let place = super::after(statement, &["i live in ", "i now live in ", "i moved to "])?;
         let raw = input.trim().trim_end_matches(['.', '!']);
+        // "I live in a small town near the sea." — a DESCRIPTION, not a
+        // name, is still where the user lives.
+        if (place.starts_with("a ") || place.starts_with("an ")) && place.split_whitespace().count() <= 8 {
+            let place = place.trim_end_matches(['.', '!']).to_string();
+            self.residence = Some(place.clone());
+            return Some(format!("I'll remember that you live in {place} for this conversation."));
+        }
         let name = raw.get(raw.len().checked_sub(place.len())?..)?;
         if name.to_lowercase() != place || place.len() > 64 || name.split_whitespace().count() > 4
             || !name.split(' ').all(|part| part.starts_with(char::is_uppercase)
@@ -629,7 +640,16 @@ impl Context {
                 // statement: over "My name is Maya.", "do you know who I am"
                 // was read as "who is the subject?" and answered "My name."
                 .filter(|_| self.passage.is_none() && super::is_interrogative(&lower, input.trim()) && !REMEMBER_ME.contains(&lower.as_str()))
-                .and_then(|said| super::reading::read_prose(said, validator, &lower))
+                // The object tracker knows more than the last statement: with
+                // a key in the bag and another in the jar, "Where did she put
+                // the key?" is ITS question ("which one?"), not "In the jar."
+                .filter(|_| !(lower.starts_with("where ") && self.events.tracks_objects()))
+                .and_then(|said| {
+                    // The reader works on folded words: give back the capitals
+                    // the statement was typed with ("My best friend amara.").
+                    super::reading::read_prose(said, validator, &lower)
+                        .map(|(r, e)| (super::with_typed_capitals(&r, said), e))
+                })
             {
                 self.explanation = Some(evidence);
                 reply
@@ -650,7 +670,8 @@ impl Context {
                     reply
                 } else if let Some(reply) = self.checkpoint.small_talk.respond(input.trim(), &lower) {
                     self.choice = None;
-                    reply
+                    // "I love Paris." echoed "…about paris?" from the lowercased turn.
+                    super::with_typed_capitals(&reply, input)
                 } else {
                     respond(self, &lower)
                 }
@@ -700,6 +721,11 @@ impl Context {
         reply
     }
 
+    /// The name the user introduced themselves by, as small talk heard it.
+    pub(super) fn introduced_name(&self) -> Option<String> {
+        self.checkpoint.small_talk.introduction().map(str::to_owned)
+    }
+
     pub(super) fn about_user(
         &self,
         lower: &str,
@@ -709,11 +735,24 @@ impl Context {
         // answered from memory. It used to reach the faculty answer in
         // `conversation::respond` ("No — I don't remember across turns"),
         // which denied knowing someone Lexi had just named.
+        // The name is in MEMORY ("My name is Tomás.") or in this
+        // conversation ("I'm Tomás.", kept with the conversation so "Clear
+        // this conversation." forgets it). "What is my name?" read both;
+        // these read only memory and denied an introduction.
+        let name = memory
+            .recall_one("user", &crate::memory::Relation::HasName)
+            .map(|f| f.object.clone())
+            .or_else(|| self.introduced_name());
         if REMEMBER_ME.contains(&lower) {
-            return Some(match memory.recall_one("user", &crate::memory::Relation::HasName) {
-                Some(f) => format!("Yes — you're {}.", f.object),
+            return Some(match name {
+                Some(n) => format!("Yes — you're {n}."),
                 None => "Not yet — you haven't told me your name. Tell me and I'll remember it.".to_string(),
             });
+        }
+        if matches!(lower, "do you remember my name" | "do you know my name" | "remember my name") {
+            if let Some(n) = name {
+                return Some(format!("You're {n}."));
+            }
         }
         if !matches!(
             lower,

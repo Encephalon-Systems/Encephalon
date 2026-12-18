@@ -27,12 +27,13 @@ pub use multi_def_speech::{
 pub use nouns::animacy;
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
-pub use nouns::{takes_no_regular_plural, irregular_singular_of, is_irregular_plural};
+pub use nouns::{takes_no_regular_plural, is_mass_noun, irregular_singular_of, is_irregular_plural};
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
 pub use verbs::transitivity::intransitive_prep;
-pub use verbs::{is_simple_past_only, base_equals_past};
+pub use verbs::{is_simple_past_only, base_equals_past, correct_invented_past};
+pub use nouns::correct_double_plural;
 pub use verbs::{is_participle_only, participle_of_past, past_of_participle};
 pub use thesaurus::LexicalEntry;
 
@@ -1133,7 +1134,11 @@ impl Lexicon {
                 "people", "children", "men", "women", "mice", "feet", "teeth",
                 "geese", "oxen", "police", "clergy", "cattle", "folk",
             ];
-            if has_s_suffix(w) || IRREGULAR_PLURALS.contains(&w) {
+            // A word whose only registered noun reading is SINGULAR is
+            // singular whatever it ends in: "gas", "bus", "lens" are not
+            // plurals ("erupts rock and gas" read `gas` as NounPl).
+            let sg_only = self.has_type(w, &WordType::NounSg) && !self.has_type(w, &WordType::NounPl);
+            if (has_s_suffix(w) && !sg_only) || IRREGULAR_PLURALS.contains(&w) {
                 WordType::NounPl
             } else {
                 WordType::NounSg
@@ -1481,6 +1486,25 @@ impl Lexicon {
         let verb_tag = |t: &WordType| {
             matches!(t, WordType::VerbBase | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast)
         };
+        // 0-last. "last" directly before a singular TIME noun is its modifier
+        //    ("last night", "last year"), never the verb "to last": "I saw him
+        //    last night." and "He moved to Canada last year." rejected with
+        //    `last` tagged VerbBase, while "The last year was hard." passed.
+        //    The verb takes a duration with an article or a plural ("It will
+        //    last a year", "shoes last years"), so neither is touched.
+        const TIME_NOUNS: &[&str] = &[
+            "night", "week", "month", "year", "summer", "winter", "spring", "autumn", "fall",
+            "time", "weekend", "morning", "evening", "afternoon", "century", "decade", "season",
+            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        ];
+        for i in 0..words.len().saturating_sub(1) {
+            if words[i] == "last"
+                && TIME_NOUNS.contains(&words[i + 1].as_str())
+                && verb_tag(&tags[i])
+            {
+                tags[i] = WordType::Adjective;
+            }
+        }
         for i in 1..words.len() {
             // `now` too: "I feel better now." / "I feel good now." rejected —
             // `now` took its noun reading ("the now") as an object, which
@@ -1493,6 +1517,111 @@ impl Lexicon {
             {
                 tags[i] = WordType::Adverb;
             }
+        }
+
+        // 0-gersubj. A GERUND SUBJECT behind a do-operator: "How did surfing
+        //    go?", "Does swimming help?". "How did the game go?" always
+        //    passed; the -ing word kept its verb tag, so the question had
+        //    two verbs and no subject. Only directly after do/does/did and
+        //    directly before a bare verb ("Did he stop running?" is untouched).
+        for i in 1..words.len().saturating_sub(1) {
+            if matches!(words[i - 1].as_str(), "do" | "does" | "did")
+                && tags[i] == WordType::VerbIng
+                && matches!(tags[i + 1], WordType::VerbBase | WordType::VerbPl)
+            {
+                tags[i] = WordType::NounSg;
+            }
+        }
+
+        // 0-vobj. A noun/verb homograph that is the OBJECT of a finite verb
+        //    is the noun: "erupts rock and gas", "bought milk and bread".
+        //    Verbs load first, so `rock`/`milk`/`gas` arrived as bare verbs and
+        //    a description such as "A volcano is a mountain that erupts molten
+        //    rock and gas." rejected. Only where the object then ENDS (sentence
+        //    end, a preposition, or "and" + another such noun) — a following
+        //    word could make it a serial-verb or complement reading — and never
+        //    after a verb that takes a bare verb (do, let, make, help, see,
+        //    hear, watch, go, come), or "did eat" and "let go" would lose
+        //    their verb.
+        {
+            // Verbs taking a bare verb DIRECTLY ("did eat", "let go", "help
+            // clean", "go eat"). see/hear/watch/feel take one only after an
+            // object ("watch him dance"), so "watched dance" is a noun object.
+            let bare_takers = |w: &str| {
+                matches!(w,
+                    "do" | "does" | "did" | "let" | "lets" | "letting" | "make" | "makes" | "made"
+                    | "making" | "help" | "helps" | "helped" | "helping" | "go" | "goes" | "went"
+                    | "going" | "come" | "comes" | "came" | "coming" | "bid" | "had" | "have" | "has"
+                    | "having" | "doing" | "dare" | "need" | "needs" | "rather" | "better" | "try"
+                    | "and")
+            };
+            // An -ing verb takes an object too: "stop eating LUNCH".
+            let finite = |t: &WordType| matches!(t, WordType::VerbSg | WordType::VerbPast | WordType::VerbPl | WordType::VerbIng);
+            let mut i = 1;
+            while i < words.len() {
+                let j0 = i;
+                // The verb, then an optional adjective ("erupts MOLTEN rock").
+                let mut k = i;
+                if tags[k] == WordType::Adjective && k + 1 < words.len() {
+                    k += 1;
+                }
+                let prev = j0 - 1;
+                let homograph = |n: usize| {
+                    matches!(tags[n], WordType::VerbBase | WordType::VerbPl)
+                        && self.has_type(&words[n], &WordType::NounSg)
+                };
+                if finite(&tags[prev]) && !bare_takers(&words[prev]) && homograph(k) {
+                    let ends = |n: usize| match words.get(n + 1) {
+                        None => true,
+                        Some(_) => tags[n + 1] == WordType::Preposition,
+                    };
+                    // "rock and gas": the second conjunct too.
+                    let second = (words.get(k + 1).is_some_and(|w| w == "and" || w == "or")
+                        && k + 2 < words.len()
+                        && (homograph(k + 2) || matches!(tags[k + 2], WordType::NounSg | WordType::NounPl))
+                        && ends(k + 2))
+                    .then_some(k + 2);
+                    let second_too = second.filter(|&n| homograph(n));
+                    if ends(k) || second.is_some() {
+                        tags[k] = WordType::NounSg;
+                        if let Some(n) = second_too {
+                            tags[n] = WordType::NounSg;
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+
+        // 0-better. A clause-final better/worse after a verb is its MANNER
+        //    adverb ("I could have done better.", "You could do better."), or
+        //    the predicate adjective after be or a linking verb ("I could have
+        //    been better.", "I feel better."). Both carry a verb reading ("to
+        //    better"), which needs an object and so cannot close the clause —
+        //    every one of these rejected, and "She did better." passed only as
+        //    emphatic "did" + bare verb. "had better" is the modal idiom and is
+        //    left alone. "than"/a time word may follow ("did better than me").
+        for i in 1..words.len() {
+            if !matches!(words[i].as_str(), "better" | "worse")
+                || !matches!(tags[i], WordType::VerbBase | WordType::VerbPl)
+                || words[i - 1] == "had"
+            {
+                continue;
+            }
+            let closes = match words.get(i + 1) {
+                None => true,
+                Some(w) => w == "than" || tags[i + 1] == WordType::Adverb,
+            };
+            let prev = &tags[i - 1];
+            if !closes || !(verb_tag(prev) || matches!(prev, WordType::VerbBe | WordType::VerbIng)) {
+                continue;
+            }
+            let linking = matches!(prev, WordType::VerbBe)
+                || matches!(words[i - 1].as_str(),
+                    "been" | "be" | "being" | "feel" | "feels" | "felt" | "feeling" | "look" | "looks"
+                    | "looked" | "seem" | "seems" | "seemed" | "get" | "gets" | "got" | "getting"
+                    | "become" | "becomes" | "became" | "sound" | "sounds" | "sounded");
+            tags[i] = if linking { WordType::Adjective } else { WordType::Adverb };
         }
 
         // 0-gerund. A gerund OBJECT is a noun phrase. "Ada likes rowing." and
@@ -1919,13 +2048,24 @@ impl Lexicon {
             let singular = w.strip_suffix('s').unwrap_or(w);
             [w, singular].iter().any(|x| matches!(nouns::animacy::lookup(x), Some(nouns::animacy::Animacy::Animate)))
         };
+        //    A NAME is the singular case too ("Sam WATCHES FILMS" read the
+        //    plural noun "Sam watches" with `films` its verb, which cannot
+        //    even agree): a name is a person's, and gates itself.
         for i in 0..words.len().saturating_sub(2) {
-            if !animate(&words[i]) {
+            if tags[i] != WordType::ProperNoun && !animate(&words[i]) {
                 continue;
             }
+            // "Sam and ADA watch films": a name closing a coordinated subject
+            // takes the PLURAL verb, and the coordination opens the clause.
+            let coordinated = tags[i] == WordType::ProperNoun
+                && i >= 2
+                && words[i - 1] == "and"
+                && matches!(tags[i - 2], WordType::ProperNoun | WordType::PronounSubj)
+                && (i == 2 || matches!(tags[i - 3], WordType::Determiner | WordType::Conjunction));
             let agreeing = match tags[i] {
                 WordType::NounPl => (WordType::NounSg, WordType::VerbPl),
-                WordType::NounSg => (WordType::NounPl, WordType::VerbSg),
+                WordType::ProperNoun if coordinated => (WordType::NounSg, WordType::VerbPl),
+                WordType::NounSg | WordType::ProperNoun => (WordType::NounPl, WordType::VerbSg),
                 _ => continue,
             };
             if tags[i + 1] == agreeing.0
@@ -1935,10 +2075,39 @@ impl Lexicon {
                 && !tags.iter().enumerate().any(|(j, t)| {
                     j != i + 2 && matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBe)
                 })
-                && (i == 0 || matches!(tags[i - 1], WordType::Determiner | WordType::Adjective | WordType::Number))
+                && (i == 0 || coordinated || matches!(tags[i - 1], WordType::Determiner | WordType::Adjective | WordType::Number))
             {
                 tags[i + 1] = agreeing.1;
                 tags[i + 2] = WordType::NounPl;
+            }
+        }
+        //    The same with a GERUND between: "Sofia loves drawing horses."
+        //    read the compound "Sofia loves" with `horses` its verb, while
+        //    "She loves drawing horses." was right. Same gates; the gerund
+        //    keeps the noun reading its pronoun twin has.
+        for i in 0..words.len().saturating_sub(3) {
+            if tags[i] != WordType::ProperNoun && !animate(&words[i]) {
+                continue;
+            }
+            let agreeing = match tags[i] {
+                WordType::NounPl => (WordType::NounSg, WordType::VerbPl),
+                WordType::NounSg | WordType::ProperNoun => (WordType::NounPl, WordType::VerbSg),
+                _ => continue,
+            };
+            if tags[i + 1] == agreeing.0
+                && words[i + 2].ends_with("ing")
+                && matches!(tags[i + 2], WordType::NounSg | WordType::VerbIng)
+                && tags[i + 3] == WordType::VerbSg
+                && self.has_type(&words[i + 1], &agreeing.1)
+                && self.has_type(&words[i + 3], &WordType::NounPl)
+                && !tags.iter().enumerate().any(|(j, t)| {
+                    j != i + 3 && matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBe)
+                })
+                && (i == 0 || matches!(tags[i - 1], WordType::Determiner | WordType::Adjective | WordType::Number))
+            {
+                tags[i + 1] = agreeing.1;
+                tags[i + 2] = WordType::NounSg;
+                tags[i + 3] = WordType::NounPl;
             }
         }
 
@@ -3542,6 +3711,34 @@ impl Lexicon {
                 || self.has_type(w, &WordType::VerbBase)
             {
                 tags[i] = WordType::VerbPl;
+            }
+        }
+
+        // 0-vobj2 (late: earlier rules restore the verb reading). The PLURAL twin of 0-vobj, when a time phrase closes the object:
+        //    "I grew tomatoes and PEPPERS this summer." read `peppers` as a
+        //    verb whose object was "this summer". A coordinated predicate
+        //    would agree with the first verb, so only when that verb is not
+        //    third-singular ("She sells eggs and milks cows" is two verbs).
+        {
+            const TIME_HEADS: &[&str] = &["summer", "winter", "spring", "autumn", "fall", "year", "week",
+                "month", "morning", "evening", "afternoon", "night", "weekend", "time", "day", "season"];
+            let time_follows = |n: usize, tags: &[WordType]| match words.get(n + 1).map(String::as_str) {
+                None => true,
+                Some("yesterday" | "today" | "tonight" | "tomorrow") => true,
+                Some("this" | "last" | "next" | "every") => words.get(n + 2).is_some_and(|w| TIME_HEADS.contains(&w.as_str())),
+                Some(_) => tags[n + 1] == WordType::Preposition,
+            };
+            for w in 3..words.len() {
+                let closes = time_follows(w, &tags);
+                if tags[w] == WordType::VerbSg
+                    && self.has_type(&words[w], &WordType::NounPl)
+                    && words[w - 1] == "and"
+                    && tags[w - 2] == WordType::NounPl
+                    && matches!(tags[w - 3], WordType::VerbPast | WordType::VerbPl)
+                    && closes
+                {
+                    tags[w] = WordType::NounPl;
+                }
             }
         }
 

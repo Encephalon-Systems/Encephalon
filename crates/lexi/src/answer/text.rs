@@ -5,7 +5,13 @@ use super::dictionary::Relation;
 
 /// Polite/embedding wrappers that front an embedded question and can be peeled
 /// before a frame matcher is retried ("can you tell me what a dog is").
-const EMBED_WRAPPERS: [&str; 15] = [
+const EMBED_WRAPPERS: &[&str] = &[
+    // "Give me a synonym for big." — a request for one, which the frames
+    // below already answer without the "give me".
+    "can you give me",
+    "could you give me",
+    "please give me",
+    "give me",
     "can you please tell me",
     "could you please tell me",
     "can you tell me",

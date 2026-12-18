@@ -67,6 +67,23 @@ thread_local! {
     /// Memo MISSES in the current `validate()` — the distinct sub-analyses
     /// actually computed. See `CLAUSE_BUDGET`.
     static CLAUSE_WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Words the whole sentence's resolution read as NAMES that the lexicon
+    /// does not know ("Kenji"). A clause re-judged on its own is re-resolved
+    /// lowercase, with no capitals to go on, so "kenji" came back Unknown
+    /// there — and "I'm Kenji and I'm a nurse." rejected while the "Sam"
+    /// twin validated with identical tags. `clause_is_valid` reads these as
+    /// a registered name instead. Set per `validate` and restored after it,
+    /// because `validate` re-enters itself.
+    static NAME_STANDINS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Restores the enclosing `validate`'s name stand-ins on drop.
+struct StandinGuard(Vec<String>);
+impl Drop for StandinGuard {
+    fn drop(&mut self) {
+        let previous = std::mem::take(&mut self.0);
+        NAME_STANDINS.with(|n| *n.borrow_mut() = previous);
+    }
 }
 
 /// Inflected comparative and superlative adjective forms. Module-level so the
@@ -214,6 +231,18 @@ impl<'a> Validator<'a> {
         if depth == 0 {
             return false;
         }
+        // An unknown NAME of the whole sentence is judged as a known one.
+        let standins = NAME_STANDINS.with(|n| n.borrow().clone());
+        let mapped: Vec<String>;
+        let words = if standins.is_empty() || !words.iter().any(|w| standins.contains(&w.to_lowercase())) {
+            words
+        } else {
+            mapped = words
+                .iter()
+                .map(|w| if standins.contains(&w.to_lowercase()) { "mary".to_string() } else { w.clone() })
+                .collect();
+            &mapped[..]
+        };
         let key = words.join("\u{1}");
         if let Some(v) = CLAUSE_MEMO.with(|m| m.borrow().get(&key).copied()) {
             return v;
@@ -245,6 +274,21 @@ impl<'a> Validator<'a> {
         }
         if depth == 0 {
             return false;
+        }
+        // A trailing TIME phrase ("…last night", "…next week", "…every
+        // evening", "…this morning") is an adjunct like a PP: "I saw him last
+        // night." rejected while "I saw him yesterday." passed. Accept-only:
+        // the head must be a valid clause by itself.
+        const TIME_HEADS: &[&str] = &["night", "week", "month", "year", "summer", "winter", "spring",
+            "autumn", "fall", "weekend", "morning", "evening", "afternoon", "time", "day",
+            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+        let n = words.len();
+        if n >= 4
+            && matches!(words[n - 2].to_lowercase().as_str(), "last" | "next" | "this" | "every" | "that")
+            && TIME_HEADS.contains(&words[n - 1].to_lowercase().as_str())
+            && self.clause_is_valid_depth(&words[..n - 2], depth - 1)
+        {
+            return true;
         }
         // A coordination of valid clauses ("X and Y and Z").
         if let Some(clauses) = Self::split_coordination(words) {
@@ -1945,6 +1989,13 @@ impl<'a> Validator<'a> {
         };
         
         let has_unknowns = tagged.iter().any(|t| *t == WordType::Unknown);
+        let standins: Vec<String> = words
+            .iter()
+            .zip(tagged.iter())
+            .filter(|(w, t)| **t == WordType::ProperNoun && self.lexicon.get_types(&w.to_lowercase()).is_none())
+            .map(|(w, _)| w.to_lowercase())
+            .collect();
+        let _standin_guard = StandinGuard(NAME_STANDINS.with(|n| std::mem::replace(&mut *n.borrow_mut(), standins)));
         let mut pattern_matches = pattern_matches;
         let mut has_match = !pattern_matches.is_empty();
 
@@ -2098,6 +2149,23 @@ impl<'a> Validator<'a> {
             if self.clause_is_valid(&words) {
                 pattern_matches.push("trailing_adjunct".to_string());
                 has_match = true;
+            }
+        }
+
+        // A TAG question: a statement + "isn't it?" / "don't you?" / "did
+        // they?". Every one rejected — "You like tea, don't you?" expands to
+        // [you, like, tea, do, not, you], which no frame spans, and the
+        // positive "They left, did they?" no better. Peel the tag (operator,
+        // optional "not", subject pronoun — agreeing with each other) and
+        // accept when the head validates as a STATEMENT. Accept-only; the head
+        // is judged by the whole validator, so its own errors still reject.
+        if !has_match && is_question && !has_unknowns && words.len() >= 4 {
+            if let Some(cut) = Self::tag_question_start(&words) {
+                let head = Self::recapitalize(&words[..cut].to_vec());
+                if self.is_valid(&format!("{head}.")) {
+                    pattern_matches.push("tag_question".to_string());
+                    has_match = true;
+                }
             }
         }
 
@@ -2520,6 +2588,8 @@ impl<'a> Validator<'a> {
         // the park" matches no pattern once the fragment route stops taking it.
         let object_pronoun_subject_issue = if !is_question && !has_unknowns {
             Self::check_object_pronoun_subject(&words, &tagged)
+                .or_else(|| Self::check_modal_of(&words, &tagged))
+                .or_else(|| Self::check_their_theyre(&words, &tagged))
         } else {
             None
         };
@@ -2639,6 +2709,52 @@ impl<'a> Validator<'a> {
         } else {
             ValidationResult::Error
         };
+
+        // A reject with no reason: say so when it is a subject that does not
+        // agree with its verb ("The cats is sleeping."). The agreement checks
+        // above run only when a pattern matched, and a disagreeing sentence
+        // usually matches none — so the commonest learner error was refused
+        // in silence. EXPLAIN-ONLY: it runs after the verdict, so it cannot
+        // create a reject, and it speaks only if its correction validates.
+        if grammar_result == ValidationResult::Error
+            && grammar_issues.is_empty()
+            && !is_question
+            && !has_unknowns
+        {
+            if let Some((issue, fixed)) = self.explain_subject_agreement(&words, &tagged) {
+                // Capitals as typed: "Tom and Ann were here", not "ann".
+                // Mid-sentence only: the first word's capital is the sentence's.
+                let typed: Vec<&str> = sentence.split_whitespace().skip(1).map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).collect();
+                let recase = |t: &str| -> String {
+                    t.split(' ')
+                        .map(|piece| {
+                            let w = piece.trim_matches(|c: char| !c.is_alphanumeric());
+                            typed
+                                .iter()
+                                .find(|x| !w.is_empty() && x.eq_ignore_ascii_case(w) && **x != w && x.chars().next().is_some_and(char::is_uppercase))
+                                .map_or(piece.to_string(), |x| piece.replacen(w, x, 1))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
+                let (issue, fixed) = (recase(&issue), recase(&fixed));
+                if self.is_valid(&fixed) {
+                    grammar_issues.push(issue);
+                    grammar_issues.push(format!("Did you mean: \"{fixed}\"?"));
+                }
+            }
+        }
+
+        // A suggestion is built from the EXPANDED words, so "She don't like
+        // coffee" was answered "She does not like coffee". Where the user
+        // wrote a contraction, give it back contracted.
+        if sentence.contains("n't") || sentence.contains("n’t") {
+            for issue in grammar_issues.iter_mut() {
+                if issue.starts_with("Did you mean") {
+                    *issue = Self::recontract(issue);
+                }
+            }
+        }
 
         // Semantic analysis. Sentiment is always computed (it is informative
         // even for imperfect input); the tag-aware sense check runs only once
@@ -3063,7 +3179,21 @@ impl<'a> Validator<'a> {
         if words.len() < 2 {
             return None;
         }
-        let last = words.len() - 1;
+        // The object may be followed by ONE adjunct — an adverb or a time
+        // phrase ("I saw she yesterday.", "…she last night.") — which hid it
+        // from a check that read only the final word.
+        let n = words.len();
+        let low = |i: usize| words[i].to_lowercase();
+        let last = if n >= 4
+            && matches!(low(n - 2).as_str(), "last" | "next" | "this" | "every")
+            && matches!(tags[n - 1], NounSg)
+        {
+            n - 3
+        } else if n >= 3 && tags[n - 1] == Adverb && !matches!(low(n - 1).as_str(), "not" | "too" | "either") {
+            n - 2
+        } else {
+            n - 1
+        };
         let prev = last - 1;
         // A transitive verb in any non-copular form takes an object — including a
         // present participle ("chasing they" -> them). VerbBe is excluded so the
@@ -3622,6 +3752,34 @@ impl<'a> Validator<'a> {
         ))
     }
 
+    /// Where a tag question's tag begins ("…, isn't it" -> is not it), when
+    /// the last two or three words are operator + [not] + subject pronoun and
+    /// the operator agrees with the pronoun. At least two words must precede.
+    fn tag_question_start(words: &[String]) -> Option<usize> {
+        let n = words.len();
+        let low: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+        let pron = low[n - 1].as_str();
+        let neg = low[n - 2] == "not";
+        let op_at = if neg { n.checked_sub(3)? } else { n - 2 };
+        if op_at < 2 {
+            return None;
+        }
+        let op = low[op_at].as_str();
+        const MODALS: &[&str] = &["can", "could", "will", "would", "shall", "should", "may", "might", "must"];
+        let singular = matches!(pron, "he" | "she" | "it");
+        let plural = matches!(pron, "you" | "we" | "they");
+        let agrees = match op {
+            "is" | "was" | "does" | "has" => singular,
+            "are" | "were" | "do" | "have" => plural || (pron == "i" && matches!(op, "do" | "have")),
+            "am" => pron == "i",
+            // "aren't I" is the one tag where "are" takes I.
+            "did" | "had" => singular || plural || pron == "i",
+            m if MODALS.contains(&m) => singular || plural || pron == "i",
+            _ => false,
+        } || (op == "are" && neg && pron == "i");
+        agrees.then_some(op_at)
+    }
+
     /// Where a trailing adjunct of `words` begins, if it ends on one: a
     /// particle or adverb as the last word ("…down?", "…there?"), or a
     /// preposition followed only by a noun phrase ("…to her?", "…in the
@@ -3997,6 +4155,141 @@ impl<'a> Validator<'a> {
     /// data, rest), names ending in -s (James / the Smiths), numerals ("Ten
     /// dollars has been paid"), possessives, or/nor, and a singular-tagged
     /// head ending in -s with "have" (scissors, trousers).
+    /// The subject that opens the clause and the finite verb right after it,
+    /// when their NUMBERS disagree: "The cats is", "My friends was", "The
+    /// boy run", "They is". Returns the reason and the corrected sentence.
+    /// Used only to EXPLAIN a reject already made (see `validate`), so it may
+    /// be generous; the caller checks that its correction validates.
+    /// "does not" -> "doesn't", and the other negated auxiliaries, for a
+    /// suggestion whose original was contracted.
+    fn recontract(s: &str) -> String {
+        const PAIRS: &[(&str, &str)] = &[
+            ("does not", "doesn't"), ("do not", "don't"), ("did not", "didn't"),
+            ("is not", "isn't"), ("are not", "aren't"), ("was not", "wasn't"),
+            ("were not", "weren't"), ("has not", "hasn't"), ("have not", "haven't"),
+            ("had not", "hadn't"), ("can not", "can't"), ("will not", "won't"),
+            ("would not", "wouldn't"), ("could not", "couldn't"), ("should not", "shouldn't"),
+        ];
+        let capitalize = |w: &str| {
+            let mut c = w.chars();
+            c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+        };
+        let mut out = s.to_string();
+        for (long, short) in PAIRS {
+            for (l, sh) in [(long.to_string(), short.to_string()), (capitalize(long), capitalize(short))] {
+                out = out.replace(&format!(" {l} "), &format!(" {sh} "))
+                    .replace(&format!("\"{l} "), &format!("\"{sh} "));
+            }
+        }
+        out
+    }
+
+    fn explain_subject_agreement(&self, words: &[String], tags: &[WordType]) -> Option<(String, String)> {
+        use WordType::*;
+        // "The boy RUN fast." tags as the compound "boy run" with no verb.
+        // Here, and only here, a compound's last noun that has a PLAIN verb
+        // reading is that verb when nothing else in the clause is one.
+        let no_verb = !tags.iter().any(|t| matches!(t, VerbSg | VerbPl | VerbPast | VerbBase | VerbBe | Auxiliary));
+        let mut tags = tags.to_vec();
+        if no_verb {
+            if let Some(k) = (2..tags.len()).find(|&k| {
+                matches!(tags[k - 1], NounSg | NounPl)
+                    && tags[k] == NounSg
+                    && (self.lexicon.has_type(&words[k].to_lowercase(), &VerbPl)
+                        || self.lexicon.has_type(&words[k].to_lowercase(), &VerbBase))
+            }) {
+                tags[k] = VerbPl;
+            }
+        }
+        let tags = &tags[..];
+        const COLLECTIVES: [&str; 12] = ["staff", "team", "family", "government", "committee", "crew",
+            "audience", "class", "band", "jury", "police", "people"];
+        let low = |j: usize| words[j].to_lowercase();
+        let mut i = 0;
+        while tags.get(i) == Some(&Adverb) {
+            i += 1;
+        }
+        // (end of subject, plural?, the pronoun "i"?)
+        let (mut j, plural, first_person) = match low(i).as_str() {
+            "i" => (i + 1, false, true),
+            "you" | "we" | "they" => (i + 1, true, false),
+            "he" | "she" | "it" => (i + 1, false, false),
+            _ => {
+                let np = |mut k: usize| -> Option<(usize, usize)> {
+                    if matches!(tags.get(k), Some(Determiner | Number)) {
+                        k += 1;
+                    }
+                    while matches!(tags.get(k), Some(Adjective | Ordinal)) {
+                        k += 1;
+                    }
+                    let start = k;
+                    while matches!(tags.get(k), Some(NounSg | NounPl | ProperNoun)) {
+                        k += 1;
+                    }
+                    (k > start).then(|| (k, k - 1))
+                };
+                let (end, head) = np(i)?;
+                if words.get(end).is_some_and(|w| w == "and") {
+                    let (end2, _) = np(end + 1)
+                        .or_else(|| matches!(tags.get(end + 1), Some(PronounSubj | PronounSg3)).then(|| (end + 2, end + 1)))?;
+                    (end2, true, false)
+                } else {
+                    let h = low(head);
+                    // Unjudged: collectives, a name in -s (James), a
+                    // singular-tagged noun in -s (scissors). An invariant noun
+                    // ("sheep") needs no guard: either number validates, so it
+                    // is never rejected for agreement in the first place.
+                    if COLLECTIVES.contains(&h.as_str())
+                        || (tags[head] != NounPl && h.ends_with('s'))
+                    {
+                        return None;
+                    }
+                    (end, tags[head] == NounPl, false)
+                }
+            }
+        };
+        while tags.get(j) == Some(&Adverb) {
+            j += 1;
+        }
+        let v = words.get(j)?.to_lowercase();
+        let corrected = match (v.as_str(), plural, first_person) {
+            ("is" | "are", _, true) => "am".to_string(),
+            ("were", _, true) => "was".to_string(),
+            ("is", true, _) => "are".to_string(),
+            ("was", true, _) => "were".to_string(),
+            ("are", false, false) => "is".to_string(),
+            ("were", false, false) => "was".to_string(),
+            ("am" | "is" | "are" | "was" | "were", ..) => return None,
+            _ if tags[j] == VerbSg && (plural || first_person) => Self::base_of_3sg(&v),
+            _ if matches!(tags[j], VerbPl | VerbBase) && !plural && !first_person => Self::third_sg_of_base(&v),
+            _ => return None,
+        };
+        if corrected == v {
+            return None;
+        }
+        let subject = (i..j)
+            .map(|k| {
+                let w = &words[k];
+                if tags[k] == ProperNoun {
+                    let mut c = w.chars();
+                    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+                } else {
+                    w.clone()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let number = if first_person { "'I'" } else if plural { "plural" } else { "singular" };
+        let issue = if first_person {
+            format!("'I' takes '{corrected}', not '{v}'")
+        } else {
+            format!("the subject '{subject}' is {number}, so the verb is '{corrected}', not '{v}'")
+        };
+        let mut fixed = words.to_vec();
+        fixed[j] = corrected;
+        Some((issue, Self::recapitalize(&fixed)))
+    }
+
     fn check_np_have_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
         use WordType::*;
         const COLLECTIVES: [&str; 22] = ["staff", "team", "family", "government", "committee", "crew",
@@ -5068,6 +5361,9 @@ impl<'a> Validator<'a> {
         tags: &[WordType],
     ) -> Option<(String, Option<String>)> {
         use WordType::*;
+        if let Some(found) = Self::check_coordinated_object_pronoun_np(words, tags) {
+            return Some(found);
+        }
         if words.len() < 4 || !matches!(words[1].to_lowercase().as_str(), "and" | "or") {
             return None;
         }
@@ -5090,6 +5386,11 @@ impl<'a> Validator<'a> {
             match subject_case(w) {
                 Some(s) => s.to_string(),
                 None if w == "i" => "I".to_string(),
+                // A name keeps its capital mid-sentence ("He and Ann").
+                None if tags[i] == ProperNoun => {
+                    let mut c = words[i].chars();
+                    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+                }
                 None => words[i].clone(),
             }
         };
@@ -5099,6 +5400,7 @@ impl<'a> Validator<'a> {
         }
         let mut fixed = vec![first, words[1].to_lowercase(), second];
         fixed.extend_from_slice(&words[3..]);
+        Self::agree_with_and(&mut fixed, tags, 3, words[1].eq_ignore_ascii_case("and"));
         Some((
             format!(
                 "'{wrong}' is an object pronoun used as part of the subject — use '{}'",
@@ -5106,6 +5408,157 @@ impl<'a> Validator<'a> {
             ),
             Some(Self::recapitalize(&fixed)),
         ))
+    }
+
+    /// "Their going to the park tomorrow." — their/there for they're. A
+    /// possessive + gerund is English when the clause has its own verb
+    /// ("Their going away was sad."), so only a clause with NO other finite
+    /// verb is judged. It rejected before, but with no reason given.
+    fn check_their_theyre(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        let first = words.first()?.to_lowercase();
+        if !matches!(first.as_str(), "their" | "there") || !words.get(1)?.ends_with("ing") {
+            return None;
+        }
+        if tags.iter().skip(2).any(|t| matches!(t, VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary)) {
+            return None;
+        }
+        let mut fixed = words.to_vec();
+        fixed[0] = "they're".into();
+        Some((
+            format!("'{first}' should be 'they're' (they are) before '{}'", words[1]),
+            Some(Self::recapitalize(&fixed)),
+        ))
+    }
+
+    /// "I could of done better." / "She would of come." — "of" is a misheard
+    /// "'ve" (have). It rejected with no reason, or validated through the
+    /// "ought to" patterns, whose to-slot is any Preposition. A modal, then
+    /// "of", then a verb is never English. Runs on a non-match too, so the
+    /// reject says why.
+    fn check_modal_of(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        for i in 1..words.len().saturating_sub(1) {
+            if words[i] != "of"
+                || !matches!(words[i - 1].as_str(),
+                    "could" | "would" | "should" | "must" | "might" | "may" | "will" | "can" | "shall")
+                || !matches!(tags[i + 1], VerbPast | VerbPl | VerbBase | VerbSg)
+            {
+                continue;
+            }
+            let mut fixed = words.to_vec();
+            fixed[i] = "have".into();
+            return Some((
+                format!("'{} of' should be '{} have' — 'of' here is a misheard 've", words[i - 1], words[i - 1]),
+                Some(Self::recapitalize(&fixed)),
+            ));
+        }
+        None
+    }
+
+    /// The noun-phrase twin of the check above: "Me and my friends played
+    /// soccer." / "My friends and me played soccer." validated, because the
+    /// single-word check needs the conjunct to be one word. The noun phrase is
+    /// [Det] [Adj]* Noun+ and a finite verb must follow the whole subject.
+    /// A subject joined by "and" is PLURAL, so a suggestion that repairs its
+    /// case must make the verb agree too: "Me and Priya goes" -> "Priya and
+    /// I go", not "Priya and I goes". "or" agrees with its nearer conjunct
+    /// and is left alone. `verb_at` indexes the rewrite, whose subject has
+    /// the same length as the original's, so `tags` still lines up.
+    fn agree_with_and(fixed: &mut [String], tags: &[WordType], verb_at: usize, and: bool) {
+        let Some(v) = fixed.get(verb_at).map(|w| w.to_lowercase()) else { return };
+        if !and || !(tags.get(verb_at) == Some(&WordType::VerbSg) || matches!(v.as_str(), "is" | "was" | "has" | "does")) {
+            return;
+        }
+        fixed[verb_at] = match v.as_str() {
+            "is" => "are".into(),
+            "was" => "were".into(),
+            "has" => "have".into(),
+            "does" => "do".into(),
+            w if w.len() > 4 && w.ends_with("ies") => format!("{}y", &w[..w.len() - 3]),
+            w if ["ches", "shes", "sses", "xes", "zes", "oes"].iter().any(|e| w.ends_with(e)) => w[..w.len() - 2].to_string(),
+            w => w.strip_suffix('s').unwrap_or(w).to_string(),
+        };
+    }
+
+    fn check_coordinated_object_pronoun_np(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        let case = |w: &str| match w {
+            "me" => Some("I"),
+            "him" => Some("he"),
+            "her" => Some("she"),
+            "us" => Some("we"),
+            "them" => Some("they"),
+            _ => None,
+        };
+        let np = |mut j: usize| -> Option<usize> {
+            if tags.get(j) == Some(&Determiner) {
+                j += 1;
+            }
+            while tags.get(j) == Some(&Adjective) {
+                j += 1;
+            }
+            let head = j;
+            while matches!(tags.get(j), Some(NounSg | NounPl | ProperNoun)) {
+                // A name heads no compound: "Me and Sam WATCHES movies" read
+                // "Sam watches" as one noun phrase and suggested "Sam watches
+                // and I movy". A full name ("Priya Patel") is still one run.
+                if tags[j] == ProperNoun && matches!(tags.get(j + 1), Some(NounSg | NounPl)) {
+                    j += 1;
+                    break;
+                }
+                j += 1;
+            }
+            (j > head).then_some(j)
+        };
+        let finite = |j: usize| matches!(tags.get(j), Some(VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary));
+        let conj = |j: usize| words.get(j).is_some_and(|w| matches!(w.to_lowercase().as_str(), "and" | "or"));
+        let low = |j: usize| words[j].to_lowercase();
+        let agree = |fixed: &mut Vec<String>, verb_at: usize, and: bool| Self::agree_with_and(fixed, tags, verb_at, and);
+        // pronoun + and + NP + verb
+        if words.len() >= 4 && case(&low(0)).is_some() && conj(1) {
+            if let Some(end) = np(2) {
+                if end > 3 && finite(end) {
+                    let p = low(0);
+                    let right = case(&p)?;
+                    let mut fixed: Vec<String> = Vec::new();
+                    let np_words: Vec<String> = words[2..end].to_vec();
+                    if right == "I" {
+                        fixed.extend(np_words);
+                        fixed.push(low(1));
+                        fixed.push("I".into());
+                    } else {
+                        fixed.push(right.into());
+                        fixed.push(low(1));
+                        fixed.extend(np_words);
+                    }
+                    fixed.extend_from_slice(&words[end..]);
+                    // The subject keeps its length (pronoun + and + NP), so
+                    // the verb sits at `end` in the rewrite too.
+                    agree(&mut fixed, end, low(1) == "and");
+                    return Some((
+                        format!("'{p}' is an object pronoun used as part of the subject — use '{right}'"),
+                        Some(Self::recapitalize(&fixed)),
+                    ));
+                }
+            }
+        }
+        // NP + and + pronoun + verb
+        if let Some(end) = np(0) {
+            if end >= 2 && conj(end) && words.len() > end + 2 && finite(end + 2) {
+                let p = low(end + 1);
+                if let Some(right) = case(&p) {
+                    let mut fixed = words.to_vec();
+                    fixed[end + 1] = right.to_string();
+                    agree(&mut fixed, end + 2, low(end) == "and");
+                    return Some((
+                        format!("'{p}' is an object pronoun used as part of the subject — use '{right}'"),
+                        Some(Self::recapitalize(&fixed)),
+                    ));
+                }
+            }
+        }
+        None
     }
 
     /// Detect a personal subject pronoun paired with a finite verb of the wrong

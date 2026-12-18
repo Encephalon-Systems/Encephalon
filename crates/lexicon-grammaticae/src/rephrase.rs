@@ -40,6 +40,25 @@ pub fn direct_question(raw: &str) -> Option<String> {
     // `am` too: "do you know who I am" is "who am I", not "who I am".
     for aux in ["am", "is", "are", "was", "were"] {
         if let Some(subject) = tail.strip_suffix(&format!(" {aux}")) {
+            // A wh-PHRASE moves as a unit: "what time it is" -> "what time is
+            // it" (not "what is time it"), "how old he is", "how many apples
+            // there are". The word after the wh-word joins it unless it opens
+            // the subject itself (a determiner or a pronoun: "what the date
+            // is", "what it is").
+            let opens_subject = |w: &str| {
+                matches!(w,
+                    "the" | "a" | "an" | "my" | "your" | "his" | "her" | "its" | "our" | "their"
+                    | "this" | "that" | "these" | "those" | "some" | "i" | "you" | "he" | "she"
+                    | "it" | "we" | "they" | "there")
+            };
+            let words: Vec<&str> = subject.split_whitespace().collect();
+            if matches!(wh, "what" | "which" | "whose" | "how") && words.len() >= 2 && !opens_subject(words[0]) {
+                // "how many/much" carries one more word: "how many apples".
+                let take = if wh == "how" && matches!(words[0], "many" | "much") && words.len() >= 3 { 2 } else { 1 };
+                let phrase = words[..take].join(" ");
+                let rest = words[take..].join(" ");
+                return Some(format!("{wh} {phrase} {aux} {rest}?"));
+            }
             return Some(format!("{wh} {aux} {subject}?"));
         }
     }
@@ -129,6 +148,24 @@ mod tests {
             direct_question("Do you know where we are?").as_deref(),
             Some("where are we?")
         );
+    }
+
+    /// A wh-PHRASE moves as one unit. "Do you know what time it is?" became
+    /// "what is time it?" and no time question could match it.
+    #[test]
+    fn a_wh_phrase_moves_whole() {
+        for (embedded, direct) in [
+            ("Do you know what time it is?", "what time is it?"),
+            ("Can you tell me what day it is?", "what day is it?"),
+            ("Do you know how old he is?", "how old is he?"),
+            ("Do you know how many apples there are?", "how many apples are there?"),
+            // Controls: the subject opens on a determiner or pronoun.
+            ("Do you know what the date is?", "what is the date?"),
+            ("Do you know what my name is?", "what is my name?"),
+            ("Do you know what it is?", "what is it?"),
+        ] {
+            assert_eq!(direct_question(embedded).as_deref(), Some(direct), "{embedded}");
+        }
     }
 }
 

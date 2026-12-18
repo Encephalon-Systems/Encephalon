@@ -34,6 +34,8 @@ const TAKE_AWAY: &[&str] = &["give", "lose", "eat", "use", "spend", "sell", "dro
 const ADD: &[&str] = &["get", "receive", "find", "buy", "win", "earn", "collect", "pick", "catch", "make", "bake", "grow", "borrow"];
 /// Verbs that STATE a count.
 const STATE: &[&str] = &["have", "own", "hold", "contain", "carry", "keep"];
+/// Verbs that COUNT without owning: what was seen is not held.
+const SEE: &[&str] = &["see", "spot", "count", "notice", "watch"];
 /// Verbs that OCCUPY a place, one each: "18 people are sitting on the bus"
 /// fill 18 of its seats.
 const OCCUPY: &[&str] = &["sit", "stand", "ride", "sleep", "park", "stay"];
@@ -71,6 +73,27 @@ pub(super) struct Quantities {
     /// known: answering from the ledger would report the count BEFORE the
     /// change as if it were after.
     doubtful: Vec<String>,
+    /// Purchases with a stated price: (buyer, total, currency, working).
+    /// "I bought 3 notebooks for 2 dollars each" -> ("i", 6, "dollar",
+    /// "3 × 2"). Kept apart from the ledger, because the buyer's money is
+    /// usually not counted, so the cost is an amount spent. When it IS
+    /// counted ("I had 20 dollars. I bought a sandwich for 7 dollars."),
+    /// `pay` also takes the price off it: that answered "20." before.
+    costs: Vec<(String, i64, String, String)>,
+    /// The buyer of the clause just read, when it was a priced purchase:
+    /// "…a hat for 7 dollars AND a scarf for 3 euros" — the verbless second
+    /// part is another purchase, and skipping it answered 7 dollars.
+    last_buyer: Option<String>,
+    /// A count stated of ONE of a kind: "A spider has eight legs." ->
+    /// ("spider", 8, "leg", sentence). "How many legs do two spiders have?"
+    /// multiplies it. It is not anyone's holding, so it stays off the ledger.
+    rates: Vec<(String, i64, String, String)>,
+    /// Counts SEEN, not held: "I saw three boats and two seagulls."
+    /// (owner, unit, n). Off the ledger, or "how many boats do I have"
+    /// would answer 3.
+    sightings: Vec<(String, String, i64)>,
+    /// The seer of the clause just read, for "… and two seagulls".
+    seer: Option<String>,
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -122,18 +145,43 @@ impl Quantities {
         if unit.contains(' ') {
             return None;
         }
-        let parts: Vec<(i64, String)> = self
+        let mut parts: Vec<(i64, String)> = self
             .ledger
             .keys()
             .filter(|(o, u)| o == owner && u.rsplit(' ').next() == Some(unit) && u.contains(' '))
             .map(|k| self.value(k, 0))
             .collect::<Option<_>>()?;
+        // A KIND the counts belong to: "two brothers and one sister" answers
+        // "how many siblings" (brother and sister are siblings in the
+        // taxonomy). Only the counts that ARE that kind are summed: of "3
+        // cats and 2 apples", "how many animals" is 3.
+        if parts.is_empty() {
+            let wordnet = super::super::needs::wordnet();
+            let mine: Vec<&(String, String)> = self.ledger.keys().filter(|(o, _)| o == owner).collect();
+            let kinds: Vec<&&(String, String)> = mine
+                .iter()
+                .filter(|(_, u)| wordnet.is_a(u.rsplit(' ').next().unwrap_or(u), unit))
+                .collect();
+            if !kinds.is_empty() {
+                parts = kinds.iter().map(|k| self.value(k, 0)).collect::<Option<_>>()?;
+            }
+        }
         if parts.is_empty() {
             return None;
         }
         let n = parts.iter().try_fold(0i64, |sum, (n, _)| sum.checked_add(*n))?;
         let work = parts.iter().map(|(_, w)| w.clone()).collect::<Vec<_>>().join(" + ");
         Some((n, work))
+    }
+
+    /// A priced purchase: record the cost, and take it off the buyer's OWN
+    /// count of that currency when one was stated (never the pool's, and an
+    /// unstated count stays unstated — it is not zero).
+    fn pay(&mut self, owner: &str, total: i64, currency: String, work: String) {
+        if let Some(c) = self.ledger.get_mut(&(owner.to_string(), currency.clone())) {
+            c.changes.push(-total);
+        }
+        self.costs.push((owner.to_string(), total, currency, work));
     }
 
     fn set(&mut self, owner: &str, unit: &str, base: Base) {
@@ -183,6 +231,45 @@ impl Quantities {
         if ws.is_empty() {
             return false;
         }
+        // "… and two seagulls": a bare count continuing a sighting.
+        if let (Some(seer), Some(n)) = (self.seer.clone(), number(&ws[0])) {
+            if let Some(u) = Self::unit_phrase(v, ws, 1) {
+                self.sightings.push((seer, u, n));
+                return true;
+            }
+        }
+        self.seer = None;
+        let buyer = self.last_buyer.take();
+        // A verbless purchase continuing the last one: "and a scarf for 3
+        // euros", "and 2 pens for 1 dollar each".
+        if let Some(buyer) = buyer {
+            let count = match ws[0].as_str() {
+                "a" | "an" => Some(1),
+                w => number(w),
+            };
+            // Count + noun + for/at + price IS a purchase, however its noun
+            // can also be read ("2 PADS at 1 dollar each": pad is a verb).
+            let p = ws.iter().position(|w| matches!(w.as_str(), "for" | "at"));
+            let shaped = count.is_some() && p.is_some_and(|p| (2..=4).contains(&p));
+            if shaped || !ws.iter().any(|w| Logic::verb_at(v, w).is_some()) {
+                if let (Some(n), Some(p)) = (count, p) {
+                    if let (Some(price), Some(cur)) = (ws.get(p + 1).and_then(|w| number(w)), ws.get(p + 2)) {
+                        let each = ws.get(p + 3).is_some_and(|w| matches!(w.as_str(), "each" | "apiece"));
+                        let (total, work) =
+                            if each { (n.checked_mul(price), format!("{n} × {price}")) } else { (Some(price), price.to_string()) };
+                        if let Some(total) = total {
+                            self.pay(&buyer, total, Self::unit(v, cur), work);
+                            self.last_buyer = Some(buyer);
+                            return true;
+                        }
+                    }
+                }
+                // Something verbless we cannot price: the buyer's total is no
+                // longer known.
+                self.doubtful.push(buyer);
+                return false;
+            }
+        }
         // "There are 4 boxes."
         if ws[0] == "there" {
             if let Some(i) = (1..ws.len()).find(|&i| number(&ws[i]).is_some()) {
@@ -192,6 +279,17 @@ impl Quantities {
                 }
             }
             return false;
+        }
+        // "A spider has eight legs." — a generic: so many per one.
+        if matches!(ws[0].as_str(), "a" | "an") && ws.len() == 5
+            && matches!(ws[2].as_str(), "has" | "have")
+        {
+            if let Some(n) = number(&ws[3]) {
+                let line = format!("{}.", ws.join(" "));
+                // Also read as usual below: "A van has 12 seats." is the van's
+                // count of seats too ("How many seats are empty?").
+                self.rates.push((Self::unit(v, &ws[1]), n, Self::unit(v, &ws[4]), line));
+            }
         }
         // "Each box holds 6 crayons."
         if ws[0] == "each" && ws.len() >= 5 {
@@ -246,6 +344,13 @@ impl Quantities {
                 return true;
             }
         }
+        // "Yesterday Tom walked…" / "Then he bought…": a leading time
+        // adverb is not part of the owner.
+        let ws: &[String] = if ws.len() > 2 && matches!(ws[0].as_str(), "yesterday" | "today" | "then" | "later" | "next" | "finally" | "first" | "afterwards" | "after" | "so") && !matches!(ws[1].as_str(), "of") {
+            &ws[1..]
+        } else {
+            ws
+        };
         // Subject + verb + count.
         let start = if matches!(ws[0].as_str(), "a" | "an" | "the" | "this" | "that" | "his" | "her" | "my") { 2 } else { 1 };
         let Some(vi) = (start..ws.len()).find(|&i| Logic::verb_at(v, &ws[i]).is_some()) else { return false };
@@ -254,6 +359,23 @@ impl Quantities {
             owner = last_owner.clone();
         }
         let lemma = Logic::verb_at(v, &ws[vi]).unwrap_or_default();
+        // Whoever a sentence is about is who "he" means next, count or not:
+        // "Tom walked to the harbor. He saw three boats."
+        if !owner.is_empty() && !owner.contains(' ') {
+            *last_owner = owner.clone();
+        }
+        // "He bought a book for 5 dollars": ONE thing, and its price is the
+        // only number — never the count.
+        if lemma == "buy" && ws.get(vi + 1).is_some_and(|w| matches!(w.as_str(), "a" | "an")) {
+            if let Some(p) = (vi + 2..ws.len()).find(|&i| matches!(ws[i].as_str(), "for" | "at")) {
+                if let (Some(price), Some(cur)) = (ws.get(p + 1).and_then(|w| number(w)), ws.get(p + 2)) {
+                    *last_owner = owner.clone();
+                    self.pay(&owner, price, Self::unit(v, cur), price.to_string());
+                    self.last_buyer = Some(owner);
+                    return true;
+                }
+            }
+        }
         let Some(mut ni) = (vi + 1..ws.len()).find(|&i| number(&ws[i]).is_some()) else { return false };
         let n = number(&ws[ni]).unwrap_or(0);
         *last_owner = owner.clone();
@@ -268,6 +390,32 @@ impl Quantities {
             let other = ws[than + 1..].iter().filter(|w| !matches!(w.as_str(), "the" | "a" | "does" | "do" | "has" | "have")).cloned().collect::<Vec<_>>().join(" ");
             let by = if cmp == "more" { n } else { -n };
             self.set(&owner, &Self::unit(v, u), Base::Relative { other, by });
+            return true;
+        }
+        // "bought 3 notebooks for 2 dollars each" / "at 2 dollars each" /
+        // "for 6 dollars" (a total). A price needs the count's own unit to
+        // differ from the currency, or "spent 6 dollars" would price itself.
+        if lemma == "buy" {
+            if let Some(p) = (ni + 1..ws.len()).find(|&i| matches!(ws[i].as_str(), "for" | "at")) {
+                if let (Some(price), Some(cur)) = (ws.get(p + 1).and_then(|w| number(w)), ws.get(p + 2)) {
+                    let currency = Self::unit(v, cur);
+                    let each = ws.get(p + 3).is_some_and(|w| matches!(w.as_str(), "each" | "apiece"));
+                    let (total, work) = if each {
+                        (n.checked_mul(price), format!("{n} × {price}"))
+                    } else {
+                        (Some(price), price.to_string())
+                    };
+                    if let Some(total) = total {
+                        self.pay(&owner, total, currency, work);
+                        self.last_buyer = Some(owner.clone());
+                    }
+                }
+            }
+        }
+        if SEE.contains(&lemma.as_str()) {
+            let Some(u) = Self::unit_phrase(v, ws, ni + 1) else { return false };
+            self.sightings.push((owner.clone(), u, n));
+            self.seer = Some(owner);
             return true;
         }
         // Holdings, additions and transfers must use the same ledger key.
@@ -340,7 +488,19 @@ impl Quantities {
             let ws = words(&s);
             // Coordinated clauses ("Tom eats 3 slices and Ann eats 2
             // slices") are read one at a time.
-            for part in ws.split(|w| w == "and") {
+            for (i, part) in ws.split(|w| w == "and").enumerate() {
+                // "…to her brother and THEN BOUGHT 5 more": a later part
+                // that opens on a verb shares the subject before it. Read
+                // without one, its count was dropped and the count from
+                // before the change answered.
+                let part = if i > 0 { part.strip_prefix(&["then".to_string()][..]).unwrap_or(part) } else { part };
+                let shared: Vec<String>;
+                let part = if i > 0 && !last_owner.is_empty() && part.first().is_some_and(|w| Logic::verb_at(v, w).is_some()) {
+                    shared = std::iter::once(last_owner.clone()).chain(part.iter().cloned()).collect();
+                    &shared[..]
+                } else {
+                    part
+                };
                 if q.clause(v, part, &mut last_owner) {
                     read += 1;
                 }
@@ -350,7 +510,8 @@ impl Quantities {
         if std::env::var_os("LEXI_QUANTITY_TRACE").is_some() {
             eprintln!("QUANTITY ledger {:?} occupants {:?}", q.ledger, q.occupants);
         }
-        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty()).then_some(q)
+        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty() || !q.costs.is_empty() || !q.rates.is_empty() || !q.sightings.is_empty())
+            .then_some(q)
     }
 
     /// The value of a count, with its working, or None if it rests on
@@ -398,9 +559,75 @@ impl Quantities {
             }
             return Some((format!("{}.", t.quantity()), self.sentences.get(*source)?.clone()));
         }
-        let ws = words(q);
+        let mut ws = words(q);
+        // "How much do I have left?" asks a count of MONEY: read as "how many"
+        // with the owner's only unit, which must be a currency. It used to
+        // die in the spending branch below, which takes only spend/pay/cost.
+        let mut money = false;
+        if ws.len() >= 4 && ws[0] == "how" && ws[1] == "much"
+            && !ws.last().is_some_and(|w| matches!(w.as_str(), "spend" | "pay" | "cost"))
+        {
+            money = true;
+            ws = std::iter::once("how".to_string()).chain(std::iter::once("many".to_string()))
+                .chain(ws[2..].iter().filter(|w| *w != "money").cloned())
+                .collect();
+        }
+        // "How much did I spend?" / "How much money did Sam pay?"
+        if ws.len() >= 4 && ws[0] == "how" && ws[1] == "much" {
+            let d = ws.iter().position(|w| matches!(w.as_str(), "did" | "does" | "do"))?;
+            let verb = ws.last()?;
+            if !matches!(verb.as_str(), "spend" | "pay" | "cost") || d + 1 >= ws.len() - 1 {
+                return None;
+            }
+            let owner = ws[d + 1..ws.len() - 1].join(" ");
+            if self.doubtful.contains(&owner) {
+                return None;
+            }
+            let mine: Vec<&(String, i64, String, String)> =
+                self.costs.iter().filter(|(o, ..)| *o == owner).collect();
+            let first = mine.first()?;
+            // Two currencies do not add up to one number.
+            if mine.iter().any(|(_, _, c, _)| *c != first.2) {
+                return None;
+            }
+            let total = mine.iter().try_fold(0i64, |sum, (_, t, ..)| sum.checked_add(*t))?;
+            let work = mine.iter().map(|(_, _, _, w)| w.as_str()).collect::<Vec<_>>().join(" + ");
+            let currency = if total == 1 {
+                first.2.clone()
+            } else {
+                lexicon_grammaticae::lexicon::plural_form(&first.2)
+            };
+            let evidence = format!("{} So {work} = {total}.", self.sentences.join(" "));
+            return Some((format!("{total} {currency}."), evidence));
+        }
         if ws.len() < 3 || ws[0] != "how" || ws[1] != "many" {
             return None;
+        }
+        // "How many boats did I see?" — from what was seen.
+        if ws.len() >= 6 && matches!(ws[3].as_str(), "did" | "do" | "does") {
+            let verb = ws.last()?;
+            let seen = SEE.iter().any(|s| Logic::verb_at(v, verb).as_deref() == Some(*s));
+            if seen {
+                let owner = ws[4..ws.len() - 1].join(" ");
+                let unit = Self::unit(v, &ws[2]);
+                let hits: Vec<i64> = self.sightings.iter().filter(|(o, u, _)| *o == owner && *u == unit).map(|t| t.2).collect();
+                if hits.is_empty() {
+                    return None;
+                }
+                let total = hits.iter().try_fold(0i64, |a, b| a.checked_add(*b))?;
+                return Some((format!("{total}."), self.sentences.join(" ")));
+            }
+        }
+        // "How many legs do two spiders have?" / "…does a spider have?"
+        if ws.len() == 7 && matches!(ws[3].as_str(), "do" | "does") && matches!(ws[6].as_str(), "have" | "has") {
+            let count = if matches!(ws[4].as_str(), "a" | "an" | "one") { Some(1) } else { number(&ws[4]) };
+            let (what, of) = (Self::unit(v, &ws[2]), Self::unit(v, &ws[5]));
+            if let (Some(k), Some((_, n, _, line))) =
+                (count, self.rates.iter().find(|(o, _, u, _)| *o == of && *u == what))
+            {
+                let total = k.checked_mul(*n)?;
+                return Some((format!("{total}."), format!("{line} So {k} × {n} = {total}.")));
+            }
         }
         // "how many do I have left?" names no unit: it is the owner's ONLY
         // one, the same rule an elided unit in a statement follows ("gives 2
@@ -409,6 +636,11 @@ impl Quantities {
         let only_unit = |owner: &str| {
             let mut units = self.ledger.keys().filter(|(o, _)| o == owner).map(|(_, u)| u.clone());
             let first = units.next()?;
+            // "How much" is answered only in money: "how much do I have"
+            // of 12 apples is not a question the passage was asked.
+            if money && !CURRENCIES.contains(&first.as_str()) {
+                return None;
+            }
             units.next().is_none().then_some(first)
         };
         let unit = if elided {
@@ -461,6 +693,11 @@ impl Quantities {
         Some((format!("{n}."), evidence))
     }
 }
+
+/// Units "how much" can ask about.
+const CURRENCIES: &[&str] = &[
+    "dollar", "cent", "euro", "pound", "penny", "yen", "peso", "rupee", "franc", "buck", "coin",
+];
 
 #[cfg(test)]
 mod tests {

@@ -268,6 +268,12 @@ impl WordNet {
         hyp("sparrow", &["bird", "animal"]);
         hyp("penguin", &["bird", "animal"]);
         hyp("duck", &["bird", "animal"]);
+        // Shore and wading birds: "Is a seagull a bird?" had no answer.
+        hyp("gull", &["bird", "animal"]);
+        hyp("seagull", &["gull", "bird", "animal"]);
+        hyp("pelican", &["bird", "animal"]);
+        hyp("heron", &["bird", "animal"]);
+        hyp("stork", &["bird", "animal"]);
         hyp("salmon", &["fish", "animal"]);
         hyp("shark", &["fish", "animal"]);
         hyp("snake", &["reptile", "animal"]);
@@ -473,7 +479,9 @@ impl WordNet {
         hyp("coconut", &["fruit", "food"]);
         hyp("lime", &["fruit", "food"]);
         // More vegetables
-        hyp("tomato", &["vegetable", "food"]);
+        // Cooked as a vegetable, botanically a fruit — and the zoology/food
+        // pack says fruit — so both. Vegetable first: `describe` names it.
+        hyp("tomato", &["vegetable", "fruit", "food"]);
         hyp("cucumber", &["vegetable", "food"]);
         hyp("lettuce", &["vegetable", "food"]);
         hyp("cabbage", &["vegetable", "food"]);

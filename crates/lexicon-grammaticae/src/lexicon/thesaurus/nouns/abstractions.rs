@@ -879,7 +879,7 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["recovery", "recuperation", "cure"],
             &[])),
         ("hello", noun("an expression of greeting",
-            &["greeting", "hi", "salutation"],
+            &["greeting", "hi", "salutation", "hey", "howdy", "hiya"],
             &["goodbye"])),
         ("heritage", noun("valued things passed down through generations",
             &["legacy", "inheritance", "tradition"],

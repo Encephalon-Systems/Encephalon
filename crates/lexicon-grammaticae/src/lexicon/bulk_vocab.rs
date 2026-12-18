@@ -1686,7 +1686,7 @@ pub const WORDS: &[&str] = &[
     "worksheet", "clarion", "angus", "continuum", "soho", "locus", "carisoprodol",
     "spectroscopy", "unregistered", "valerie", "equitable", "atlantis", "proactive", "furnace",
     "malaysian", "cervical", "acta", "yuan", "coop", "kris", "nautical", "facsimile",
-    "cannabis", "sofia", "constr", "unpaid", "substantive", "nigel", "ethereal", "aero", "supp",
+    "cannabis", "constr", "unpaid", "substantive", "ethereal", "aero", "supp",
     "resale", "sesame", "corvette", "christie", "lois", "levi", "mont", "biomass", "backbone",
     "addict", "heidi", "unpublished", "bombay", "asshole", "speedway", "annapolis", "espanol",
     "niue", "genomic", "avian", "credible", "theo", "sapiens", "serbian", "bluegrass",

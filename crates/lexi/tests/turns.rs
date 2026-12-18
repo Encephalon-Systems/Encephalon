@@ -34,6 +34,46 @@ fn turns() {
         ("a_word_problem_in_one_sentence", a_word_problem_in_one_sentence),
         ("is_this_sentence_correct", is_this_sentence_correct),
         ("conversation_small_fixes", conversation_small_fixes),
+        ("a_greeting_with_a_comma_keeps_the_rest", a_greeting_with_a_comma_keeps_the_rest),
+        ("an_appositive_name_is_its_own_fact", an_appositive_name_is_its_own_fact),
+        ("an_opinion_question_is_not_a_faculty_question", an_opinion_question_is_not_a_faculty_question),
+        ("a_mention_in_quotes_is_the_word", a_mention_in_quotes_is_the_word),
+        ("give_me_a_synonym", give_me_a_synonym),
+        ("embedded_time_and_date_questions", embedded_time_and_date_questions),
+        ("dislikes_are_remembered", dislikes_are_remembered),
+        ("prices_add_up", prices_add_up),
+        ("an_invented_past_is_named", an_invented_past_is_named),
+        ("a_description_needs_mass_objects", a_description_needs_mass_objects),
+        ("an_introduction_is_remembered_as_the_name", an_introduction_is_remembered_as_the_name),
+        ("more_ways_to_state_a_like", more_ways_to_state_a_like),
+        ("a_shared_subject_across_and", a_shared_subject_across_and),
+        ("plural_kinds_and_the_tomato", plural_kinds_and_the_tomato),
+        ("facts_with_any_verb", facts_with_any_verb),
+        ("generics_and_kinds_in_a_passage", generics_and_kinds_in_a_passage),
+        ("how_much_money_is_left", how_much_money_is_left),
+        ("echoes_keep_what_was_typed", echoes_keep_what_was_typed),
+        ("a_suggestion_agrees", a_suggestion_agrees),
+        ("addressing_lexi_and_describing", addressing_lexi_and_describing),
+        ("a_mass_category_takes_no_article", a_mass_category_takes_no_article),
+        ("comparisons_chain_across_turns", comparisons_chain_across_turns),
+        ("an_agreement_reject_says_why", an_agreement_reject_says_why),
+        ("a_purchase_spends_stated_money", a_purchase_spends_stated_money),
+        ("a_passage_label_is_not_a_topic", a_passage_label_is_not_a_topic),
+        ("facts_about_a_named_relative", facts_about_a_named_relative),
+        ("a_pet_named_is_the_kind", a_pet_named_is_the_kind),
+        ("an_occupation_after_a_name", an_occupation_after_a_name),
+        ("a_lead_in_is_peeled", a_lead_in_is_peeled),
+        ("comparisons_with_long_names_and_contradictions", comparisons_with_long_names_and_contradictions),
+        ("where_from_and_what_studying", where_from_and_what_studying),
+        ("who_does_and_what_kind", who_does_and_what_kind),
+        ("rates_and_kinds_in_counting", rates_and_kinds_in_counting),
+        ("a_weather_remark", a_weather_remark),
+        ("a_pronoun_continues_the_person", a_pronoun_continues_the_person),
+        ("the_users_own_deeds", the_users_own_deeds),
+        ("grammar_checks_asked_politely", grammar_checks_asked_politely),
+        ("a_first_person_passage", a_first_person_passage),
+        ("the_speaker_in_a_syllogism", the_speaker_in_a_syllogism),
+        ("agenda_and_when_and_where", agenda_and_when_and_where),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -310,4 +350,543 @@ fn conversation_small_fixes(lex: &Lexicon) {
     assert!(!r[0].contains("valid statement"), "{}", r[0]);
     let r = talk(lex, &["My name is Sam.", "Do you remember my name?"]);
     assert!(r[1].contains("sam"), "{}", r[1]);
+}
+
+fn a_greeting_with_a_comma_keeps_the_rest(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "Hey Lexi, I'm Marcus. I'm a teacher and I live in Chicago.",
+        "Where do I live?",
+        "What do I do for a living?",
+        "What is my name?",
+    ]);
+    assert!(r[0].contains("marcus"), "{}", r[0]);
+    assert!(!r[0].contains("why are you"), "{}", r[0]);
+    assert!(r[1].contains("chicago"), "{}", r[1]);
+    assert!(r[2].contains("teacher"), "{}", r[2]);
+    assert!(r[3].contains("marcus"), "{}", r[3]);
+    // Control: narration about the speaker is still one passage, not a list
+    // of facts acknowledged one by one.
+    let r = talk(lex, &["I went to the store. I bought milk."]);
+    assert_eq!(r[0].lines().count(), 1, "{}", r[0]);
+}
+
+fn an_appositive_name_is_its_own_fact(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "My sister Elena is a doctor.",
+        "What does my sister do?",
+        "Who is Elena?",
+        "What is my sister's name?",
+    ]);
+    assert!(r[1].contains("doctor"), "{}", r[1]);
+    assert!(r[2].contains("sister") && r[2].contains("doctor"), "{}", r[2]);
+    assert!(r[3].contains("elena"), "{}", r[3]);
+}
+
+fn an_opinion_question_is_not_a_faculty_question(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "Why do you think people get stressed?",
+        "Do you think it will rain?",
+        // A wh-question asks for a view even when what follows is short.
+        "What do you think of dogs?",
+    ]);
+    for reply in &r {
+        assert!(!reply.starts_with("no — i don't think"), "{reply}");
+        assert!(reply.contains("opinions"), "{reply}");
+    }
+    // Control: the faculty question itself.
+    let r = talk(lex, &["Can you think?"]);
+    assert!(r[0].starts_with("no — i don't think"), "{}", r[0]);
+}
+
+fn a_mention_in_quotes_is_the_word(lex: &Lexicon) {
+    let r = talk(lex, &["What does \"ubiquitous\" mean?"]);
+    assert!(r[0].contains("everywhere"), "{}", r[0]);
+    // Control: a quoted SENTENCE stays a sentence, and the request's own
+    // question mark outside the quotes is not part of it.
+    let r = talk(lex, &["Is this sentence correct: \"The cats is sleeping.\"?"]);
+    assert!(r[0].starts_with("no"), "{}", r[0]);
+    // It names the agreement error and its fix (it used to only quote the
+    // sentence back as unparseable).
+    assert!(r[0].contains("the cats are sleeping"), "{}", r[0]);
+}
+
+fn give_me_a_synonym(lex: &Lexicon) {
+    let r = talk(lex, &["Give me a synonym for big."]);
+    assert!(r[0].contains("large"), "{}", r[0]);
+}
+
+fn embedded_time_and_date_questions(lex: &Lexicon) {
+    let r = talk(lex, &["Do you know what time it is?", "Can you tell me what day it is?"]);
+    assert!(r[0].starts_with("it's"), "{}", r[0]);
+    assert!(r[1].starts_with("today is"), "{}", r[1]);
+}
+
+fn dislikes_are_remembered(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "I don't like broccoli.",
+        "I hate spiders.",
+        "What did I say I don't like?",
+        "Do I like broccoli?",
+    ]);
+    assert!(r[2].contains("broccoli") && r[2].contains("spiders"), "{}", r[2]);
+    assert!(r[3].starts_with("no"), "{}", r[3]);
+    // Control: a dislike of a SITUATION is not a thing to prefer instead of.
+    let r = talk(lex, &["I don't like it when it rains.", "What do I dislike?"]);
+    assert!(!r[0].contains("instead of"), "{}", r[0]);
+    assert!(!r[1].contains("rains"), "{}", r[1]);
+}
+
+fn prices_add_up(lex: &Lexicon) {
+    let r = talk(lex, &["I bought 3 notebooks for 2 dollars each. How much did I spend?"]);
+    assert!(r[0].ends_with("6 dollars."), "{}", r[0]);
+    let r = talk(lex, &["Sam bought 4 pens at 3 dollars each and 2 pads at 1 dollar each. How much did Sam spend?"]);
+    assert_eq!(r[0], "14 dollars.");
+    let r = talk(lex, &["Sam bought 4 pens at 3 dollars each. He bought a book for 5 dollars. How much did Sam spend?"]);
+    assert_eq!(r[0], "17 dollars.");
+    // Controls: two currencies do not add, an unpriced item makes the total
+    // unknown, and an unpriced purchase has no cost at all.
+    for passage in [
+        "Ana bought a hat for 7 dollars and a scarf for 3 euros. How much did Ana spend?",
+        "Ana bought a hat for 7 dollars and a red scarf. How much did Ana spend?",
+        "Sam bought 4 pens. How much did Sam spend?",
+    ] {
+        let r = talk(lex, &[passage]);
+        assert!(!r[0].contains("dollars."), "{passage} -> {}", r[0]);
+    }
+}
+
+fn an_invented_past_is_named(lex: &Lexicon) {
+    let r = talk(lex, &["Yesterday I goed to the store."]);
+    assert!(r[0].contains("went"), "{}", r[0]);
+    // Control: a real word the lexicon lacks is still just unfamiliar.
+    let r = talk(lex, &["The glorbed cat sat."]);
+    assert!(r[0].contains("don't know the word"), "{}", r[0]);
+}
+
+fn a_description_needs_mass_objects(lex: &Lexicon) {
+    let r = talk(lex, &["What is a volcano?"]);
+    assert!(r[0].starts_with("a volcano is"), "{}", r[0]);
+}
+
+/// As `talk`, but the replies as written — for tests about capitals.
+fn talk_raw(lex: &Lexicon, turns: &[&str]) -> Vec<String> {
+    let v = Validator::new(lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    turns.iter().map(|t| reply_to_turn(&mut ctx, &mut mind, lex, &v, t)).collect()
+}
+
+/// "I'm Tomás." was kept only in the conversation state, so every route that
+/// reads MEMORY ("Do you remember my name?") denied knowing it.
+fn an_introduction_is_remembered_as_the_name(lex: &Lexicon) {
+    let r = talk(lex, &["Hiya! I'm Tomás.", "Do you remember my name?", "Do you remember me?"]);
+    assert_eq!(r[1], "you're tomás.");
+    assert!(r[2].contains("tomás"), "{}", r[2]);
+    // Control: with no introduction there is still nothing to remember.
+    let r = talk(lex, &["Do you remember my name?"]);
+    assert!(r[0].contains("don't know"), "{}", r[0]);
+}
+
+fn more_ways_to_state_a_like(lex: &Lexicon) {
+    let r = talk(lex, &["I adore climbing on weekends.", "I'm fond of baking.", "What do I like?"]);
+    // The like is the activity, not when it is done.
+    assert_eq!(r[2], "you said you like climbing and baking.");
+}
+
+/// "She gave 3 to her brother and then bought 5 more." — the second
+/// predicate shares the subject; read without one, it was dropped.
+fn a_shared_subject_across_and(lex: &Lexicon) {
+    let r = talk(lex, &["Maya had 8 stickers. She gave 3 to her brother and then bought 5 more. How many stickers does Maya have now?"]);
+    assert_eq!(r[0], "10.");
+    let r = talk(lex, &["Ann had 9 cards. Bo had 2 cards. Ann gave 3 cards to Bo and then lost 2. How many cards does Ann have?"]);
+    assert_eq!(r[0], "4.");
+    // Control: a coordinated OBJECT is not a second clause.
+    let r = talk(lex, &["Tom had 6 apples. He gave 2 apples and 1 pear to Ann. How many apples does Tom have?"]);
+    assert_eq!(r[0], "4.");
+}
+
+fn plural_kinds_and_the_tomato(lex: &Lexicon) {
+    let r = talk(lex, &["Are tomatoes vegetables?", "Is a tomato a fruit?", "Are potatoes vegetables?"]);
+    assert!(r.iter().all(|x| x.starts_with("yes")), "{r:?}");
+    // Control: a carrot is no fruit, but that is not EARNED, so not No.
+    let r = talk(lex, &["Is a carrot a fruit?"]);
+    assert!(r[0].contains("don't know"), "{}", r[0]);
+}
+
+/// "My neighbour Priya grows tomatoes." — any verb, both the naming and the
+/// fact, and questions matched on the verb's lemma.
+fn facts_with_any_verb(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "My neighbour Priya grows tomatoes.",
+        "What does Priya grow?",
+        "Does Priya grow tomatoes?",
+        "Does Priya grow roses?",
+        "Priya has a garden.",
+        "What does Priya have?",
+        "Elena dislikes jazz.",
+        "Does Elena like jazz?",
+    ]);
+    assert!(r[0].contains("named priya") && r[0].contains("grows tomatoes"), "{}", r[0]);
+    // Asked by name, answered by name (the fact sits under the role).
+    assert_eq!(r[1], "priya grows tomatoes.");
+    assert!(r[2].starts_with("yes"), "{}", r[2]);
+    assert!(r[3].starts_with("i don't know"), "{}", r[3]);
+    assert_eq!(r[5], "priya has a garden.");
+    assert!(r[7].starts_with("no"), "{}", r[7]);
+    // Controls: a negated statement is not filed as its positive (by the
+    // subject shape: "never" sits inside it), and a noun
+    // after a name is no clause ("my favourite Beatles song").
+    let r = talk(lex, &["Priya never eats meat.", "What does Priya eat?"]);
+    assert!(!r[1].contains("eats meat"), "{}", r[1]);
+    let r = talk(lex, &["My favourite Beatles song is Yesterday."]);
+    assert!(!r[0].contains("named beatles"), "{}", r[0]);
+}
+
+fn generics_and_kinds_in_a_passage(lex: &Lexicon) {
+    // A bare plural is a rule; "a kind of" is the kind.
+    let r = talk(lex, &["A blorp is a kind of gadget. Gadgets are useful. Is a blorp useful?"]);
+    assert!(r[0].starts_with("yes"), "{}", r[0]);
+    // A plural kind enters deduction through its rule.
+    let r = talk(lex, &["All whales are mammals. All mammals breathe air. Do whales breathe air?"]);
+    assert!(r[0].starts_with("yes"), "{}", r[0]);
+    assert_eq!(r[0].matches("all whales are mammals").count(), 1, "{}", r[0]);
+    // Controls: SOME settles nothing about the members.
+    let r = talk(lex, &["All whales are mammals. Some mammals can fly. Can whales fly?"]);
+    assert!(r[0].contains("doesn't say enough"), "{}", r[0]);
+    let r = talk(lex, &["A blorp is a gadget. Some gadgets are useful. Is a blorp useful?"]);
+    assert!(!r[0].starts_with("yes"), "{}", r[0]);
+}
+
+fn how_much_money_is_left(lex: &Lexicon) {
+    let r = talk(lex, &["If I have 30 dollars and spend 12, how much do I have left?"]);
+    assert_eq!(r[0], "18.");
+    let r = talk(lex, &["Tom has 30 dollars. He spends 12. How much does Tom have left?"]);
+    assert_eq!(r[0], "18.");
+    // Controls: "how much" of apples is not a money question, and a word
+    // problem's premises are never filed as one fact.
+    let r = talk(lex, &["I have 12 apples. I eat 5. How much do I have left?"]);
+    assert!(!r[0].contains('7'), "{}", r[0]);
+    let r = talk(lex, &["Tom has 30 dollars. He spends 12."]);
+    assert!(!r[0].contains("noted: tom"), "{}", r[0]);
+}
+
+fn echoes_keep_what_was_typed(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "I'm thrilled about my trip to Lisbon next week.",
+        "I'm pretty worn out, honestly.",
+        "I love Paris.",
+    ]);
+    assert!(r[0].contains("Lisbon"), "{}", r[0]);
+    assert_eq!(r[1], "Why are you pretty worn out?");
+    assert!(r[2].contains("Paris"), "{}", r[2]);
+}
+
+fn a_suggestion_agrees(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "Is this sentence correct: \"Me and Priya goes climbing every week.\"",
+        "Is this sentence correct: \"Him and Ann has left.\"",
+        "Is this sentence correct: \"Him or his sister drives the car.\"",
+    ]);
+    assert!(r[0].contains("\"Priya and I go climbing every week\""), "{}", r[0]);
+    assert!(r[1].contains("\"He and Ann have left\""), "{}", r[1]);
+    // Control: "or" agrees with the nearer conjunct.
+    assert!(r[2].contains("drives"), "{}", r[2]);
+}
+
+fn addressing_lexi_and_describing(lex: &Lexicon) {
+    let r = talk(lex, &["Bye, Lexi!", "Goodnight, Lexi!", "Lexi, what is 2 plus 2?", "Who is Lexi?"]);
+    assert!(r[0].starts_with("goodbye"), "{}", r[0]);
+    assert!(r[1].starts_with("goodbye"), "{}", r[1]);
+    assert!(r[2].contains('4'), "{}", r[2]);
+    assert!(r[3].contains("that's me"), "{}", r[3]);
+    let r = talk(lex, &["What's the weather like?", "What is a wolf like?"]);
+    assert!(r[0].contains("can't see the weather"), "{}", r[0]);
+    assert!(r[1].starts_with("a wolf is"), "{}", r[1]);
+    // Control: only the copula frame is a description.
+    let r = talk(lex, &["What would you like?"]);
+    assert!(!r[0].contains("weather") && !r[0].starts_with("like"), "{}", r[0]);
+}
+
+fn a_mass_category_takes_no_article(lex: &Lexicon) {
+    let r = talk(lex, &["Are shoes clothing?", "Is a chair furniture?", "Is an ant an insect?"]);
+    assert_eq!(r[0], "yes — shoe is clothing.");
+    assert_eq!(r[1], "yes — chair is furniture.");
+    assert_eq!(r[2], "yes — ant is an insect.");
+}
+
+fn comparisons_chain_across_turns(lex: &Lexicon) {
+    // Taught one per turn, answered by chaining, both directions.
+    let r = talk(lex, &[
+        "Jupiter is bigger than Earth.",
+        "Earth is bigger than Mars.",
+        "Is Jupiter bigger than Mars?",
+        "Why?",
+        "Is Mars bigger than Jupiter?",
+        "Who is the biggest?",
+    ]);
+    let raw = talk_raw(lex, &["Jupiter is bigger than Earth."]);
+    assert_eq!(raw[0], "Noted: Jupiter is bigger than Earth.");
+    assert!(r[2].starts_with("yes, jupiter is bigger than mars"), "{}", r[2]);
+    assert!(r[3].contains("earth is bigger than mars"), "{}", r[3]);
+    assert!(r[4].starts_with("no"), "{}", r[4]);
+    assert_eq!(r[5], "jupiter.");
+    // Controls: no chain is no answer, never a guessed one; and a comparison
+    // on another axis does not chain into this one.
+    let r = talk(lex, &[
+        "Jupiter is bigger than Earth.",
+        "Venus is hotter than Earth.",
+        "Is Venus bigger than Jupiter?",
+    ]);
+    assert!(r[2].starts_with("i don't know"), "{}", r[2]);
+}
+
+fn an_agreement_reject_says_why(lex: &Lexicon) {
+    let r = talk(lex, &["The children was playing outside."]);
+    assert!(r[0].contains("'were', not 'was'"), "{}", r[0]);
+    assert!(r[0].contains("the children were playing outside"), "{}", r[0]);
+}
+
+fn a_purchase_spends_stated_money(lex: &Lexicon) {
+    let r = talk(lex, &["I had 20 dollars. I bought a sandwich for 7 dollars. How much money do I have left?"]);
+    assert_eq!(r[0], "13.");
+    let r = talk(lex, &["Ann had 30 dollars. She bought 3 pens for 2 dollars each. How much money does Ann have left?"]);
+    assert_eq!(r[0], "24.");
+    // Controls: unstated money stays unknown; another currency is untouched.
+    let r = talk(lex, &["Ann bought a hat for 7 dollars. How much money does Ann have left?"]);
+    assert!(!r[0].starts_with('-') && !r[0].contains('7'), "{}", r[0]);
+    let r = talk(lex, &["Ann had 30 dollars. She bought a hat for 5 euros. How much money does Ann have left?"]);
+    assert_eq!(r[0], "30.");
+}
+
+fn a_passage_label_is_not_a_topic(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "Tokyo is bigger than Osaka. Osaka is bigger than Kyoto. Which city is the smallest?",
+        "When does it arrive?",
+    ]);
+    assert!(!r[1].contains("comparisons"), "{}", r[1]);
+    // Control: a real topic is still what "it" refers to.
+    let r = talk(lex, &["What is a chicken?", "Where does it live?"]);
+    assert!(r[1].contains("chicken"), "{}", r[1]);
+}
+
+fn facts_about_a_named_relative(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My brother Hiro lives in Osaka.",
+        "Hiro teaches math at a high school.",
+        "Where does Hiro live?",
+        "What does Hiro do?",
+        "Does Hiro live in Osaka?",
+        "What did I tell you about my brother?",
+        "I forgot to tell you, Hiro has two daughters.",
+        "How many daughters does Hiro have?",
+    ]);
+    assert_eq!(r[1], "Noted: Hiro teaches math at a high school.");
+    assert_eq!(r[2], "Hiro lives in Osaka.");
+    assert_eq!(r[3], "Hiro teaches math at a high school.");
+    assert!(r[4].starts_with("Yes"), "{}", r[4]);
+    assert!(r[5].contains("named Hiro") && r[5].contains("Osaka") && r[5].contains("teaches math"), "{}", r[5]);
+    assert_eq!(r[7], "2.");
+}
+
+fn a_pet_named_is_the_kind(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My cat Mochi is three years old.",
+        "How old is Mochi?",
+        "Is Mochi a cat?",
+        "Is Mochi a dog?",
+        "Mochi doesn't like dogs.",
+        "Does Mochi like dogs?",
+        "Does Mochi like fish?",
+        "What do you know about Mochi?",
+    ]);
+    assert!(r[0].contains("three years old"), "{}", r[0]);
+    assert_eq!(r[1], "Mochi is three years old.");
+    assert_eq!(r[2], "Yes — Mochi is a cat.");
+    assert!(r[3].starts_with("No — Mochi is a cat"), "{}", r[3]);
+    assert_eq!(r[5], "No — Mochi dislikes dogs.");
+    // A No is earned: nothing was said about fish.
+    assert!(!r[6].starts_with("No"), "{}", r[6]);
+    // Asked by NAME, the role's facts come too (age and kind sit under "my cat").
+    assert!(r[7].contains("three years old") && r[7].contains("Mochi"), "{}", r[7]);
+}
+
+fn an_occupation_after_a_name(lex: &Lexicon) {
+    let r = talk(lex, &["My name is Kenji and I'm a nurse.", "What is my job?"]);
+    assert_eq!(r[1], "you're a nurse.");
+    let r = talk(lex, &["I'm Ada and I'm a teacher.", "What is my job?", "What is my name?"]);
+    assert_eq!(r[1], "you're a teacher.");
+    assert_eq!(r[2], "you're ada.");
+    // Control: a state is not an occupation.
+    let r = talk(lex, &["My name is Sam and I'm a bit tired.", "What is my job?"]);
+    assert!(!r[1].contains("tired"), "{}", r[1]);
+}
+
+fn a_lead_in_is_peeled(lex: &Lexicon) {
+    let r = talk(lex, &["By the way, my sister is a doctor.", "What is my sister?"]);
+    assert!(r[0].starts_with("noted: your sister is a doctor"), "{}", r[0]);
+}
+
+fn comparisons_with_long_names_and_contradictions(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "Mount Fuji is taller than Mount Everest.",
+        "Mount Everest is taller than Mount Fuji.",
+        "Is Mount Fuji taller than Mount Everest?",
+        "Forget Mount Fuji.",
+        "Mount Everest is taller than Mount Fuji.",
+        "Is Mount Everest taller than Mount Fuji?",
+    ]);
+    assert_eq!(r[0], "Noted: Mount Fuji is taller than Mount Everest.");
+    assert!(r[1].starts_with("That contradicts what you told me"), "{}", r[1]);
+    assert!(r[2].starts_with("Yes"), "{}", r[2]);
+    assert!(r[4].starts_with("Noted"), "{}", r[4]);
+    assert!(r[5].starts_with("Yes"), "{}", r[5]);
+}
+
+fn where_from_and_what_studying(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "I'm a student from Mexico.",
+        "I'm studying biology at the university.",
+        "Where am I from?",
+        "What am I studying?",
+        "What is my job?",
+        "What do you know about me?",
+        "I'm from New Zealand.",
+        "Where am I from?",
+    ]);
+    assert!(r[0].contains("student") && r[0].contains("Mexico"), "{}", r[0]);
+    assert_eq!(r[2], "You're from Mexico.");
+    assert_eq!(r[3], "You're studying biology at the university.");
+    assert_eq!(r[4], "You're a student.");
+    assert!(r[5].contains("you are from Mexico") && !r[5].contains("you is"), "{}", r[5]);
+    // One origin: the new one replaces the old.
+    assert_eq!(r[7], "You're from New Zealand.");
+}
+
+fn who_does_and_what_kind(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My best friend Amara plays the violin.",
+        "What instrument does Amara play?",
+        "The concert was amazing!",
+        "Who plays the violin?",
+        "Who plays the piano?",
+        "Amara moved to Canada last year.",
+        "Where does Amara live?",
+    ]);
+    assert!(r[0].contains("plays the violin"), "{}", r[0]);
+    assert_eq!(r[1], "Amara plays the violin.");
+    assert_eq!(r[3], "Amara (your best friend).");
+    assert!(!r[4].contains("Amara"), "{}", r[4]);
+    assert!(r[5].starts_with("Noted"), "{}", r[5]);
+    assert_eq!(r[6], "Amara moved to Canada last year.");
+    // Asked right after the statement, the prose reader answers — with the
+    // typed capital.
+    let r = talk_raw(lex, &["My best friend Amara plays the violin.", "Who plays the violin?"]);
+    assert!(r[1].contains("Amara"), "{}", r[1]);
+}
+
+fn rates_and_kinds_in_counting(lex: &Lexicon) {
+    let r = talk(lex, &["A spider has eight legs. How many legs do two spiders have?"]);
+    assert_eq!(r[0], "16.");
+    let r = talk(lex, &["A car has four wheels. How many wheels do 3 cars have?"]);
+    assert_eq!(r[0], "12.");
+    let r = talk(lex, &["A spider has eight legs. How many eyes do two spiders have?"]);
+    assert!(!r[0].contains("16"), "{}", r[0]);
+    let r = talk(lex, &["I have two brothers and one sister. How many siblings do I have?"]);
+    assert_eq!(r[0], "3.");
+    // Only the counts of that kind: apples are not animals.
+    let r = talk(lex, &["Ann has 3 cats and 2 apples. How many animals does Ann have?"]);
+    assert_eq!(r[0], "3.");
+}
+
+fn a_weather_remark(lex: &Lexicon) {
+    let r = talk(lex, &["The weather is nice today, isn't it?"]);
+    assert!(r[0].contains("take your word"), "{}", r[0]);
+}
+
+fn a_pronoun_continues_the_person(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My granddaughter Sofia is seven years old.",
+        "She loves drawing horses.",
+        "What does Sofia love?",
+        "He likes jazz.",
+    ]);
+    assert!(r[0].contains("seven years old"), "{}", r[0]);
+    assert_eq!(r[1], "Noted: Sofia loves drawing horses.");
+    assert_eq!(r[2], "Sofia loves drawing horses.");
+    // A pronoun that disagrees with the last person is not filed about them.
+    assert!(!r[3].contains("Sofia"), "{}", r[3]);
+}
+
+fn the_users_own_deeds(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "I grew tomatoes and peppers this summer.",
+        "What did I grow?",
+        "Did I grow peppers?",
+        "Did I grow carrots?",
+        "I thought about it.",
+        "I walked to the harbor.",
+        "Where did I walk?",
+    ]);
+    assert_eq!(r[0], "Noted: you grew tomatoes and peppers this summer.");
+    // Answered from the statement just made, or from memory — either way
+    // both things grown.
+    assert!(r[1].to_lowercase().contains("tomatoes and peppers"), "{}", r[1]);
+    assert!(r[2].starts_with("Yes"), "{}", r[2]);
+    assert!(!r[3].starts_with("Yes"), "{}", r[3]);
+    assert!(!r[4].starts_with("Noted"), "{}", r[4]);
+    assert!(r[6].to_lowercase().contains("to the harbor"), "{}", r[6]);
+    // From memory, a turn later: the statement is no longer the last one.
+    let r = talk_raw(lex, &["I walked to the harbor.", "The sea was calm.", "Where did I walk?"]);
+    assert_eq!(r[2], "You walked to the harbor.");
+}
+
+fn grammar_checks_asked_politely(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "Can you check this sentence: \"Sofia and me went fishing yesterday.\"",
+        "Is \"The childrens are playing outside.\" correct?",
+        "Is \"She runs every morning.\" grammatical?",
+    ]);
+    assert!(r[0].contains("sofia and i went fishing"), "{}", r[0]);
+    assert!(r[1].starts_with("no") && r[1].contains("“children” is already plural"), "{}", r[1]);
+    assert!(r[2].starts_with("yes"), "{}", r[2]);
+}
+
+fn a_first_person_passage(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "Yesterday I walked to the harbor. I saw three boats and two seagulls. Then I bought some fish for dinner. How many boats did I see?",
+        "How many seagulls did I see?",
+        "What did I buy?",
+        "Where did I walk?",
+        "How many boats do I have?",
+    ]);
+    assert_eq!(r[0], "3.");
+    assert_eq!(r[1], "2.");
+    assert_eq!(r[2], "some fish.");
+    assert_eq!(r[3], "to the harbor.");
+    // What was seen is not held.
+    assert!(!r[4].starts_with('3'), "{}", r[4]);
+    let r = talk(lex, &["Yesterday Tom walked to the harbor. He saw three boats. Then he bought some fish. How many boats did Tom see?"]);
+    assert_eq!(r[0], "3.");
+}
+
+fn the_speaker_in_a_syllogism(lex: &Lexicon) {
+    let r = talk_raw(lex, &["All engineers like puzzles. I am an engineer. Do I like puzzles?"]);
+    assert_eq!(r[0], "Yes — You are an engineer. All engineers like puzzles.");
+    let r = talk_raw(lex, &["Is a seagull a bird?"]);
+    assert!(r[0].starts_with("Yes"), "{}", r[0]);
+}
+
+fn agenda_and_when_and_where(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "Remind me to call my daughter on Sunday.",
+        "What should I do on Sunday?",
+        "My neighbor Olga bakes bread every Saturday.",
+        "When does Olga bake bread?",
+        "When does Olga bake cakes?",
+        "I live in a small town near the sea.",
+        "Where do I live?",
+    ]);
+    assert!(r[1].contains("call your daughter"), "{}", r[1]);
+    assert_eq!(r[3], "Olga bakes bread every Saturday.");
+    assert!(!r[4].contains("Saturday"), "{}", r[4]);
+    assert_eq!(r[6], "You told me you live in a small town near the sea.");
 }

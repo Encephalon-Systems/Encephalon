@@ -127,7 +127,10 @@ impl Path {
         for (i, s) in self.steps.iter().enumerate() {
             // "is a" has to agree with what follows, or every explanation
             // involving a vowel-initial category reads "is a animal".
-            let phrase = if s.edge == Edge::IsA && starts_with_vowel(&s.to) {
+            let phrase = if s.edge == Edge::IsA && lexicon_grammaticae::lexicon::is_mass_noun(&s.to) {
+                // "shoe is clothing", not "is a clothing": a mass category.
+                "is"
+            } else if s.edge == Edge::IsA && starts_with_vowel(&s.to) {
                 "is an"
             } else {
                 s.edge.phrase()

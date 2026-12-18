@@ -111,5 +111,24 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
         ("tempo", noun("the speed at which a piece of music is played",
             &["pace"],
             &[])),
+        // ── Genres ────────────────────────────────────────────────────────────
+        // jazz, rap and funk were registered only as VERBS (jazz up, rap on a
+        // door), so "Elena likes jazz." had no object and rejected; blues and
+        // techno were not words at all.
+        ("jazz", noun("music of African-American origin marked by improvisation and syncopated rhythms",
+            &["swing", "bebop"],
+            &[])),
+        ("blues", noun("slow, melancholy music of African-American origin",
+            &[],
+            &[])),
+        ("rap", noun("music in which rhymed lyrics are spoken rhythmically over a beat",
+            &["hip-hop"],
+            &[])),
+        ("funk", noun("dance music with a strong bass line and syncopated rhythm",
+            &[],
+            &[])),
+        ("techno", noun("fast electronic dance music with a steady beat",
+            &[],
+            &[])),
     ]
 }

@@ -175,6 +175,8 @@ pub fn reply_to_turn(
     }
     let parts: Vec<String> = split_sentences(input)
         .into_iter()
+        .flat_map(|p| split_greeting(&p))
+        .map(|p| without_lead_in(&p))
         .flat_map(|p| split_introduction(&p))
         .collect();
     if parts.len() < 2 {
@@ -185,6 +187,12 @@ pub fn reply_to_turn(
                 scratch.set_topic(topic);
             }
             return super::reply_in_context(&mut scratch, lexicon, validator, &format!("{q}?"));
+        }
+        // One part, but rewritten (a lead-in peeled): answer what remains.
+        if let [only] = parts.as_slice() {
+            if split_sentences(input).first().is_some_and(|s| s.trim() != only.trim()) {
+                return reply_with_mind(ctx, mind, lexicon, validator, only);
+            }
         }
         return reply_with_mind(ctx, mind, lexicon, validator, input);
     }
@@ -213,6 +221,15 @@ pub fn reply_to_turn(
         rest = &rest[1..];
     }
 
+    // "I'm a teacher. I live in Chicago." — statements ABOUT THE SPEAKER are
+    // facts to keep, one each, not a passage to read: glued together they
+    // drew "Why are you a teacher. you live in chicago?" and neither was kept.
+    if rest.len() > 1 && rest.iter().all(|p| about_speaker(p)) {
+        for p in rest {
+            replies.push(reply_with_mind(ctx, mind, lexicon, validator, p));
+        }
+        return replies.join("\n");
+    }
     let asks = |s: &String| is_interrogative(&normalize(s), s);
     match rest.split_last() {
         Some((question, passage))
@@ -254,17 +271,58 @@ fn is_help_request(sentence: &str) -> bool {
 /// after the colon is the thing to judge, not a question to answer. Without
 /// this the whole turn was taken for a question nothing could answer.
 fn grammar_check_request(input: &str) -> Option<String> {
+    // 'Is "The childrens are playing." correct?' — the quoted sentence sits
+    // INSIDE the question.
+    if let Some(inner) = quoted_inside_check(input) {
+        return finish_target(inner, true);
+    }
     let (head, target) = input.split_once(':')?;
     let head = normalize(head);
+    // A polite opener asks the same thing: "Can you check this sentence: …".
+    let head = ["can you ", "could you ", "would you ", "please "]
+        .iter()
+        .find_map(|p| head.strip_prefix(p))
+        .unwrap_or(&head)
+        .trim_end_matches(" please")
+        .trim()
+        .to_string();
     let asks = ["is this sentence correct", "is this correct", "is this grammatical",
         "is this sentence grammatical", "is this right", "is this sentence right",
-        "check this sentence", "check this", "is it correct to say", "is it grammatical to say"];
+        "check this sentence", "check this", "is it correct to say", "is it grammatical to say",
+        "check this sentence for me", "check this for me", "check my sentence", "check my grammar"];
     if !asks.iter().any(|a| head == *a) {
         return None;
     }
-    let target = target.trim().trim_matches(['"', '“', '”', '\'']).trim();
-    // The question mark belongs to the request, not to the sentence judged.
-    let target = target.strip_suffix('?').unwrap_or(target).trim();
+    // The question mark belongs to the REQUEST: it sits outside the quotes
+    // (`"…"?`) or, unquoted, at the end. A quoted question keeps its own.
+    let quote = |c: char| matches!(c, '"' | '“' | '”' | '\'');
+    let mut target = target.trim();
+    if target.strip_suffix('?').is_some_and(|t| t.ends_with(quote)) {
+        target = &target[..target.len() - 1];
+    }
+    let quoted = target.starts_with(quote) || target.ends_with(quote);
+    finish_target(target, quoted)
+}
+
+/// `Is "…" correct?` / `Is "…" grammatical?` — the quoted sentence.
+fn quoted_inside_check(input: &str) -> Option<&str> {
+    let t = input.trim();
+    let rest = t.strip_prefix("Is ").or_else(|| t.strip_prefix("is "))?;
+    let rest = rest.trim_end_matches('?').trim_end();
+    let quote = |c: char| matches!(c, '"' | '“' | '”');
+    let rest = ["correct", "grammatical", "right", "proper english", "good english"]
+        .iter()
+        .find_map(|w| rest.strip_suffix(w))?
+        .trim_end();
+    (rest.starts_with(quote) && rest.ends_with(quote) && rest.chars().count() > 2).then(|| rest.trim_matches(quote))
+}
+
+fn finish_target(target: &str, quoted: bool) -> Option<String> {
+    let quote = |c: char| matches!(c, '"' | '“' | '”' | '\'');
+    let mut target = target.trim_matches(quote).trim();
+    if !quoted {
+        target = target.strip_suffix('?').unwrap_or(target).trim();
+    }
     if target.split_whitespace().count() < 2 {
         return None;
     }
@@ -280,6 +338,9 @@ fn judge_sentence(validator: &Validator, sentence: &str) -> String {
     let details = validator.validate(sentence);
     if matches!(details.result, ValidationResult::Valid) {
         return format!("Yes — “{sentence}” is grammatical.");
+    }
+    if let Some(why) = details.words.iter().find_map(|w| super::double_plural(w)) {
+        return format!("No — {why}");
     }
     match super::explain_reject(&details.grammar_issues) {
         Some(why) => format!("No. {why}"),
@@ -319,6 +380,55 @@ fn conditional_word_problem(input: &str) -> Option<String> {
     Some(format!("{} {}{}", sentences.join(" "), c.to_uppercase(), chars.as_str()))
 }
 
+/// A self-DESCRIPTION: "I'm a teacher.", "I live in Chicago.", "My sister
+/// is a doctor." Not narration — "I went to the store. I bought milk." is
+/// still read as one passage.
+fn about_speaker(sentence: &str) -> bool {
+    let t = sentence.trim();
+    !t.ends_with('?')
+        && ["I'm ", "I’m ", "I am ", "I live ", "I work ", "I come from ", "I was born ", "My "]
+            .iter()
+            .any(|p| t.starts_with(p))
+}
+
+/// "I forgot to tell you, Hiro has two daughters." — a lead-in says only
+/// that something follows; what follows is the statement. Kept whole, it
+/// was answered "Tell me more about that." and the fact was lost. Not
+/// "actually," — that marks a CORRECTION, which the event reader needs.
+fn without_lead_in(sentence: &str) -> String {
+    const LEAD_INS: &[&str] = &[
+        "i forgot to tell you", "i forgot to mention", "by the way", "btw", "oh",
+        "also", "one more thing", "oh by the way", "guess what",
+    ];
+    let Some((head, rest)) = sentence.split_once(", ") else { return sentence.to_string() };
+    if !LEAD_INS.contains(&normalize(head).as_str()) || rest.split_whitespace().count() < 2 {
+        return sentence.to_string();
+    }
+    let mut c = rest.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// "Hey Lexi, I'm Marcus." — a greeting set off by a comma is a move of its
+/// own. The turn splitter cuts only at sentence ends, so the whole sentence
+/// was answered as a greeting and the name was lost.
+fn split_greeting(sentence: &str) -> Vec<String> {
+    let keep = || vec![sentence.to_string()];
+    let Some((head, rest)) = sentence.split_once(", ") else { return keep() };
+    let h = normalize(head);
+    let greeting = ["hello", "hi", "hey", "hiya", "howdy", "good morning", "good afternoon",
+        "good evening", "greetings"];
+    let words: Vec<&str> = h.split_whitespace().collect();
+    let is_greeting = greeting.iter().any(|g| {
+        h == *g || h.strip_prefix(g).is_some_and(|r| {
+            r.starts_with(' ') && r.split_whitespace().count() == 1 && words.len() <= 3
+        })
+    });
+    if !is_greeting || rest.split_whitespace().count() < 2 {
+        return keep();
+    }
+    vec![format!("{head}!"), rest.to_string()]
+}
+
 /// "I'm Priya and I work as a nurse." is two moves: an introduction, and a
 /// statement about the user. The introduction handler reads only a few
 /// follow-ups after the name (an interest, "how are you"), and gave up on the
@@ -327,19 +437,32 @@ fn conditional_word_problem(input: &str) -> Option<String> {
 /// which the introduction already answers as one.
 fn split_introduction(sentence: &str) -> Vec<String> {
     let keep = || vec![sentence.to_string()];
-    let Some((intro, rest)) = sentence.split_once(" and I ") else { return keep() };
+    // "and I'm a teacher" as well as "and I work as…": the contraction kept
+    // the turn whole, and it was answered "Why are you Ada and I'm a
+    // teacher?".
+    let Some((intro, rest, subject)) = [(" and I'm ", "I'm"), (" and I’m ", "I’m"), (" and I ", "I")]
+        .iter()
+        .find_map(|(sep, subj)| sentence.split_once(sep).map(|(a, b)| (a, b, *subj)))
+    else {
+        return keep();
+    };
     let name = ["I'm ", "I’m ", "I am "].iter().find_map(|p| intro.strip_prefix(p));
+    // A name ("I'm Priya") or an occupation ("I'm a teacher and I live in
+    // Chicago" — the residence was lost with the whole turn).
     let Some(name) = name.filter(|n| {
-        n.starts_with(char::is_uppercase) && n.chars().all(char::is_alphabetic)
+        (n.starts_with(char::is_uppercase) && n.chars().all(char::is_alphabetic))
+            || ((n.starts_with("a ") || n.starts_with("an "))
+                && n.split_whitespace().count() <= 3
+                && n.chars().all(|c| c.is_alphabetic() || c == ' '))
     }) else {
         return keep();
     };
     let verb = rest.split_whitespace().next().unwrap_or("");
-    if matches!(verb, "like" | "enjoy" | "love") {
+    if subject == "I" && matches!(verb, "like" | "enjoy" | "love") {
         return keep();
     }
     let end = if rest.ends_with(['.', '!', '?']) { "" } else { "." };
-    vec![format!("I'm {name}."), format!("I {rest}{end}")]
+    vec![format!("I'm {name}."), format!("{subject} {rest}{end}")]
 }
 
 /// "I'm Priya." / "My name is Sam." / "Call me Jo." — one capitalised name.

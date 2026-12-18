@@ -1517,13 +1517,263 @@ all FIXED and stub-verified (`tests/turns.rs`, the last eight cases):
 - Reminders echoed "call MY mom"; "Had I known, I would have come." was
   read as a question; "Do you remember my name?" got a generic Yes.
 
+A fifth session (2026-12-17, branch `lexi-conversation-fixes`) found
+these, all FIXED and stub-verified (`tests/turns.rs`, last ten cases;
+`validator_constraints.rs`, the last five tests):
+
+- **Engine.** "I could have done better." rejected — `better` took its verb
+  reading (rule 0-better: clause-final better/worse after a verb is the
+  adverb, after be/a linking verb the adjective; "had better" untouched).
+  "She drinks cold water." rejected while "She drinks water." passed:
+  adjective + bare SINGULAR object had no frame (the plural twin did;
+  `log_august.rs` `_adj_nounsg`). "Give me a synonym for big." had no frame
+  (`imp_dat_*` in imperative_infinitive.rs: double object + PP/adverb).
+- **A homograph object took its verb reading** ("erupts rock and gas",
+  "bought milk and bread"): rule 0-vobj makes it the noun when the object
+  ENDS there, never after a verb taking a bare verb (did eat, let go).
+  Pure vocabulary on the way: `molten` and `lava` sat in the verb list,
+  and the irregular table gave "molten" as melt's past; and `noun_form`
+  read every -s noun as PLURAL, so `gas`/`bus` were NounPl — it now asks
+  the lexicon first. Lexi's description of a volcano was refused by all
+  of it, which is how it surfaced — a consultation is a probe.
+- **Errors named**: "Me and my friends played soccer." VALIDATED (the
+  coordinated-pronoun check needed one-word conjuncts;
+  `check_coordinated_object_pronoun_np`); "would of", their/there for
+  they're, and an invented past ("goed" -> "the past of go is went",
+  `verbs::correct_invented_past`) now say what is wrong.
+- **`rephrase::direct_question` split a wh-PHRASE**: "do you know what
+  time it is" became "what is time it". The word after what/which/how
+  joins it unless it opens the subject (a determiner or pronoun).
+- Lexi: "Hey Lexi, I'm Marcus." lost the name (a comma greeting is now
+  peeled); "I'm a teacher and I live in Chicago" lost both (an occupation
+  intro splits like a name one, and self-descriptions are answered one by
+  one rather than read as a passage — narration still is one); "My sister
+  Elena is a doctor." filed a subject nobody asks about
+  (`split_appositive_name`); "Why do you think…?" got the faculty "No — I
+  don't think"; quoted mentions ('What does "x" mean?') are unquoted;
+  dislikes are FACTS (`Relation::Dislikes`) — small talk kept only likes,
+  and the checkpoint is positional postcard, so a new field there would
+  break every save file; "how much did X spend" sums stated prices,
+  refusing mixed currencies and an unpriced item.
+- Left alone on purpose: "Half of them are girls. How many boys?" — only
+  answerable by assuming every student is a girl or a boy, an unstated
+  premise of exactly the kind the readers refuse.
+
+A sixth session (2026-12-17, ~40 turns, two sittings sharing one memory
+file) found these, all FIXED and stub-verified (`tests/turns.rs`, last
+eleven cases; `validator_constraints.rs`, last four tests):
+
+- **"Do you remember my name?" denied an introduction.** "I'm Tomás." is
+  CONVERSATION state (saved with the conversation, forgotten by "Clear
+  this conversation." — `event_dialogue.rs` pins that it never becomes a
+  durable fact); "My name is…" is memory. "What is my name?" read both,
+  the two "remember" questions only memory. They read both now
+  (`Context::about_user`). Filing the introduction into memory was tried
+  first and broke three `event_dialogue` tests — that is the design, not
+  an oversight.
+- **Facts with any verb** (`answer/verb_facts.rs`): "Priya grows
+  tomatoes." was forgotten — the fact parser knew only is/are, like and
+  has. Filed with the verb AS TYPED (reads back as said); "What does Priya
+  grow?" / "Does Priya grow roses?" match on its LEMMA. Subjects are names
+  or my/our + noun only ("the dog chased…" is a story); never a negated
+  sentence; a do-question's No needs a stated dislike. A person's facts
+  sit under their role ("my neighbour", from "My neighbour Priya grows…")
+  OR their name, so both are read. The appositive splitter now takes any
+  finite verb (lexicon-checked: "my favourite Beatles song is" is no
+  naming).
+- **A fact is one sentence**: "Tom has 30 dollars. He spends 12." was ONE
+  "has" fact whose object crossed the boundary. `learn_from_statement`
+  refuses multi-sentence input.
+- Reading: a bare-plural subject is a RULE ("Gadgets are useful."), "a
+  kind of gadget" is a gadget, and a plural kind enters deduction through
+  its own rule ("Can whales fly?" — can't tell from "some mammals"; "Do
+  whales breathe air?" — Yes), evidence deduplicated. "and then bought 5
+  more" shares the subject before it (the count was dropped). "How much
+  do I have left?" is a money count (currency units only — not apples).
+- "Are tomatoes vegetables?" failed: no "-oes" singular. Tomato is now
+  under fruit AND vegetable (not exclusive; each is a partition parent,
+  which only separates their own children).
+- Echoes are built from the lowercased turn: capitals the user typed
+  mid-sentence are restored ("Lisbon", "Paris"), and a trailing aside is
+  dropped ("worn out, honestly" no longer echoes "honestly").
+- A case-fix suggestion now AGREES with its "and" subject ("Priya and I
+  GO", "He and Ann HAVE"); "or" is left to its nearer conjunct.
+- "Bye, Lexi!" was refused as ungrammatical: a vocative "Lexi" is dropped
+  first. "What's the weather like?" defined "like"; "what is X like" is X.
+  "Who is Lexi?" is itself. "Yes — shoe is a clothing.": a MASS category
+  takes no article (`lexicon::is_mass_noun`; clothing, jewelry, footwear,
+  music joined `NO_REGULAR_PLURAL`).
+- Engine: jazz/rap/funk were verb-only and blues/techno unknown ("Elena
+  likes jazz." rejected); `movie` sat in `verbs/sublexicon.rs`; "Sam
+  watches films." read "Sam watches" as a plural noun subject — rule
+  0-plsubj now takes a NAME (singular) and a name closing "X and Y"
+  (plural). The concrete-noun gap filler also takes words known not at all
+  (arc) or only as a non-colour ADJECTIVE (metal, plastic, oval, rainbow).
+- Left alone: "I'm tired." -> "Do you already have pajamas?" is the goals
+  planner (pre-existing, deliberate); "The children was playing" still gets
+  no specific diagnosis (see below); "a rainbow pattern" validates with
+  `pattern` tagged as a verb.
+
+A seventh session (2026-12-18, ~40 turns, two sittings) found these, all
+FIXED and stub-verified (`tests/turns.rs`, last seven cases;
+`validator_constraints.rs`, last three tests):
+
+- **"I don't like dogs." REJECTED — on main, for months.** So did "He/Tom/
+  The man doesn't like dogs."; "I don't like broccoli." passed. negation.rs
+  was authored one shape at a time and the present tense never got a
+  plural object, a name or a noun-phrase subject. `patterns/
+  negated_statements.rs` composes subject × do/does/did + not (+ adverb) ×
+  bare verb × complement, `licensed` (`neg_st_`) only by the literal
+  do-form + "not" ("He wants not eat apples." leaks without it). The
+  ratchet caught the cross product authoring "it do not…" (PronounSg3 ×
+  do) — that cell is skipped, like "X and Y does". The generator writes
+  do/does/did + not for the shape on aux seeds.
+- **An unknown NAME failed every clause split**: "I'm Kenji and I'm a
+  nurse." rejected while the "Sam" twin validated with IDENTICAL tags. A
+  re-judged clause is re-resolved lowercase, so "kenji" became Unknown
+  there. `NAME_STANDINS` (validator.rs): a word the whole sentence's
+  resolution read as a name and the lexicon does not know is judged as
+  "mary" inside `clause_is_valid` — set per `validate`, restored on drop
+  (`validate` re-enters itself). Lowercase "kenji" is still an unknown.
+- A suggestion built from expanded words is RECONTRACTED when the user
+  contracted ("She doesn't like coffee", not "does not").
+- **A wrong number**: "I had 20 dollars. I bought a sandwich for 7
+  dollars." answered 20 — the price went to `costs` (for "how much did X
+  spend") and never left the money. `Quantities::pay` takes it off the
+  buyer's OWN stated count of that currency; unstated money stays unknown.
+- The topic fallback quoted a passage LABEL ("I don't have that
+  information about "the comparisons"") for a conditional question with
+  its own antecedent. Labels and "If …" questions are excluded.
+- Memory: a TAUGHT name is a verb-fact subject though the resolver reads
+  it as a noun ("Hiro teaches math"); a verb fact's object keeps typed
+  capitals; "where/when does X V" read place/time phrases; "what does X
+  do" lists X's verb facts (not residence); asked by NAME, answered by
+  name. Ages are facts ("three years old"; "How old is Mochi?"). "Mochi
+  doesn't like dogs." is a Dislikes fact, which earns "Does Mochi like
+  dogs?" its No. A naming "my cat is named Mochi" adds the edge Mochi IS-A
+  cat to the concept graph, and reasoning replies restore the name's
+  capital and drop its article (`with_names`). "What do you know about
+  Mochi?" reads the name AND its role; "What did I tell you about X?" is
+  the same question.
+- Turns: "My name is Kenji and I'm a nurse." / "I'm Ada and I'm a
+  teacher." keep the occupation; a lead-in ("I forgot to tell you,", "By
+  the way,") is peeled — never "actually,", which marks a correction.
+- Comparisons take multi-word names ("Mount Fuji"), and one that
+  CONTRADICTS what was told is refused with the chain and the way out
+  ("say “Forget Mount Fuji.” and tell me again").
+- Left alone: time arithmetic ("leaves at 3 pm, takes 2 hours — when does
+  it arrive?") is a missing feature; "Can you tell me a fun fact?";
+  passage comparisons are not memories, so the next sitting cannot answer
+  from them (by design).
+
+An eighth session (2026-12-18, ~40 turns, two sittings) found these, all
+FIXED and stub-verified (`tests/turns.rs`, last four cases;
+`validator_constraints.rs`, last three tests):
+
+- **"Amara moved to Canada last year." REJECTED**: `last` took its verb
+  reading. Rule 0-last makes it the modifier before a time noun ("It will
+  last a year." keeps the verb), and `clause_is_valid` peels a trailing
+  last/next/this/every + time noun, accept-only.
+- **That peel exposed a leak older than it**: "I saw she yesterday." had
+  always validated — `check_pronoun_case` read only the FINAL word, so any
+  adjunct after the object hid it. It now steps over one adverb or time
+  phrase (never not/too/either: "So do I now." stays valid).
+- **Every tag question rejected** ("You like tea, don't you?", "They left,
+  did they?"). `tag_question_start` peels operator + [not] + pronoun when
+  they AGREE ("doesn't you", "aren't it" still reject; "aren't I" is the
+  one exception English makes), and the head must validate as a
+  statement. A weather remark gets an honest "I can't see outside".
+- Memory: "I'm a student from Mexico." keeps both halves; "I'm from…"
+  REPLACES an earlier origin (`forget_relation`, one relation of one
+  subject — rebuilding the store would have dropped the agenda and
+  episodes); "I'm studying…" is filed; the user's facts read "you are
+  from", not "you is". A verb-fact subject may be my + ADJECTIVE + noun
+  ("My best friend Amara plays…"); "What instrument does X play?" is "what
+  does X play"; "Who plays the violin?" reads every verb fact, said by the
+  taught name; "where does X live" answers from "X moved to …". The prose
+  fallback over the last statement restores the capitals it was typed with.
+- Counting: a generic "A spider has eight legs." is a RATE (off the
+  ledger — it is no one's holding), so "How many legs do two spiders
+  have?" is 16; "how many siblings" sums the owner's counts whose unit IS
+  a sibling in the taxonomy (brothers + sister), and only those.
+- Left alone: "Is Pepper older than Mochi?" with Mochi never compared is
+  refused generically; "I last saw him in May." rejects (`may` tags
+  Auxiliary).
+
+A ninth session (2026-12-18, ~40 turns, two sittings) found these, all
+FIXED and stub-verified (`tests/turns.rs`, last six cases;
+`validator_constraints.rs`, last five tests):
+
+- **Engine.** `sofia` (and `nigel`) were BULK common nouns, so "Sofia loves
+  horses." read the compound "sofia loves" with `horses` its verb — the
+  census-name residue again; removed from the bulk list. "Sofia is seven."
+  rejected: a number predicate had a frame only for a pronoun subject
+  (`meas_np_be_num`, composed NP). 0-plsubj gained a GERUND twin ("Maria
+  loves drawing horses." read `horses` as the verb). **"The childrens are
+  playing outside." VALIDATED**: `children` carries a stray singular
+  reading, so the plural generator built "childrens"; `DOUBLE_PLURAL_STEMS`
+  guards the generator and the dynamic detector, and Lexi says why
+  ("“children” is already plural"). 0-vobj2 (late in the cascade — an
+  earlier rule restores the verb): "tomatoes and PEPPERS this summer" is a
+  coordinated object, not a verb with "this summer" as its object; gated on
+  the first verb NOT being third-singular ("sells eggs and milks every
+  morning" is two predicates).
+- **Pronouns across turns**: "My granddaughter Sofia is seven. She loves
+  drawing horses." files the second about Sofia (`Context::last_person`,
+  gender-checked; the echo shows the reading).
+- **The user's deeds are facts** ("I grew tomatoes and peppers this
+  summer."): a first-person PAST verb with something after it, never a
+  mental or speech verb (`NOT_DEEDS`: thought, said, felt…) — so "I like
+  cats" and "I thought about it" stay chat. A yes/no question matches one
+  conjunct of the stored object. "where did I walk" reads "to".
+- **Grammar checks**: "Can you check this sentence: …" and 'Is "…"
+  correct?' are judged.
+- **A first-person passage was no passage**: prose read no subject in "I
+  walked…", so "What did I buy?" had no answer. I/we are fixed referents in
+  prose; "where did X V" answers the place phrase; a coordinated object is
+  answered whole. Counting what was SEEN ("saw three boats and two
+  seagulls") is a sighting, off the ledger — "how many boats do I have"
+  stays unanswered. The ledger now carries the last subject through
+  sentences with no count ("Tom walked… He saw three boats") and drops a
+  leading "Yesterday"/"Then" from the owner.
+- Logic: "I am an engineer." is a membership; the reply quotes it back as
+  "You are an engineer." Taxonomy: gull, seagull, pelican, heron, stork.
+- "What should I do on Sunday?" reads the agenda; "When does Olga bake
+  bread?" matches a fact whose object starts with "bread"; "I live in a
+  small town near the sea." is a residence (still per conversation, by
+  design).
+- Open, pre-existing: "Maria love drawing horses." and "The girls loves
+  drawing horses." VALIDATE (read as compounds); "Can penguins fly?" has no
+  ability knowledge; "Yes — seagull is a bird." lacks its article (the
+  reasoning crate cannot tell a noun from an untaught name there).
+
 Lexi also now speaks the validator's own diagnosis on a reject ("'him' is an
 object pronoun used as the subject — use 'he'. Did you mean …") instead of
-"doesn't parse", and names unknown words. Still generic: agreement errors
-("The cats is sleeping.") — the validator rejects them without an issue
-string, so there is nothing to say yet. Open: comparisons taught across
-SEPARATE turns ("Jupiter is bigger than Earth." / "Earth is bigger than
-Mars." / "Is Jupiter bigger than Mars?") are not chained — only a passage is.
+"doesn't parse", and names unknown words.
+
+**Agreement rejects now say why** (2026-12-18). "The cats is sleeping."
+was rejected with NO issue: the agreement checks run only when a pattern
+matched, and a disagreeing sentence usually matches none, so the commonest
+learner error was refused in silence. `explain_subject_agreement` runs
+AFTER the verdict, only on an Error with no issue — so it cannot create a
+reject — and speaks only if its corrected sentence VALIDATES, which is
+what keeps it honest about "sheep" or "the team are". It reads the
+clause-opening subject (pronoun, NP, "X and Y") and the verb after it;
+"The boy RUN fast" tags as the compound "boy run", so in a verbless clause
+a compound's last noun with a plain verb reading is read as the verb —
+here only. Clause-initial only: "I saw that the cats is asleep." still
+gets no reason. Found on the way, open: "The dog bark." VALIDATES, as the
+heading fragment `hf_compound_det_sg_sg`.
+
+**Comparisons chain across turns** (2026-12-18). "Jupiter is bigger than
+Earth." is filed as a fact (`reading::comparison_fact`, relation "is
+bigger than"; the generic " is " parser used to file "bigger than earth"
+as a property and then refuse it as too long), and a comparison question
+reads EVERY remembered comparison as one passage through the same
+`Comparisons` reader (`compare_from_memory`) — one transitive ranking, not
+a second closure. "Why?" gives the chain; no chain is "I don't know", and
+another axis never chains in. The echo now restores capitals in the
+OBJECT as well as the subject ("... than Earth").
 
 ## The embedded-wh wave (patterns/embedded_wh_crossed.rs)
 
@@ -1672,10 +1922,14 @@ in the workspace run.
 
 ## Lingua and the hybrid (crates/lexi/src/lingua.rs, answer/social.rs)
 
-Lingua is a tiny CPU network (73-word vocabulary, 12-token window, 4-bit
+Lingua is a tiny CPU network (73-token vocabulary, 12-token window, 4-bit
 weights, `experiments/lingua/dialogue4.npz`) trained on 16 SOCIAL reply types,
 four phrasings each ("I feel tired" -> "Would you like to take a break?"). Code
 copies the one name and one activity (`activities.txt`) into its slots.
+The 73 tokens (the npz's `vocab` array) are 63 words, the two slots
+`person` and `hobby`, four control tokens (`<pad> <unk> <reply> <end>`)
+and four punctuation marks (`! , . ?`). `:lingua` lists 69 — every
+token except the punctuation.
 
 **The hybrid is RULES FIRST, LINGUA WHERE THEY ARE SILENT.**
 `social::phrase` runs after the whole rule pipeline in `reply_with_mind`; it
@@ -1696,10 +1950,62 @@ On Lingua's own 64 prompts that took silent turns from 15 to 1. Three rules:
   "The small-talk wave" below. Battery:
   `crates/lexicon-grammaticae/examples/probe_lingua_replies.rs`.
 
+`:lingua <prompt>` talks to Lingua with nothing between: its raw reply
+plus the engine's verdict (the gate the hybrid applies), or the words it
+cannot read when it declines; bare `:lingua` lists its vocabulary. It is
+not remembered and changes no state. (`:lingua X` used to be a prefix
+stripped off an ordinary turn; `:raw-lingua X`, the bare reply, is what
+`experiments/lingua/check_native.py` drives and is unchanged.) When
+Lingua declines, `:lingua` shows the engine's READING of the prompt and
+each step (see the next section). Lingua is NOT to be retrained.
+The verdict is judged sentence by sentence, as the hybrid does — judged
+whole, "Nice to meet you, Ada. How are you?" looked rejected and was
+wrongly recorded here as a greeting that always falls back.
+
 Elsewhere Lingua only picks between strings Rust already wrote (the interest
 verb and the dislike question are constants of a fixed prompt), which is why
 it needed a real job. Pinned: `tests/lingua_hybrid.rs`, stub-verified, with a
 `not(feature = "lingua")` arm where the hybrid is a no-op.
+
+### The engine as Lingua's READER (answer/lingua_read.rs)
+
+Lingua is NEVER retrained. What can move is how many prompts it can be
+GIVEN: when it declines a prompt as typed, the engine rewrites the prompt
+into Lingua's 63 words, and every change is recorded — `:lingua` prints it
+and "why?" says "It cannot read “…” as typed, so I gave it “…” — …".
+Battery `examples/probe_lingua_read.rs` (lexi): 16/16 training prompts read
+RAW (the reader is never consulted for them), paraphrases 0/21 -> 17/21,
+must-stay-unread 0 leaks. Pinned in `tests/lingua_read.rs`, stub-verified.
+
+- **Raw first.** `social::generate_read` tries the typed prompt, then the
+  reading — so a prompt Lingua already handles cannot change.
+- **Synonyms by base form, re-inflected**: "attempted" -> attempt -> try ->
+  "tried" (the vocabulary word whose lemma and form match). Same part of
+  speech; forward edges (the word's own list) before back edges (a
+  vocabulary word listing it); at most TWO hops, recorded ("hate" -> dislike
+  by way of detest); never into an antonym of the source.
+- **Trimming** drops an unknown adverb/interjection, an adjective before
+  an activity, and a trailing prepositional phrase of noun-phrase words
+  ("on weekends") — never a name or activity inside it.
+- **Slots**: an activity Lingua's list lacks is one when the concept graph
+  files it under sport/game/hobby/… (`answer::activity_kind`, taught facts
+  included) or it is an -ing verb right after like/love/went/tried. Lingua
+  takes them through `Model::reply_with`, which widens ONLY the slot; its
+  name, activity and polarity guards are unchanged.
+- **A negation is never dropped or produced**, and anything else unknown
+  is an error naming the word: Lingua then declines as before. "I'm not
+  tired" has no reading, by design — Lingua cannot say anything true to it.
+- The four misses are IDIOMS ("worn out", "into knitting", "favorite
+  pastime", "you can call me"): restructuring, which no synonym, drop or
+  slot can do. A phrase table would be the next step; it was not added.
+- Thesaurus data it needed: hey/howdy/hiya as synonyms of hello.
+
+Engine bugs found through Lingua's replies, fixed with tag tests: "How did
+surfing go?" (a gerund subject after a do-operator, rule 0-gersubj),
+"Does music help?" and "Did he stop running?" (no frames: `soc_do_v_bare_`,
+`soc_do_v_ing`), "stop eating LUNCH" (0-vobj now fires after an -ing verb;
+its bare-verb exemption is only verbs that take one DIRECTLY — "watch him
+dance" needs the object, so "watching dance" is a noun object).
 
 ### The small-talk wave (patterns/social_questions.rs)
 
@@ -2012,7 +2318,7 @@ routes. Pinned: `turns.rs::a_concept_is_explained_not_dumped`.
   passes, the caller falls back to the full entry. `explain_checked` takes
   the verdict as a closure so `consult_tests` can veto sentences; it fails
   with either consultation stubbed.
-- **Lingua cannot write the content.** Its vocabulary is 73 social words;
+- **Lingua cannot write the content.** Its vocabulary is 63 social words;
   "wolf", "canine" and "hunts" are not in it. Its job here is the join word
   ("and" vs "."), ranked at a branch point like `interest_verb`. Real
   rephrasing would need retraining with a larger vocabulary.
@@ -2041,6 +2347,19 @@ content. Three things to know:
   palettes. Every layout fix in the polish pass was found that way.
 - **The TUI mutes fds 1 and 2** while it is up, so `LEXI_*_TRACE` output is
   invisible there. Trace with `--plain`.
+- **The command list TICKERS a cut-off description** (`ticker` in tui.rs):
+  hold at the start, scroll a column per `TICKER_STEP`, hold at the end,
+  start over; a key press restarts it. Its first frame is exactly
+  `ellipsize`, so static shots and rendering tests do not move. The loop
+  still blocks in `read` unless a drawn row overflowed
+  (`palette_overflow`) — the display stays still when nothing is cut.
+- **Scrolled up, the newest message is PINNED** in a "latest" box at the
+  top of the transcript (`latest_pin`: Lexi's last reply, or the user's
+  turn while it is answered; three lines at most). It takes rows rather
+  than covering any, so the scroll offset is clamped against the height
+  LEFT after the box — clamped against the full height, "scrolled to the
+  top" stopped three rows short of the welcome
+  (`a_long_conversation_scrolls_and_clamps` caught it).
 
 ## The tokenizer (crates/lexi/src/tokenizer)
 

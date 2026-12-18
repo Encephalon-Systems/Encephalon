@@ -427,6 +427,12 @@ impl Events {
         world
     }
 
+    /// Whether the conversation has placed any object somewhere, so a
+    /// "where" question is this tracker's to answer.
+    pub(in crate::answer) fn tracks_objects(&self) -> bool {
+        self.records.iter().any(|e| e.place.is_some())
+    }
+
     /// Work on a fresh replay. Hypothetical placements have no saved event.
     pub(in crate::answer) fn spatial_question(&self, q: &str) -> Option<(String, String)> {
         let q = q.replace('’', "'");

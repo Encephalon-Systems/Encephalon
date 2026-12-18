@@ -20,6 +20,8 @@ mod options;
 mod practical;
 mod goals;
 mod calendar;
+#[cfg(feature = "lingua")]
+pub mod lingua_read;
 mod exposure;
 mod learning;
 mod scenarios;
@@ -45,6 +47,7 @@ pub use turns::reply_to_turn;
 pub(crate) use context::Checkpoint;
 
 mod recall;
+mod verb_facts;
 pub mod mind;
 mod thinking;
 
@@ -138,12 +141,48 @@ pub fn reply_with_mind(
     input: &str,
 ) -> String {
     use lexicon_grammaticae::rephrase::{active_voice, direct_question, ordered_actions};
+    // "Bye, Lexi!" / "Lexi, what is a wolf?" — Lexi's own name, used to
+    // address it, changes nothing about the turn. Left in, "Bye, Lexi!" was
+    // judged as a sentence and refused, and "Goodnight, Lexi!" was not a
+    // goodbye.
+    let unaddressed = without_address(input);
+    let input = unaddressed.as_deref().unwrap_or(input);
+    // "What's the weather like?" asks for a DESCRIPTION of the weather; the
+    // dictionary read its last word and defined "like".
+    if let Some(thing) = described(input) {
+        if matches!(thing.as_str(), "the weather" | "weather" | "it outside" | "the weather today" | "the weather outside") {
+            return "I can't see the weather from here — I don't have a window or a forecast. What's it like where you are?".into();
+        }
+        return reply_with_mind(ctx, mind, lexicon, validator, &format!("What is {thing}?"));
+    }
+    // "The weather is nice today, isn't it?" — a remark that invites
+    // agreement, which Lexi cannot honestly give: it cannot see outside.
+    // ("I can't answer that one" read as a refusal to chat.)
+    let low = normalize(input);
+    if low.starts_with("the weather is ") || low.starts_with("it's a nice day") || low.starts_with("it is a nice day") {
+        let tagged = input.trim_end().ends_with('?');
+        return if tagged {
+            "I can't see outside, so I'll take your word for it.".into()
+        } else {
+            "I can't see outside, but thanks for telling me.".into()
+        };
+    }
     let rewritten = lexicon_grammaticae::rephrase::trailing_reason(input)
         .filter(|s| semantica::transfer(s, validator).is_some())
         .or_else(|| direct_question(input)).or_else(|| active_voice(input)).or_else(|| {
         ordered_actions(input).filter(|story| events::Events::movements(story).is_some())
     });
     let input = rewritten.as_deref().unwrap_or(input);
+    // 'What does "ubiquitous" mean?' — a quoted MENTION of one word is the
+    // word. Left quoted it reached the dictionary as `"ubiquitous"` and had
+    // no entry. A quoted SENTENCE ("Is this correct: "…"?") is left alone.
+    let unquoted = unquote_single_words(input);
+    let input = unquoted.as_deref().unwrap_or(input);
+    // A dislike is answered by small talk, which runs before memory is ever
+    // consulted, so it is REMEMBERED here, first.
+    if recall::note_dislike(mind.memory_mut(), &normalize(input)) {
+        mind.resync();
+    }
     ctx.restore(mind.memory());
     // Story turns must also bypass pending learning and post-turn teaching.
     if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
@@ -190,6 +229,21 @@ pub fn reply_with_mind(
             }
             return r;
         }
+        if let Some(r) = how_old(mind.memory(), lower, input) {
+            return r;
+        }
+        if let Some(r) = verb_facts::who_does(validator, mind.memory(), lower) {
+            return r;
+        }
+        // "What does Priya grow?" / "Does Elena like jazz?" — from memory.
+        if let Some(r) = verb_facts::answer(validator, mind.memory(), lower, input) {
+            return r;
+        }
+        // "Is Jupiter bigger than Mars?" from comparisons told turn by turn.
+        if let Some((r, why)) = reading::compare_from_memory(mind.memory().facts(), lower) {
+            ctx.explanation = Some(why);
+            return r;
+        }
 
         // Resolve the subject only for simple predicate questions. Never
         // rewrite a statement that might subsequently enter long-term memory.
@@ -201,7 +255,10 @@ pub fn reply_with_mind(
             Some(format!("is {topic} {predicate}"))
         });
         if let Some(r) = thinking::respond(ctx, mind, resolved.as_deref().unwrap_or(lower)) {
-            return r;
+            if let Some(why) = ctx.explanation.take() {
+                ctx.explanation = Some(with_names(&why, mind.memory()));
+            }
+            return with_names(&r, mind.memory());
         }
 
         // Ordinary statements teach too. Telling Lexi "A gizmo is a dog." and
@@ -217,7 +274,11 @@ pub fn reply_with_mind(
         answer_turn(ctx, lexicon, validator, input, lower, Some(mind.memory()), Some(mind.graph()))
     });
     // The hybrid: rules first, Lingua only where they were silent.
-    let (reply, phrased) = social::phrase(input, reply, validator);
+    let (reply, phrased) = {
+        let graph = mind.graph();
+        let kind_of = |w: &str| activity_kind(graph, w);
+        social::phrase(input, reply, validator, &kind_of)
+    };
     if let Some(why) = phrased {
         ctx.explanation = Some(why);
         ctx.last_reply = Some(reply.clone());
@@ -268,12 +329,34 @@ fn learn_from_statement(
     if is_interrogative(lower, input) || input.trim_end().ends_with('?') {
         return None;
     }
+    // A fact is ONE sentence. "Tom has 30 dollars. He spends 12." was filed
+    // as the single fact "Tom has 30 dollars. he spends 12" — the object ran
+    // across the boundary — and a word problem's premises are not facts to
+    // keep anyway: the count is stale the moment it changes.
+    if lexicon_grammaticae::utils::split_sentences(input).len() > 1 {
+        return None;
+    }
     // First-person talk belongs to the reflective route ("I like cats" is chat,
     // and "I am ..." is the naming route's or the reflector's) — EXCEPT
     // possession, which is a plain fact about the speaker: "I have two mothers"
     // used to draw "Tell me more about that." and be forgotten.
-    let first_person_fact = lower.starts_with("i have ") || lower.starts_with("i've got ");
+    let first_person_fact = lower.starts_with("i have ") || lower.starts_with("i've got ")
+        || verb_facts::is_first_person_deed(validator, lower);
     if (lower.starts_with("i ") || lower.starts_with("i'm ")) && !first_person_fact {
+        return None;
+    }
+    // "My granddaughter Sofia is seven. She loves drawing horses." — the
+    // pronoun is the person just talked about, when the gender agrees.
+    // Rewritten and learned as "Sofia loves …", so the echo shows the
+    // reading ("Noted: Sofia loves drawing horses.").
+    if let Some((pronoun, rest)) = lower.split_once(' ').filter(|(p, _)| matches!(*p, "he" | "she")) {
+        let who = ctx.last_person.clone()?;
+        if person_agrees(&who, pronoun) {
+            let typed_rest = input.trim_start().split_once(' ').map_or(rest, |(_, r)| r).to_string();
+            let rewritten = format!("{who} {typed_rest}");
+            let rewritten_lower = normalize(&rewritten);
+            return learn_from_statement(ctx, mind, validator, &rewritten, &rewritten_lower);
+        }
         return None;
     }
 
@@ -282,7 +365,51 @@ fn learn_from_statement(
     // to the generic " is " form and was filed as a PROPERTY of the phrase "my
     // mother's name" — so "what is my mother's name?", which looks up "my
     // mother", found nothing and answered "I don't know my mother's name".
-    let fact = recall::parse_possessive_name(lower, input).or_else(|| recall::parse_fact(lower))?;
+    // "My sister Elena is a doctor." — an appositive NAME inside the subject.
+    // Filed whole, "my sister elena" was a subject nobody asks about: neither
+    // "What does my sister do?" nor "Who is Elena?" could reach it. Keep the
+    // naming, then learn the rest about "my sister".
+    let finite = |w: &str| {
+        use lexicon_grammaticae::lexicon::WordType::{VerbPast, VerbSg};
+        let lex = validator.lexicon;
+        lex.has_type(w, &VerbSg) || lex.has_type(w, &VerbPast)
+    };
+    if let Some((naming, rest_input)) = recall::split_appositive_name(lower, input, &finite) {
+        let named = recall::store_and_report(mind.memory_mut(), naming, input);
+        mind.resync();
+        let rest_lower = normalize(&rest_input);
+        let more = learn_from_statement(ctx, mind, validator, &rest_input, &rest_lower);
+        return Some(match more {
+            Some(r) => format!("{named}\n{r}"),
+            None => named,
+        });
+    }
+    // A comparison first: the generic " is " form would file "bigger than
+    // earth" as a property and then refuse it as too long.
+    // A comparison that CONTRADICTS what was told is said so, not stored:
+    // "Everest is taller than Fuji." after "Fuji is taller than Everest."
+    if let Some(f) = reading::comparison_fact(input) {
+        if let crate::memory::Relation::Other(rel) = &f.relation {
+            let adj = rel.trim_start_matches("is ").trim_end_matches(" than");
+            let question = format!("is {} {adj} than {}", f.object, f.subject);
+            if let Some((reply, why)) = reading::compare_from_memory(mind.memory().facts(), &question) {
+                if reply.starts_with("Yes") {
+                    ctx.explanation = Some(why.clone());
+                    // Name the way out: "Forget X." drops what was told
+                    // about X, and the comparison can then be told again.
+                    let first = why.split(" is ").next().unwrap_or("").trim();
+                    return Some(format!(
+                        "That contradicts what you told me: {why} If that was a mistake, say “Forget {first}.” and tell me again."
+                    ));
+                }
+            }
+        }
+    }
+    let fact = reading::comparison_fact(input)
+        .or_else(|| recall::parse_possessive_name(lower, input))
+        .or_else(|| recall::parse_fact(lower))
+        .or_else(|| verb_facts::parse(validator, input, &taught_names(mind.memory())))
+        .or_else(|| verb_facts::parse_dislike(input, &taught_names(mind.memory())))?;
     if !is_learnable_subject(&fact.subject) || !is_learnable_object(&fact) {
         return None;
     }
@@ -298,6 +425,14 @@ fn learn_from_statement(
 
     // The resolver already decided which words are names; pass that along so
     // the echo can restore their capitals even sentence-initially.
+    // A comparison's two sides are capitalised by construction (the reader
+    // takes no other), so both are names for the echo.
+    let compared: Vec<String> = match &fact.relation {
+        crate::memory::Relation::Other(r) if r.starts_with("is ") && r.ends_with(" than") => {
+            vec![fact.subject.clone(), fact.object.clone()]
+        }
+        _ => Vec::new(),
+    };
     let proper: Vec<String> = details
         .words
         .iter()
@@ -313,6 +448,7 @@ fn learn_from_statement(
                 w.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case(n)
                     && w.starts_with(char::is_uppercase)
             })))
+        .chain(compared)
         .collect();
 
     // Through Mind::learn, so the concept graph gains the edge and the very next
@@ -320,10 +456,123 @@ fn learn_from_statement(
     let report =
         recall::store_and_report_tagged(mind.memory_mut(), fact.clone(), input, &proper);
     mind.resync();
+    // Who a following "he"/"she" means: the person this fact is about, by
+    // the name they were given if they have one.
+    ctx.last_person = (fact.subject != recall::USER)
+        .then(|| {
+            let named = mind.memory().recall_one(&fact.subject, &crate::memory::Relation::HasName).map(|n| n.object.clone());
+            let is_name = proper.contains(&fact.subject);
+            match named {
+                Some(n) => Some(n),
+                None if is_name => Some(title_case_name(&fact.subject)),
+                None if fact.subject.starts_with("my ")
+                    && needs::wordnet().is_a(fact.subject.rsplit(' ').next().unwrap_or(""), "person") =>
+                {
+                    Some(fact.subject.clone())
+                }
+                None => None,
+            }
+        })
+        .flatten();
     if fact.relation == crate::memory::Relation::IsA {
         ctx.set_topic(fact.subject);
     }
     Some(report)
+}
+
+/// Whether "he"/"she" can stand for `who` — a name by its census gender, a
+/// role ("my granddaughter") by its lexical one; unmarked agrees with both.
+fn person_agrees(who: &str, pronoun: &str) -> bool {
+    use lexicon_grammaticae::lexicon::gender::Gender;
+    let head = who.rsplit(' ').next().unwrap_or(who).to_lowercase();
+    match lexicon_grammaticae::lexicon::gender::gender_of(&head) {
+        Some(Gender::Female) => pronoun == "she",
+        Some(Gender::Male) => pronoun == "he",
+        None => true,
+    }
+}
+
+fn title_case_name(s: &str) -> String {
+    s.split(' ')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// An age property, "three years old" / "6 months old": a standing fact,
+/// though it is three words. Returns it as given.
+fn age_of(object: &str) -> Option<&str> {
+    let w: Vec<&str> = object.split_whitespace().collect();
+    let unit = ["year", "years", "month", "months", "week", "weeks", "day", "days"];
+    (w.len() == 3 && unit.contains(&w[1]) && w[2] == "old").then_some(object)
+}
+
+/// "How old is Mochi?" / "How old is my cat?", from a remembered age —
+/// under the name or the role it names.
+fn how_old(memory: &crate::memory::LongTermMemory, lower: &str, original: &str) -> Option<String> {
+    let who = lower.trim_end_matches(['?', '.']).strip_prefix("how old is ")?.trim();
+    let who = who.replacen("your ", "my ", 1);
+    let key = recall::resolve_named(memory, &who);
+    let age = [key.as_str(), who.as_str()].iter().find_map(|k| {
+        memory.recall(k).into_iter().find(|f| {
+            f.relation == crate::memory::Relation::HasProperty && age_of(&f.object).is_some()
+        })
+    })?;
+    let said = original
+        .split_whitespace()
+        .last()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| w.starts_with(char::is_uppercase))
+        .map(str::to_string)
+        .unwrap_or_else(|| recall::speak_of(&key));
+    let mut c = said.chars();
+    let opening: String = c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default();
+    Some(format!("{opening} is {}.", age.object))
+}
+
+/// A reasoning reply speaks of concepts, which are lowercase — and a taught
+/// NAME is one now ("Yes — mochi is a cat"; "a mochi is a cat, and nothing
+/// is both…"). Put the name's capital back and take off the article that
+/// a concept gets and a name never does.
+fn with_names(reply: &str, memory: &crate::memory::LongTermMemory) -> String {
+    let mut out = reply.to_string();
+    for f in memory.facts().iter().filter(|f| f.relation == crate::memory::Relation::HasName) {
+        let name = &f.object;
+        if !name.starts_with(char::is_uppercase) {
+            continue;
+        }
+        let lower = name.to_lowercase();
+        let words: Vec<String> = out.split(' ').map(str::to_string).collect();
+        let mut fixed: Vec<String> = Vec::new();
+        for w in words {
+            let core = w.trim_matches(|c: char| !c.is_alphanumeric());
+            if core == lower {
+                // "a mochi is a cat" -> "Mochi is a cat": a name takes no
+                // article, and it carries its own capital where it opens.
+                if fixed.last().is_some_and(|p| matches!(p.as_str(), "a" | "an" | "A" | "An")) {
+                    fixed.pop();
+                }
+                fixed.push(w.replacen(core, name, 1));
+            } else {
+                fixed.push(w);
+            }
+        }
+        out = fixed.join(" ");
+    }
+    out
+}
+
+/// The names the user has taught ("My brother Hiro…"), lowercased.
+fn taught_names(memory: &crate::memory::LongTermMemory) -> Vec<String> {
+    memory
+        .facts()
+        .iter()
+        .filter(|f| f.relation == crate::memory::Relation::HasName)
+        .map(|f| f.object.to_lowercase())
+        .collect()
 }
 
 /// Whether a parsed subject is a topic worth filing under. Pronouns and
@@ -354,7 +603,9 @@ fn is_learnable_object(fact: &crate::memory::Fact) -> bool {
         return false;
     }
     match fact.relation {
-        crate::memory::Relation::HasProperty => fact.object.split_whitespace().count() == 1,
+        crate::memory::Relation::HasProperty => {
+            fact.object.split_whitespace().count() == 1 || age_of(&fact.object).is_some()
+        }
         _ => true,
     }
 }
@@ -538,8 +789,8 @@ fn answer_turn(
                     return objection;
                 }
             }
-            if let Some(follow_up) = conversation::reflect(&lower) {
-                return follow_up;
+            if let Some(follow_up) = conversation::reflect(without_aside(&lower)) {
+                return with_typed_capitals(&follow_up, input);
             }
             // A QUESTION that reached this point is one no knowledge base could
             // answer. Replying "Noted — a valid statement." to it answers a
@@ -553,7 +804,17 @@ fn answer_turn(
             // after "what is a chicken", asking "do you have the ability to
             // reason?" replied "I don't have that information about chicken".
             if is_interrogative(&lower, input) {
-                return match ctx.topic().filter(|t| refers_to_topic(&lower, t)) {
+                // A passage LABEL ("the comparisons", "the story") names a
+                // reader, not a thing "it" can point at; and a conditional
+                // question names its own antecedent ("If a train leaves at
+                // 3 pm …, when does IT arrive?" was answered about "the
+                // comparisons" read two turns before).
+                const LABELS: &[&str] = &["the comparisons", "the passage", "the story", "your plan"];
+                let own_antecedent = lower.starts_with("if ");
+                return match ctx
+                    .topic()
+                    .filter(|t| !own_antecedent && !LABELS.contains(t) && refers_to_topic(&lower, t))
+                {
                     Some(t) => format!(
                         "That parses fine, but I don't have that information about \"{t}\". I can give you its definition, synonyms, or related words."
                     ),
@@ -633,6 +894,12 @@ pub(super) fn explain_reject(issues: &[String]) -> Option<String> {
     Some(reply)
 }
 
+/// "“childrens” isn't a word — “children” is already plural."
+pub(super) fn double_plural(word: &str) -> Option<String> {
+    let plural = lexicon_grammaticae::lexicon::correct_double_plural(word)?;
+    Some(format!("“{word}” isn't a word — “{plural}” is already plural."))
+}
+
 /// "I follow, though some words are unfamiliar." — but WHICH. The words the
 /// resolver could not tag, in sentence order, at most three.
 fn name_unfamiliar(details: &lexicon_grammaticae::validator::ValidationDetails) -> Option<String> {
@@ -641,6 +908,17 @@ fn name_unfamiliar(details: &lexicon_grammaticae::validator::ValidationDetails) 
         if *t == lexicon_grammaticae::lexicon::WordType::Unknown && !unknown.contains(&w.as_str()) {
             unknown.push(w);
         }
+    }
+    // "Yesterday I goed to the store." — not an unfamiliar word but an
+    // invented past; say what the real one is.
+    if let Some((w, (base, past))) = unknown
+        .iter()
+        .find_map(|w| lexicon_grammaticae::lexicon::correct_invented_past(w).map(|c| (*w, c)))
+    {
+        return Some(format!("“{w}” isn't a word — the past of “{base}” is “{past}”."));
+    }
+    if let Some(why) = unknown.iter().find_map(|w| double_plural(w)) {
+        return Some(why);
     }
     let quoted: Vec<String> = unknown.iter().take(3).map(|w| format!("“{w}”")).collect();
     match quoted.as_slice() {
@@ -968,6 +1246,115 @@ pub fn acknowledge(result: &ValidationResult, input: &str) -> Option<String> {
 }
 
 /// Lowercase and drop trailing sentence punctuation for matching.
+/// The kind that makes `w` an activity in the concept graph ("sport"),
+/// taught facts included: "Archery is a sport." makes archery one.
+pub fn activity_kind(graph: &crate::concepts::ConceptGraph, w: &str) -> Option<String> {
+    const KINDS: &[&str] = &["sport", "game", "hobby", "activity", "pastime", "recreation", "exercise"];
+    graph.ancestors(w).into_iter().find(|a| KINDS.contains(&a.as_str()))
+}
+
+/// The turn with a vocative "Lexi" taken out, or None if there is none.
+fn without_address(input: &str) -> Option<String> {
+    let t = input.trim();
+    let end = t.trim_end_matches(['.', '!', '?']);
+    let mark = &t[end.len()..];
+    for tail in [", Lexi", ", lexi"] {
+        if let Some(rest) = end.strip_suffix(tail) {
+            if !rest.trim().is_empty() {
+                return Some(format!("{}{mark}", rest.trim_end()));
+            }
+        }
+    }
+    for head in ["Lexi, ", "lexi, "] {
+        if let Some(rest) = t.strip_prefix(head) {
+            if !rest.trim().is_empty() {
+                let mut c = rest.chars();
+                return c.next().map(|f| f.to_uppercase().chain(c).collect());
+            }
+        }
+    }
+    None
+}
+
+/// "What is X like?" / "What's X like?" -> X. Not "what does it look like"
+/// or "what would you like" — only the copula frame, and X must be a noun
+/// phrase of at most four words.
+fn described(input: &str) -> Option<String> {
+    let lower = normalize(input).replace("what's ", "what is ");
+    let x = lower.strip_prefix("what is ")?.trim_end_matches(['?', '.']).strip_suffix(" like")?.trim();
+    (!x.is_empty() && x.split_whitespace().count() <= 4).then(|| x.to_string())
+}
+
+/// "I'm worn out, honestly." — a trailing comment on the SPEAKER'S candour
+/// is not part of what they are. Echoed, it became "Why are you worn out,
+/// honestly?", which reads as Lexi doubting them.
+fn without_aside(lower: &str) -> &str {
+    const ASIDES: &[&str] = &[
+        "honestly", "frankly", "seriously", "actually", "truthfully", "basically",
+        "literally", "though", "anyway", "i guess", "i think", "to be honest",
+    ];
+    let t = lower.trim_end_matches(['.', '!']);
+    ASIDES
+        .iter()
+        .find_map(|a| t.strip_suffix(a).and_then(|r| r.trim_end().strip_suffix(',')))
+        .map(str::trim_end)
+        .unwrap_or(lower)
+}
+
+/// Put back the capitals the user typed mid-sentence ("my trip to Lisbon"):
+/// echoes are built from the lowercased turn and came back as "lisbon".
+/// The first word of the input carries a sentence capital, not a name's, so
+/// it is not evidence.
+fn with_typed_capitals(reply: &str, input: &str) -> String {
+    let clean = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
+    let capitals: Vec<String> = input
+        .split_whitespace()
+        .skip(1)
+        .map(clean)
+        .filter(|w| w.starts_with(char::is_uppercase) && w != "I")
+        .collect();
+    reply
+        .split(' ')
+        .map(|w| {
+            let core = clean(w);
+            match capitals.iter().find(|c| c.eq_ignore_ascii_case(&core) && **c != core) {
+                Some(c) => w.replacen(&core, c, 1),
+                None => w.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Strip quotation marks that wrap a single word: `"big"`, `“big”`, `'big'`.
+/// None when there is nothing to strip.
+fn unquote_single_words(input: &str) -> Option<String> {
+    let quote = |c: char| matches!(c, '"' | '“' | '”' | '\'' | '‘' | '’');
+    let mut changed = false;
+    let out: Vec<String> = input
+        .split(' ')
+        .map(|tok| {
+            let core = tok.trim_end_matches(|c: char| matches!(c, '?' | '.' | '!' | ','));
+            let tail = &tok[core.len()..];
+            let first = core.chars().next();
+            let last = core.chars().last();
+            if core.chars().count() > 2
+                && first.is_some_and(quote)
+                && last.is_some_and(quote)
+                && core.chars().filter(|c| quote(*c)).count() == 2
+            {
+                let inner: String = core.chars().skip(1).take(core.chars().count() - 2).collect();
+                if inner.chars().all(|c| c.is_alphabetic() || c == '-') {
+                    changed = true;
+                    return format!("{inner}{tail}");
+                }
+            }
+            tok.to_string()
+        })
+        .collect();
+    changed.then(|| out.join(" "))
+}
+
 fn normalize(input: &str) -> String {
     input
         .trim()

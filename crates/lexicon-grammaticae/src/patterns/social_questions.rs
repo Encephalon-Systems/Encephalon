@@ -41,6 +41,19 @@ pub fn load(lexicon: &mut Lexicon) {
                 // How did rowing go? / What do you and Ada like?
                 add(format!("soc_wh_do_v_{tag}"),
                     [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(), vec![r(v.clone())]].concat());
+                // Does music help? — the yes/no twin had no frame; only
+                // "Does THE music help?" passed, through a determiner frame.
+                add(format!("soc_do_v_bare_{tag}"),
+                    [vec![r(op.clone())], subj(), vec![r(v.clone())]].concat());
+                // Did he stop running? / Why did he stop eating lunch? — an
+                // -ing complement ("He stopped running." always passed).
+                for (wi, wh) in [vec![], vec![r(QuestionWord), Slot::opt(Adverb)]].into_iter().enumerate() {
+                    let pre = if wi == 0 { "soc_do_v_ing" } else { "soc_wh_do_v_ing" };
+                    add(format!("{pre}_{tag}"),
+                        [wh.clone(), vec![r(op.clone())], subj(), vec![r(v.clone()), r(VerbIng)]].concat());
+                    add(format!("{pre}_obj_{tag}"),
+                        [wh, vec![r(op.clone())], subj(), vec![r(v.clone()), r(VerbIng), Slot::sub(Category::NounPhrase)]].concat());
+                }
                 for (bi, obj) in objects.iter().enumerate() {
                     // Did you and Ada enjoy it?
                     add(format!("soc_do_v_obj_{tag}{bi}"),
@@ -325,6 +338,9 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
             && !words.iter().skip(2).any(|w| nominative(w))
             && (!name.starts_with("soc_whsubj_to_") || is(2, &["to"]))
             && (!name.starts_with("soc_whsubj_not_") || (is(1, &["does", "did"]) && is(2, &["not"])))
+    } else if name.starts_with("neg_st_") {
+        // negated_statements.rs: do/does/did directly followed by "not".
+        words.windows(2).any(|w| DO_FORMS.iter().any(|d| w[0].eq_ignore_ascii_case(d)) && w[1].eq_ignore_ascii_case("not"))
     } else if name.starts_with("perf_st_") {
         // perfect_statements.rs: has/have/had(/having) before a participle,
         // directly or across one word (not, never, just…).
@@ -365,7 +381,14 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
     } else if name.starts_with("soc_wh_made_") {
         // What made you leave?
         is(1, &CAUSATIVES)
-    } else if name.starts_with("soc_do_v_obj_") || name.starts_with("soc_do_v_adj_") {
+    } else if name.starts_with("soc_do_v_obj_")
+        || name.starts_with("soc_do_v_adj_")
+        // Defence in depth for the bare/-ing frames: check_lexical_operator
+        // already rejects a fronted non-operator ("Wanted he stop running?"),
+        // so stubbing these two lines leaks nothing today.
+        || name.starts_with("soc_do_v_bare_")
+        || name.starts_with("soc_do_v_ing")
+    {
         // Did you and Ada enjoy it?
         is(0, &DO_FORMS)
     } else if name.starts_with("soc_wh_do_v_strand_") {

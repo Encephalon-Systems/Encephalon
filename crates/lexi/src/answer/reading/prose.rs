@@ -110,10 +110,10 @@ fn mention(words: &[String], tags: &[WordType], lo: usize, head: usize) -> Menti
     let w = &words[head];
     let pronoun = PRONOUNS.contains(&w.as_str());
     let text = (lo..=head)
-        .map(|i| if tags[i] == WordType::ProperNoun { capital(&words[i]) } else { words[i].clone() })
+        .map(|i| if tags[i] == WordType::ProperNoun || words[i] == "i" { capital(&words[i]) } else { words[i].clone() })
         .collect::<Vec<_>>()
         .join(" ");
-    let name = tags[head] == WordType::ProperNoun;
+    let name = tags[head] == WordType::ProperNoun || matches!(w.as_str(), "i" | "we");
     let gender = if pronoun {
         match w.as_str() {
             "he" | "him" => Some(Gender::Male),
@@ -145,7 +145,10 @@ fn phrases(words: &[String], tags: &[WordType], lo: usize, hi: usize) -> Vec<(us
     let mut out = Vec::new();
     let mut i = lo;
     while i < hi {
-        if PRONOUNS.contains(&words[i].as_str()) && matches!(tags[i], WordType::PronounSubj | WordType::PronounObj | WordType::PronounSg3) {
+        // "I"/"we" are the speakers — a fixed referent, like a name, never
+        // resolved: "Yesterday I walked to the harbor." has a subject.
+        let speaker = matches!(words[i].as_str(), "i" | "we") && tags[i] == WordType::PronounSubj;
+        if speaker || PRONOUNS.contains(&words[i].as_str()) && matches!(tags[i], WordType::PronounSubj | WordType::PronounObj | WordType::PronounSg3) {
             out.push((i, i));
             i += 1;
             continue;
@@ -512,6 +515,19 @@ impl Prose {
         if let Some(rest) = q.strip_prefix("what did ") {
             return self.sequence(v, rest);
         }
+        // "Where did Tom walk?" — the place phrase after the event's verb.
+        if let Some(rest) = q.strip_prefix("where did ") {
+            let (_, _, i) = self.do_question(v, rest)?;
+            let e = &self.events[i];
+            const PLACE: &[&str] = &["to", "at", "in", "into", "near", "on", "under", "behind", "inside", "from", "across", "through"];
+            let p = (e.verb + 1..e.words.len()).find(|&k| PLACE.contains(&e.words[k].as_str()))?;
+            // To the end of the phrase: the next preposition or connective.
+            let end = (p + 1..e.words.len())
+                .find(|&k| matches!(e.tags[k], WordType::Preposition | WordType::Conjunction) && k > p + 1)
+                .unwrap_or(e.words.len());
+            let place = e.words[p..end].join(" ");
+            return Some((format!("{}.", capital(&place)), self.sentence_of(i)));
+        }
         if let Some(rest) = q.strip_prefix("why did ") {
             return self.why(v, rest);
         }
@@ -603,9 +619,29 @@ impl Prose {
             _ => {
                 let (_, _, j) = self.do_question(v, rest)?;
                 let e = &self.events[j];
-                let object = phrases(&e.words, &e.tags, e.verb + 1, e.words.len())
-                    .first()
-                    .map(|&(s, h)| e.words[s..=h].join(" "))?;
+                let found = phrases(&e.words, &e.tags, e.verb + 1, e.words.len());
+                let &(s0, mut h) = found.first()?;
+                let _ = &found;
+                // "grew tomatoes AND peppers": a coordinated object is one
+                // answer — the first conjunct alone leaves half of it out.
+                // By shape, not by phrase: "peppers" can read as a verb in
+                // the clause's own tagging. Through "and" to the next
+                // determiner, preposition or time word.
+                while e.words.get(h + 1).is_some_and(|w| w == "and") && h + 2 < e.words.len() {
+                    let mut k = h + 2;
+                    while k < e.words.len()
+                        && !matches!(e.tags[k], WordType::Preposition | WordType::Conjunction)
+                        && !(k > h + 2 && e.tags[k] == WordType::Determiner)
+                        && !TIME_NOUNS.contains(&e.words[k].as_str())
+                    {
+                        k += 1;
+                    }
+                    if k == h + 2 {
+                        break;
+                    }
+                    h = k - 1;
+                }
+                let object = e.words[s0..=h].join(" ");
                 return Some((format!("{}.", capital(&object)), self.sentence_of(j)));
             }
         };

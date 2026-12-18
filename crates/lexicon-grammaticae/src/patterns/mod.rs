@@ -248,6 +248,7 @@ mod polar_copula;
 mod compass_questions;
 pub(crate) mod social_questions;
 mod perfect_statements;
+mod negated_statements;
 mod clause_frames_extended4;
 mod clause_frames_extended5;
 mod clause_frames_extended6;
@@ -538,6 +539,7 @@ pub fn init_patterns(lexicon: &mut Lexicon) {
     compass_questions::load(lexicon);
     social_questions::load(lexicon);
     perfect_statements::load(lexicon);
+    negated_statements::load(lexicon);
 
     // Fourteenth wave - predicate-internal and clause-combining shapes:
     // infinitive complements, object complements, coordinated verb phrases,

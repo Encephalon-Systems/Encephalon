@@ -24,7 +24,9 @@ fn shared_interest_survives_restart() {
     let file = dir.join("test.postcard");
     let first = chat(
         &file,
-        "I like skating.\nWhy do I like skating?\n:lingua I enjoy baking.",
+        // Plain turn: `:lingua` now talks to Lingua DIRECTLY (and is not
+        // remembered); it used to be a stripped prefix on an ordinary turn.
+        "I like skating.\nWhy do I like skating?\nI enjoy baking.",
     );
     let next = chat(
         &file,

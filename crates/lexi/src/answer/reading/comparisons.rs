@@ -36,33 +36,54 @@ impl Comparisons {
             && !matches!(name, "He" | "She" | "It" | "They")
     }
 
+    /// "A is X-er than B", where A and B are one or more capitalised words
+    /// ("Mount Fuji is taller than Mount Everest" — a two-word name kept the
+    /// sentence from being read at all).
+    pub(super) fn sides(line: &str) -> Option<(String, &str, String)> {
+        let words: Vec<_> = line.split_whitespace().collect();
+        let is = words.iter().position(|w| *w == "is")?;
+        if is == 0 || words.get(is + 2) != Some(&"than") || is + 3 >= words.len() {
+            return None;
+        }
+        let (a, b) = (&words[..is], &words[is + 3..]);
+        if a.len() > 3 || b.len() > 3 || !a.iter().chain(b).all(|w| Self::participant(w)) {
+            return None;
+        }
+        Some((a.join(" "), words[is + 1], b.join(" ")))
+    }
+
     pub(super) fn parse(raw: &str) -> Option<Self> {
         let mut graph = Self::default();
         for line in raw.split_terminator('.').map(str::trim) {
-            let words: Vec<_> = line.split_whitespace().collect();
-            let [a, "is", word, "than", b] = words.as_slice() else {
-                return None;
-            };
+            let (a, word, b) = Self::sides(line)?;
             let (axis, inverse) = property(word, false)?;
-            if !Self::participant(a) || !Self::participant(b) {
-                return None;
-            }
             let (high, low) = if inverse { (b, a) } else { (a, b) };
-            graph.0.record(axis, high, low, format!("{line}."));
+            graph.0.record(axis, &high, &low, format!("{line}."));
         }
         Some(graph)
     }
 
     pub(super) fn answer(&self, q: &str) -> Option<(String, String)> {
         let words: Vec<_> = q.split_whitespace().collect();
+        // "is mount fuji taller than mount everest": the comparative is the
+        // word before "than", and each side may be several words.
+        let than = words.iter().position(|w| *w == "than");
+        let (left, right);
         let (axis, inverse, pair) = match words.as_slice() {
             ["who", "is", word] | ["who", "is", "the", word] => {
                 let (axis, inv) = property(word, true)?;
                 (axis, inv, None)
             }
-            ["is", a, word, "than", b] | ["who", "is", word, a, "or", b] => {
+            ["who", "is", word, a, "or", b] => {
                 let (axis, inv) = property(word.trim_end_matches(','), false)?;
                 (axis, inv, Some((*a, *b)))
+            }
+            ["is", ..] if than.is_some_and(|t| t >= 3 && t + 1 < words.len()) => {
+                let t = than?;
+                let (axis, inv) = property(words[t - 1], false)?;
+                left = words[1..t - 1].join(" ");
+                right = words[t + 1..].join(" ");
+                (axis, inv, Some((left.as_str(), right.as_str())))
             }
             _ => return None,
         };
