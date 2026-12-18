@@ -284,3 +284,11 @@ The [paired descriptions check](evaluation/phase7_pairs.tsv) scored 6/9 on first
 Try “Yesterday, Sarah gave Tom the book that her brother had bought because he knew Tom enjoyed reading.” Ask “Who bought the book?”, “Who received it?”, “Why was it purchased?”, “When was it given away?” and “Who does he refer to?” The reading of “he” is a likely interpretation.
 
 The [fresh authored check](evaluation/phase7_clauses.tsv) scored 8/10 initially and 10/10 after adding the passive form. All ten questions are now regression cases. These checks cover a small set of English constructions. The handoff reader expects a single item, simple names and events in narrative order. Arbitrary embedded clauses and multiple competing items remain open.
+
+### Phase 7 — Story time, clarification and everyday nouns
+
+4. **Chronos** follows weekday anchors across handoffs. “On Saturday” followed by “Two days later” and “The next day” yields Monday and Tuesday. A weekday alone does not establish an absolute date. Ask “When did Rosa receive the key?” or “Who received it before Leo?” The latter follows a continuous transfer chain in narrative order.
+5. **Dialogue** resumes a pending handoff question after a name or “I meant Mia.” A matching name must already appear in the passage. The resolved name replaces the pronoun in the active story. This handles a single ambiguous sender at a time. General free-form corrections remain open.
+6. **Enkyklios** adds eight school supplies and eight outdoor items. Prolog stores noun categories and conventional uses. The existing Rust questions include “What is a stapler used for?” and “What can I use a highlighter for?”
+
+The [seven conversation probes](evaluation/phase7_timeline.tsv) contain tab-separated turns only. Run the release example with `target/release/examples/external_qa < evaluation/phase7_timeline.tsv`. Expected replies in order mention Thursday, Alice, Ben, Friday, marking important text, hands-free lighting and Wednesday. The first run answered 6/7. “After two days” was the missing construction and is now a regression test. The retest scored 7/7.

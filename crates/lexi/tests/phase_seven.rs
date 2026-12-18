@@ -182,3 +182,65 @@ fn connected_clauses_and_handoffs() {
         assert_eq!(mind.memory().event_count(), 0);
     }
 }
+
+#[test]
+fn dated_handoffs_and_clarification() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let cases: &[&[(&str, &str)]] = &[
+        &[
+            (
+                "On Monday, Tom gave Sam the badge. After two days, Sam gave it to Eva.",
+                "passage",
+            ),
+            ("When did Eva get it?", "wednesday"),
+        ],
+        &[
+            (
+                "On Saturday, Nora gave Ben the key. Two days later, Ben handed it to Rosa. The next day, Rosa gave it to Leo.",
+                "passage",
+            ),
+            ("When did Rosa receive the key?", "monday"),
+            ("When did Leo get it?", "tuesday"),
+            ("Why?", "two days later"),
+            ("Who received it before Leo?", "rosa"),
+            ("Who received it after Ben?", "rosa"),
+        ],
+        &[
+            (
+                "On Friday, Sarah gave Mia the ring. The next day, she handed it to Ben.",
+                "passage",
+            ),
+            ("Who has the ring now?", "who does"),
+            ("Anna.", "matching person"),
+            ("I meant Mia.", "ben."),
+            ("Who gave it to Ben?", "mia."),
+            ("When did Ben receive it?", "saturday"),
+            ("Who does she refer to?", "mia."),
+        ],
+        &[
+            ("Sarah gave Mia the ring. She handed it to Ben.", "passage"),
+            ("Who has the ring now?", "who does"),
+            ("Mia.", "ben."),
+        ],
+        &[
+            ("What is a stapler used for?", "fastening papers"),
+            ("What is a compass used for?", "finding direction"),
+            ("What is a sleeping bag used for?", "warmth during sleep"),
+            ("What is an eraser used for?", "pencil marks"),
+        ],
+    ];
+    for case in cases {
+        let (mut ctx, mut mind) = (Context::new(), Mind::new());
+        for &(input, expected) in *case {
+            let answer = reply_to_turn(&mut ctx, &mut mind, &lex, &v, input);
+            assert!(
+                answer.to_lowercase().contains(expected),
+                "{input} => {answer}"
+            );
+        }
+        assert_eq!(mind.memory().event_count(), 0);
+    }
+}

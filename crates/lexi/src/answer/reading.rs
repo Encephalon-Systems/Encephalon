@@ -155,6 +155,13 @@ impl Passage {
         matches!(self.reader, Some(Reader::Document(_)))
     }
 
+    pub fn clarify_handoff(&mut self, q: &str) -> Option<(String, String)> {
+        let Reader::Handoffs(story) = self.reader.as_mut()? else { return None };
+        let reply = story.clarify(q)?;
+        self.source = story.text();
+        Some(reply)
+    }
+
     pub fn topic(&self) -> Option<String> {
         match &self.reader {
             Some(Reader::Plan(p)) => Some(p.name.clone()),
@@ -177,8 +184,8 @@ impl Passage {
         }
         // The handoff reader checks continuity before the location reader
         // can answer from the last movement alone.
-        if let Some(Reader::Handoffs(story)) = &self.reader {
-            if let Some(answer) = story.answer(q) { return Some(answer); }
+        if let Some(Reader::Handoffs(story)) = &mut self.reader {
+            if let Some(answer) = story.ask(q) { return Some(answer); }
         }
         if let Some(answer) = self.movements.as_mut().and_then(|events| events.position(raw, q)) {
             return Some(answer);

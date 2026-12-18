@@ -40,6 +40,10 @@ pub fn weekly_after(anchor: Date, name: &str, count: usize) -> Option<Vec<Date>>
 }
 
 fn interval(phrase: &str) -> Option<Days> {
+    interval_days(phrase).map(Days::new)
+}
+
+fn interval_days(phrase: &str) -> Option<u64> {
     let (count, unit) = phrase.split_once(' ')?;
     let names = [
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -52,11 +56,11 @@ fn interval(phrase: &str) -> Option<Days> {
             .ok()
             .or_else(|| names.iter().position(|&w| w == count).map(|i| i as u64))?,
     };
-    Some(Days::new(match unit {
+    Some(match unit {
         "day" | "days" => n,
         "week" | "weeks" => n.checked_mul(7)?,
         _ => return None,
-    }))
+    })
 }
 
 /// Interpret a relative change against the existing appointment.
@@ -274,4 +278,22 @@ fn recurrence_excludes_both_endpoints_and_tracks_edits() {
     assert_eq!(agenda.weekdays_before(start, "monday", "exam"), Some(2));
     assert!(agenda.remove(|s| s == "exam"));
     assert_eq!(agenda.weekdays_before(start, "monday", "exam"), None);
+}
+
+/// Resolve a narrative interval without inventing a calendar date.
+pub fn weekday_later(anchor: &str, phrase: &str) -> Option<&'static str> {
+    let index = WEEK.iter().position(|&day| day == anchor)?;
+    let days = match phrase {
+        "the next day" | "the following day" => 1,
+        other => interval_days(other.strip_suffix(" later").or_else(|| other.strip_prefix("after "))?)?,
+    };
+    Some(WEEK[(index + (days % 7) as usize) % 7])
+}
+
+#[test]
+fn story_week_boundary() {
+    assert_eq!(weekday_later("saturday", "two days later"), Some("monday"));
+    assert_eq!(weekday_later("sunday", "the next day"), Some("monday"));
+    assert_eq!(weekday_later("yesterday", "the next day"), None);
+    assert_eq!(weekday_later("monday", "two days earlier"), None);
 }

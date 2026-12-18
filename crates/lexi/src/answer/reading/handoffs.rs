@@ -16,6 +16,7 @@ struct Event {
 }
 #[derive(Clone, Debug, Default)]
 pub(super) struct Story {
+    pending: Option<String>,
     uncertain: Option<(String, usize)>,
     sources: Vec<String>,
     item: String,
@@ -51,6 +52,23 @@ fn bare(s: &str) -> &str {
         .find_map(|p| s.strip_prefix(p))
         .unwrap_or(s)
 }
+fn dated_subject<'a>(line: &'a str, p: &str) -> Option<(&'a str, &'a str)> {
+    let mut matches = line
+        .match_indices(char::is_whitespace)
+        .map(|(pos, c)| pos + c.len())
+        .chain(std::iter::once(0))
+        .filter_map(|start| {
+            let (subject, action) = line[start..].split_once(' ')?;
+            (subject.eq_ignore_ascii_case(p)
+                && matches!(
+                    action.split_whitespace().next()?,
+                    "gave" | "passed" | "handed"
+                ))
+            .then_some((&line[..start], action))
+        });
+    let found = matches.next()?;
+    matches.next().is_none().then_some(found)
+}
 impl Story {
     pub fn parse(raw: &str) -> Option<Self> {
         if raw.len() > 4096
@@ -65,11 +83,26 @@ impl Story {
             ..Self::default()
         };
         let mut people = Referents::default();
+        let mut weekday = None::<String>;
         for (source, line) in story.sources.iter().enumerate() {
             let clauses = event_clauses(line)?;
             let mut subject = None::<String>;
             for (i, clause) in clauses.iter().enumerate() {
-                let (text, time) = dated(clause.text.trim_start_matches("Then "));
+                let text = clause.text.trim_start_matches("Then ");
+                let relative = text.split_once(", ").and_then(|(prefix, rest)| {
+                    let day = lexicon_chronos::weekday_later(
+                        weekday.as_deref()?,
+                        &prefix.to_ascii_lowercase(),
+                    )?;
+                    Some((rest, Some(format!("On {}", super::cap(day)))))
+                });
+                let (text, time) = relative.unwrap_or_else(|| dated(text));
+                if !clause.relative {
+                    weekday = time
+                        .as_deref()
+                        .and_then(|t| t.strip_prefix("On "))
+                        .map(str::to_lowercase);
+                }
                 let (left, verb, right) = [
                     "bought",
                     "purchased",
@@ -189,9 +222,62 @@ impl Story {
         }
         (story.events.len() >= 2 && story.events.iter().any(|e| e.to.is_some())).then_some(story)
     }
+    pub fn ask(&mut self, q: &str) -> Option<(String, String)> {
+        let reply = self.answer(q)?;
+        self.pending = self.uncertain.as_ref().map(|_| q.to_string());
+        Some(reply)
+    }
+
+    // Only accept an explicitly mentioned candidate for the pending turn.
+    pub fn clarify(&mut self, q: &str) -> Option<(String, String)> {
+        let question = self.pending.take()?;
+        let (p, id) = self.uncertain.as_ref()?;
+        let choice = q
+            .strip_prefix("i meant ")
+            .or_else(|| q.strip_prefix("i mean "))
+            .or_else(|| q.strip_prefix(&format!("{p} means ")))
+            .unwrap_or(q);
+        if choice.is_empty()
+            || !choice.chars().all(char::is_alphabetic)
+            || matches!(choice, "cancel" | "stop" | "why" | "hello" | "thanks")
+        {
+            return None;
+        }
+        let candidate = self
+            .events
+            .iter()
+            .flat_map(|e| std::iter::once(&e.actor).chain(e.to.iter()))
+            .find(|name| name.eq_ignore_ascii_case(choice) && compatible(name, p));
+        let Some(name) = candidate else {
+            self.pending = Some(question);
+            return Some((
+                "Please choose a matching person from the passage.".into(),
+                self.sources[*id].clone(),
+            ));
+        };
+        let mut lines = self.sources.clone();
+        let (prefix, action) = dated_subject(&lines[*id], p)?;
+        lines[*id] = format!("{prefix}{name} {action}");
+        let Some(mut revised) = Self::parse(&lines.join(" ")) else {
+            self.pending = Some(question);
+            return Some((
+                "That choice doesn't fit this handoff. Who sent the item?".into(),
+                self.sources[*id].clone(),
+            ));
+        };
+        revised.refs.push((p.clone(), name.clone(), *id));
+        let reply = revised.ask(&question)?;
+        *self = revised;
+        Some(reply)
+    }
+
+    pub fn text(&self) -> String {
+        self.sources.join(" ")
+    }
+
     pub fn answer(&self, q: &str) -> Option<(String, String)> {
         if let Some((p, id)) = &self.uncertain {
-            return q.starts_with("who ").then(|| {
+            return (q.starts_with("who ") || q.starts_with("when did ")).then(|| {
                 (
                     format!("Who does “{p}” refer to in that handoff?"),
                     self.sources[*id].clone(),
@@ -218,6 +304,51 @@ impl Story {
         let first = self.events.first()?;
         let purchase = matches!(first.verb.as_str(), "bought" | "purchased");
         let transfers = || self.events.iter().filter(|e| e.to.is_some());
+        if let Some(name) = q.strip_prefix("when did ").and_then(|x| {
+            x.strip_suffix(" receive it")
+                .or_else(|| x.strip_suffix(" get it"))
+        }) {
+            let mut hits = transfers().filter(|e| {
+                e.to.as_deref()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(name))
+            });
+            let hit = hits.next()?;
+            if hits.next().is_some() {
+                return None;
+            }
+            let answer = hit.time.as_ref()?;
+            return Some((format!("{answer}."), self.sources[..=hit.source].join(" ")));
+        }
+        if let Some(order) = q.strip_prefix("who received it ") {
+            if let Some((direction, name)) = order
+                .split_once(' ')
+                .filter(|(d, _)| matches!(*d, "before" | "after"))
+            {
+                let steps: Vec<_> = transfers().collect();
+                lexicon_logos::handoff_path(
+                    steps
+                        .iter()
+                        .filter_map(|e| Some((e.actor.as_str(), e.to.as_deref()?, e.source))),
+                )?;
+                let mut hits = steps.iter().enumerate().filter(|(_, e)| {
+                    e.to.as_deref()
+                        .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                });
+                let (index, _) = hits.next()?;
+                if hits.next().is_some() {
+                    return None;
+                }
+                let next = if direction == "before" {
+                    index.checked_sub(1)?
+                } else {
+                    index + 1
+                };
+                return Some((
+                    format!("{}.", steps.get(next)?.to.as_ref()?),
+                    self.sources.join(" "),
+                ));
+            }
+        }
         if matches!(
             q,
             "who has it now" | "who ended up with it" | "who received it last" | "who has it"

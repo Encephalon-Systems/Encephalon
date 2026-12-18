@@ -318,6 +318,11 @@ impl Context {
         respond: impl FnOnce(&mut Self, &str) -> String,
     ) -> String {
         let lower = super::normalize(input);
+        if let Some((answer, why)) = self.passage.as_mut().and_then(|p| p.clarify_handoff(&lower)) {
+            self.explanation = Some(why);
+            self.last_reply = Some(answer.clone());
+            return answer;
+        }
         if let Some((answer, why)) = super::exposure::respond(&mut self.exposure, &lower, input.contains('?')) {
             self.explanation = Some(why);
             self.last_reply = Some(answer.clone());
