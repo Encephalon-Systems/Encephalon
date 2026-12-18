@@ -244,3 +244,56 @@ fn dated_handoffs_and_clarification() {
         assert_eq!(mind.memory().event_count(), 0);
     }
 }
+
+#[test]
+fn lesson_and_pending_question_survive_restarts() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let path = std::env::temp_dir().join(format!("lexi-phase7-{}.postcard", std::process::id()));
+    let mut ctx = Context::new();
+    let mut mind = Mind::new();
+    macro_rules! ask {
+        ($input:expr,$expected:expr) => {{
+            let reply = reply_to_turn(&mut ctx, &mut mind, &lex, &v, $input);
+            assert!(
+                reply.to_lowercase().contains($expected),
+                "{} => {reply}",
+                $input
+            );
+        }};
+    }
+    ask!(
+        "Learn this: A divlet is a fictional bird that eats berries and lives in forests.",
+        "berries"
+    );
+    ask!("Tell me about a divlet.", "forests");
+    ask!("Say that another way.", "diet is berries");
+    ask!("What is the diet of it?", "berries");
+    ask!(
+        "Learn this: A divlet is a fictional bird that eats seeds and lives in caves.",
+        "nothing was changed"
+    );
+    ask!("What is the habitat of a divlet?", "forests");
+    ask!("Switch to thread parcel.", "parcel");
+    ask!("Sarah gave Mia the ring. She handed it to Ben.", "passage");
+    ask!("Who has the ring now?", "who does");
+    ask!("Save thread.", "saved");
+    mind.save(&path).unwrap();
+    mind = Mind::load(&path).unwrap();
+    ctx = Context::new();
+    ask!("Switch to thread parcel.", "who does");
+    ask!("Mia.", "ben.");
+    ask!("Who gave it to Ben?", "mia.");
+    ask!("Save thread.", "saved");
+    mind.save(&path).unwrap();
+    mind = Mind::load(&path).unwrap();
+    ctx = Context::new();
+    std::fs::remove_file(path).unwrap();
+    ask!("Switch to thread parcel.", "restored");
+    ask!("Who gave it to Ben?", "mia.");
+    ask!("Switch to thread main.", "main");
+    ask!("Describe a divlet.", "berries");
+    ask!("Where does it live?", "forests");
+}

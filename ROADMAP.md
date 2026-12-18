@@ -292,3 +292,12 @@ The [fresh authored check](evaluation/phase7_clauses.tsv) scored 8/10 initially 
 6. **Enkyklios** adds eight school supplies and eight outdoor items. Prolog stores noun categories and conventional uses. The existing Rust questions include “What is a stapler used for?” and “What can I use a highlighter for?”
 
 The [seven conversation probes](evaluation/phase7_timeline.tsv) contain tab-separated turns only. Run the release example with `target/release/examples/external_qa < evaluation/phase7_timeline.tsv`. Expected replies in order mention Thursday, Alice, Ben, Friday, marking important text, hands-free lighting and Wednesday. The first run answered 6/7. “After two days” was the missing construction and is now a regression test. The retest scored 7/7.
+
+### Phase 7 — Lessons, wording, saved questions and evaluation
+
+7. **Disciplina** accepts a compact explicit lesson such as “Learn this: A divlet is a fictional bird that eats berries and lives in forests.” The definition and details are checked together. Repeated fields, conflicts and unsupported clauses can prevent the entire update. Use “Resume lesson” after loading the profile to revisit the most recent lesson.
+8. **Lingua** ranks whether to join two statements in a lesson summary. The notebook supplies the facts and uncertainty. Try “Tell me about a divlet”, “Say that another way” and “Where does it live?” No model retraining is required.
+9. **Memoria** preserves an unanswered handoff clarification in an explicitly saved named thread. Switch to a thread, read a story, ask a question and say “Save thread” when Lexi asks who a pronoun refers to. Save the profile as usual. Restoring the thread repeats the prompt. Answer with a name and save the thread again to retain the resolution. Profiles with pending questions use version 7. Existing versions remain readable. Thread snapshots without pending questions still use version 6.
+10. **Independent evaluation** found a substantial comprehension gap. Lexi declined all 15 single-answer questions on two released Grade 5 passages. See [methods, results and reproduction](evaluation/phase7.md). The 85% goal remains open.
+
+The next reading work should connect answer choices to evidence across paragraphs and distinguish direct statements from inferences. Use new passages for an independent retest.

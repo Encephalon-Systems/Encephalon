@@ -222,6 +222,9 @@ impl Story {
         }
         (story.events.len() >= 2 && story.events.iter().any(|e| e.to.is_some())).then_some(story)
     }
+    pub fn pending(&self) -> Option<&str> {
+        self.pending.as_deref()
+    }
     pub fn ask(&mut self, q: &str) -> Option<(String, String)> {
         let reply = self.answer(q)?;
         self.pending = self.uncertain.as_ref().map(|_| q.to_string());

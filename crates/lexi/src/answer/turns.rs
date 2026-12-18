@@ -110,8 +110,12 @@ pub fn reply_to_turn(
                 })
                 .unwrap_or_default();
             ctx.active_side = Some(name.into());
+            let prompt = side.last_reply.clone();
             ctx.detour = Some(side);
             if restored {
+                if let Some(prompt) = prompt {
+                    return format!("Restored {name}. {prompt}");
+                }
                 return format!("Restored {name}. Say “save thread” to keep changes.");
             }
             return format!("We're in the temporary thread {name}.");

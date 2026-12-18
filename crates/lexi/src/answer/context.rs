@@ -130,6 +130,7 @@ impl Context {
             checkpoint: self.checkpoint.clone(),
             agenda: self.agenda.clone(),
             passage: self.passage.as_ref().map(|p| p.source.clone()),
+            pending_handoff: self.passage.as_ref().and_then(|p| p.pending_handoff()).map(str::to_owned),
             topic: self.topic().map(String::from),
         }
     }
@@ -149,6 +150,9 @@ impl Context {
             .passage
             .as_deref()
             .and_then(|s| super::reading::Passage::parse(s, v));
+        if let (Some(p), Some(q)) = (&mut ctx.passage, &t.pending_handoff) {
+            ctx.last_reply = p.restore_handoff(q);
+        }
         ctx
     }
 

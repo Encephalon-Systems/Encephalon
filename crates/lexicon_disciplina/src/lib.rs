@@ -134,6 +134,48 @@ fn infer(book: &Notebook, noun: &str, field: Field) -> (String, String) {
 }
 
 impl Session {
+    /// Wording can vary, but the claims and uncertainty come from the notebook.
+    pub fn describe(&mut self, book: &Notebook, raw: &str, join: bool) -> Option<String> {
+        let q = raw
+            .trim()
+            .trim_end_matches(['?', '.', '!'])
+            .to_ascii_lowercase();
+        let restate = matches!(q.as_str(), "say that another way" | "rephrase that");
+        let target = if restate && self.last == Some(Definition) {
+            "it"
+        } else {
+            q.strip_prefix("tell me about ")
+                .or_else(|| q.strip_prefix("describe "))?
+        };
+        let n = subject(book, target, self.focus.as_deref())?.to_string();
+        let lesson = book.get(&n)?;
+        let mut reply = if restate {
+            let mut details = Vec::new();
+            for (field, label) in [(Diet, "diet"), (Habitat, "habitat"), (Purpose, "purpose")] {
+                if lesson.current(field).is_some() {
+                    details.push(format!("{label} is {}", text(lesson, field)));
+                }
+            }
+            let d = text(lesson, Definition);
+            let mut line = format!("In your lesson, the {n} is {} {d}.", article(&d));
+            for detail in details {
+                line.push_str(&format!(" Its {detail}."));
+            }
+            line
+        } else {
+            summary(&n, lesson)
+        };
+        if join {
+            reply = reply
+                .replacen(". It ", ", and it ", 1)
+                .replacen(". Its ", ", and its ", 1);
+        }
+        self.focus = Some(n);
+        self.last = Some(Definition);
+        self.inference = None;
+        Some(reply)
+    }
+
     /// Reconstruct the next question without consuming a pending lesson.
     pub fn pending_prompt(&self, book: &Notebook) -> Option<String> {
         let noun = self.focus.as_deref()?;
@@ -162,10 +204,30 @@ impl Session {
             if body.len() > 512 || body.contains(['?', '!', '\n']) {
                 return Some(reject());
             }
-            let clauses = body.split(". ").collect::<Vec<_>>();
+            // Expand only supported shared-subject predicates. Never
+            // split lists of foods or infer a second subject.
+            let mut expanded = body.to_ascii_lowercase();
+            // A relative can modify the defined noun only in the first
+            // sentence. Never turn a relative about food into a habitat.
+            let first = expanded.split(". ").next()?;
+            if let Some((_, predicate)) = first.split_once(" that ") {
+                if !["eats ", "lives in ", "is used for "]
+                    .iter()
+                    .any(|p| predicate.starts_with(p))
+                {
+                    return Some(reject());
+                }
+                expanded = expanded.replacen(" that ", ". it ", 1);
+            }
+            expanded = expanded
+                .replace(" and eats ", ". it eats ")
+                .replace(" and lives in ", ". it lives in ")
+                .replace(" and is used for ", ". it is used for ");
+            let clauses = expanded.split(". ").collect::<Vec<_>>();
             if !(2..=4).contains(&clauses.len()) {
                 return Some(reject());
             }
+            let mut seen = Vec::new();
             let mut draft = book.clone();
             let mut session = Session::default();
             for (i, clause) in clauses.iter().enumerate() {
@@ -184,6 +246,14 @@ impl Session {
                 } else {
                     return Some(reject());
                 };
+                if seen.contains(&field)
+                    || clause.contains(" that ")
+                    || clause.contains(" and it ")
+                    || clause.contains(" and then ")
+                {
+                    return Some(reject());
+                }
+                seen.push(field);
                 let _ = session.respond_inner(&mut draft, clause, unfamiliar);
                 let Some(n) = session.focus.as_deref() else {
                     return Some(reject());
@@ -490,6 +560,9 @@ impl Session {
             }
         }
         for (prefix, suffix, f) in [
+            ("what can i use ", " for", Purpose),
+            ("what is the diet of ", "", Diet),
+            ("what is the habitat of ", "", Habitat),
             ("what is ", " used for", Purpose),
             ("what does ", " eat", Diet),
             ("where does ", " live", Habitat),
@@ -719,5 +792,44 @@ mod tests {
             .unwrap();
         assert!(draft.contains("fictional(glim)."));
         assert!(!draft.contains("injected"));
+    }
+}
+
+#[test]
+fn coordinated_lessons_are_atomic_and_paraphrases_keep_uncertainty() {
+    let mut session = Session::default();
+    let mut book = Notebook::default();
+    let bad = "Learn this: A flibbit is a fictional animal. It eats fish that lives in ponds.";
+    assert!(
+        session
+            .respond(&mut book, bad, |_| true)
+            .unwrap()
+            .contains("Nothing was changed")
+    );
+    assert!(book.get("flibbit").is_none());
+    session
+        .respond(
+            &mut book,
+            "Learn this: A flibbit is a fictional animal that eats seeds and berries.",
+            |_| true,
+        )
+        .unwrap();
+    session
+        .respond(&mut book, "I think it lives in ponds.", |_| true)
+        .unwrap();
+    for join in [false, true] {
+        let desc = session
+            .describe(&book, "Describe the flibbit.", join)
+            .unwrap();
+        let alt = session.describe(&book, "Rephrase that.", join).unwrap();
+        assert_ne!(desc, alt);
+        for line in [desc, alt] {
+            assert!(
+                line.contains("possibly")
+                    && line.contains("seeds and berries")
+                    && line.contains("ponds"),
+                "{line}"
+            );
+        }
     }
 }

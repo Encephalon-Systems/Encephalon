@@ -188,6 +188,18 @@ pub fn reply_with_mind(
     if let Some(reply) = story::respond(&mut ctx.story, validator, input) {
         return reply;
     }
+    let lower = normalize(input);
+    if lower.starts_with("tell me about ") || lower.starts_with("describe ")
+        || matches!(lower.as_str(), "say that another way" | "rephrase that") {
+        #[cfg(feature = "lingua")]
+        let join = crate::lingua::model().and_then(|m| m.fact_join()) == Some("and");
+        #[cfg(not(feature = "lingua"))]
+        let join = false;
+        if let Some(reply) = ctx.lesson.describe(mind.memory().lessons(), input, join) {
+            ctx.learning = None;
+            return reply;
+        }
+    }
     if let Some(reply) = ctx.lesson.respond(&mut mind.memory_mut().lessons, input,
         |noun| lexicon.get_types(noun).is_none() && knowledge::properties("noun_kind", noun).is_empty())
     {

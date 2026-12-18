@@ -48,7 +48,7 @@ struct SaveFile {
 }
 
 const MAGIC: &str = "lexi-memory";
-const SAVE_VERSION: u32 = 6;
+const SAVE_VERSION: u32 = 7;
 
 /// The most a single save file may occupy.
 ///
@@ -264,8 +264,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
 fn encode(facts: &[Fact], memory: &LongTermMemory) -> Result<Vec<u8>, StoreError> {
     let save = SaveFile {
         magic: MAGIC.to_string(),
-        version: if !memory.threads.is_empty() {
+        version: if memory.threads.values().any(|t| t.pending_handoff.is_some()) {
             SAVE_VERSION
+        } else if !memory.threads.is_empty() {
+            6
         } else if memory.lessons.names().next().is_some() {
             5
         } else {
@@ -274,8 +276,9 @@ fn encode(facts: &[Fact], memory: &LongTermMemory) -> Result<Vec<u8>, StoreError
         facts: facts.to_vec(),
     };
     // Keep the v1 prefix readable so we can check the version before decoding events.
-    if save.version == 6 {
-        return postcard::to_allocvec(&(
+    if save.version >= 6 {
+        let version = save.version;
+        let mut bytes = postcard::to_allocvec(&(
             save,
             &memory.episodes,
             &memory.checkpoint,
@@ -283,7 +286,14 @@ fn encode(facts: &[Fact], memory: &LongTermMemory) -> Result<Vec<u8>, StoreError
             &memory.lessons,
             &memory.threads,
         ))
-        .map_err(|e| StoreError::Format(format!("could not encode: {e}")));
+        .map_err(|e| StoreError::Format(format!("could not encode: {e}")))?;
+        if version == 7 {
+            let pending: std::collections::BTreeMap<_, _> = memory.threads.iter()
+                .filter_map(|(name, t)| Some((name, t.pending_handoff.as_ref()?))).collect();
+            bytes.extend(postcard::to_allocvec(&pending)
+                .map_err(|e| StoreError::Format(format!("could not encode question: {e}")))?);
+        }
+        return Ok(bytes);
     }
     if save.version == 4 {
         return postcard::to_allocvec(&(save, &memory.episodes, &memory.checkpoint, &memory.agenda))
@@ -384,10 +394,19 @@ pub fn load(path: impl AsRef<Path>) -> Result<LongTermMemory, StoreError> {
                             let (lessons, tail) = postcard::take_from_bytes(rest)
                                 .map_err(|e| StoreError::Format(format!("invalid lessons: {e}")))?;
                             memory.lessons = lessons;
-                            if save.version == 6 {
-                                memory.threads = postcard::from_bytes(tail).map_err(|e| {
+                            if save.version >= 6 {
+                                let (threads, rest) = postcard::take_from_bytes(tail).map_err(|e| {
                                     StoreError::Format(format!("invalid threads: {e}"))
                                 })?;
+                                memory.threads = threads;
+                                if save.version == 7 {
+                                    let pending: std::collections::BTreeMap<String, String> =
+                                        postcard::from_bytes(rest).map_err(|e| StoreError::Format(format!("invalid pending questions: {e}")))?;
+                                    for (name, question) in pending {
+                                        let thread = memory.threads.get_mut(&name).ok_or_else(|| StoreError::Format("missing question thread".into()))?;
+                                        thread.pending_handoff = Some(question);
+                                    }
+                                }
                                 if memory.threads.len() > 4
                                     || memory.threads.iter().any(|(name, t)| {
                                         name == "main"

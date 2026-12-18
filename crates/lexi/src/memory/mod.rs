@@ -15,6 +15,9 @@ pub(crate) struct Thread {
     pub checkpoint: crate::answer::Checkpoint,
     pub agenda: lexicon_chronos::Agenda,
     pub passage: Option<String>,
+    // Stored separately so the v6 thread encoding remains readable.
+    #[serde(skip)]
+    pub pending_handoff: Option<String>,
     pub topic: Option<String>,
 }
 impl Thread {
@@ -23,6 +26,10 @@ impl Thread {
             && self.checkpoint.valid(self.records.len())
             && self.agenda.valid()
             && self.passage.as_ref().is_none_or(|s| s.len() <= 16384)
+            && self.pending_handoff.as_ref().is_none_or(|q| {
+                self.passage.is_some() && q.len() <= 256 && !q.chars().any(char::is_control)
+                    && (q.starts_with("who ") || q.starts_with("when did "))
+            })
             && self.topic.as_ref().is_none_or(|s| s.len() <= 256)
     }
 }

@@ -155,6 +155,17 @@ impl Passage {
         matches!(self.reader, Some(Reader::Document(_)))
     }
 
+    pub fn pending_handoff(&self) -> Option<&str> {
+        let Reader::Handoffs(story) = self.reader.as_ref()? else { return None };
+        story.pending()
+    }
+
+    pub fn restore_handoff(&mut self, q: &str) -> Option<String> {
+        let Reader::Handoffs(story) = self.reader.as_mut()? else { return None };
+        let (prompt, _) = story.ask(q)?;
+        story.pending().map(|_| prompt)
+    }
+
     pub fn clarify_handoff(&mut self, q: &str) -> Option<(String, String)> {
         let Reader::Handoffs(story) = self.reader.as_mut()? else { return None };
         let reply = story.clarify(q)?;
