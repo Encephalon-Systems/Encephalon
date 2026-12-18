@@ -262,3 +262,9 @@ cut -f2,3 evaluation/phase7_transfer.tsv | target/release/examples/external_qa |
 The transfer check moved from 5/10 to 10/10 after supporting indefinite articles and matching plants to two distinct container locations. These questions now run as regression tests. The reader can reverse a stated comparison and recover a planting date or container count from the setup.
 
 The [follow-up check](evaluation/phase7_followup.tsv) scored 4/9 on first use and 7/9 after using the explicit singular in “one glass” to disambiguate “glasses”. The tree story still needs direct counting and comparison without containers. These scores were recorded before integrating the conversation fixes.
+
+### Phase 7 — Direct counts and seasonal observations
+
+The reader now distinguishes “planted two trees” from “planted beans in two pots”. It can recover a weekday before or after the planting event, resolve “one” and “the other” to distinct locations and reverse a comparison by a stated season. The follow-up retest improved from 7/9 to 9/9.
+
+The [fresh planting check](evaluation/phase7_planting.tsv) scored 6/9 on first use with independent conversations. The oak and flower stories passed. All three shrub questions failed on a story combining “Last Tuesday”, “a pair of shrubs” and two location clauses in one sentence. Those constructions remain open.

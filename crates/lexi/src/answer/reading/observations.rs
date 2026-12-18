@@ -38,6 +38,16 @@ fn timed(s: &str) -> Option<(&str, &str)> {
     .then_some((time, rest))
 }
 
+fn observation_time(end: &str) -> Option<(&str, &str)> {
+    let by = end.strip_prefix("by ")?;
+    timed(by).or_else(|| {
+        let (season, rest) = by.split_once(' ')?;
+        let season = season.trim_end_matches(',');
+        matches!(season, "spring" | "summer" | "autumn" | "fall" | "winter")
+            .then_some((season, rest))
+    })
+}
+
 // "Glasses" can be eyewear. Check the explicit singular against the
 // stated plural before falling back to the lexicon's irregular forms.
 fn one_of<'a>(line: &'a str, plural: &str, v: &Validator) -> Option<(&'a str, &'a str)> {
@@ -120,7 +130,7 @@ impl Pair {
         if labels[0] == labels[1] {
             return None;
         }
-        let (deadline, result) = timed(end.strip_prefix("by ")?)?;
+        let (deadline, result) = observation_time(end)?;
         let (subject, quantity) = result
             .strip_prefix("the ")?
             .split_once(&format!(" {noun} had "))?;
@@ -278,7 +288,8 @@ pub(super) struct Plants {
     evidence: String,
     actor: String,
     crop: String,
-    containers: String,
+    containers: Option<String>,
+    subject: String,
     time: String,
     deadline: String,
     locations: [String; 2],
@@ -304,7 +315,10 @@ fn location(text: &str) -> Option<String> {
 
 fn position(action: &str) -> Option<String> {
     let (verb, rest) = action.split_once(' ')?;
-    if !matches!(verb, "stood" | "was" | "stayed" | "sat" | "remained") {
+    if !matches!(
+        verb,
+        "stood" | "was" | "stayed" | "sat" | "remained" | "grew"
+    ) {
         return None;
     }
     location(rest)
@@ -330,14 +344,29 @@ impl Plants {
         };
         let clean = |s: &str| s.trim_end_matches('.').to_lowercase();
         let start = clean(setup);
-        let (time, event) = timed(
-            start
-                .strip_prefix("on ")
-                .or_else(|| start.strip_prefix("at "))?,
-        )?;
+        let (time, event) = if let Some(rest) = start
+            .strip_prefix("on ")
+            .or_else(|| start.strip_prefix("at "))
+        {
+            timed(rest)?
+        } else {
+            let (event, day) = start.rsplit_once(" on ")?;
+            if !lexicon_chronos::WEEK.contains(&day) {
+                return None;
+            }
+            (day, event)
+        };
         let (actor, objects) = event.split_once(" planted ")?;
-        let (crop, containers) = objects.split_once(" in two ")?;
-        if ![bare(actor), bare(crop), containers]
+        // Count only the noun governed by "two". Two pots of beans
+        // do not establish the number of beans.
+        let (crop, containers) = if let Some(plural) = objects.strip_prefix("two ") {
+            (plural, None)
+        } else {
+            let (crop, pots) = objects.split_once(" in two ")?;
+            (bare(crop), Some(pots))
+        };
+        let plural = containers.unwrap_or(crop);
+        if ![bare(actor), crop, plural]
             .iter()
             .all(|s| !s.is_empty() && s.chars().all(char::is_alphabetic))
             || matches!(bare(actor), "never" | "not" | "if" | "almost" | "maybe")
@@ -345,8 +374,13 @@ impl Plants {
             return None;
         }
         let one = clean(one);
-        let (noun, action) = one_of(&one, containers, v)?;
-        let first = position(action)?;
+        let (noun, first) = if let Some(place) = one.strip_prefix("one ").and_then(position) {
+            (v.lexicon.singular_of(plural), place)
+        } else {
+            let (noun, rest) = one_of(&one, plural, v)?;
+            (noun.to_string(), position(rest)?)
+        };
+        let subject = if containers.is_some() { "plant" } else { &noun };
         let second = clean(other);
         let second = second.strip_prefix("the other ")?;
         let second = position(second.strip_prefix(&format!("{noun} ")).unwrap_or(second))?;
@@ -355,8 +389,10 @@ impl Plants {
         }
         let locations = [first, second];
         let end = clean(end);
-        let (deadline, result) = timed(end.strip_prefix("by ")?)?;
-        let (where_, comparison) = result.strip_prefix("the plant ")?.split_once(" was ")?;
+        let (deadline, result) = observation_time(&end)?;
+        let (where_, comparison) = result
+            .strip_prefix(&format!("the {subject} "))?
+            .split_once(" was ")?;
         opposite(comparison)?;
         let key = location(where_)?;
         let observed = locations.iter().position(|p| p == &key)?;
@@ -364,8 +400,9 @@ impl Plants {
             setup: setup.clone(),
             evidence: lines[1..].join(" "),
             actor: actor.into(),
-            crop: bare(crop).into(),
-            containers: containers.into(),
+            crop: crop.into(),
+            containers: containers.map(String::from),
+            subject: subject.into(),
             time: time.into(),
             deadline: deadline.into(),
             locations,
@@ -374,8 +411,12 @@ impl Plants {
         })
     }
     fn answer(&self, q: &str) -> Option<(String, String)> {
-        if q == format!("how many {} did {} use", self.containers, self.actor) {
-            return Some((format!("Two {}.", self.containers), self.setup.clone()));
+        let (plural, verb) = match &self.containers {
+            Some(pots) => (pots, "use"),
+            None => (&self.crop, "plant"),
+        };
+        if q == format!("how many {plural} did {} {verb}", self.actor) {
+            return Some((format!("Two {plural}."), self.setup.clone()));
         }
         if let Some(crop) = q.strip_prefix(&format!("when did {} plant ", self.actor)) {
             if bare(crop) != self.crop {
@@ -384,7 +425,7 @@ impl Plants {
             let answer = setup_time(&self.time);
             return Some((answer, self.setup.clone()));
         }
-        let desc = q.strip_prefix("which plant was ")?;
+        let desc = q.strip_prefix(&format!("which {} was ", self.subject))?;
         let desc = desc
             .strip_suffix(&format!(" by {}", self.deadline))
             .unwrap_or(desc);
@@ -396,7 +437,7 @@ impl Plants {
             return None;
         };
         Some((
-            format!("The plant {}.", self.locations[index]),
+            format!("The {} {}.", self.subject, self.locations[index]),
             self.evidence.clone(),
         ))
     }
@@ -417,6 +458,7 @@ fn plant_comparison_requires_distinct_matching_locations() {
         "The plant on the shelf."
     );
     for q in [
+        "how many peas did the gardeners plant",
         "which plant was taller by monday",
         "which plant was larger",
         "how many boxes did the students use",
@@ -429,6 +471,41 @@ fn plant_comparison_requires_distinct_matching_locations() {
         story.replace("beside the door", "near the door"),
         story.replace("was shorter", "was not shorter"),
         story.replace("two boxes", "three boxes"),
+    ] {
+        assert!(Observation::parse(&bad, &v).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn direct_pair_keeps_subject_and_date() {
+    let mut lex = lexicon_grammaticae::Lexicon::new();
+    lex.load_all();
+    let v = Validator::new(&lex);
+    let story = "The neighbors planted two roses on Friday. One rose grew by a gate. The other grew near a bench. By summer, the rose by the gate was larger.";
+    let plants = Observation::parse(story, &v).unwrap();
+    assert_eq!(
+        plants.answer("which rose was smaller by summer").unwrap().0,
+        "The rose near the bench."
+    );
+    assert_eq!(
+        plants
+            .answer("when did the neighbors plant the roses")
+            .unwrap()
+            .0,
+        "On Friday."
+    );
+    for q in [
+        "which tree was larger",
+        "which rose was larger by winter",
+        "how many pots did the neighbors use",
+        "how many roses did the class plant",
+    ] {
+        assert!(plants.answer(q).is_none(), "{q}");
+    }
+    for bad in [
+        story.replace("two roses", "three roses"),
+        story.replace("rose by the gate", "rose near the gate"),
+        story.replace("was larger", "was not larger"),
     ] {
         assert!(Observation::parse(&bad, &v).is_none(), "{bad}");
     }

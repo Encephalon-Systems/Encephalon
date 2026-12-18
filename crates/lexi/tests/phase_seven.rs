@@ -83,11 +83,7 @@ fn reading_retest() {
         .lines()
         .chain(include_str!("../../../evaluation/phase7_observations.tsv").lines())
         .chain(include_str!("../../../evaluation/phase7_transfer.tsv").lines())
-        .chain(
-            include_str!("../../../evaluation/phase7_followup.tsv")
-                .lines()
-                .filter(|row| row.starts_with("tea\t") || row.starts_with("herbs\t")),
-        )
+        .chain(include_str!("../../../evaluation/phase7_followup.tsv").lines())
         .chain(include_str!("../../../evaluation/phase6_reading.tsv").lines())
     {
         let fields: Vec<_> = row.split('\t').collect();
