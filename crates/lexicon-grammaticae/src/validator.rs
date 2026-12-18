@@ -2511,6 +2511,7 @@ impl<'a> Validator<'a> {
         };
         let bare_participle_issue = if has_match && !is_question && !has_unknowns {
             Self::check_bare_participle_past(&words, &tagged)
+                .or_else(|| self.check_participle_without_auxiliary(&words, &tagged))
         } else {
             None
         };
@@ -3190,6 +3191,10 @@ impl<'a> Validator<'a> {
         // Verbs that legitimately fill the first slot, taking a following past
         // participle: perfect have/has/had and get-passive get/gets/got.
         const AUX: [&str; 6] = ["had", "have", "has", "got", "get", "gets"];
+        const LINKING: [&str; 24] = ["seem", "seems", "seemed", "look", "looks", "looked",
+            "appear", "appears", "appeared", "feel", "feels", "felt", "become", "becomes",
+            "became", "remain", "remains", "remained", "stay", "stays", "stayed", "keep",
+            "keeps", "kept"];
         for i in 0..tags.len().saturating_sub(2) {
             if !matches!(tags[i], PronounSubj | PronounSg3) {
                 continue;
@@ -3199,9 +3204,18 @@ impl<'a> Validator<'a> {
             if i != 0 && !matches!(tags[i - 1], Conjunction) {
                 continue;
             }
-            // first verb finite (present or past), second a past participle (VerbPast)
+            // first verb finite (present or past), second a past participle
+            // (VerbPast) — directly, or across not/never ("She saw never
+            // left.", which rode the past-perfect patterns that name "had" by
+            // tag). A linking verb may take a negated participle-adjective
+            // ("He seemed never satisfied"), and a comma marks a new clause
+            // ("They left, never returned"), so neither is judged.
+            let negated = matches!(words[i + 2].as_str(), "not" | "never")
+                && tags.get(i + 3) == Some(&VerbPast)
+                && !LINKING.contains(&words[i + 1].to_lowercase().as_str())
+                && !crate::lexicon::comma_after(i + 1, words.len());
             if !matches!(tags[i + 1], VerbPl | VerbSg | VerbPast)
-                || !matches!(tags[i + 2], VerbPast)
+                || !(matches!(tags[i + 2], VerbPast) || negated)
             {
                 continue;
             }
@@ -4745,6 +4759,86 @@ impl<'a> Validator<'a> {
                 None => format!("past participle '{form}' needs an auxiliary (a form of have or be)"),
             };
             return Some((msg, suggestion));
+        }
+        None
+    }
+
+    /// The two positions `check_bare_participle_past` leaves open for a
+    /// participle-only form (gone, seen, eaten, taken — never a finite verb):
+    ///
+    /// * after a LEXICAL verb, across `not`/`never`/one adverb: "He walked
+    ///   gone home.", "I would want gone.", "She wants not seen it." — these
+    ///   rode perfect patterns that name has/have/had by TAG. Licensed after
+    ///   have/be/get, a linking or depictive verb ("It became known", "She
+    ///   lay hidden", "It went unseen" is not participle-only anyway) and
+    ///   causative make ("made known"); and an ATTRIBUTIVE participle before
+    ///   a noun ("saw stolen goods", "found hidden treasure") is a modifier
+    ///   — except gone/been, which are never attributive here.
+    /// * after a noun/verb homograph the resolver read as a compound noun,
+    ///   when the participle is then the clause's only verb: "The boy wants
+    ///   eaten the cake." (wants -> NounPl). Only when a noun precedes the
+    ///   homograph (so "Job done." is untouched), no comma is present (an
+    ///   absolute phrase: "The work done, he left."), and no other finite
+    ///   verb is anywhere in the sentence.
+    fn check_participle_without_auxiliary(&self, words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
+        use WordType::*;
+        const LICENSORS: &[&str] = &[
+            "have", "has", "had", "having", "be", "is", "are", "was", "were", "am", "been", "being",
+            "get", "gets", "got", "gotten", "getting",
+            "seem", "seems", "seemed", "look", "looks", "looked", "appear", "appears", "appeared",
+            "feel", "feels", "felt", "sound", "sounds", "sounded", "become", "becomes", "became",
+            "remain", "remains", "remained", "stay", "stays", "stayed", "keep", "keeps", "kept",
+            "go", "goes", "went", "come", "comes", "came", "grow", "grows", "grew",
+            "prove", "proves", "proved", "turn", "turns", "turned", "lie", "lies", "lay",
+            "sit", "sits", "sat", "stand", "stands", "stood", "leave", "leaves", "left",
+            "make", "makes", "made", "let", "lets",
+        ];
+        let n = words.len();
+        for i in 1..n {
+            let form = words[i].to_lowercase();
+            if !crate::lexicon::is_participle_only(&form) {
+                continue;
+            }
+            let mut k = i;
+            while k > 0 && (tags[k - 1] == Adverb || matches!(words[k - 1].as_str(), "not" | "never")) {
+                k -= 1;
+            }
+            if k == 0 {
+                continue;
+            }
+            let prev = words[k - 1].to_lowercase();
+            if LICENSORS.contains(&prev.as_str()) {
+                continue;
+            }
+            // An attributive participle: "saw STOLEN goods".
+            let mut m = i + 1;
+            while matches!(tags.get(m), Some(Adjective)) {
+                m += 1;
+            }
+            if !matches!(form.as_str(), "gone" | "been")
+                && matches!(tags.get(m), Some(NounSg | NounPl))
+            {
+                continue;
+            }
+            let lexical = matches!(tags[k - 1], VerbPl | VerbSg | VerbPast | VerbBase);
+            let compound = matches!(tags[k - 1], NounSg | NounPl)
+                && k >= 2
+                && matches!(tags[k - 2], NounSg | NounPl)
+                && (self.lexicon.has_type(&prev, &VerbSg) || self.lexicon.has_type(&prev, &VerbPl))
+                && tags[..k - 1].iter().all(|t| matches!(t, Determiner | Adjective | NounSg | NounPl))
+                && !tags.iter().enumerate().any(|(j, t)| {
+                    j != i
+                        && (matches!(t, VerbSg | VerbPl | VerbBe | Auxiliary)
+                            || (*t == VerbPast && !crate::lexicon::is_participle_only(&words[j])))
+                })
+                && !(0..n).any(|j| crate::lexicon::comma_after(j, n));
+            if !lexical && !compound {
+                continue;
+            }
+            return Some((
+                format!("'{prev} {form}' — the participle '{form}' needs an auxiliary (have, be or get) before it"),
+                None,
+            ));
         }
         None
     }

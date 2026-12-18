@@ -2305,3 +2305,43 @@ fn has_have_agreement_with_noun_phrases() {
         assert!(!v.is_valid(s), "{s}");
     }
 }
+
+/// A participle-only form after a lexical verb, or as the only verb of a
+/// clause whose verb was read as a compound noun, needs an auxiliary
+/// (`check_participle_without_auxiliary`); so does any participle after a
+/// lexical verb + not/never (`check_serial_finite_verbs`).
+#[test]
+fn participles_need_an_auxiliary() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in [
+        "She got married.",
+        "He had gone.",
+        "She was seen.",
+        "I have never seen it.",
+        "They have often gone home.",
+        "It became known.",
+        "The boy saw stolen goods.",
+        "She found broken glass.",
+        "Job done.",
+        "The work done, he left.",
+        "The man seen yesterday was tall.",
+        "The bank guards seen yesterday were tall.",
+        "The bank guards taken, the crowd left.",
+        "He seemed never satisfied.",
+        "They left, never returned.",
+        "He said never mind.",
+    ] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in [
+        "He walked gone home.",
+        "I would want gone.",
+        "She wants not seen it.",
+        "The boy wants eaten the cake.",
+        "The boys want gone home.",
+        "She saw never left.",
+    ] {
+        assert!(!v.is_valid(s), "{s}");
+    }
+}

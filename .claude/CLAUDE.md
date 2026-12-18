@@ -1937,10 +1937,29 @@ validate. Pinned by `benchmark_residue_*`, every mechanism stub-verified.
     `abs_phrase_perfect` spelled "having" as VerbPl, so it matched only
     "the boy have made the boy walked" — now VerbIng, and the generator
     writes "having" before a participle.
+  - Participle leaks, FIXED: a participle-ONLY form (gone, seen,
+    eaten — `is_participle_only`) can never be finite, so it is judged
+    on the WORD, not the tag (`gone` tags Adjective in "He walked gone
+    home."). `check_participle_without_auxiliary` covers the two
+    positions `check_bare_participle_past` (pronoun right before) left
+    open: after a LEXICAL verb ("I would want gone.", "She wants not
+    seen it." — riding perfect patterns that name have by TAG), and as
+    the only verb after a noun/verb homograph read as a compound ("The
+    boy WANTS eaten the cake."). Licensed by have/be/get, linking and
+    depictive verbs, causative make; an attributive participle before
+    a noun is a modifier ("saw stolen goods") — never gone/been. The
+    compound arm needs a noun before the homograph ("Job done."), no
+    comma ("The bank guards taken, the crowd left.") and no other
+    finite verb. `check_serial_finite_verbs` now also steps over
+    not/never ("She saw never left." — `left` is not participle-only),
+    except after a linking verb or a comma.
   - Open, pre-existing: "They have walk." (walk is also a noun — a
-    count noun with no determiner, not a perfect question); a
-    non-auxiliary verb before a participle ("He walked gone home.",
-    "The boy wants eaten the cake.") — both through `trailing_adjunct`.
+    count noun with no determiner). Found on the way, all rejecting on
+    HEAD too: "He felt betrayed.", "He remained seated.", "They stayed
+    married.", "He came prepared.", "She lay hidden." (linking verb +
+    participle); "He bought used cars.", "They ate cooked food.", "She
+    found hidden treasure." (attributive participle); "I want it
+    done.", "She has been gone.", "Never have I seen it.".
   - Left alone on purpose: "Are these of the apples?" (grammatical — "are
     these [photos] of the apples", like "Is this of any use?") and "Is it
     going to rains?" — "going to RAINS" and "going to SCHOOLS" are the same
