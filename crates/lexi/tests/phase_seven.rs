@@ -84,6 +84,8 @@ fn reading_retest() {
         .chain(include_str!("../../../evaluation/phase7_observations.tsv").lines())
         .chain(include_str!("../../../evaluation/phase7_transfer.tsv").lines())
         .chain(include_str!("../../../evaluation/phase7_followup.tsv").lines())
+        .chain(include_str!("../../../evaluation/phase7_planting.tsv").lines())
+        .chain(include_str!("../../../evaluation/phase7_pairs.tsv").lines())
         .chain(include_str!("../../../evaluation/phase6_reading.tsv").lines())
     {
         let fields: Vec<_> = row.split('\t').collect();

@@ -57,7 +57,63 @@ fn one_of<'a>(line: &'a str, plural: &str, v: &Validator) -> Option<(&'a str, &'
         .then_some((noun, action))
 }
 
+// Split only coordinated descriptions of the same pair. Keep the
+// original sentences for evidence, including punctuation and case.
+fn clauses(lines: &[String]) -> Option<[String; 4]> {
+    let clean = |s: &str| s.trim_end_matches('.').to_lowercase();
+    match lines {
+        [start, one, other, end] => Some([clean(start), clean(one), clean(other), clean(end)]),
+        [start, both, end] => {
+            let both = clean(both);
+            let (one, rest) = both.split_once(" and the other ")?;
+            if !one.starts_with("one ") || rest.contains(" and ") {
+                return None;
+            }
+            Some([
+                clean(start),
+                one.trim_end_matches(',').into(),
+                format!("the other {rest}"),
+                clean(end),
+            ])
+        }
+        _ => None,
+    }
+}
+
+fn pair_noun(text: &str) -> Option<&str> {
+    text.strip_prefix("two ")
+        .or_else(|| text.strip_prefix("a pair of "))
+}
+
+// A story's "last Tuesday" is relative to its narrator. Preserve it
+// without assigning a date from the reader's clock.
+fn setup_event(start: &str) -> Option<(&str, &str)> {
+    if let Some(rest) = start
+        .strip_prefix("on ")
+        .or_else(|| start.strip_prefix("at "))
+    {
+        return timed(rest);
+    }
+    if let Some(rest) = start.strip_prefix("last ") {
+        let (day, event) = rest.split_once(' ')?;
+        let day = day.trim_end_matches(',');
+        return lexicon_chronos::WEEK
+            .contains(&day)
+            .then_some((&start[.."last ".len() + day.len()], event));
+    }
+    if let Some((event, day)) = start.rsplit_once(" last ") {
+        return lexicon_chronos::WEEK
+            .contains(&day)
+            .then_some((&start[event.len() + 1..], event));
+    }
+    let (event, day) = start.rsplit_once(" on ")?;
+    lexicon_chronos::WEEK.contains(&day).then_some((day, event))
+}
+
 fn setup_time(time: &str) -> String {
+    if let Some(day) = time.strip_prefix("last ") {
+        return format!("Last {}.", cap(day));
+    }
     if lexicon_chronos::WEEK.contains(&time) {
         format!("On {}.", cap(time))
     } else {
@@ -83,22 +139,12 @@ fn label(condition: &str) -> Option<&str> {
 impl Pair {
     pub fn parse(raw: &str, v: &Validator) -> Option<Self> {
         let lines = super::sentences(raw);
-        let [setup, _, _, _] = lines.as_slice() else {
-            return None;
-        };
-        let lower = raw.trim_end_matches('.').to_lowercase();
-        let parts: Vec<_> = lower.split(". ").collect();
-        let [start, one, other, end] = parts.as_slice() else {
-            return None;
-        };
-        let (time, event) = timed(
-            start
-                .strip_prefix("at ")
-                .or_else(|| start.strip_prefix("on "))?,
-        )?;
+        let [start, one, other, end] = clauses(&lines)?;
+        let (time, event) = setup_event(&start)?;
         let (actor, objects) = event
-            .split_once(" placed two ")
-            .or_else(|| event.split_once(" put two "))?;
+            .split_once(" placed ")
+            .or_else(|| event.split_once(" put "))?;
+        let objects = pair_noun(objects)?;
         if actor
             .split_whitespace()
             .any(|s| matches!(s, "never" | "not" | "if" | "almost" | "maybe"))
@@ -121,16 +167,23 @@ impl Pair {
         {
             return None;
         }
-        let (noun, action) = one_of(one, plural, v)?;
+        let (noun, action) = one_of(&one, plural, v)?;
         let first = action.strip_prefix("was in ")?;
         let second = other
             .strip_prefix("the other was in ")
-            .or_else(|| other.strip_prefix(&format!("the other {noun} was in ")))?;
+            .or_else(|| other.strip_prefix(&format!("the other {noun} was in ")))
+            .or_else(|| {
+                if lines.len() == 3 {
+                    other.strip_prefix("the other in ")
+                } else {
+                    None
+                }
+            })?;
         let labels = [label(first)?, label(second)?];
         if labels[0] == labels[1] {
             return None;
         }
-        let (deadline, result) = observation_time(end)?;
+        let (deadline, result) = observation_time(&end)?;
         let (subject, quantity) = result
             .strip_prefix("the ")?
             .split_once(&format!(" {noun} had "))?;
@@ -140,7 +193,7 @@ impl Pair {
             return None;
         }
         Some(Self {
-            setup: setup.clone(),
+            setup: lines[0].clone(),
             time: time.into(),
             actor: actor.into(),
             plural: plural.into(),
@@ -166,6 +219,9 @@ impl Pair {
             substance,
             ..
         } = self;
+        if q == format!("how many {plural} did {actor} use") {
+            return Some((format!("Two {plural}."), self.setup.clone()));
+        }
         if let Some(action) = q
             .strip_prefix(&format!("when did {actor} "))
             .or_else(|| q.strip_prefix(&format!("what time did {actor} ")))
@@ -339,31 +395,16 @@ fn opposite(word: &str) -> Option<&'static str> {
 impl Plants {
     fn parse(raw: &str, v: &Validator) -> Option<Self> {
         let lines = super::sentences(raw);
-        let [setup, one, other, end] = lines.as_slice() else {
-            return None;
-        };
-        let clean = |s: &str| s.trim_end_matches('.').to_lowercase();
-        let start = clean(setup);
-        let (time, event) = if let Some(rest) = start
-            .strip_prefix("on ")
-            .or_else(|| start.strip_prefix("at "))
-        {
-            timed(rest)?
-        } else {
-            let (event, day) = start.rsplit_once(" on ")?;
-            if !lexicon_chronos::WEEK.contains(&day) {
-                return None;
-            }
-            (day, event)
-        };
+        let [start, one, other, end] = clauses(&lines)?;
+        let (time, event) = setup_event(&start)?;
         let (actor, objects) = event.split_once(" planted ")?;
         // Count only the noun governed by "two". Two pots of beans
         // do not establish the number of beans.
-        let (crop, containers) = if let Some(plural) = objects.strip_prefix("two ") {
+        let (crop, containers) = if let Some(plural) = pair_noun(objects) {
             (plural, None)
         } else {
-            let (crop, pots) = objects.split_once(" in two ")?;
-            (bare(crop), Some(pots))
+            let (crop, pots) = objects.split_once(" in ")?;
+            (bare(crop), Some(pair_noun(pots)?))
         };
         let plural = containers.unwrap_or(crop);
         if ![bare(actor), crop, plural]
@@ -373,7 +414,6 @@ impl Plants {
         {
             return None;
         }
-        let one = clean(one);
         let (noun, first) = if let Some(place) = one.strip_prefix("one ").and_then(position) {
             (v.lexicon.singular_of(plural), place)
         } else {
@@ -381,14 +421,20 @@ impl Plants {
             (noun.to_string(), position(rest)?)
         };
         let subject = if containers.is_some() { "plant" } else { &noun };
-        let second = clean(other);
-        let second = second.strip_prefix("the other ")?;
-        let second = position(second.strip_prefix(&format!("{noun} ")).unwrap_or(second))?;
+        let second = other.strip_prefix("the other ")?;
+        let second = second.strip_prefix(&format!("{noun} ")).unwrap_or(second);
+        // In a coordinated clause the second location may share the verb.
+        let second = position(second).or_else(|| {
+            if lines.len() == 3 {
+                location(second)
+            } else {
+                None
+            }
+        })?;
         if first == second {
             return None;
         }
         let locations = [first, second];
-        let end = clean(end);
         let (deadline, result) = observation_time(&end)?;
         let (where_, comparison) = result
             .strip_prefix(&format!("the {subject} "))?
@@ -397,7 +443,7 @@ impl Plants {
         let key = location(where_)?;
         let observed = locations.iter().position(|p| p == &key)?;
         Some(Self {
-            setup: setup.clone(),
+            setup: lines[0].clone(),
             evidence: lines[1..].join(" "),
             actor: actor.into(),
             crop: crop.into(),
@@ -509,4 +555,42 @@ fn direct_pair_keeps_subject_and_date() {
     ] {
         assert!(Observation::parse(&bad, &v).is_none(), "{bad}");
     }
+}
+
+#[test]
+fn joined_pair_preserves_time_and_evidence() {
+    let mut lex = lexicon_grammaticae::Lexicon::new();
+    lex.load_all();
+    let v = Validator::new(&lex);
+    let setup = "Lena put a pair of jars of water outside last Friday.";
+    let contrast = "One jar was in sunlight, and the other was in the shade.";
+    let story = format!("{setup} {contrast} By sunset the sunny jar had less water.");
+    let pair = Observation::parse(&story, &v).unwrap();
+    let omitted = story.replace("other was in", "other in");
+    assert!(Observation::parse(&omitted, &v).is_some());
+    assert!(Observation::parse(&omitted.replace(", and the other", ". The other"), &v).is_none());
+    assert_eq!(
+        pair.answer("when did lena place the jars outside")
+            .unwrap()
+            .0,
+        "Last Friday."
+    );
+    assert_eq!(
+        pair.answer("how many jars did lena use").unwrap().0,
+        "Two jars."
+    );
+    let (answer, evidence) = pair.answer("which jar had more water").unwrap();
+    assert!(answer.contains("shaded") && evidence.contains(contrast));
+    for bad in [
+        story.replace("last Friday", "last someday"),
+        story.replace("a pair of", "two pairs of"),
+        story.replace("and the other", "or the other"),
+        story.replace("the shade", "the shade and another was in sunlight"),
+    ] {
+        assert!(Observation::parse(&bad, &v).is_none(), "{bad}");
+    }
+    assert_eq!(
+        setup_event("last tuesday, maya planted a pair of shrubs"),
+        Some(("last tuesday", "maya planted a pair of shrubs"))
+    );
 }

@@ -268,3 +268,9 @@ The [follow-up check](evaluation/phase7_followup.tsv) scored 4/9 on first use an
 The reader now distinguishes “planted two trees” from “planted beans in two pots”. It can recover a weekday before or after the planting event, resolve “one” and “the other” to distinct locations and reverse a comparison by a stated season. The follow-up retest improved from 7/9 to 9/9.
 
 The [fresh planting check](evaluation/phase7_planting.tsv) scored 6/9 on first use with independent conversations. The oak and flower stories passed. All three shrub questions failed on a story combining “Last Tuesday”, “a pair of shrubs” and two location clauses in one sentence. Those constructions remain open.
+
+### Phase 7 — Coordinated descriptions
+
+The planting retest reached 9/9. The reader recognizes “a pair of” in supported planting and container stories and retains “last Tuesday” without inventing a calendar date. It accepts descriptions joined by “and the other” and keeps the original wording for evidence.
+
+The [paired descriptions check](evaluation/phase7_pairs.tsv) scored 6/9 on first use. The fern story omitted the repeated verb in “one grew by the porch and the other near the pond”. Allowing a shared verb within that sentence brought the development retest to 9/9. Both sets are now regression tests. Generalization beyond these story structures remains unmeasured.
