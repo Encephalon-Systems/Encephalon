@@ -293,3 +293,26 @@ pub fn trailing_reason(raw: &str) -> Option<String> {
     }
     Some(format!("{main} because {cause}"))
 }
+
+/// Split a recipient-relative clause or a new sentence repeating that
+/// recipient. Keep the original name for the semantic reader.
+pub fn recipient_clause(text: &str) -> Option<(&str, &str)> {
+    if let Some(pair) = text.split_once(", who ") {
+        return Some(pair);
+    }
+    let (transfer, next) = text.split_once(". ")?;
+    let recipient = transfer.split_whitespace().last()?;
+    let (subject, action) = next.split_once(' ')?;
+    (subject == recipient).then_some((transfer, action))
+}
+
+/// Informal count questions can omit the unit in a single-collection story.
+pub fn count_focus<'a>(q: &'a str, unit: &str) -> Option<&'a str> {
+    let body = q.strip_prefix("how many ")?;
+    if body.starts_with("does ") || body.starts_with("has ") || body.starts_with("do ")
+        || matches!(body, "are left" | "remain" | "are left in total") {
+        return Some(body);
+    }
+    let (noun, tail) = body.split_once(' ')?;
+    noun.eq_ignore_ascii_case(unit).then_some(tail)
+}

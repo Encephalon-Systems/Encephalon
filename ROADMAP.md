@@ -177,3 +177,15 @@ The [combined dialogue test](crates/lexi/tests/dialogos.rs) switches between the
 8. **Disciplina** summarizes diet, habitat and purpose patterns for matching descriptions. Ask “What is the diet pattern for a nellik?” A pattern needs at least two confirmed examples and a strict majority. Lexi names exceptions and recomputes after corrections. The existing stricter rule for predicting a missing trait still requires agreement.
 9. **Lingua** ranks “enjoy” and “like” for shared activity questions. Rust supplies the participant and activity, including “Eli and I tried swimming.” The shipped weights are unchanged.
 10. **Evaluation** records the [first run and regression results](evaluation/phase4.md). These checks cover specific forms of English.
+
+## Phase 5 — generalization and cognitive integration
+
+### Steps 1–3 — tracking a collection through multiple actions
+
+1. **Semantica** represents a stated count or a fraction of the original collection. “Half”, “a third” and “one quarter” have numeric meanings independent of the item.
+2. **Grammaticae** links “to Tom, who ate two” and “to Tom. Tom ate two” to the same recipient. A follow-up such as “How many are left?” can omit the unit in this single-collection exercise.
+3. **Logos** checks availability and exact division, then accounts for the amount retained, the amount consumed and the two equal shares. This reader answers about the original collection only. It does not assume anything about unrelated possessions.
+
+Try “Sarah had twelve apples. She gave half to Tom, who ate two and shared the remainder equally with Alice. How many apples does everyone have?” Follow with “Why?” or “How many apples has Sarah got?”
+
+This first pass covers whole items and a two-person final split. Broader analogies and causal reasoning remain open.

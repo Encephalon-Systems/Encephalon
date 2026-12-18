@@ -163,7 +163,8 @@ impl Context {
             return None;
         }
         let problem = format!("{}. {q}", super::normalize(setup));
-        let (answer, evidence) = super::reading::grouped_count(validator, &problem)
+        let (answer, evidence) = super::reading::sharing::answer(setup, &q)
+            .or_else(|| super::reading::grouped_count(validator, &problem))
             .or_else(|| super::reading::read_prose(setup, validator, &q))
             .unwrap_or_else(|| (
                 if input.contains(". ") {

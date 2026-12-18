@@ -18,3 +18,32 @@ pub mod situation;
 pub mod implications;
 pub mod consequences;
 pub mod conditions;
+
+/// Account for one original collection, independent of any other possessions.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Distribution {
+    pub transferred: i64,
+    pub retained: i64,
+    pub each: i64,
+    pub remaining: i64,
+}
+
+pub fn distribute(total: i64, count: Option<i64>, denominator: i64, used: i64, people: i64) -> Option<Distribution> {
+    if total < 0 || count.is_some_and(|n| n < 0) || denominator <= 0 || people <= 0 || used < 0 {
+        return None;
+    }
+    let amount = count.unwrap_or(total);
+    if amount % denominator != 0 {
+        return None;
+    }
+    let transferred = amount / denominator;
+    if transferred > total || used > transferred || (transferred - used) % people != 0 {
+        return None;
+    }
+    Some(Distribution {
+        transferred,
+        retained: total - transferred,
+        each: (transferred - used) / people,
+        remaining: total - used,
+    })
+}

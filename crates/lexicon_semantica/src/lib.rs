@@ -81,7 +81,7 @@ pub fn number(word: &str) -> Option<i64> {
         .or_else(|| SMALL.iter().position(|s| *s == word).map(|n| n as i64))
 }
 
-fn named(word: &str) -> bool {
+pub fn named(word: &str) -> bool {
     word.starts_with(char::is_uppercase)
         && word.chars().all(char::is_alphabetic)
         && !matches!(
@@ -318,4 +318,22 @@ pub enum SpatialChange<'a> {
     Placed { relation: &'a str, target: &'a str },
     HeldBy(&'a str),
     Unknown,
+}
+
+/// A quantity relative to a stated holding. Division is deferred to Logos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Portion {
+    Count(i64),
+    UnitFraction(i64),
+}
+
+impl Portion {
+    pub fn parse(phrase: &str) -> Option<Self> {
+        match phrase.strip_suffix(" of them").unwrap_or(phrase) {
+            "half" | "one half" | "1/2" => Some(Self::UnitFraction(2)),
+            "a third" | "one third" | "1/3" => Some(Self::UnitFraction(3)),
+            "a quarter" | "one quarter" | "1/4" => Some(Self::UnitFraction(4)),
+            s => number(s).filter(|&n| n > 0).map(Self::Count),
+        }
+    }
 }
