@@ -256,3 +256,9 @@ To repeat the transfer check, build the release example and run each story with 
 cargo build --release --locked -p lexi --example external_qa
 cut -f2,3 evaluation/phase7_transfer.tsv | target/release/examples/external_qa | grep '^QA'
 ```
+
+### Phase 7 follow-up — Paired descriptions
+
+The transfer check moved from 5/10 to 10/10 after supporting indefinite articles and matching plants to two distinct container locations. These questions now run as regression tests. The reader can reverse a stated comparison and recover a planting date or container count from the setup.
+
+The [follow-up check](evaluation/phase7_followup.tsv) scored 4/9 on first use and 7/9 after using the explicit singular in “one glass” to disambiguate “glasses”. The tree story still needs direct counting and comparison without containers. These scores were recorded before integrating the conversation fixes.

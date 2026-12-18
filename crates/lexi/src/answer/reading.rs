@@ -73,7 +73,7 @@ fn sentences(raw: &str) -> Vec<String> {
 
 #[derive(Clone, Debug)]
 enum Reader {
-    Observation(Box<observations::Pair>),
+    Observation(Box<observations::Observation>),
     Document(document::Document),
     Plan(Plan),
     Perspective(perspective::Perspective),
@@ -184,7 +184,7 @@ impl Passage {
 
 impl Reader {
     fn parse(raw: &str, v: &Validator) -> Option<Self> {
-        if let Some(pair) = observations::Pair::parse(raw, v) { return Some(Self::Observation(Box::new(pair))); }
+        if let Some(pair) = observations::Observation::parse(raw, v) { return Some(Self::Observation(Box::new(pair))); }
         if !raw.starts_with("I ") && !raw.starts_with("You ") {
             if let Some(motives) = super::goals::Motives::parse(raw) {
                 return Some(Self::Motivation(motives));
