@@ -1,4 +1,4 @@
-"""Compare the optional native CLI with the Python four-bit reference."""
+"""Compare the optional native CLI with the Python reference."""
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +12,9 @@ def check(binary):
                for _, q, _ in dialogue.corpus()]
     prompts.extend(["I'm Priya. I like sailing.", "I also like reading.", "I like reading?",
                     "I enjoy baking and reading.", "See you later."])
+    prompts.extend(["Today I studied trees.", "I feel worried.", "I am happy.",
+                    "I noticed music.", "I read about science.", "I studied nothing.",
+                    "I don't feel happy.", "I studied xyzzy."])
     with tempfile.TemporaryDirectory() as directory:
         result = subprocess.run(
             [str(binary.resolve()), str(Path(directory) / "test.postcard")],

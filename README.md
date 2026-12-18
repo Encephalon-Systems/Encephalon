@@ -988,7 +988,9 @@ to check that an imagined move leaves the real location intact.
 
 Lexi uses [Lingua](experiments/lingua/README.md#native-lexi-command) by default
 for selected conversational replies. The symbolic engines handle memory,
-reasoning and factual answers. The included four-bit model loads on demand.
+reasoning and factual answers. The 94.3 MB checkpoint loads on demand. Lingua can request
+help from the symbolic reader for unfamiliar wording or activities.
+Try `:lingua I went kayaking with Ana.` to inspect the decision and lookup.
 
 ### Measuring dialogue and passage reasoning
 

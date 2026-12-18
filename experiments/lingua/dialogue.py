@@ -3,7 +3,7 @@ import argparse
 import re
 import lingua as lm
 
-MODEL = lm.ROOT / "dialogue4.npz"
+MODEL = lm.ROOT / "expanded.npz"
 # The last prompt in each family is reserved for evaluation.
 FAMILIES = [
     ("What do you like about hobby, person?",
@@ -64,22 +64,30 @@ def normalize_prompt(prompt):
     prompt = prompt.strip().replace("’", "'")
     if re.fullmatch(r"(?:see you(?: later)?|bye|goodbye|take care)[.!]*", prompt, re.I):
         return "Goodbye!"
+    prompt = re.sub(r"^i feel really (?=(?:sad|excited|tired|happy|worried|upset)[.!]*$)",
+                    "I feel ", prompt, flags=re.I)
     return re.sub(r"^i also (?=(?:like|love|enjoy) )", "I ", prompt, flags=re.I)
 
 
 def reply(weights, vocab, prompt):
     prompt = normalize_prompt(prompt)
+    topic = re.fullmatch(r"(?:today )?i (?:learned about|studied|read about|was reading about|saw|noticed) ([a-z]+)[.]?", prompt.lower())
+    if topic and topic[1] in ("not","never","nothing","nobody","no"):
+        return CLARIFY
     slots = {}
     tokens = []
     for word in re.findall(r"[\w']+|[^\w\s]", prompt.replace("’", "'")):
         token = word.lower()
         if token in ("person", "hobby") or (token == "?" and "likes" not in tokens):
             return CLARIFY
+        if topic and token in vocab:
+            tokens.append(token)
+            continue
         if token in ACTIVITIES:
             key = "hobby"
-        elif token not in vocab and word.istitle() and word.isalpha():
+        elif vocab.get(token, 73) >= 73 and token not in ("worried","happy","upset") and word.istitle() and word.isalpha():
             key = "person"
-        elif token in vocab:
+        elif token in vocab and (vocab[token] < 73 or token in ("worried", "happy", "upset")):
             tokens.append(token)
             continue
         else:
@@ -93,7 +101,7 @@ def reply(weights, vocab, prompt):
         tokens.append(".")
     if len(tokens) >= lm.WINDOW:
         return CLARIFY
-    seq = lm.generate(weights, vocab, [" ".join(tokens)])[0]
+    seq = lm.generate([*weights[:-1], weights[-1][:, :83]], vocab, [" ".join(tokens)])[0]
     if seq[-1] != 3 or any(i < 3 for i in seq):
         return CLARIFY
     text = lm.render(seq, vocab)
@@ -128,7 +136,7 @@ if __name__ == "__main__":
     parser.add_argument("--ask")
     args = parser.parse_args()
     if args.train:
-        lm.pack(*lm.train(220, corpus, lm.ROOT/"dialogue.npz"), path=MODEL)
+        lm.pack(*lm.train(220, corpus, lm.ROOT/"dialogue.npz"), path=lm.ROOT/"legacy4.npz")
     model = lm.load(MODEL)
     if args.ask:
         print(reply(*model, args.ask))

@@ -1,6 +1,12 @@
-//! CPU inference from the shipped NumPy archive. Keep weights packed between
-//! turns and expand only the current 64-value block during multiplication.
+//! CPU inference from full-precision and legacy packed NumPy archives.
 use std::{fs::File, io::Read, path::Path, sync::OnceLock};
+
+// The first 73 IDs are the original slot dialogue alphabet. The next
+// ten support new topics and feelings. Prose tokens are valid inputs
+// in topic position and outputs for unrestricted next-word prediction.
+const CORE: usize = 73;
+const DIALOGUE: usize = 83;
+const EXPANDED: usize = 6400;
 
 pub fn model() -> Option<&'static Model> {
     static MODEL: OnceLock<Option<Model>> = OnceLock::new();
@@ -8,20 +14,27 @@ pub fn model() -> Option<&'static Model> {
         .get_or_init(|| {
             Model::load(Path::new(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../experiments/lingua/dialogue4.npz"
+                "/../../experiments/lingua/expanded.npz"
             )))
         })
         .as_ref()
 }
 
 struct Matrix {
+    full: Vec<f32>,
     packed: Vec<u8>,
     scales: Vec<f32>,
 }
 
 impl Matrix {
     fn accumulate(&self, start: usize, x: f32, output: &mut [f32]) {
-        // The final layer has 73 columns, so a row can start halfway
+        if !self.full.is_empty() {
+            for (out, w) in output.iter_mut().zip(&self.full[start..]) {
+                *out += x * w;
+            }
+            return;
+        }
+        // The legacy final layer has an odd width, so a row can start halfway
         // through a byte. Scales always belong to the flattened matrix.
         let mut pos = start;
         let mut rest = output;
@@ -44,6 +57,7 @@ impl Matrix {
 pub struct Model {
     vocab: Vec<String>,
     weights: Vec<Matrix>,
+    reader: Vec<f32>,
 }
 
 // Read only the little-endian, row-major NPY v1 layout emitted by pack().
@@ -91,9 +105,16 @@ fn scale(bytes: &[u8]) -> Option<f32> {
 impl Model {
     pub fn load(path: &Path) -> Option<Self> {
         let mut zip = zip::ZipArchive::new(File::open(path).ok()?).ok()?;
-        const N: usize = 73;
-        let mut vocab = Vec::new();
-        for row in array(&mut zip, "vocab", "<U8", N * 32)?.chunks_exact(32) {
+        if path.metadata().ok()?.len() > 95_000_000 {
+            return None;
+        }
+        let (n, stride, dtype) = if zip.by_name("vocab.npy").ok()?.size() > 4096 {
+            (EXPANDED, 60, "<U15")
+        } else {
+            (CORE, 32, "<U8")
+        };
+        let mut vocab = Vec::with_capacity(n);
+        for row in array(&mut zip, "vocab", dtype, n * stride)?.chunks_exact(stride) {
             let mut word = String::new();
             for c in row.chunks_exact(4) {
                 let ch = char::from_u32(u32::from_le_bytes(c.try_into().ok()?))?;
@@ -114,28 +135,108 @@ impl Model {
             return None;
         }
         let mut weights = Vec::new();
-        for (i, size) in [N * 64, 768 * 2048, 2048 * 2048, 2048 * 2048, 2048 * N]
+        for (i, size) in [n * 64, 768 * 2048, 2048 * 2048, 2048 * 2048, 2048 * n]
             .into_iter()
             .enumerate()
         {
+            if n == EXPANDED {
+                let full = array(&mut zip, &format!("arr_{i}"), "<f4", size * 4)?
+                    .chunks_exact(4)
+                    .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                    .collect::<Vec<_>>();
+                if !full.iter().all(|w| w.is_finite()) {
+                    return None;
+                }
+                weights.push(Matrix {
+                    full,
+                    packed: vec![],
+                    scales: vec![],
+                });
+                continue;
+            }
             let packed = array(&mut zip, &format!("q{i}"), "|u1", size / 2)?;
             let scales = array(&mut zip, &format!("s{i}"), "<f2", size / 32)?
                 .chunks_exact(2)
                 .map(scale)
                 .collect::<Option<Vec<_>>>()?;
-            weights.push(Matrix { packed, scales });
+            weights.push(Matrix {
+                full: vec![],
+                packed,
+                scales,
+            });
         }
-        Some(Self { vocab, weights })
+        let reader = if n == EXPANDED {
+            let values = array(&mut zip, "reader", "<f4", 770 * 4)?
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+                .collect::<Vec<_>>();
+            if !values.iter().all(|w| w.is_finite()) {
+                return None;
+            }
+            values
+        } else {
+            vec![]
+        };
+        Some(Self {
+            vocab,
+            weights,
+            reader,
+        })
     }
 
-    fn logits(&self, context: &[usize]) -> Vec<f32> {
+    /// Binary head trained by route.py on the same 12 token embedding window.
+    pub fn requests_reader(&self, prompt: &str) -> bool {
+        if self.reader.is_empty() || prompt.len() > 256 {
+            return false;
+        }
+        let activities = include_str!("../../../experiments/lingua/activities.txt");
+        let mut ids = [0; 12];
+        let mut unfamiliar = 0;
+        for word in prompt
+            .replace('’', "'")
+            .replace(['.', '!', '?', ','], " ")
+            .split_whitespace()
+        {
+            let token = word.to_lowercase();
+            let id = if activities.split_whitespace().any(|a| a == token) {
+                self.vocab.iter().position(|w| w == "hobby")
+            } else {
+                self.vocab.iter().position(|w| w == &token).or_else(|| {
+                    if word.starts_with(char::is_uppercase)
+                        && word.chars().skip(1).all(char::is_lowercase)
+                    {
+                        self.vocab.iter().position(|w| w == "person")
+                    } else {
+                        None
+                    }
+                })
+            }
+            .unwrap_or(1);
+            unfamiliar += usize::from(id == 1 || id >= DIALOGUE);
+            ids.rotate_left(1);
+            ids[11] = id;
+        }
+        let mut score = self.reader[769] + self.reader[768] * unfamiliar as f32;
+        for (id, coefficients) in ids.iter().zip(self.reader.chunks_exact(64)) {
+            let start = id * 64;
+            for (value, coefficient) in self.weights[0].full[start..start + 64]
+                .iter()
+                .zip(coefficients)
+            {
+                score += value * coefficient;
+            }
+        }
+        score > 0.0
+    }
+
+    fn logits(&self, context: &[usize], limit: usize) -> Vec<f32> {
         let mut input = vec![0.0; 768];
         for (id, row) in context.iter().zip(input.chunks_exact_mut(64)) {
             self.weights[0].accumulate(id * 64, 1.0, row);
         }
         for (i, weights) in self.weights[1..].iter().enumerate() {
-            let width = weights.packed.len() * 2 / input.len();
-            let mut output = vec![0f32; width];
+            let width = (weights.full.len() + weights.packed.len() * 2) / input.len();
+            let mut output = vec![0f32; if i == 3 { width.min(limit) } else { width }];
             for (row, x) in input.iter().enumerate() {
                 if *x != 0.0 {
                     weights.accumulate(row * width, *x, &mut output);
@@ -176,7 +277,7 @@ impl Model {
             let mut sum = 0.0;
             for word in [verb, "hobby", "?", "<end>"] {
                 let token = id(word)?;
-                let logits = self.logits(&window);
+                let logits = self.logits(&window, CORE);
                 let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
                 let z = logits.iter().map(|x| (x - max).exp()).sum::<f32>();
                 sum += logits[token] - max - z.ln();
@@ -221,21 +322,47 @@ impl Model {
             context.rotate_left(1);
             context[11] = id(word)?;
         }
-        let scores = self.logits(&context);
+        let scores = self.logits(&context, DIALOGUE);
         let (x, y) = (scores[id(a)?], scores[id(b)?]);
         (x.is_finite() && y.is_finite()).then_some(if x > y { a } else { b })
     }
 
     fn next(&self, context: &[usize]) -> Option<usize> {
-        self.logits(context)
+        self.logits(context, DIALOGUE)
             .iter()
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(b.1))
             .map(|(i, _)| i)
     }
 
-    /// The words Lingua was trained on — 73 social words, plus the two slot
-    /// tokens "person" and "hobby" that names and activities are mapped to.
+    /// Top continuations over the entire learned vocabulary. No reply
+    /// delimiter, name copying or grammar rewriting in this diagnostic.
+    pub fn next_words(&self, text: &str, k: usize) -> Vec<(&str, f32)> {
+        let mut context = [0; 12];
+        let mut input = text.to_lowercase().replace('’', "'");
+        for c in ['.', ',', '?', '!'] {
+            input = input.replace(c, &format!(" {c} "));
+        }
+        for token in input.split_whitespace() {
+            context.rotate_left(1);
+            context[11] = self.vocab.iter().position(|w| w == token).unwrap_or(1);
+        }
+        let scores = self.logits(&context, self.vocab.len());
+        let max = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let z = scores.iter().map(|s| (s - max).exp()).sum::<f32>();
+        let mut ranked: Vec<_> = self
+            .vocab
+            .iter()
+            .zip(scores)
+            .skip(4)
+            .map(|(w, s)| (w.as_str(), (s - max).exp() / z))
+            .collect();
+        ranked.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+        ranked.truncate(k.min(20));
+        ranked
+    }
+
+    /// All tokens, including the prose vocabulary.
     pub fn vocabulary(&self) -> &[String] {
         &self.vocab
     }
@@ -288,12 +415,39 @@ impl Model {
                 input.replace_range(0..7, "I ");
             }
         }
+        if let Some(rest) = input.to_ascii_lowercase().strip_prefix("i feel really ") {
+            if matches!(
+                rest.trim_end_matches(['.', '!']),
+                "sad" | "excited" | "tired" | "happy" | "worried" | "upset"
+            ) {
+                input = format!("I feel {rest}");
+            }
+        }
         if !input.ends_with(['.', '!', '?']) {
             input.push('.');
         }
         for c in ['.', ',', '?', '!'] {
             input = input.replace(c, &format!(" {c} "));
         }
+        // Only topic slots may consume arbitrary prose words. A known
+        // word elsewhere is not automatically a supported chat intent.
+        let folded = input.to_lowercase();
+        let body = folded.trim().trim_end_matches('.').trim();
+        let body = body.strip_prefix("today ").unwrap_or(body);
+        let topic = [
+            "i learned about ",
+            "i studied ",
+            "i read about ",
+            "i was reading about ",
+            "i saw ",
+            "i noticed ",
+        ]
+        .iter()
+        .find_map(|prefix| body.strip_prefix(prefix))
+        .filter(|word| {
+            word.chars().all(char::is_alphabetic)
+                && !matches!(*word, "not" | "never" | "nothing" | "nobody" | "no")
+        });
         let mut name = None;
         let mut hobby = None;
         let mut context = [0usize; 12];
@@ -312,7 +466,9 @@ impl Model {
             if matches!(token, "don't" | "dislike") {
                 negative = true;
             }
-            if include_str!("../../../experiments/lingua/activities.txt")
+            if topic.is_some() {
+                // The word itself, including e.g. "reading", is the input.
+            } else if include_str!("../../../experiments/lingua/activities.txt")
                 .split_whitespace()
                 .any(|w| w == token)
                 || extra(token)
@@ -321,7 +477,8 @@ impl Model {
                     return None;
                 }
                 token = "hobby";
-            } else if !self.vocab.contains(&lower)
+            } else if !self.vocab[..CORE].contains(&lower)
+                && !matches!(token, "worried" | "happy" | "upset")
                 && word.starts_with(char::is_uppercase)
                 && word.chars().all(char::is_alphabetic)
             {
@@ -331,7 +488,11 @@ impl Model {
                 token = "person";
             }
             context.rotate_left(1);
-            context[11] = self.vocab.iter().position(|s| s == token)?;
+            let id = self.vocab.iter().position(|s| s == token)?;
+            if topic.is_none() && id >= CORE && !matches!(token, "worried" | "happy" | "upset") {
+                return None;
+            }
+            context[11] = id;
         }
         context.rotate_left(1);
         context[11] = 2;
@@ -382,13 +543,34 @@ impl Model {
 mod packed_tests {
     use super::*;
     #[test]
-    fn shipped_weights_stay_packed() {
+    fn shipped_weights_fit_budget() {
         let weights = &model().expect("shipped checkpoint").weights;
-        let bytes: usize = weights
-            .iter()
-            .map(|m| m.packed.len() + 4 * m.scales.len())
-            .sum();
-        assert_eq!(bytes, 5_690_052);
+        let bytes: usize = weights.iter().map(|m| m.full.len() * 4).sum();
+        assert_eq!(model().unwrap().vocabulary().len(), EXPANDED);
+        assert_eq!(bytes, 23_478_272 * 4);
+    }
+    #[test]
+    fn trained_reader_head_and_prose() {
+        let m = model().unwrap();
+        for p in [
+            "I went kayaking with Ana.",
+            "I enjoy tennis.",
+            "I'm exhausted.",
+            "I attempted surfing today.",
+        ] {
+            assert!(m.requests_reader(p), "{p}");
+        }
+        for p in [
+            "I went rowing with Ana.",
+            "I feel tired.",
+            "Today I studied trees.",
+        ] {
+            assert!(!m.requests_reader(p), "{p}");
+        }
+        let top = m.next_words("The sun was", 5);
+        assert_eq!(top.len(), 5);
+        assert!(top.iter().all(|(_, p)| p.is_finite() && *p > 0.0));
+        assert!(top.windows(2).all(|w| w[0].1 >= w[1].1));
     }
     #[test]
     fn interest_ranking_matches_shipped_prompts() {
@@ -404,6 +586,7 @@ mod packed_tests {
     #[test]
     fn odd_offset_across_scale_boundary() {
         let m = Matrix {
+            full: vec![],
             packed: vec![0x98; 33],
             scales: vec![1., 3.],
         };

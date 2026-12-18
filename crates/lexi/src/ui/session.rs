@@ -190,7 +190,7 @@ impl<'a> Session<'a> {
         #[cfg(feature = "lingua")]
         if input.to_lowercase() == ":lingua" || input.to_lowercase().starts_with(":lingua ") {
             out.push(match lexi::lingua::model() {
-                None => Entry::Note("(no Lingua weights found — experiments/lingua/dialogue4.npz)".into(), Tone::Dim),
+                None => Entry::Note("(no Lingua weights found — experiments/lingua/expanded.npz)".into(), Tone::Dim),
                 Some(m) => {
                     let graph = self.mind.graph();
                     let kind_of = |w: &str| lexi::answer::activity_kind(graph, w);
@@ -363,22 +363,25 @@ fn report_lingua(
     prompt: &str,
     kind_of: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<Line> {
+    if let Some(prefix) = prompt.strip_prefix("next ") {
+        let ranked = model.next_words(prefix, 5).into_iter()
+            .map(|(w, p)| format!("{w} ({:.2}%)", p * 100.0)).collect::<Vec<_>>();
+        return vec![one(ranked.join(", "), Tone::Plain)];
+    }
     if prompt.is_empty() {
-        let words: Vec<&str> = model
-            .vocabulary()
-            .iter()
-            .map(String::as_str)
-            .filter(|w: &&str| w.chars().any(char::is_alphabetic))
-            .collect();
         return vec![
             one("usage: :lingua <prompt>   e.g. :lingua I feel tired.", Tone::Dim),
-            line([seg(format!("vocabulary ({}): ", words.len()), Tone::Bold), seg(words.join(" "), Tone::Plain)]),
+            one(format!("{} tokens. Try :lingua next The sun was", model.vocabulary().len()), Tone::Plain),
             one("A capitalised name fills its person slot; an activity from activities.txt fills its hobby slot.", Tone::Dim),
         ];
     }
     // As typed first; only if Lingua declines, as the engine reads it.
     let mut lines = Vec::new();
-    let mut reply = model.reply(prompt);
+    let requested = model.requests_reader(prompt);
+    if requested {
+        lines.push(one("Lingua requested engine help.", Tone::Dim));
+    }
+    let mut reply = if requested { None } else { model.reply(prompt) };
     let mut unreadable = None;
     if reply.is_none() {
         match lexi::answer::lingua_read::read(prompt, model.vocabulary(), validator.lexicon, kind_of) {
@@ -392,6 +395,9 @@ fn report_lingua(
             Ok(_) => {}
             Err(word) => unreadable = Some(word),
         }
+    }
+    if requested && reply.is_none() {
+        reply = model.reply(prompt);
     }
     let mut out = match reply {
         Some(reply) => {
@@ -417,7 +423,7 @@ fn report_lingua(
                 lines.push(line([seg("the engine could not read: ", Tone::Bold), seg(word.clone(), Tone::Warn)]));
             }
             lines.push(if unknown.is_empty() {
-                one("It declined: the prompt is too long (11 words at most), names two people or two activities, or its reply dropped one.", Tone::Dim)
+                one("The words are familiar, but this prompt is outside the supported dialogue patterns or failed a reply check.", Tone::Dim)
             } else {
                 line([seg("words it doesn't know: ", Tone::Bold), seg(unknown.join(", "), Tone::Warn)])
             });
@@ -548,7 +554,7 @@ fn help() -> Vec<Line> {
         (":sense The rock sleeps.", "grammar and sense, judged separately"),
         (":sense The dog ate the theorem.", "odd is a third answer, not a refusal"),
         #[cfg(feature = "lingua")]
-        (":lingua I feel tired.", "talk to Lingua directly (bare :lingua lists its words)"),
+        (":lingua I feel tired.", "talk to Lingua directly (bare :lingua shows usage)"),
         (":know dog", "everything I hold about a concept, with sources"),
         (":element iron", "browse the periodic table (bare :element summarises)"),
         (":particle muon", "browse the particle ontology (bare :particle lists)"),

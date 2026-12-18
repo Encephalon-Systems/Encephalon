@@ -76,3 +76,38 @@ class DialogueTests(unittest.TestCase):
                          "What do you enjoy about reading?")
         self.assertEqual(dialogue.normalize_prompt("I also don't like reading."),
                          "I also don't like reading.")
+
+
+class ExpandedDialogue(unittest.TestCase):
+    def test_archive_budget_and_vocabulary(self):
+        import dialogue
+        with np.load(dialogue.MODEL, allow_pickle=False) as checkpoint:
+            vocab = checkpoint['vocab'].tolist()
+            self.assertEqual(len(vocab), 6400)
+            self.assertEqual(len(set(vocab)), len(vocab))
+            self.assertEqual(vocab[:4], ["<pad>", "<unk>", "<reply>", "<end>"])
+            self.assertTrue({'trees', 'history', 'science', 'music'} <= set(vocab))
+            weights = checkpoint["reader"].size + sum(checkpoint[f'arr_{i}'].size for i in range(5))
+            self.assertEqual(weights, 23_479_042)
+            self.assertLess(weights * 4 + checkpoint['vocab'].nbytes + 4096, 95_000_000)
+            self.assertLess(dialogue.MODEL.stat().st_size, 95_000_000)
+
+    def test_prose_does_not_bypass_dialogue_controls(self):
+        import dialogue
+        model = lm.load(dialogue.MODEL)
+        for prompt in ["I never liked skiing.", "My grandmother passed away.",
+                       "I studied nothing.", "I don't feel happy.", "I like xxxxx."]:
+            self.assertEqual(dialogue.reply(*model, prompt), dialogue.CLARIFY, prompt)
+
+    def test_reader_requests(self):
+        import dialogue
+        import route
+        with np.load(dialogue.MODEL, allow_pickle=False) as archive:
+            head = archive['reader']
+            embeddings = archive['arr_0']
+            vocab = {word: i for i, word in enumerate(archive['vocab'].tolist())}
+        training = {q.lower() for q, _ in route.samples(False)}
+        for prompt, requested in route.samples(True):
+            self.assertNotIn(prompt.lower(), training)
+            score = route.features(prompt, vocab, embeddings) @ head
+            self.assertEqual(score > 0, requested, prompt)

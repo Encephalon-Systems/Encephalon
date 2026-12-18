@@ -20,9 +20,7 @@ fn generate(_prompt: &str) -> Option<String> {
     }
 }
 
-/// Lingua's reply: to the prompt as typed, else — only when it declined —
-/// to the prompt as the engine READS it into Lingua's vocabulary, with
-/// that reading returned so it can be shown. See `lingua_read`.
+/// Try the learned route first. Retain the other path if it declines.
 fn generate_read(
     _prompt: &str,
     _validator: &Validator,
@@ -30,16 +28,19 @@ fn generate_read(
 ) -> Option<(String, Option<String>)> {
     #[cfg(feature = "lingua")]
     {
-        if let Some(reply) = generate(_prompt) {
-            return Some((reply, None));
-        }
         let model = crate::lingua::model()?;
-        let reading = super::lingua_read::read(_prompt, model.vocabulary(), _validator.lexicon, _kind_of).ok()?;
-        if reading.steps.is_empty() {
-            return None;
-        }
-        let reply = model.reply_with(&reading.text, &|w| reading.activities.iter().any(|a| a == w))?;
-        Some((reply, Some(format!("It cannot read “{}” as typed, so I gave it “{}” — {}. ", _prompt.trim(), reading.text, reading.steps.join("; ")))))
+        let requested = model.requests_reader(_prompt);
+        let direct = || model.reply(_prompt).map(|reply| (reply, None));
+        let assisted = || {
+            let reading = super::lingua_read::read(_prompt, model.vocabulary(), _validator.lexicon, _kind_of).ok()?;
+            if reading.steps.is_empty() {
+                return None;
+            }
+            let reply = model.reply_with(&reading.text, &|w| reading.activities.iter().any(|a| a == w))?;
+            let reason = if requested { "Lingua requested engine help" } else { "Lingua declined the original wording" };
+            Some((reply, Some(format!("{reason}. I read “{}” as “{}” — {}. ", _prompt.trim(), reading.text, reading.steps.join("; ")))))
+        };
+        if requested { assisted().or_else(direct) } else { direct().or_else(assisted) }
     }
     #[cfg(not(feature = "lingua"))]
     {

@@ -155,7 +155,7 @@ def generate(weights, vocab, prompts, grounded=False):
     outputs = [[] for _ in prompts]
     for _ in range(20):
         probs = forward(weights, x)[1]
-        probs[blocked] = 0
+        probs[blocked[:, :probs.shape[1]]] = 0
         tokens = probs.argmax(1)
         for seq, token in zip(outputs, tokens):
             if not seq or seq[-1] != 3:

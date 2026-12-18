@@ -1,5 +1,4 @@
-//! The engine as Lingua's READER. Lingua knows 73 words and is never
-//! retrained; what it can be given is a prompt rewritten, by the grammar
+//! The engine as Lingua's reader. Rewrite slot prompts with the grammar
 //! engine's own tagging and the thesaurus and taxonomy, into words it knows.
 //!
 //! Three steps, each RECORDED so `:lingua` and "why?" can show it:
@@ -68,6 +67,8 @@ pub fn read(
     lex: &Lexicon,
     kind_of: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Reading, String> {
+    // Generic prose words cannot replace the dialogue templates' verbs.
+    let vocab = &vocab[..vocab.len().min(73)];
     let listed = |w: &str| super::social::activity(w);
     let in_vocab = |w: &str| vocab.iter().any(|v| v == w);
     let mut steps = Vec::new();

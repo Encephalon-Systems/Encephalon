@@ -1,7 +1,7 @@
 # Lexicon Lingua experiment
 
 Standalone CPU word predictor for testing short replies. Requires Python 3 and NumPy
-(tested with NumPy 2.3.5). Lexi reads the packed dialogue checkpoint directly. Python is used for training and reference tests.
+(tested with NumPy 2.3.5). Lexi reads the expanded dialogue checkpoint directly. Python is used for training and reference tests.
 
 Run from this directory. Training overwrites both local checkpoints.
 
@@ -49,8 +49,7 @@ python3 dialogue.py
 python3 dialogue.py --train
 ```
 
-The last command retrains for 220 steps and replaces only the dialogue
-checkpoints. This model uses 10,115,648 parameters and a 5,380,198-byte
+The last command trains the legacy dialogue experiment for 220 steps and writes dialogue.npz and legacy4.npz. This model uses 10,115,648 parameters and a 5,380,198-byte
 four-bit archive. Each of 16 reply types has three training prompts and
 one withheld phrasing. The model sees placeholders. Code copies one
 capitalized name and one of 20 recognized activities into the result.
@@ -80,7 +79,7 @@ cargo run --locked --release -p lexi --bin lexi
 
 Try “I like skating.” followed by “I enjoy baking.” and “Because it helps me relax.”
 Ask “Why do I like baking?” after quitting and reopening the same profile.
-Ordinary input and the legacy `:lingua` prefix share Lexi's conversation memory.
+Ordinary input uses conversation memory. The `:lingua` diagnostic can consult its activity graph.
 Only `:raw-lingua` runs isolated inference for diagnostics.
 
 Rust identifies supported interests, dislikes, shared outings and short
@@ -89,10 +88,9 @@ and checks candidate replies against the expected meaning. The engines
 retain control of memory, reasoning, times and facts. Unsupported activities,
 missing weights and rejected replies use the symbolic path.
 
-The default build reads dialogue4.npz directly from the checkout on first use.
-Keep that archive in place. No export or Python runtime is needed for chat.
-The 10,115,648 parameters stay packed at four bits. Weights and float32
-scales occupy 5,690,052 bytes, excluding activations and the rest of Lexi.
+The default build reads expanded.npz directly from the checkout on first use.
+The archive holds 23,479,042 float32 parameters in 94,301,886 bytes including
+vocabulary and headers. No Python runtime is needed for chat.
 For a symbolic build add `--no-default-features --features markdown`.
 
 To compare native responses with the Python reference after building,
@@ -173,3 +171,52 @@ hybrid run. These cases informed the changes, so use them for regression
 testing. They cannot establish performance on unseen conversations.
 The [continuity tests](../../crates/lexi/tests/continuity.rs) cover additional
 examples and controls.
+
+
+## Training the expanded model and reader requests
+
+Run from experiments/lingua with Python and NumPy. Keep dialogue4.npz as
+the 73-token starting checkpoint. The hash in expand.py pins the public-domain
+US edition of McGuffey's Fifth Eclectic Reader (Project Gutenberg 15040).
+The last tenth of its token stream is reserved for evaluation.
+
+```sh
+curl -fsSL https://www.gutenberg.org/cache/epub/15040/pg15040.txt -o /tmp/fifth.txt
+python3 expand.py /tmp/fifth.txt dialogue4.npz /tmp/lingua
+python3 route.py /tmp/lingua/expanded.npz /tmp/lingua/routed.npz
+python3 evaluate_expanded.py /tmp/fifth.txt dialogue4.npz /tmp/lingua/routed.npz
+python3 -m unittest
+```
+
+The first pass updates all layers on 320 mixed batches of prose, original
+dialogue and new topic and feeling examples. The second fits a binary
+logistic classifier on the frozen 12-token embeddings and a count of
+unfamiliar tokens. The 770 learned coefficients include the bias. Its
+labels specify when to ask the reader for help, including cases where
+the reader may decline. Only the routed archive is ready to install as
+expanded.npz. The four-bit trial lost most new dialogue matches.
+
+When the rules have no specific reply, the classifier decides whether
+to try the reader or direct generation first. Rust performs synonym and
+activity lookup and supplies the revised words or slots to Lingua. If
+the first path declines, Lexi tries the other. Grammar and slot checks
+still apply. The classifier cannot run arbitrary tools or update weights
+during chat. Inspect a request with `:lingua I went kayaking with Ana.`
+and compare `:raw-lingua I went kayaking with Ana.` for the isolated model.
+
+| Check | Result |
+| --- | --- |
+| Original dialogue regression, including normalization | 13/16 |
+| New withheld wordings across six families | 15/15 |
+| Reader requests on held examples | 18/18 |
+| Direct choices on held examples | 28/28 |
+| Reader text tokens covered, before and after | 3,988 → 10,378 of 11,697 |
+| Correct next token on eligible held windows | 1,453/10,368 |
+
+The routing examples reuse sentence structures with different activities.
+These scores measure the choice of path, independently of lookup success.
+The 6,400 vocabulary entries include punctuation and control tokens.
+Use `:lingua next The sun was` to see unrestricted predictions. Dialogue
+decoding uses the first 83 entries for output and copies approved slots.
+Vocabulary coverage counts repeated occurrences. It does not measure
+comprehension. The independent Phase 7 grade-five check remains 0/15.
