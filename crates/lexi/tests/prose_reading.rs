@@ -75,12 +75,12 @@ fn events_keep_their_order(lex: &Lexicon) {
     assert_eq!(a, ["in june.", "on friday."]);
 }
 
-/// A "because" in the text is the answer, said plainly. Without one, the
+/// A "because" in the text is the answer, quoted as the stated reason. Without one, the
 /// earlier events of a short narrative are its causes — an inference, so
 /// "probably". Control: the FIRST event has nothing before it to explain it.
 fn a_stated_cause_is_plain_an_inferred_one_is_hedged(lex: &Lexicon) {
     let a = ask(lex, "The team lost because Max dropped the ball.", &["Why did the team lose?"]);
-    assert_eq!(a[0], "because max dropped the ball.");
+    assert_eq!(a[0], "the stated reason was “max dropped the ball”.");
     let story = "The wind knocked over the tree. The tree blocked the road. The cars stopped.";
     let a = ask(lex, story, &["Why did the cars stop?", "Why did the wind knock over the tree?"]);
     assert!(a[0].starts_with("probably because the wind knocked over the tree"), "{}", a[0]);
