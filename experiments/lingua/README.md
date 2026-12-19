@@ -254,3 +254,31 @@ sentences support the same interpretation. The symbolic checks still decide
 whether an option is supported. A score is neither a probability of truth nor
 a reason to reject conflicting evidence. No MCAS question or key is used in
 the trainer.
+
+## Continued training after Phase 9
+
+The shipped checkpoint adds 160 updates to all five weight arrays from
+commit 814face. Each update uses 160 prose windows and 96 dialogue
+examples. Vocabulary and decoding rules stay fixed. The reader classifier
+is refitted inside the script. Regenerate both auxiliary heads before
+rebuilding Rust because they use the updated embeddings.
+
+Run from experiments/lingua with the Fifth Reader file described above.
+Use a fresh output path. The last three commands replace the local model.
+
+```sh
+export OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2
+git show 814face:experiments/lingua/expanded.npz > /tmp/before.npz
+python3 continue_training.py /tmp/fifth.txt /tmp/before.npz /tmp/continued.npz
+python3 evaluate_expanded.py /tmp/fifth.txt /tmp/before.npz /tmp/continued.npz
+cp /tmp/continued.npz expanded.npz
+python3 engines.py
+python3 evidence.py
+```
+
+On the same reserved 10,368 eligible windows, correct predictions rose
+from 1,453 to 1,494 and mean negative log likelihood fell from 5.9018 to
+5.7538. Dialogue remained at 13/16 and 15/15. Held reader routing was
+46/46, engine selection 8/8 and evidence ranking 10/10. The three
+runtime files total 94,305,011 bytes. These narrow tasks measure
+prediction and routing separately from reading comprehension.
