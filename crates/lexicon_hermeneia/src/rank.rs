@@ -308,6 +308,25 @@ pub fn choose(
         return None;
     }
     let winner = ranked?;
+    // For a best-answer comparison require agreement from the learned
+    // preference head. It cannot promote an eliminated or unproven option.
+    let strength = |c: &Candidate| {
+        super::preference([
+            u8::from(c.points == 10),
+            if c.ids.len() > 1 {
+                c.ids.len().min(3) as u8
+            } else {
+                0
+            },
+            0,
+            u8::from(c.points > 0 && c.points < 10 && c.ids.len() == 1),
+        ])
+    };
+    if options.iter().enumerate().any(|(i, c)| {
+        i != winner && evidence[i].against.is_empty() && strength(c) >= strength(&options[winner])
+    }) {
+        return None;
+    }
     let mut explanation = options[winner].reason.to_string();
     for (i, c) in options.iter().enumerate() {
         let label = (b'A' + i as u8) as char;

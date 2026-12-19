@@ -359,6 +359,33 @@ impl People {
 /// an adjacent action when the caller verified the actor and verb.
 pub fn intention(line: &str, actor: &str) -> Option<&'static str> {
     let rest = line.strip_prefix(actor)?.strip_prefix(' ')?;
-    ["wanted to ", "hoped to ", "needed to ", "planned to ", "aimed to "]
+    ["wanted to ", "hoped to ", "needed to ", "planned to ", "aimed to ", "intended to ", "was determined to ", "decided to "]
         .into_iter().find(|prefix| rest.starts_with(prefix))
+}
+
+/// Match the character's complete predicate, so "smiled" cannot
+/// accidentally match "never smiled" or "thought her friend smiled".
+pub fn feeling_cue(predicate: &str) -> Option<(&'static str, bool)> {
+    for prefix in ["felt ", "was ", "is ", "feels "] {
+        if let Some(value) = predicate.strip_prefix(prefix) {
+            let label = match value {
+                "happy" | "joyful" | "delighted" | "cheerful" => "happy",
+                "sad" | "unhappy" | "sorrowful" => "sad",
+                "afraid" | "scared" | "frightened" => "afraid",
+                "angry" | "furious" | "mad" => "angry",
+                "worried" | "anxious" | "nervous" => "worried",
+                _ => return None,
+            };
+            return Some((label, true));
+        }
+    }
+    let label = match predicate {
+        "smiled" | "laughed" | "grinned" | "cheered" => "happy",
+        "cried" | "sobbed" | "wiped away tears" => "sad",
+        "trembled" | "hid under the bed" | "shook with fear" => "afraid",
+        "slammed the door" | "clenched his fists" | "clenched her fists" => "angry",
+        "paced" | "bit her nails" | "bit his nails" => "worried",
+        _ => return None,
+    };
+    Some((label, false))
 }

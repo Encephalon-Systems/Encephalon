@@ -38,6 +38,7 @@ pub enum Basis {
     Contextual,
     Lexical,
     Ranked,
+    Literary,
     Parallel,
     Causal,
     Conflict,
@@ -89,6 +90,7 @@ impl Basis {
             Self::Missing => "There is not enough evidence to choose. Can you give another detail?",
             Self::Causal => "The passage links the cause to the outcome through a shared event.",
             Self::Parallel => "Repeated actions suggest a comparison between the two paragraphs.",
+            Self::Literary => "This interpretation depends on the character’s words or actions.",
             Self::Ranked => {
                 "This is the best supported inference. The points compare evidence, not probabilities."
             }

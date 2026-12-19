@@ -404,3 +404,20 @@ On the reserved synthetic actor set the hybrid answered 256/256 and
 declined 64/64 missing cases. The raw model and its 0/256 actor score
 are unchanged. This check uses the same templates as practice.py.
 All 47 released Phase 9 exam questions still received abstentions.
+
+### Phase 10 answer preferences
+
+Run `python3 answer_rank.py` here with NumPy, then rebuild Lexi.
+The 16-byte little-endian file contains four float32 weights for direct
+support, distinct supporting observations, counterevidence and lexical
+paraphrase. The script fits a linear pairwise logistic model on 11
+handwritten feature comparisons. It orders 5/5 reserved comparisons as
+intended. These are synthetic feature vectors, not reading questions.
+No passage text, answer key, actor name or option position is used to fit
+the weights. The four runtime files total 94,305,310 bytes.
+
+Hermeneia uses the head to order eligible character interpretations.
+An explicit denial is a hard veto. A competing interpretation within one
+score unit prevents selection. On Phase 10 ranked choices the learned
+ordering can veto a symbolic winner but cannot rescue a failing choice.
+The scores are uncalibrated. The main language model was unchanged.

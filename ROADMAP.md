@@ -351,5 +351,8 @@ See [examples, limits and retest](evaluation/phase10.md).
 4. **Logos** follows explicit class memberships and universal rules to unstated conclusions.
 5. **Disciplina** gathers distinct observations from numbered paragraphs for summaries of change over time.
 
-Remaining work covers character motivations, broader literary interpretation,
-learned answer ranking, confidence calibration and independent assessment.
+6. **Dialogos** recognizes additional goal statements and combines distinct emotional cues for the same character.
+7. **Hermeneia** interprets explicit similes and accepts paraphrases of supported story lessons.
+8. **Lingua** supplies a learned pairwise preference score over symbolic evidence. See [examples and limits](evaluation/phase10.md).
+
+Steps 9 and 10 remain open for confidence calibration and independent assessment.

@@ -399,3 +399,54 @@ fn weighted_inferences_and_paragraphs() {
     );
     assert!(ask(summary).contains("couldn't verify"));
 }
+
+#[test]
+fn character_evidence_and_messages() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    let choice = "How did Mara most likely feel? (A) sad (B) joyful";
+    ask("Read passage: Mara smiled. Mara laughed.");
+    assert_eq!(ask("How did Mara feel?"), "Most likely happy.");
+    assert_eq!(ask(choice), "joyful");
+    let proof = ask("Why?");
+    assert!(proof.contains("Sentence 1") && proof.contains("Sentence 2"));
+    assert!(!ask("How sure are you?").contains('%'));
+    for story in [
+        "Mara smiled. Nina laughed.",
+        "Mara smiled. Mara smiled.",
+        "Mara smiled. Mara laughed. Mara was not happy.",
+        "Mara was sad. Mara was delighted.",
+        "Mara smiled. Mara laughed. Mara cried. Mara sobbed.",
+    ] {
+        ask(&format!("Read passage: {story}"));
+        assert!(ask(choice).contains("couldn't verify"), "{story}");
+    }
+    ask("Read passage: Mara smiled. Mara laughed. Mara was sad.");
+    assert_eq!(ask(choice), "sad");
+    ask("Read passage: Mara felt nervous. The rain started.");
+    assert_eq!(ask("How did Mara feel?"), "Most likely worried.");
+    ask("Read passage: Lina intended to save the apples. Lina bought a basket.");
+    assert_eq!(
+        ask("Why did Lina buy a basket?"),
+        "Possibly to save the apples."
+    );
+    ask("Read passage: Tara failed. She tried again. She finally succeeded.");
+    let lesson = "What lesson does the author want readers to learn? (A) Teamwork (B) Perseverance";
+    assert_eq!(ask(lesson), "Perseverance");
+    ask("Read passage: Tara failed. Ben tried again. Tara finally succeeded.");
+    assert!(ask(lesson).contains("couldn't verify"));
+    ask(
+        "Read passage: Leo could not move the cart alone. Leo and Anna worked together to move the cart.",
+    );
+    assert_eq!(ask(lesson), "Teamwork");
+    ask("Read passage: The river was as cold as ice. The sun rose.");
+    let comparison = "Why does the author compare the river to ice? (A) To emphasize how cold the river is. (B) To emphasize how hard the river is.";
+    assert_eq!(ask(comparison), "To emphasize how cold the river is.");
+    assert!(ask("Why?").contains("Sentence 1"));
+    ask("Read passage: The river was not as cold as ice. The sun rose.");
+    assert!(ask(comparison).contains("couldn't verify"));
+}

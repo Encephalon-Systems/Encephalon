@@ -63,3 +63,31 @@ The 45 Grade 4–6 selections and evidence markers are unchanged from the
 [earlier report](phase9_retest.json). Across both sets Lexi answered
 seven of 92 questions. Use the [Phase 9 reproduction instructions](phase9.md)
 with the same PDF files and compare against the new report.
+
+## Character evidence, literary interpretation and answer preferences
+
+Try these short passages separately.
+
+```text
+Read passage: Mara smiled. Mara laughed.
+How did Mara most likely feel? (A) sad (B) joyful
+Why?
+
+Read passage: The river was as cold as ice. The sun rose.
+Why does the author compare the river to ice?
+
+Read passage: Tara failed. She tried again. She finally succeeded.
+What lesson does the author want readers to learn? (A) Teamwork (B) Perseverance
+```
+
+The first question needs two distinct matching behaviors from Mara or a
+direct statement of feeling. Five supported categories cover happiness,
+sadness, fear, anger and worry. A small [answer ranker](../experiments/lingua/README.md#phase-10-answer-preferences)
+compares the eligible interpretations. The reader can miss a change of
+feeling across a story, so it declines competing explicit labels.
+
+The comparison question looks for a named quality in an “as … as”
+construction. Other properties of the comparison object lack support.
+The lesson question accepts short paraphrases of persistence or
+cooperation when the existing story evidence supports that theme.
+Other themes and general figurative language remain open.

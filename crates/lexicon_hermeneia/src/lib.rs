@@ -2,6 +2,7 @@
 mod causal;
 pub use causal::explain_cause;
 mod copy;
+mod literary;
 mod parallel;
 mod rank;
 mod vocabulary;
@@ -406,7 +407,11 @@ pub fn read_ranked(
         let expected = terms(lex, &answer.text);
         for (i, (item, option)) in evidence.iter_mut().zip(choices).enumerate() {
             let actual = terms(lex, option);
-            if expected.1 == actual.1 && aligned(lex, &expected.0, &actual.0) {
+            if literary::matches_choice(q, &answer.text, option)
+                || (literary::actor(q).is_none()
+                    && expected.1 == actual.1
+                    && aligned(lex, &expected.0, &actual.0))
+            {
                 inferred[i] = item.support.is_empty();
                 item.support.extend(&answer.ids);
             }
@@ -464,7 +469,15 @@ pub fn read_ranked(
         }
     }
     Some(Reading {
-        confidence: if ranked.is_some() {
+        confidence: if selected.is_some_and(|i| inferred[i])
+            && (literary::actor(q).is_some()
+                || q.contains("theme")
+                || q.contains("lesson")
+                || q.contains("the author compare ")
+                || q.ends_with("message"))
+        {
+            lexicon_logos::evidence::Basis::Literary
+        } else if ranked.is_some() {
             lexicon_logos::evidence::Basis::Ranked
         } else if parallel.is_some() && selected.is_some() {
             lexicon_logos::evidence::Basis::Parallel
@@ -486,4 +499,15 @@ pub fn read_ranked(
         evidence,
         explanation: explanation.trim_end().to_owned(),
     })
+}
+
+/// Lingua's pairwise head scores direct evidence, corroborating observations,
+/// counterevidence and paraphrase. The result is an ordering only.
+fn preference(features: [u8; 4]) -> f32 {
+    let weights: &[u8; 16] = include_bytes!("../../../experiments/lingua/answer_rank.bin");
+    weights
+        .chunks_exact(4)
+        .zip(features)
+        .map(|(bytes, n)| f32::from_le_bytes(bytes.try_into().unwrap()) * f32::from(n))
+        .sum()
 }

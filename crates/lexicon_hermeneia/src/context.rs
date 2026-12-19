@@ -10,10 +10,13 @@ pub struct Answer {
 pub fn interpret(lex: &Lexicon, source: &str, q: &str) -> Option<Answer> {
     if source.len() > 16384
         || !(q.starts_with("why did ")
+            || q.starts_with("why does the author compare ")
+            || literary::actor(q).is_some()
             || q.contains("paragraphs ")
             || q.contains("main idea")
             || q.contains("theme")
             || q.contains("lesson")
+            || q.ends_with("message")
             || q.contains("mean")
             || q.starts_with("what was "))
     {
@@ -23,6 +26,14 @@ pub fn interpret(lex: &Lexicon, source: &str, q: &str) -> Option<Answer> {
         .into_iter()
         .map(|s| s.trim().to_owned())
         .collect();
+    if lines.len() <= 256 {
+        if q.contains("the author compare ") {
+            return literary::comparison(lex, &lines, q);
+        }
+        if let Some(name) = literary::actor(q) {
+            return literary::feeling(lex, &lines, name);
+        }
+    }
     if !(2..=256).contains(&lines.len()) {
         return None;
     }
@@ -43,7 +54,11 @@ pub fn interpret(lex: &Lexicon, source: &str, q: &str) -> Option<Answer> {
         "what is the theme"
         | "what is the theme of the story"
         | "what lesson does the story teach"
-        | "which theme fits the story" => {
+        | "which theme fits the story"
+        | "which theme is best supported by the story"
+        | "what lesson does the author want readers to learn"
+        | "what is the author’s message"
+        | "what is the author's message" => {
             let graph = discourse(lex, &lines);
             let resolved: Vec<_> = lines
                 .iter()
