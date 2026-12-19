@@ -52,7 +52,7 @@ def evaluate(runner, samples):
         stats["answered"] += 1
         stats["false_selections"] += gold is None
         stats["correct"] += answer == gold
-        match = re.match(r"Evidence class (Direct|Linked|Contextual)\.", note)
+        match = re.match(r"Evidence class (Direct|Linked|Contextual|Literary|Parallel|Lexical|Ranked|Causal)\.", note)
         if match:
             counts[match[1]] += 1
             correct[match[1]] += answer == gold

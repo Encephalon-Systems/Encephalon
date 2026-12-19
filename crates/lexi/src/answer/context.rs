@@ -187,6 +187,14 @@ impl Context {
         self.passage.as_mut().filter(|p| p.is_document())?.answer(v, q, q)
     }
 
+    /// Keep presentation separate from the verbatim selected option.
+    pub fn reading_qualifier(&self, input:&str) -> Option<&'static str> {
+        if self.last_question.as_deref() != Some(input) || !input.contains(" (A) ") {
+            return None;
+        }
+        self.confidence?.qualifier()
+    }
+
     pub(super) fn multiple_choice(&mut self, raw: &str, v: &super::Validator, mind: &super::Mind) -> Option<String> {
         if self.story.is_some() { return None; }
         let (reply, reason) = super::options::solve(self, raw, v, mind)?;

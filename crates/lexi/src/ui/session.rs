@@ -303,6 +303,9 @@ impl<'a> Session<'a> {
             }
         }
 
+        if let Some(prefix) = self.ctx.reading_qualifier(input) {
+            reply = format!("{prefix} “{reply}”");
+        }
         out.push(Entry::Reply(reply));
 
         // A misgiving is an ASIDE, after the reply rather than instead of it:

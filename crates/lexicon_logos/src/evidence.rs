@@ -81,6 +81,46 @@ pub fn basis(
 }
 
 impl Basis {
+    fn practice(self) -> Option<(u32, u32, f64)> {
+        if matches!(self, Self::Conflict | Self::Missing | Self::Ambiguous) {
+            return None;
+        }
+        let label = format!("{self:?}");
+        include_str!("calibration.tsv")
+            .lines()
+            .chain(include_str!("reading.tsv").lines())
+            .find_map(|line| {
+                let mut fields = line.split_whitespace();
+                if fields.next()? != label {
+                    return None;
+                }
+                let k = fields.next()?.parse::<u32>().ok()?;
+                let n = fields.next()?.parse::<u32>().ok()?;
+                if n < 5 || k > n || fields.next().is_some() {
+                    return None;
+                }
+                Some((k, n, (f64::from(k) + 1.) / (f64::from(n) + 2.)))
+            })
+    }
+
+    /// Qualify inferred chat replies without changing the option used for scoring.
+    pub fn qualifier(self) -> Option<&'static str> {
+        if matches!(self, Self::Conflict | Self::Missing | Self::Ambiguous) {
+            return None;
+        }
+        let Some((_, _, rate)) = self.practice() else {
+            return Some("One possibility is");
+        };
+        if rate < 0.8 {
+            return Some("My tentative choice is");
+        }
+        match self {
+            Self::Direct | Self::Linked => None,
+            Self::Lexical => Some("The closest meaning appears to be"),
+            _ => Some("The most likely answer is"),
+        }
+    }
+
     pub fn explain(self) -> String {
         let note = match self {
             Self::Conflict => {
@@ -102,23 +142,8 @@ impl Basis {
             Self::Contextual => "The answer depends on interpreting the context.",
         };
         let mut result = format!("Evidence class {self:?}. {note}");
-        if matches!(self, Self::Conflict | Self::Missing | Self::Ambiguous) {
-            return result;
-        }
-        for line in include_str!("calibration.tsv").lines() {
-            let fields: Vec<_> = line.split_whitespace().collect();
-            if fields.len() != 3 || fields[0] != format!("{self:?}") {
-                continue;
-            }
-            if let (Ok(k), Ok(n)) = (fields[1].parse::<u32>(), fields[2].parse::<u32>()) {
-                if n >= 5 && k <= n {
-                    let estimate = (k as f64 + 1.) / (n as f64 + 2.);
-                    result.push_str(&format!(
-                        " Practice reliability {:.0}% ({k}/{n} correct, smoothed).",
-                        100. * estimate
-                    ));
-                }
-            }
+        if let Some((k, n, estimate)) = self.practice() {
+            result.push_str(&format!(" Practice reliability {:.0}% ({k}/{n} correct, smoothed). This measures similar practice examples only.",100.*estimate));
         }
         result
     }

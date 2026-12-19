@@ -224,7 +224,7 @@ fn lexical_evidence_and_causal_links() {
         ask("What is the meaning of the word rapid? (A) fast (B) cold"),
         "fast"
     );
-    assert!(!ask("How sure are you?").contains('%'));
+    assert!(ask("How sure are you?").contains("8/8 correct, smoothed"));
     assert!(ask("What does the word silent mean? (A) quiet (B) cold").contains("couldn't verify"));
     assert!(ask("What does rapid mean? (A) fast (B) swift").contains("couldn't verify"));
     ask("Read passage: We could laugh, or cry. It was late.");
@@ -280,7 +280,7 @@ fn parallel_actions_require_both_citations() {
         why.contains("open door") && why.contains("ring bell") && why.contains("Sentence 3"),
         "{why}"
     );
-    assert!(!ask("How sure are you?").contains('%'));
+    assert!(ask("How sure are you?").contains("8/8 correct, smoothed"));
     for story in [
         format!("{start} 3 Rina rang the bell and opened the door."),
         format!("{start} 3 Rina never opened the door and rang the bell."),
@@ -357,7 +357,7 @@ fn weighted_inferences_and_paragraphs() {
     for s in ["Paragraph 1", "Paragraph 2", "Paragraph 3", "9/10"] {
         assert!(proof.contains(s), "{proof}");
     }
-    assert!(!ask("How sure are you?").contains('%'));
+    assert!(ask("How sure are you?").contains("8/8 correct, smoothed"));
     for story in [
         "1 Milo is a robin. 2 Some robins are birds. 3 All birds are animals.",
         "1 Milo is a robin. 2 All robins are birds. 1 All birds are animals.",
@@ -414,7 +414,7 @@ fn character_evidence_and_messages() {
     assert_eq!(ask(choice), "joyful");
     let proof = ask("Why?");
     assert!(proof.contains("Sentence 1") && proof.contains("Sentence 2"));
-    assert!(!ask("How sure are you?").contains('%'));
+    assert!(ask("How sure are you?").contains("8/8 correct, smoothed"));
     for story in [
         "Mara smiled. Nina laughed.",
         "Mara smiled. Mara smiled.",

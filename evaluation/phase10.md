@@ -91,3 +91,51 @@ construction. Other properties of the comparison object lack support.
 The lesson question accepts short paraphrases of persistence or
 cooperation when the existing story evidence supports that theme.
 Other themes and general figurative language remain open.
+
+## Practice calibration and qualified replies
+
+The interactive client qualifies ranked and interpretive choices. Ask
+“How sure are you?” for the evidence class, sample counts and a smoothed
+practice rate. The API and external scorer retain the original option
+text. An abstention carries no percentage. The display policy uses a
+tentative phrase below 0.8 and a possibility phrase without an estimate.
+The threshold is a presentation heuristic. It does not change selection.
+
+[Practice results](phase10_calibration.json) cover five additional evidence
+classes. Each has eight correct selections in eight practice attempts.
+Adding one success and one failure gives 9/10 for each. The identical
+rates provide no evidence that one class is more reliable than another.
+The 48 held cases reuse construction patterns with different names and
+some different predicates. Twenty of 24 answerable cases were correct.
+All 24 unsupported questions were declined. The four other abstentions
+involved invented class names whose plural forms were not recognized.
+The Brier score on 20 attempted answers was 0.01. These are narrow
+synthetic checks and exclude all abstentions from probability scoring.
+
+## Independent assessment
+
+The [2022 Grade 10 MCAS report](phase10_independent.json) has one correct
+selection (item 4, vocabulary), zero incorrect selections and 20 declines.
+This is 1/21 overall. One attempted answer is too little to estimate
+precision. The PDF was inspected to extract passages and questions. No
+item was used for training, calibration or new reading rules. Treat this
+set as a regression test in subsequent development.
+
+The scorer excludes essays and multipart questions. It sends paired
+texts together unless they exceed the 16,384-byte input limit. For
+items 14–18 it sends the named sports article, and for item 19 the two
+paragraphs explicitly referenced. The runner receives no keys or item
+numbers. PDF text layout depends on Poppler. Item numbering follows
+the order of the released prompts.
+
+Run from the repository root after building the external_qa example.
+Use `--fit` on the calibration command only to deliberately replace
+the supplemental counts, then rebuild Lexi and the example.
+
+```sh
+cargo build --release --locked -p lexi --example external_qa --bin lexi
+runner=target/release/examples/external_qa
+python3 -B evaluation/phase10_calibrate.py "$runner"
+curl -fsSL https://www.doe.mass.edu/mcas/2022/release/gr10-ela.pdf -o /tmp/gr10-ela.pdf
+python3 -B evaluation/phase10_independent.py /tmp/gr10-ela.pdf "$runner"
+```

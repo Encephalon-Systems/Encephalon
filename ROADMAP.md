@@ -355,4 +355,5 @@ See [examples, limits and retest](evaluation/phase10.md).
 7. **Hermeneia** interprets explicit similes and accepts paraphrases of supported story lessons.
 8. **Lingua** supplies a learned pairwise preference score over symbolic evidence. See [examples and limits](evaluation/phase10.md).
 
-Steps 9 and 10 remain open for confidence calibration and independent assessment.
+9. **Logos** reports smoothed practice rates for five additional evidence classes. Interactive replies qualify inferences and keep abstentions unscored.
+10. **Assessment** recorded one correct choice and 20 declines on a separate Grade 10 release. See [methods and limitations](evaluation/phase10.md).
