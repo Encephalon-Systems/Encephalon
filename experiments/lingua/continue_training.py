@@ -10,7 +10,7 @@ import lingua as lm
 import route
 
 
-def train(book, source, destination, steps):
+def train(book, source, destination, steps, seed=914):
     if source.resolve() == destination.resolve() or destination.exists():
         raise ValueError("Choose a fresh checkpoint path")
     if destination.suffix != ".npz" or steps < 1:
@@ -20,7 +20,7 @@ def train(book, source, destination, steps):
         raise ValueError("Expected the expanded vocabulary")
     train_tokens, _ = expand.reader(book)
     prose = expand.sequences(train_tokens, vocab)
-    rng = np.random.default_rng(914)
+    rng = np.random.default_rng(seed)
     topics = [w for w in list(vocab)[83:] if w.isalpha() and len(w) > 3]
     offset = len(list(dialogue.corpus()))
     replay = [
@@ -55,4 +55,5 @@ if __name__ == "__main__":
     for name in ("book", "source", "destination"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--steps", type=int, default=160)
+    parser.add_argument("--seed", type=int, default=914)
     train(**vars(parser.parse_args()))

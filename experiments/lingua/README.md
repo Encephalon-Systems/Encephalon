@@ -282,3 +282,23 @@ from 1,453 to 1,494 and mean negative log likelihood fell from 5.9018 to
 46/46, engine selection 8/8 and evidence ranking 10/10. The three
 runtime files total 94,305,011 bytes. These narrow tasks measure
 prediction and routing separately from reading comprehension.
+
+### Second continuation
+
+Start with the expanded archive from d20223b and use the same Fifth
+Reader file and thread settings as above. Use fresh output paths.
+
+```sh
+git show d20223b:experiments/lingua/expanded.npz > /tmp/pass1.npz
+python3 continue_training.py /tmp/fifth.txt /tmp/pass1.npz /tmp/pass2.npz --seed 915 --steps 240
+python3 evaluate_expanded.py /tmp/fifth.txt /tmp/pass1.npz /tmp/pass2.npz
+```
+
+The shipped model uses pass2 with engines.py and evidence.py rerun
+after installation. On the same 10,368 evaluation windows, hits rose
+from 1,494 to 1,526 and mean loss fell from 5.7538 to 5.6983.
+Held dialogue stayed at 13/16 and 15/15. Reader routing scored 46/46,
+engine selection 8/8 and evidence ranking 10/10. Replies were unchanged
+on 36 English cases and 30 conversation cases (including the CLI's
+separate Lingua diagnostic line). The 47 Phase 9 exam questions still
+produced 47 abstentions. This was a repeat evaluation on known tests.
