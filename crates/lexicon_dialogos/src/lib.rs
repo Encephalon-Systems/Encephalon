@@ -354,3 +354,11 @@ impl People {
         }
     }
 }
+
+/// A stated goal is stronger evidence than an inferred motive. Only link
+/// an adjacent action when the caller verified the actor and verb.
+pub fn intention(line: &str, actor: &str) -> Option<&'static str> {
+    let rest = line.strip_prefix(actor)?.strip_prefix(' ')?;
+    ["wanted to ", "hoped to ", "needed to ", "planned to ", "aimed to "]
+        .into_iter().find(|prefix| rest.starts_with(prefix))
+}

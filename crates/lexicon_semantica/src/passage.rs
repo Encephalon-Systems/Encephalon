@@ -66,3 +66,44 @@ impl Discourse {
         self.sentences.push(p);
     }
 }
+
+/// Adjacent definitions must point back to one single introduced noun.
+pub fn local_definition(lines: &[String], target: &str) -> Option<(String, usize)> {
+    let mut found = None;
+    for (i, pair) in lines.windows(2).enumerate() {
+        let intro = pair[0].trim_end_matches('.').to_lowercase();
+        let Some(prefix) = intro.strip_suffix(target) else {
+            continue;
+        };
+        if ![" a ", " an ", " the "].iter().any(|a| prefix.ends_with(a)) || prefix.contains(" and ")
+        {
+            continue;
+        }
+        let next = pair[1].trim_end_matches('.').to_lowercase();
+        let Some(gloss) = [
+            "it is a ",
+            "it is an ",
+            "it was a ",
+            "it was an ",
+            "that means ",
+            "in other words, it is a ",
+        ]
+        .iter()
+        .find_map(|p| next.strip_prefix(p)) else {
+            continue;
+        };
+        if gloss.is_empty()
+            || gloss.len() > 120
+            || gloss
+                .split_whitespace()
+                .any(|w| matches!(w, "not" | "maybe" | "perhaps" | "or" | "probably" | "if"))
+        {
+            continue;
+        }
+        if found.as_ref().is_some_and(|(prior, _)| prior != gloss) {
+            return None;
+        }
+        found = Some((gloss.to_string(), i));
+    }
+    found
+}

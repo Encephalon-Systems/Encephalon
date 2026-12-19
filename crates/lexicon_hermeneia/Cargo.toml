@@ -10,3 +10,5 @@ repository.workspace = true
 lexicon_grammaticae = { path = "../lexicon-grammaticae", default-features = false }
 lexicon_semantica.workspace = true
 lexicon_logos.workspace = true
+lexicon_dialogos.workspace = true
+lexicon_disciplina.workspace = true

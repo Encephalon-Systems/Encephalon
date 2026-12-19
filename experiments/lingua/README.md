@@ -238,3 +238,19 @@ handlers decline. The classifier cannot save facts or confirm a plan.
 The head matched 43/43 training labels and 8/8 reserved prompts. The Rust
 test checks the same eight choices. This is a small routing check using
 related phrasings. It does not score the quality of the resulting answers.
+
+## Ranking passage evidence
+
+Run `python3 evidence.py` in this directory and rebuild Lexi to regenerate the
+276-byte evidence.bin head. The three deployed files total 94,305,011 bytes.
+Training uses the fixed embeddings from expanded.npz plus question and option
+coverage, order, first-token agreement and negation. A pairwise logistic loss
+teaches the head to prefer supporting sentences to altered sentences. The
+eight training examples each generate five comparisons. The last two examples
+generate ten reserved comparisons. Both groups use the same templates.
+
+The ranker orders related excerpts and shortlists citations when several
+sentences support the same interpretation. The symbolic checks still decide
+whether an option is supported. A score is neither a probability of truth nor
+a reason to reject conflicting evidence. No MCAS question or key is used in
+the trainer.

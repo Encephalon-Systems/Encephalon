@@ -112,3 +112,74 @@ fn evidence_and_elimination() {
     assert!(ask("Why?").contains("inconclusive"));
     assert!(mind.memory().is_empty());
 }
+
+#[test]
+fn motives_themes_and_local_words() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    ask("Read passage: Elena wanted to protect the flowers. She built a fence.");
+    assert_eq!(
+        ask("Why did Elena build a fence?"),
+        "Possibly to protect the flowers."
+    );
+    let proof = ask("Why?");
+    assert!(
+        proof.contains("Sentence 1") && proof.contains("Sentence 2"),
+        "{proof}"
+    );
+    assert_eq!(
+        ask("Why did Elena build a fence? (A) To protect the flowers. (B) To sell the flowers."),
+        "To protect the flowers."
+    );
+    ask("Read passage: Tara failed. She tried again. She finally succeeded.");
+    assert!(ask("What is the theme of the story?").contains("Persistence"));
+    ask(
+        "Read passage: Leo could not move the cart alone. Leo and Anna worked together to move the cart.",
+    );
+    assert!(ask("What lesson does the story teach?").contains("Working together"));
+    ask("Read passage: Mila carried a zindle. It was a small wooden flute.");
+    assert!(ask("What does zindle mean?").contains("small wooden flute"));
+    assert_eq!(
+        ask("What does zindle mean? (A) A small wooden flute. (B) A tool."),
+        "A small wooden flute."
+    );
+    ask("Read passage: Bees help many plants. Bees carry pollen. Plants grow seeds.");
+    assert!(ask("What is the main idea?").contains("Bees help many plants"));
+    assert!(ask("Why?").contains("Sentence 3"));
+    for (story, q) in [
+        (
+            "Elena wanted to protect the flowers. Ben built a fence.",
+            "why did Ben build a fence",
+        ),
+        (
+            "Elena wanted to protect the flowers. She did not build a fence.",
+            "why did elena build a fence",
+        ),
+        (
+            "Tara failed. Dan tried again. Tara finally won.",
+            "what is the theme",
+        ),
+        (
+            "Mila carried a zindle. It was not a flute.",
+            "what does zindle mean",
+        ),
+        (
+            "Mila carried a zindle. It was a flute. Dan carried a zindle. It was a hat.",
+            "what does zindle mean",
+        ),
+        (
+            "Birds sing. The lake froze. A horse ran.",
+            "what is the main idea",
+        ),
+    ] {
+        assert!(
+            lexicon_hermeneia::interpret(&lex, story, &q.to_lowercase()).is_none(),
+            "{story}"
+        );
+    }
+    assert!(mind.memory().is_empty());
+}

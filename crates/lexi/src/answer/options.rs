@@ -170,7 +170,15 @@ pub(super) fn solve(
         if let Some(source) = source {
             let text = super::reading::explicit_passage(source).unwrap_or(source);
             let query = inline.map(|(_, q)| normalize(q)).unwrap_or(q);
-            if let Some(report) = lexicon_hermeneia::read(v.lexicon, text, &query, &choices) {
+            if let Some(report) =
+                lexicon_hermeneia::read_ranked(v.lexicon, text, &query, &choices, |_q, _c, _s| {
+                    #[cfg(feature = "lingua")]
+                    if let Some(model) = crate::lingua::model() {
+                        return model.relevance(_q, _c, _s);
+                    }
+                    0.0
+                })
+            {
                 reason = report.explanation;
                 if let Some(index) = report.selected {
                     matches.push(choices[index]);

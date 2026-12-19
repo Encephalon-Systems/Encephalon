@@ -1,4 +1,6 @@
 //! Compare each proposed answer to passage evidence without storing the options.
+mod context;
+pub use context::interpret;
 use lexicon_grammaticae::{
     Lexicon,
     paraphrase::{equivalent, terms},
@@ -214,7 +216,13 @@ fn reason(lex: &Lexicon, lines: &[String], question: &str, answer: &str) -> Evid
 
 // Show related evidence on abstention. Mere lexical overlap cannot make
 // an option true, especially when both participants occur in reverse order.
-fn related(lex: &Lexicon, graph: &Discourse, question: &str, option: &str) -> Option<usize> {
+fn related(
+    lex: &Lexicon,
+    graph: &Discourse,
+    question: &str,
+    option: &str,
+    rank: &dyn Fn(usize) -> f32,
+) -> Option<usize> {
     let content = |s: &str| {
         terms(lex, s)
             .0
@@ -274,7 +282,7 @@ fn related(lex: &Lexicon, graph: &Discourse, question: &str, option: &str) -> Op
             }
             (a >= 1 && b >= 1).then_some(((a + b, b, std::cmp::Reverse(i)), i))
         })
-        .max()
+        .max_by(|(a, i), (b, j)| rank(*i).total_cmp(&rank(*j)).then_with(|| a.cmp(b)))
         .map(|(_, i)| i)
 }
 
@@ -347,6 +355,16 @@ fn interpretation(
 }
 
 pub fn read(lex: &Lexicon, source: &str, q: &str, choices: &[&str]) -> Option<Reading> {
+    read_ranked(lex, source, q, choices, |_, _, _| 0.0)
+}
+
+pub fn read_ranked(
+    lex: &Lexicon,
+    source: &str,
+    q: &str,
+    choices: &[&str],
+    rank: impl Fn(&str, &str, &str) -> f32,
+) -> Option<Reading> {
     if source.len() > 16384
         || choices.len() < 2
         || choices.len() > 8
@@ -366,27 +384,53 @@ pub fn read(lex: &Lexicon, source: &str, q: &str, choices: &[&str]) -> Option<Re
         return None;
     }
     let graph = discourse(lex, &lines);
-    let evidence: Vec<_> = choices
+    let mut evidence: Vec<_> = choices
         .iter()
         .map(|choice| interpretation(lex, &graph, &lines, q, choice))
         .collect();
 
+    let contextual = interpret(lex, source, q);
+    if let Some(answer) = &contextual {
+        let expected = terms(lex, &answer.text);
+        for (item, option) in evidence.iter_mut().zip(choices) {
+            let actual = terms(lex, option);
+            if expected.1 == actual.1 && aligned(lex, &expected.0, &actual.0) {
+                item.support.extend(&answer.ids);
+            }
+        }
+    }
     let seek_false = q.contains("false") || q.contains("contradict") || q.contains("not true");
     let selected = select(&evidence, seek_false);
-    let mut explanation = String::new();
+    let mut explanation = contextual
+        .map(|a| format!("{} ", a.reason))
+        .unwrap_or_default();
     for (i, e) in evidence.iter().enumerate() {
         let mut ids: Vec<_> = e.support.iter().chain(&e.against).copied().collect();
         ids.sort_unstable();
         ids.dedup();
         explanation.push_str(&format!("{} is {}. ", (b'A' + i as u8) as char, e.status()));
         if ids.is_empty() {
-            if let Some(id) = related(lex, &graph, q, choices[i]) {
+            if let Some(id) = related(lex, &graph, q, choices[i], &|id| {
+                rank(q, choices[i], &lines[id])
+            }) {
                 explanation.push_str(&format!(
                     "Related sentence {} is inconclusive. “{}” ",
                     id + 1,
                     lines[id]
                 ));
             }
+        }
+        // Choose excerpts within an established interpretation only. Never
+        // hide the opposing side of a conflict behind a relevance score.
+        if ids.len() > 3 && (e.support.is_empty() || e.against.is_empty()) {
+            ids.sort_by_cached_key(|&id| {
+                std::cmp::Reverse((rank(q, choices[i], &lines[id]) * 10000.) as i64)
+            });
+            ids.truncate(3);
+            ids.sort_unstable();
+        } else if !e.support.is_empty() && !e.against.is_empty() {
+            ids = vec![*e.support.last().unwrap(), *e.against.last().unwrap()];
+            ids.sort_unstable();
         }
         for &id in ids.iter().take(3) {
             explanation.push_str(&format!("Sentence {} says “{}” ", id + 1, lines[id]));

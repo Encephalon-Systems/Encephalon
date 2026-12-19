@@ -328,4 +328,11 @@ Run `cargo test --release --locked -p lexi --test phase_eight`. These scripted d
 3. **Hermeneia** compares each option with the text. Ask “Why?” for sentence references. A sentence sharing content words with the question and a choice can be shown as inconclusive.
 4. **Logos** separates supported, contradicted, conflicting and unknown choices. One unopposed witness is required. A false-statement question requires explicit counterevidence. Eliminating a distractor cannot prove the remaining choice.
 
-See the [retest and limits](evaluation/phase9.md). Steps 5–10 remain open, covering character motivation, themes, vocabulary in context, learned ranking, calibrated uncertainty and unseen assessments.
+See the [retest and limits](evaluation/phase9.md). Steps 5–8 extend this work.
+
+5. **Dialogos** connects a stated goal with the same person's next action. For “Read passage: Elena wanted to protect the flowers. She built a fence.” ask “Why did Elena build a fence?” A possible motive is qualified and “Why?” shows both sentences.
+6. **Disciplina** selects a topic sentence with at least two supporting details, declining ties. Theme patterns cover persistence after a setback and working together on the same task.
+7. **Semantica** checks adjacent restatements for a word introduced at the end of a sentence. “Read passage: Mila carried a zindle. It was a small wooden flute.” supports “What does zindle mean?” This interpretation stays local to the passage.
+8. **Lingua** has a [trained evidence ranker](experiments/lingua/README.md#ranking-passage-evidence). It orders candidate quotations without changing symbolic verdicts.
+
+Use the explicit “Read passage:” prefix for these open questions. Multiple-choice interpretation also accepts an existing passage. Steps 9 and 10 remain open for confidence calibration and evaluation on unseen material.

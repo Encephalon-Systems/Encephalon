@@ -55,3 +55,79 @@ fn withheld_routes() {
         assert_eq!(model.engine_order(prompt)[0], name, "{prompt}");
     }
 }
+
+impl Model {
+    /// Pairwise relevance only. The symbolic reader owns entailment.
+    pub fn relevance(&self, question: &str, choice: &str, sentence: &str) -> f32 {
+        let head = include_bytes!("../../../../experiments/lingua/evidence.bin");
+        let [q, c, s] = [question, choice, sentence].map(|text| text.to_ascii_lowercase());
+        let [q, c, s] = [&q, &c, &s].map(|text| {
+            text.split(|v: char| !v.is_ascii_alphabetic())
+                .filter(|w| {
+                    !matches!(
+                        *w,
+                        "" | "a"
+                            | "an"
+                            | "the"
+                            | "what"
+                            | "who"
+                            | "did"
+                            | "does"
+                            | "which"
+                            | "statement"
+                            | "is"
+                            | "true"
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
+        let coverage =
+            |v: &[&str]| v.iter().filter(|w| s.contains(w)).count() as f32 / v.len().max(1) as f32;
+        let target = [q.as_slice(), c.as_slice()].concat();
+        let positions: Vec<_> = target
+            .iter()
+            .filter_map(|w| s.iter().position(|v| v == w))
+            .collect();
+        let neg = |v: &[&str]| v.contains(&"not") || v.contains(&"never");
+        let mean = |v: &[&str]| {
+            let mut out = [0f32; 64];
+            let mut n = 0;
+            for w in v {
+                if let Some(id) = self.vocab.iter().position(|token| token == w) {
+                    self.weights[0].accumulate(id * 64, 1., &mut out);
+                    n += 1;
+                }
+            }
+            out.map(|x| x / n.max(1) as f32)
+        };
+        let features = [
+            coverage(&q),
+            coverage(&c),
+            f32::from(positions.is_sorted()),
+            f32::from(!s.is_empty() && s.first() == target.first()),
+            f32::from(neg(&s) == neg(&target)),
+        ];
+        features
+            .into_iter()
+            .chain(mean(&target).into_iter().zip(mean(&s)).map(|(x, y)| x * y))
+            .zip(head.chunks_exact(4))
+            .map(|(x, b)| x * f32::from_le_bytes(b.try_into().unwrap()))
+            .sum()
+    }
+}
+
+#[test]
+fn relevance_prefers_the_matching_actor_and_polarity() {
+    let m = super::model().unwrap();
+    let score = |s| m.relevance("Omar fixed what?", "clock", s);
+    let positive = score("Omar fixed the clock in the tower.");
+    for text in [
+        "The clock fixed Omar.",
+        "Omar never fixed the clock.",
+        "Someone fixed the clock.",
+        "Omar saw the clock.",
+        "Omar fixed the box.",
+    ] {
+        assert!(positive > score(text), "{text}");
+    }
+}

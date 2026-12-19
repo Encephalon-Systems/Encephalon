@@ -32,3 +32,12 @@ cargo build --release --locked -p lexi --example external_qa
 python3 -B evaluation/phase9.py gr4-ela.pdf gr5-ela.pdf gr6-ela.pdf target/release/examples/external_qa > /tmp/phase9.json
 cmp /tmp/phase9.json evaluation/phase9_retest.json
 ```
+
+## Steps 5–8 retest
+
+Running the same script after adding goal, theme and vocabulary interpretation
+and training the evidence ranker reproduced the item report byte for byte.
+The report counts retrieved excerpts and selections. It does not measure
+whether the new excerpt ordering is better. The ranker preferred the intended
+sentence on 10/10 reserved synthetic comparisons, with the same construction
+patterns as training. This result cannot establish general reading ability.

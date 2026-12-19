@@ -4389,6 +4389,8 @@ dependencies = [
 name = "lexicon_hermeneia"
 version = "0.3.0"
 dependencies = [
+ "lexicon_dialogos",
+ "lexicon_disciplina",
  "lexicon_grammaticae",
  "lexicon_logos",
  "lexicon_semantica",
