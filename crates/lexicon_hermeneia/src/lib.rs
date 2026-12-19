@@ -1,4 +1,6 @@
 //! Compare each proposed answer to passage evidence without storing the options.
+mod causal;
+pub use causal::explain_cause;
 mod copy;
 mod parallel;
 mod vocabulary;
@@ -168,31 +170,18 @@ fn reason(lex: &Lexicon, lines: &[String], question: &str, answer: &str) -> Evid
     let mut result = Evidence::default();
     let effect = proposition(lex, question);
     let normalized = answer.trim_end_matches('.').to_lowercase();
-    let cause = proposition(
+    let cause = causal::event(
         lex,
         normalized.strip_prefix("because ").unwrap_or(&normalized),
     );
-    let mut links = Vec::new();
-    for (id, text) in lines.iter().enumerate() {
-        let lower = text.trim_end_matches('.').to_lowercase();
-        let pair = lower
-            .split_once(" because ")
-            .or_else(|| {
-                let (cause, effect) = lower.strip_prefix("because ")?.split_once(", ")?;
-                Some((effect, cause))
-            })
-            .or_else(|| {
-                let (cause, effect) = lower.split_once(", so ")?;
-                Some((effect, cause))
-            });
-        let Some((event, explanation)) = pair else {
-            continue;
-        };
-        let observed = proposition(lex, event);
-        let stated = proposition(lex, explanation);
-        links.push((id, observed, stated));
-    }
-    for (id, observed, stated) in &links {
+    let links = causal::links(lex, lines);
+    for causal::Link {
+        id,
+        effect: observed,
+        cause: stated,
+        ..
+    } in &links
+    {
         if effect.negative != observed.negative || !aligned(lex, &effect.terms, &observed.terms) {
             continue;
         }
@@ -209,7 +198,13 @@ fn reason(lex: &Lexicon, lines: &[String], question: &str, answer: &str) -> Evid
         if stated.terms.len() < 2 || cause.terms == effect.terms || stated.terms == effect.terms {
             continue;
         }
-        for (other, bridge, origin) in &links {
+        for causal::Link {
+            id: other,
+            effect: bridge,
+            cause: origin,
+            ..
+        } in &links
+        {
             if id != other
                 && stated.terms == bridge.terms
                 && stated.negative == bridge.negative

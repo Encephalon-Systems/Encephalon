@@ -146,3 +146,33 @@ in Grades 4–6 remain unanswered. The implementation was developed while
 inspecting the released examples, including the comparison wording and
 family relationship on the newly answered item. Generalization to
 unseen readings has yet to be measured.
+
+## Open-ended causes
+
+The passage reader and multiple-choice verifier share extraction of
+explicit links using “because”, “because of”, “Because …,” and “, so”.
+An open question can also use the last ordinary statement in the current
+conversation. For example, try these turns.
+
+```text
+My train was late, so I missed the game.
+Why did I miss the game?
+Why?
+```
+
+The answer quotes the stated cause in the speaker's own words. The final
+turn gives the supporting sentence. For a two-step explanation, try
+
+```text
+Read passage: The ferry stopped because fog covered the bay. The ferry stopped, so Lina waited.
+Why did Lina wait?
+Why?
+```
+
+The direct cause is the ferry stopping. An exact intermediate event
+links it to the fog. A second link is optional. The reader declines to
+choose between competing direct causes and skips conditional statements
+with recognized uncertainty markers. It does not infer causality from
+sentence order alone. The new tests are hand-written development cases.
+They check quoted causes, explanations, negation, unrelated subjects,
+ambiguity and cycles. The existing released exam scores are unchanged.

@@ -294,3 +294,50 @@ fn parallel_actions_require_both_citations() {
         assert!(ask(&choices).contains("couldn't verify"), "{story}");
     }
 }
+
+#[test]
+fn open_causes_in_passages_and_conversation() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    ask("My train was late, so I missed the game.");
+    assert!(ask("Why did I miss the game?").contains("My train was late"));
+    assert!(ask("Why?").contains("Sentence 1"));
+    ask(
+        "Read passage: The ferry stopped because fog covered the bay. The ferry stopped, so Lina waited.",
+    );
+    let answer = ask("Why did Lina wait?");
+    assert!(
+        answer.contains("The ferry stopped") && answer.contains("fog covered the bay"),
+        "{answer}"
+    );
+    let proof = ask("Why?");
+    assert!(proof.contains("Sentence 1") && proof.contains("Sentence 2"));
+    ask(
+        "Read passage: Because a pipe broke, the kitchen flooded. The chef left because the kitchen flooded.",
+    );
+    assert!(ask("Why did the chef leave?").contains("a pipe broke"));
+    ask("Read passage: The lights failed, so Morgan lit a candle. The rain stopped.");
+    assert!(ask("Why did Morgan light a candle?").contains("The lights failed"));
+    ask("Read passage: The bus arrived late, so I missed the concert.");
+    assert!(ask("Why did I miss the concert?").contains("The bus arrived late"));
+    ask("Read passage: The bakery closed because of a power failure. The library opened.");
+    assert!(ask("Why did the bakery close?").contains("a power failure"));
+    ask("Read passage: An owl called. The dog barked.");
+    assert!(ask("Why did the dog bark?").contains("couldn't establish"));
+    for story in [
+        "Tara left because it snowed. Tara left because it rained.",
+        "If it rains, Tara might leave because the river floods.",
+        "Tara did not leave because it snowed.",
+        "Tara left because Nina waited. Nina waited because Tara left.",
+        "Nina left because it snowed. Tara arrived.",
+        "Tara left because Nina waited, so Ella left.",
+    ] {
+        ask(&format!("Read passage: {story}"));
+        let answer = ask("Why did Tara leave?");
+        assert!(answer.contains("couldn't establish"), "{story} -> {answer}");
+    }
+}

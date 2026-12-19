@@ -198,6 +198,10 @@ impl Passage {
     }
 
     pub fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
+        let source = explicit_passage(&self.source).unwrap_or(&self.source);
+        if let Some(answer) = lexicon_hermeneia::explain_cause(v.lexicon, source, q) {
+            return Some(answer);
+        }
         if let Some(text) = explicit_passage(&self.source) {
             if let Some(answer) = lexicon_hermeneia::copy_subject(v.lexicon, text, q, |_q, _name, _line| {
                 #[cfg(feature = "lingua")]
@@ -208,6 +212,12 @@ impl Passage {
                 let reply = if let Some(goal) = a.text.strip_prefix("To ").filter(|_| q.starts_with("why did ")) {format!("Possibly to {goal}.")}
                     else {format!("{}.",a.text.trim_end_matches('.'))};
                 return Some((reply,a.reason));
+            }
+            if q.starts_with("why did ") || q.starts_with("why does ") {
+                return Some((
+                    "I couldn't establish a single reason from the passage.".into(),
+                    "I need a cause linked to that event. Nearby events alone don't establish why it happened.".into(),
+                ));
             }
         }
         if let Some(answer) = self.sales.as_ref().and_then(|s| s.answer(q)) {

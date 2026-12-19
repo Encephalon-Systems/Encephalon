@@ -662,6 +662,9 @@ impl Context {
                 // the key?" is ITS question ("which one?"), not "In the jar."
                 .filter(|_| !(lower.starts_with("where ") && self.events.tracks_objects()))
                 .and_then(|said| {
+                    if let Some(answer) = lexicon_hermeneia::explain_cause(validator.lexicon, said, &lower) {
+                        return Some(answer);
+                    }
                     // The reader works on folded words: give back the capitals
                     // the statement was typed with ("My best friend amara.").
                     super::reading::read_prose(said, validator, &lower)
