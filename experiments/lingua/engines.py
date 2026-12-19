@@ -1,4 +1,5 @@
 """Train a four-way engine selector over frozen Lingua embeddings and word counts."""
+import argparse
 import re
 import struct
 
@@ -37,11 +38,27 @@ def features(text, vocab, embeddings, terms):
     return vector
 
 
-def train():
+# Keep these splits independent of the original withheld prompts.
+EXTRA = [
+    ["please summarize this passage", "show evidence for the river",
+     "which sentences mention gold", "what is the main idea of the story",
+     "could you please summarize this story", "show evidence for bread"],
+    ["why did i miss practice", "why couldn't i leave", "what stopped me from sailing",
+     "why didn't i finish the walk", "why did i miss the lesson", "what stopped me from skating"],
+    ["please resume my plan", "return to my question", "back to the definition",
+     "continue the definition", "please continue the question", "resume my question"],
+    ["what is gold", "how old are you", "i like sailing", "why is snow white",
+     "how are you today", "what is a river"],
+]
+
+
+def train(extended=False, check=False):
     weights, vocab = lm.load(lm.ROOT / "expanded.npz")
-    terms = sorted({w for group in GROUPS for q in group[:-2] for w in q.split()})
+    groups = GROUPS if not extended else [
+        old[:-2] + new[:-2] + old[-2:] for old, new in zip(GROUPS, EXTRA, strict=True)]
+    terms = sorted({w for group in groups for q in group[:-2] for w in q.split()})
     def dataset(held):
-        pairs = [(q, i) for i, group in enumerate(GROUPS)
+        pairs = [(q, i) for i, group in enumerate(groups)
                  for q in (group[-2:] if held else group[:-2])]
         return (np.stack([features(q, vocab, weights[0], terms) for q, _ in pairs]),
                 np.array([i for _, i in pairs]))
@@ -56,6 +73,13 @@ def train():
     for held in (False, True):
         x, labels = dataset(held)
         print("held" if held else "train", int(((x @ head).argmax(1) == labels).sum()), "/", len(labels))
+    if extended:
+        held = [(q, i) for i, group in enumerate(EXTRA) for q in group[-2:]]
+        hits = sum(int((features(q, vocab, weights[0], terms) @ head).argmax()) == i
+                   for q, i in held)
+        print("additional held", hits, "/", len(held))
+    if check:
+        return
     keys = " ".join(terms).encode()
     blob = struct.pack("<I", len(keys)) + keys + head.astype("<f4").tobytes()
     assert len(blob) + (lm.ROOT / "expanded.npz").stat().st_size < 95_000_000
@@ -64,4 +88,7 @@ def train():
 
 
 if __name__ == "__main__":
-    train()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--extended", action="store_true")
+    parser.add_argument("--check", action="store_true", help="Evaluate without writing weights")
+    train(**vars(parser.parse_args()))

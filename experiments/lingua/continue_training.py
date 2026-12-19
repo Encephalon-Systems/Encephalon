@@ -8,9 +8,10 @@ import dialogue
 import expand
 import lingua as lm
 import route
+import practice
 
 
-def train(book, source, destination, steps, seed=914):
+def train(book, source, destination, steps, seed=914, extended=False):
     if source.resolve() == destination.resolve() or destination.exists():
         raise ValueError("Choose a fresh checkpoint path")
     if destination.suffix != ".npz" or steps < 1:
@@ -28,9 +29,15 @@ def train(book, source, destination, steps, seed=914):
         (lm.dataset(vocab, False, lambda: list(expand.corpus([]))[offset:]), 16),
         (lm.dataset(vocab, False, lambda: list(expand.corpus(topics))[offset:]), 32),
     ]
+    prose_count = 160
+    if extended:
+        extra = practice.datasets(vocab, False)
+        for kind, count in (("cause", 16), ("passage", 24), ("dialogue", 8)):
+            replay.append((extra[kind], count))
+            prose_count -= count
     velocity = [np.zeros_like(w) for w in weights]
     for step in range(steps):
-        batch = prose[rng.integers(len(prose), size=160)]
+        batch = prose[rng.integers(len(prose), size=prose_count)]
         x, y = [batch[:, :-1]], [batch[:, -1]]
         for (features, labels), count in replay:
             indices = rng.integers(len(labels), size=count)
@@ -56,4 +63,5 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--steps", type=int, default=160)
     parser.add_argument("--seed", type=int, default=914)
+    parser.add_argument("--extended", action="store_true", help="Mix in short practice tasks")
     train(**vars(parser.parse_args()))

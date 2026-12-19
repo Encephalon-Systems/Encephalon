@@ -302,3 +302,47 @@ engine selection 8/8 and evidence ranking 10/10. Replies were unchanged
 on 36 English cases and 30 conversation cases (including the CLI's
 separate Lingua diagnostic line). The 47 Phase 9 exam questions still
 produced 47 abstentions. This was a repeat evaluation on known tests.
+
+### Extended practice corpus (opt in)
+
+The original synthetic prompts in practice.py and engines.py generate the
+following counts. Each prompt counts once, even for multi-token replies.
+
+| Task | Training | Reserved |
+| --- | ---: | ---: |
+| Causes and missing reasons | 252 | 96 |
+| Two actors and missing facts | 960 | 320 |
+| Dialogue paraphrases | 48 | 16 |
+| Engine preferences | 16 | 8 |
+
+The question tasks use the unrestricted next-token output after a question
+mark. The answer is a name, a reason word or the literal word “unknown”.
+The templates vary which actor has the requested object and where the
+fact appears. Reserved cases change names, materials or causal phrasing.
+Dialogue uses the existing reply marker, slots and 83-token output mask.
+The dialogue score checks abstract slots before runtime validation.
+These are short synthetic tasks with shared patterns. They do not test
+long passage comprehension or enable unrestricted answers in chat.
+
+Run from experiments/lingua. The first three commands leave the installed
+checkpoint untouched. The fourth creates a separate candidate using 112
+prose windows, 96 prior dialogue examples and 48 new practice rows per
+batch. Use the existing Fifth Reader file and a fresh destination.
+
+```sh
+python3 -m unittest
+python3 practice.py expanded.npz
+python3 engines.py --extended --check
+python3 continue_training.py /tmp/fifth.txt expanded.npz /tmp/candidate.npz --extended --seed 916
+python3 practice.py /tmp/candidate.npz
+python3 evaluate_expanded.py /tmp/fifth.txt expanded.npz /tmp/candidate.npz
+```
+
+After installing a candidate, use `python3 engines.py --extended` and
+`python3 evidence.py`, then rebuild Rust. The selector ranks Disciplina,
+Logos, Dialogos and the default path. Rust checks each request against
+context and grammar. Selector accuracy measures first preference alone.
+
+Baseline a3d6c85 scored 15/16 on slot dialogue and 0/416 on question
+continuations. A temporary selector fitted with extended labels on those
+embeddings scored 8/8 original and 8/8 additional reserved routes.
