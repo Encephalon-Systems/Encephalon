@@ -1,0 +1,48 @@
+{
+  "practice": {
+    "total": 64,
+    "answerable": 32,
+    "answered": 32,
+    "false_selections": 0,
+    "correct": 32,
+    "abstained": 32
+  },
+  "practice_groups": {
+    "Contextual": [
+      8,
+      8
+    ],
+    "Direct": [
+      16,
+      16
+    ],
+    "Linked": [
+      8,
+      8
+    ]
+  },
+  "held_out": {
+    "total": 32,
+    "answerable": 16,
+    "answered": 16,
+    "false_selections": 0,
+    "correct": 16,
+    "abstained": 16
+  },
+  "held_groups": {
+    "Contextual": [
+      4,
+      4
+    ],
+    "Direct": [
+      8,
+      8
+    ],
+    "Linked": [
+      4,
+      4
+    ]
+  },
+  "scored": 16,
+  "brier": 0.006543209876543209
+}

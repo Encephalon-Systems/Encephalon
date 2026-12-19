@@ -335,4 +335,7 @@ See the [retest and limits](evaluation/phase9.md). Steps 5–8 extend this work.
 7. **Semantica** checks adjacent restatements for a word introduced at the end of a sentence. “Read passage: Mila carried a zindle. It was a small wooden flute.” supports “What does zindle mean?” This interpretation stays local to the passage.
 8. **Lingua** has a [trained evidence ranker](experiments/lingua/README.md#ranking-passage-evidence). It orders candidate quotations without changing symbolic verdicts.
 
-Use the explicit “Read passage:” prefix for these open questions. Multiple-choice interpretation also accepts an existing passage. Steps 9 and 10 remain open for confidence calibration and evaluation on unseen material.
+Use the explicit “Read passage:” prefix for these open questions. Multiple-choice interpretation also accepts an existing passage.
+
+9. **Logos** explains the evidence behind a passage choice when asked “How sure are you?” It reports smoothed practice results for direct, linked and contextual answers. Abstentions get an explanation without a percentage.
+10. **Independent reading assessment** recorded 47 abstentions on 47 previously unused released questions. See [methods and results](evaluation/phase9.md). General reading comprehension remains open.

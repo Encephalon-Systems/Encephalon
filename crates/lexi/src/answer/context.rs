@@ -78,6 +78,7 @@ pub struct Context {
     last_question: Option<String>,
     pub(super) last_reply: Option<String>,
     pub(super) explanation: Option<String>,
+    pub(super) confidence: Option<lexicon_logos::evidence::Basis>,
     exposure: Option<super::exposure::Scenario>,
     pub(super) previous: Vec<String>,
     related_index: usize,

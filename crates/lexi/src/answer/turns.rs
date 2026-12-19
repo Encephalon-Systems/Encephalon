@@ -33,6 +33,14 @@ pub fn reply_to_turn(
 ) -> String {
     use lexicon_dialogos::Move;
     let lower = normalize(input);
+    if matches!(lower.as_str(), "how sure are you" | "how confident are you") {
+        if let Some(basis) = ctx.confidence {
+            return basis.explain();
+        }
+    }
+    if !matches!(lower.as_str(), "why" | "how do you know" | "explain that") {
+        ctx.confidence = None;
+    }
     let control = lexicon_dialogos::classify(&lower);
     if !ctx.in_story() {
         if lower == "clear this conversation" {

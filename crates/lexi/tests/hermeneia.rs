@@ -18,6 +18,7 @@ fn evidence_and_elimination() {
         "Lena opened the gate."
     );
     let proof = ask("Why?");
+    assert!(ask("How sure are you?").contains("94% (16/16"));
     for part in [
         "A is contradicted",
         "B is supported",
@@ -73,6 +74,10 @@ fn evidence_and_elimination() {
             .contains("couldn't verify")
     );
     assert!(ask("Why?").contains("conflicting"));
+    let note = ask("How sure are you?");
+    assert!(note.contains("Conflict") && !note.contains("%"));
+    ask("Hello");
+    assert!(!ask("How sure are you?").contains("Evidence class"));
     ask(
         "Read passage: Daniel closed the window because rain entered the room. Ava left because the bus arrived.",
     );

@@ -41,3 +41,50 @@ The report counts retrieved excerpts and selections. It does not measure
 whether the new excerpt ordering is better. The ranker preferred the intended
 sentence on 10/10 reserved synthetic comparisons, with the same construction
 patterns as training. This result cannot establish general reading ability.
+
+## Steps 9–10
+
+Ask “How sure are you?” after a Hermeneia multiple-choice answer or its
+“Why?” explanation. The percentage describes practice performance for
+that evidence class. Logos uses (correct + 1) / (answered + 2) with at
+least five selections. Missing, conflicting and ambiguous evidence get
+no percentage. The existing exact-match solver bypasses this estimate.
+
+[Practice results](phase9_calibration.json) cover eight templates with
+eight name/object pairs for fitting and four new pairs for testing.
+Lexi selected 16/16 valid holdout answers and declined 16/16 cases
+without a unique justified answer. The Brier score on the 16 selections
+was 0.00654. All selections were correct on these narrow templates, so
+the test tells us little about confidence when Lexi makes mistakes.
+
+### Independent 2022 Massachusetts MCAS ELA releases
+
+| Grade | Single-choice text items | Answered | Correct | Declined |
+|---|---:|---:|---:|---:|
+| 3 | 15 | 0 | 0 | 15 |
+| 7 | 17 | 0 | 0 | 17 |
+| 8 | 15 | 0 | 0 | 15 |
+
+[Item results](phase9_unseen.json) show 0% coverage and 0/47 overall.
+Accuracy among attempted items and forecast error are undefined. These
+questions were excluded from fitting. The runner receives only the
+passage, stem and choices in a fresh session per item. Scoring requires
+an exact choice text match. Essays, multipart items and two image-dependent
+grade 3 questions were excluded. Treat these releases as regression
+material after this run. Reserve fresh material for future assessments.
+
+Run from the repository root with Poppler installed. The extraction
+script checks PDF hashes and depends on the line layout of pdftotext.
+
+```sh
+for g in 3 7 8; do
+  curl -fL "https://www.doe.mass.edu/mcas/2022/release/gr${g}-ela.pdf" -o "/tmp/new${g}.pdf"
+done
+cargo build --release --locked -p lexi --example external_qa
+runner=target/release/examples/external_qa
+python3 -B evaluation/calibrate.py "$runner"
+python3 -B evaluation/phase9_unseen.py /tmp/new3.pdf /tmp/new7.pdf /tmp/new8.pdf "$runner"
+```
+
+To deliberately update practice counts, append `--fit` to the calibration
+command, rebuild the runner and rerun both checks.

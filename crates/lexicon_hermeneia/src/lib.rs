@@ -11,6 +11,7 @@ use lexicon_semantica::passage::{Discourse, Proposition};
 
 pub struct Reading {
     pub selected: Option<usize>,
+    pub confidence: lexicon_logos::evidence::Basis,
     pub evidence: Vec<Evidence>,
     pub explanation: String,
 }
@@ -390,11 +391,13 @@ pub fn read_ranked(
         .collect();
 
     let contextual = interpret(lex, source, q);
+    let mut inferred = vec![false; choices.len()];
     if let Some(answer) = &contextual {
         let expected = terms(lex, &answer.text);
-        for (item, option) in evidence.iter_mut().zip(choices) {
+        for (i, (item, option)) in evidence.iter_mut().zip(choices).enumerate() {
             let actual = terms(lex, option);
             if expected.1 == actual.1 && aligned(lex, &expected.0, &actual.0) {
+                inferred[i] = item.support.is_empty();
                 item.support.extend(&answer.ids);
             }
         }
@@ -437,6 +440,12 @@ pub fn read_ranked(
         }
     }
     Some(Reading {
+        confidence: lexicon_logos::evidence::basis(
+            &evidence,
+            selected,
+            selected.is_some_and(|i| inferred[i]),
+            seek_false,
+        ),
         selected,
         evidence,
         explanation: explanation.trim_end().to_owned(),

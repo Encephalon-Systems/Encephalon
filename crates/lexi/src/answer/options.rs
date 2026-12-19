@@ -179,7 +179,8 @@ pub(super) fn solve(
                     0.0
                 })
             {
-                reason = report.explanation;
+                ctx.confidence = Some(report.confidence);
+                reason = format!("{} {}", report.explanation, report.confidence.explain());
                 if let Some(index) = report.selected {
                     matches.push(choices[index]);
                 }
