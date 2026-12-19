@@ -213,7 +213,8 @@ impl Passage {
                     else {format!("{}.",a.text.trim_end_matches('.'))};
                 return Some((reply,a.reason));
             }
-            if q.starts_with("why did ") || q.starts_with("why does ") {
+            let bare = lexicon_hermeneia::strip_lead_in(q);
+            if bare.starts_with("why did ") || bare.starts_with("why does ") {
                 return Some((
                     "I couldn't establish a single reason from the passage.".into(),
                     "I need a cause linked to that event. Nearby events alone don't establish why it happened.".into(),

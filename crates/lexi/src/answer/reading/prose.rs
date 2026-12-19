@@ -669,20 +669,23 @@ impl Prose {
         let purpose = next.filter(|n| n.link.as_deref() == Some("so")).map(|_| self.told(i + 1));
         // "flooded after a week of heavy rain": an AFTER phrase on the event.
         let after = e.words.iter().position(|w| w == "after").filter(|&p| p > e.verb).map(|p| e.words[p + 1..].join(" "));
-        let first = self.events.iter().position(|x| x.sentence == 0)?;
-        let earlier = e.sentence > 0;
-        let cause = if earlier {
-            Some(self.told(first))
+        // The event's own AFTER phrase is the closer cause; only without one
+        // do the passage's earlier events stand in.
+        let (cause, evidence) = if let Some(a) = after {
+            (format!("of {a}"), format!("Nothing says why outright, so what it came after is read as the cause: {}", self.sentences[e.sentence]))
         } else {
-            after.map(|a| format!("of {a}"))
+            let first = self.events.iter().position(|x| x.sentence == 0)?;
+            if e.sentence == 0 {
+                return None;
+            }
+            let chain = (0..=e.sentence).map(|s| self.sentences[s].as_str()).collect::<Vec<_>>().join(" ");
+            (self.told(first), format!("Nothing says why outright, so the earlier events are read as causes: {chain}"))
         };
-        let cause = cause?;
         let mut reply = format!("Probably because {}.", lower_first(&cause));
         if let Some(p) = purpose {
             reply.push_str(&format!(" That was so {}.", lower_first(&p)));
         }
-        let chain = (0..=e.sentence).map(|s| self.sentences[s].as_str()).collect::<Vec<_>>().join(" ");
-        Some((reply, format!("Nothing says why outright, so the earlier events are read as causes: {chain}")))
+        Some((reply, evidence))
     }
 
     fn main_idea(&self) -> Option<(String, String)> {

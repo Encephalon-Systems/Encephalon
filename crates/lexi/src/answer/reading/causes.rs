@@ -38,6 +38,38 @@ fn causal_clauses(line: &str) -> Vec<String> {
     vec![line.to_owned()]
 }
 
+/// A negated or hedged clause states no cause. Contractions ("wasn't",
+/// "doesn't") count as negators too.
+fn hedged(line: &str) -> bool {
+    line.split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’'))
+        .any(|w| {
+            matches!(
+                w,
+                "not" | "no" | "nothing" | "never" | "if" | "might" | "may" | "could" | "unless"
+            ) || w.ends_with("n't")
+                || w.ends_with("n’t")
+        })
+}
+
+/// The (cause, effect) of one causal clause.
+fn link(lower: &str) -> Option<(&str, &str)> {
+    if let Some((effect, cause)) = lower
+        .split_once(" because of ")
+        .or_else(|| lower.split_once(" because "))
+        .or_else(|| lower.split_once(" was caused by "))
+    {
+        Some((cause, effect))
+    } else if let Some(pair) = [" caused ", " led to ", ", so "]
+        .iter()
+        .find_map(|p| lower.split_once(p))
+    {
+        Some(pair)
+    } else {
+        lower.strip_prefix("because ").and_then(|s| s.split_once(", "))
+    }
+}
+
 impl Chain {
     pub(super) fn parse(raw: &str) -> Option<Self> {
         let mut graph = Causes::default();
@@ -48,31 +80,17 @@ impl Chain {
             .flat_map(causal_clauses)
         {
             let lower = line.to_lowercase();
-            if lower.split_whitespace().any(|w| {
-                matches!(
-                    w,
-                    "not" | "never" | "if" | "might" | "may" | "could" | "didn't" | "unless"
-                )
-            }) {
+            if hedged(&lower) {
                 continue;
             }
-            let (cause, effect) = if let Some((effect, cause)) = lower
-                .split_once(" because of ")
-                .or_else(|| lower.split_once(" because "))
-                .or_else(|| lower.split_once(" was caused by "))
-            {
-                (cause, effect)
-            } else if let Some(pair) = [" caused ", " led to ", ", so "]
-                .iter()
-                .find_map(|p| lower.split_once(p))
-            {
-                pair
-            } else if let Some(pair) = lower
-                .strip_prefix("because ")
-                .and_then(|s| s.split_once(", "))
-            {
-                pair
-            } else {
+            // "The storm caused flooding, so the road closed." is two links:
+            // read the first clause on its own, then chain its effect to
+            // what follows ", so ".
+            let (clause, then) = match lower.split_once(", so ") {
+                Some((first, rest)) if link(first).is_some() => (first, Some(rest)),
+                _ => (lower.as_str(), None),
+            };
+            let Some((cause, effect)) = link(clause) else {
                 continue;
             };
             let cause = if matches!(cause, "this" | "that" | "it") {
@@ -85,6 +103,10 @@ impl Chain {
             }
             graph.record(cause, key(effect));
             focus = key(effect).into();
+            if let Some(next) = then.map(key).filter(|n| !n.is_empty()) {
+                graph.record(&focus, next);
+                focus = next.into();
+            }
         }
         (!graph.is_empty()).then(|| Self {
             graph,
@@ -114,8 +136,18 @@ impl Chain {
             } else {
                 "were"
             };
-            let (subject, predicate) = key(s).split_once(' ')?;
-            return self.answer(&format!("what caused {subject} {be} {predicate}"));
+            // The subject can be several words ("the front window"), so try
+            // each place the verb could go and keep one the passage records.
+            let k = key(s);
+            let events: Vec<String> = k
+                .match_indices(' ')
+                .map(|(i, _)| format!("{} {be} {}", &k[..i], &k[i + 1..]))
+                .collect();
+            let event = events
+                .iter()
+                .find(|e| !self.graph.related(e, false, false).is_empty())
+                .or(events.first())?;
+            return self.answer(&format!("what caused {event}"));
         } else if let Some((a, b)) = q.strip_prefix("did ").and_then(|s| s.split_once(" cause ")) {
             let causes = self.graph.related(key(a), true, true);
             let reply = if causes.contains(&key(b)) {
@@ -172,14 +204,15 @@ impl Mystery {
         let mut guesses = Vec::new();
         for line in lines {
             let text = line.to_lowercase();
-            if text.contains(" no ")
-                || text.contains(" not ")
-                || text.contains("never ")
-                || text.contains("didn't ")
-            {
+            let words: Vec<_> = text.split_whitespace().collect();
+            // Read the words, not the raw line: "No crumbs were …" has no
+            // space before its negator.
+            if words.iter().any(|w| {
+                let w = w.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’');
+                matches!(w, "no" | "not" | "never") || w.ends_with("n't") || w.ends_with("n’t")
+            }) {
                 continue;
             }
-            let words: Vec<_> = text.split_whitespace().collect();
             let Some(trace) = traces.iter().find(|t| words.contains(&t.as_str())) else {
                 continue;
             };
@@ -195,9 +228,12 @@ impl Mystery {
                 continue;
             }
             let subject = if text.starts_with("her ") || text.starts_with("his ") {
-                let role = words.iter().position(|w| {
+                // No role word: this line names nobody, but the others may.
+                let Some(role) = words.iter().position(|w| {
                     matches!(*w, "brother" | "sister" | "friend" | "father" | "mother")
-                })?;
+                }) else {
+                    continue;
+                };
                 line.split_whitespace()
                     .take(role + 1)
                     .collect::<Vec<_>>()
@@ -219,11 +255,20 @@ impl Mystery {
             let contradicted = ["did not", "didn't", "never"]
                 .iter()
                 .any(|neg| lower.contains(&format!("{who} {neg} {verb}")));
-            guesses.push(Hypothesis {
-                conclusion: (subject, verb.clone(), food.clone()),
-                clues,
-                contradicted,
-            });
+            // One person named in several clue lines is one suspect.
+            if let Some(same) = guesses
+                .iter_mut()
+                .find(|h: &&mut Hypothesis<(String, String, String)>| h.conclusion.0 == subject)
+            {
+                same.clues.extend(clues);
+                same.contradicted |= contradicted;
+            } else {
+                guesses.push(Hypothesis {
+                    conclusion: (subject, verb.clone(), food.clone()),
+                    clues,
+                    contradicted,
+                });
+            }
         }
         Some(Self {
             evidence: raw.into(),

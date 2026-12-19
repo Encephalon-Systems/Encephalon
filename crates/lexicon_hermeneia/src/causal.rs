@@ -63,7 +63,8 @@ pub(super) fn links<'a>(lex: &Lexicon, lines: &'a [String]) -> Vec<Link<'a>> {
                 (&raw[i + 5..], &raw[..i])
             };
             let text = cause.trim().trim_end_matches(',');
-            let text = if lower.contains(" because of ") {
+            // "Because of the rain, …" as well as "… because of the rain".
+            let text = if lower.starts_with("because of ") || lower.contains(" because of ") {
                 text.get(3..)?
             } else {
                 text
@@ -97,7 +98,7 @@ fn unique<'a>(edges: &'a [Link<'a>], event: &Proposition) -> Option<&'a Link<'a>
 /// Match a whole event, then optionally follow one further explicit link.
 /// Preserve the source's wording and point of view inside quotations.
 pub fn explain_cause(lex: &Lexicon, source: &str, q: &str) -> Option<(String, String)> {
-    let q = q.strip_prefix("based on the passage, ").unwrap_or(q);
+    let q = super::strip_lead_in(q);
     let event = q
         .strip_prefix("why did ")
         .or_else(|| q.strip_prefix("why does "))?;
