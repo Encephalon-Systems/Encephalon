@@ -188,3 +188,25 @@ fn motives_themes_and_local_words() {
     }
     assert!(mind.memory().is_empty());
 }
+
+#[test]
+fn copy_subject_from_evidence() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    ask("Read passage: Xavri found gold. Tovin found water.");
+    assert_eq!(ask("Who found water?"), "Tovin");
+    assert!(ask("Why?").contains("Sentence 2"));
+    assert_eq!(ask("Who found gold?"), "Xavri");
+    assert!(ask("Who found silver?").contains("couldn't verify"));
+    ask("Read passage: Xavri found gold. Tovin found gold.");
+    assert!(ask("Who found gold?").contains("More than one"));
+    ask("Read passage: Xavri found gold. Xavri did not find gold.");
+    assert!(ask("Who found gold?").contains("conflicting"));
+    ask("Read passage: Tovin found gold. Xavri found water.");
+    assert_eq!(ask("Who found gold?"), "Tovin");
+    assert!(mind.memory().is_empty());
+}

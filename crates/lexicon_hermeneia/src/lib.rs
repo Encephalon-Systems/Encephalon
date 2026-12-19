@@ -1,4 +1,6 @@
 //! Compare each proposed answer to passage evidence without storing the options.
+mod copy;
+pub use copy::copy_subject;
 mod context;
 pub use context::interpret;
 use lexicon_grammaticae::{

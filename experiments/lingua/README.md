@@ -370,3 +370,37 @@ predicted as unknown. Of 72 answerable cause prompts, 10 were correct and
 Tom 137 times and Jack 119 times. Both names were training actors absent
 from the reserved stories. This indicates a failure to copy the actor
 from context. Lexi still declined all 47 Phase 9 exam items.
+
+### Copying a supported subject
+
+In chat, enter the following turns.
+
+```text
+Read passage: Xavri found gold. Tovin found water.
+Who found gold?
+Why?
+```
+
+The answer is Xavri. The follow-up quotes sentence 1. To inspect the
+same operation in one command, use
+`:lingua copy Xavri found gold. Tovin found water. Who found gold?`.
+
+Hermeneia checks named subjects against the requested action and object.
+When multiple sentences support the same actor, Lingua ranks the quotes.
+A unique supported name is copied with its original spelling, even outside
+the vocabulary. Missing, ambiguous and conflicting evidence produces an
+explanation. The rule targets short active statements with one capitalized
+subject word and an explicit passage. Capitalization is a heuristic.
+Other constructions can fall through to other readers.
+
+Run from the repository root.
+
+```sh
+cargo build --release --locked -p lexi --example external_qa
+python3 -B experiments/lingua/check_copy.py target/release/examples/external_qa
+```
+
+On the reserved synthetic actor set the hybrid answered 256/256 and
+declined 64/64 missing cases. The raw model and its 0/256 actor score
+are unchanged. This check uses the same templates as practice.py.
+All 47 released Phase 9 exam questions still received abstentions.

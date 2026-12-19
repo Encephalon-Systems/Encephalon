@@ -199,6 +199,11 @@ impl Passage {
 
     pub fn answer(&mut self, v: &Validator, raw: &str, q: &str) -> Option<(String, String)> {
         if let Some(text) = explicit_passage(&self.source) {
+            if let Some(answer) = lexicon_hermeneia::copy_subject(v.lexicon, text, q, |_q, _name, _line| {
+                #[cfg(feature = "lingua")]
+                if let Some(model) = crate::lingua::model() { return model.relevance(_q, _name, _line); }
+                0.0
+            }) { return Some(answer); }
             if let Some(a) = lexicon_hermeneia::interpret(v.lexicon, text, q) {
                 let reply = if q.starts_with("why did ") {format!("Possibly to {}.",a.text.trim_start_matches("To "))}
                     else {format!("{}.",a.text.trim_end_matches('.'))};

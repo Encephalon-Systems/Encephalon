@@ -366,6 +366,12 @@ fn report_lingua(
     if let Some(text) = prompt.strip_prefix("route ") {
         return vec![one(model.engine_order(text).join(" > "), Tone::Plain)];
     }
+    if let Some(text) = prompt.strip_prefix("copy ") {
+        let answer = text.trim_end_matches('.').rsplit_once('.').and_then(|(story, question)| {
+            lexicon_hermeneia::copy_subject(validator.lexicon, story, question, |q, name, line| model.relevance(q, name, line))
+        });
+        return vec![one(answer.map_or_else(|| "No supported subject question.".into(), |(a,why)| format!("{a} — {why}")), Tone::Plain)];
+    }
     if let Some(prefix) = prompt.strip_prefix("next ") {
         let ranked = model.next_words(prefix, 5).into_iter()
             .map(|(w, p)| format!("{w} ({:.2}%)", p * 100.0)).collect::<Vec<_>>();
