@@ -346,3 +346,27 @@ context and grammar. Selector accuracy measures first preference alone.
 Baseline a3d6c85 scored 15/16 on slot dialogue and 0/416 on question
 continuations. A temporary selector fitted with extended labels on those
 embeddings scored 8/8 original and 8/8 additional reserved routes.
+
+### First extended checkpoint
+
+The installed weights use the following continuation from c10dc28 with
+two OpenBLAS threads and the pinned Fifth Reader. After installing the
+candidate, the extended selector and evidence head were refitted as above.
+
+```sh
+git show c10dc28:experiments/lingua/expanded.npz > /tmp/pre-extended.npz
+OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 python3 continue_training.py /tmp/fifth.txt /tmp/pre-extended.npz /tmp/extended.npz --extended --seed 916 --steps 320
+```
+
+Next-token hits rose from 1,526 to 1,623 of 10,368 and mean loss fell
+from 5.6983 to 5.6760. Dialogue remained at 13/16, 15/15 and 15/16.
+The 30 conversation and 36 English comparisons produced unchanged replies.
+Reader routing scored 46/46, engine preferences 16/16 and evidence ranking
+10/10. Runtime files total 94,305,294 bytes.
+
+On the reserved synthetic tasks all 88 missing answers were correctly
+predicted as unknown. Of 72 answerable cause prompts, 10 were correct and
+62 received unknown. On 256 answerable actor prompts the model predicted
+Tom 137 times and Jack 119 times. Both names were training actors absent
+from the reserved stories. This indicates a failure to copy the actor
+from context. Lexi still declined all 47 Phase 9 exam items.
