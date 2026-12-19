@@ -37,6 +37,7 @@ pub enum Basis {
     Linked,
     Contextual,
     Lexical,
+    Ranked,
     Parallel,
     Causal,
     Conflict,
@@ -88,6 +89,9 @@ impl Basis {
             Self::Missing => "There is not enough evidence to choose. Can you give another detail?",
             Self::Causal => "The passage links the cause to the outcome through a shared event.",
             Self::Parallel => "Repeated actions suggest a comparison between the two paragraphs.",
+            Self::Ranked => {
+                "This is the best supported inference. The points compare evidence, not probabilities."
+            }
             Self::Lexical => {
                 "The word occurs in the passage and matches a dictionary sense or local restatement."
             }
@@ -116,4 +120,36 @@ impl Basis {
         }
         result
     }
+}
+
+/// Ordinal evidence points, never a probability. Contradictions veto a
+/// candidate. An unsupported survivor does not win by elimination.
+pub fn ranked_choice(scores: &[u8], evidence: &[Evidence]) -> Option<usize> {
+    if scores.len() != evidence.len() || evidence.iter().any(|e| !e.support.is_empty()) {
+        return None;
+    }
+    let mut eligible: Vec<_> = scores
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(i, _)| evidence[*i].against.is_empty())
+        .collect();
+    eligible.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
+    let &(index, best) = eligible.first()?;
+    let next = eligible.get(1).map_or(0, |pair| pair.1);
+    (best >= 8 && best.saturating_sub(next) >= 2).then_some(index)
+}
+
+#[test]
+fn score_floor_margin_and_counterevidence() {
+    let mut options = vec![Evidence::default(); 3];
+    assert_eq!(ranked_choice(&[0, 7, 0], &options), None);
+    assert_eq!(ranked_choice(&[8, 8, 0], &options), None);
+    assert_eq!(ranked_choice(&[8, 9, 0], &options), None);
+    assert_eq!(ranked_choice(&[8, 10, 0], &options), Some(1));
+    options[1].against.push(2);
+    assert_eq!(ranked_choice(&[8, 10, 0], &options), Some(0));
+    assert_eq!(ranked_choice(&[0, 10, 0], &options), None);
+    options[0].support.push(1);
+    assert_eq!(ranked_choice(&[0, 0, 10], &options), None);
 }

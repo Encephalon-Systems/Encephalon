@@ -339,3 +339,17 @@ Use the explicit “Read passage:” prefix for these open questions. Multiple-c
 
 9. **Logos** explains the evidence behind a passage choice when asked “How sure are you?” It reports smoothed practice results for direct, linked and contextual answers. Abstentions get an explanation without a percentage.
 10. **Independent reading assessment** recorded 47 abstentions on 47 previously unused released questions. See [methods and results](evaluation/phase9.md). General reading comprehension remains open.
+
+## Phase 10 — Comprehension and inference
+
+Steps 1–5 are implemented for selected multiple-choice reading questions.
+See [examples, limits and retest](evaluation/phase10.md).
+
+1. **Logos** compares evidence points and requires a minimum lead.
+2. **Semantica** aligns ordered paraphrases with up to two substitutions.
+3. **Hermeneia** eliminates contradicted choices and explains the ranking.
+4. **Logos** follows explicit class memberships and universal rules to unstated conclusions.
+5. **Disciplina** gathers distinct observations from numbered paragraphs for summaries of change over time.
+
+Remaining work covers character motivations, broader literary interpretation,
+learned answer ranking, confidence calibration and independent assessment.

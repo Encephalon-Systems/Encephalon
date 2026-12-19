@@ -107,3 +107,35 @@ pub fn local_definition(lines: &[String], target: &str) -> Option<(String, usize
     }
     found
 }
+
+/// Ordered, one-to-one paraphrase matching. Preserve the subject and
+/// require a second unchanged content anchor for multiple substitutions.
+pub fn paraphrase_points(
+    a: &[String],
+    b: &[String],
+    equivalent: impl Fn(&str, &str) -> bool,
+) -> u8 {
+    if a.len() < 3 || a.len() != b.len() || a[0] != b[0] {
+        return 0;
+    }
+    let mut edits = 0;
+    let mut anchor = false;
+    for (x, y) in a[1..].iter().zip(&b[1..]) {
+        if x == y {
+            anchor |= x.len() > 2
+                && !matches!(
+                    x.as_str(),
+                    "and" | "that" | "with" | "from" | "for" | "into"
+                );
+        } else {
+            edits += 1;
+            if edits > 2 || !equivalent(x, y) {
+                return 0;
+            }
+        }
+    }
+    if edits == 2 && !anchor {
+        return 0;
+    }
+    10 - edits
+}

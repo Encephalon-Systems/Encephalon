@@ -243,3 +243,56 @@ pub fn main_idea(lines: &[String]) -> Option<(String, Vec<usize>)> {
             .collect(),
     ))
 }
+
+/// Index numbered paragraphs without merging documents when numbering
+/// restarts. Unnumbered prose remains one block. Preserve sentence IDs.
+pub fn paragraph_ids(lines: &[String]) -> Vec<(usize, usize)> {
+    let (mut document, mut paragraph) = (0, 0);
+    lines
+        .iter()
+        .map(|s| {
+            if let Some(n) = s
+                .split_whitespace()
+                .next()
+                .and_then(|w| w.trim_end_matches('.').parse::<usize>().ok())
+            {
+                if n == 1 && paragraph != 0 {
+                    document += 1;
+                }
+                if (1..=256).contains(&n) {
+                    paragraph = n;
+                }
+            }
+            (document, paragraph)
+        })
+        .collect()
+}
+
+/// Keep one witness per paragraph, including an early and late example.
+/// A repeated sentence is not independent corroboration.
+pub fn distributed(lines: &[String], blocks: &[(usize, usize)], ids: &[usize]) -> Vec<usize> {
+    let mut seen = BTreeSet::new();
+    let mut groups = BTreeMap::new();
+    for &i in ids {
+        let (doc, para) = blocks[i];
+        let text = lines[i]
+            .trim_start_matches(|c: char| c.is_ascii_digit() || c.is_whitespace())
+            .to_lowercase();
+        if para != 0 && seen.insert((doc, text)) {
+            groups
+                .entry(doc)
+                .or_insert_with(BTreeMap::new)
+                .entry(para)
+                .or_insert(i);
+        }
+    }
+    let mut winners = groups.values().filter(|g| g.len() >= 3);
+    let Some(group) = winners.next() else {
+        return vec![];
+    };
+    if winners.next().is_some() {
+        return vec![];
+    }
+    let rows: Vec<_> = group.values().copied().collect();
+    vec![rows[0], rows[rows.len() / 2], rows[rows.len() - 1]]
+}

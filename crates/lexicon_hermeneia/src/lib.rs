@@ -3,6 +3,7 @@ mod causal;
 pub use causal::explain_cause;
 mod copy;
 mod parallel;
+mod rank;
 mod vocabulary;
 pub use copy::copy_subject;
 mod context;
@@ -412,10 +413,20 @@ pub fn read_ranked(
         }
     }
     let seek_false = q.contains("false") || q.contains("contradict") || q.contains("not true");
-    let selected = select(&evidence, seek_false);
+    let direct = select(&evidence, seek_false);
+    let ranked = if direct.is_none() && !seek_false {
+        rank::choose(lex, &lines, q, choices, &mut evidence)
+    } else {
+        None
+    };
+    let selected = direct.or_else(|| ranked.as_ref().map(|(i, _)| *i));
     let mut explanation = contextual
         .map(|a| format!("{} ", a.reason))
         .unwrap_or_default();
+    if let Some((_, why)) = &ranked {
+        explanation.push_str(why);
+        explanation.push(' ');
+    }
     if let Some(pattern) = &parallel {
         explanation.push_str(&pattern.answer.reason);
         explanation.push(' ');
@@ -453,7 +464,9 @@ pub fn read_ranked(
         }
     }
     Some(Reading {
-        confidence: if parallel.is_some() && selected.is_some() {
+        confidence: if ranked.is_some() {
+            lexicon_logos::evidence::Basis::Ranked
+        } else if parallel.is_some() && selected.is_some() {
             lexicon_logos::evidence::Basis::Parallel
         } else if selected.is_some_and(|i| !inferred[i]) && vocabulary::target(q).is_some() {
             lexicon_logos::evidence::Basis::Lexical

@@ -341,3 +341,61 @@ fn open_causes_in_passages_and_conversation() {
         assert!(answer.contains("couldn't establish"), "{story} -> {answer}");
     }
 }
+
+#[test]
+fn weighted_inferences_and_paragraphs() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    let q = "What can we infer about Milo? (A) Milo is an animal. (B) Milo is a fish.";
+    ask("Read passage: 1 Milo is a robin. 2 All robins are birds. 3 All birds are animals.");
+    assert_eq!(ask(q), "Milo is an animal.");
+    let proof = ask("Why?");
+    for s in ["Paragraph 1", "Paragraph 2", "Paragraph 3", "9/10"] {
+        assert!(proof.contains(s), "{proof}");
+    }
+    assert!(!ask("How sure are you?").contains('%'));
+    for story in [
+        "1 Milo is a robin. 2 Some robins are birds. 3 All birds are animals.",
+        "1 Milo is a robin. 2 All robins are birds. 1 All birds are animals.",
+        "1 Milo is a robin. 2 All robins are birds. 3 No robins are birds. 4 All birds are animals.",
+        "1 Milo is a robin. 2 No robins are fish.",
+        "1 Milo is a robin. 2 All robins are birds. 3 All birds are animals. 4 Milo is not an animal.",
+    ] {
+        ask(&format!("Read passage: {story}"));
+        assert!(ask(q).contains("couldn't verify"), "{story}");
+    }
+    ask("Read passage: 1 Zora is a pilot. 2 All pilots are trained. 3 No pilots are careless.");
+    assert_eq!(
+        ask("What can be inferred about Zora? (A) Zora is careless. (B) Zora is trained."),
+        "Zora is trained."
+    );
+    assert!(ask("Why?").contains("eliminated"));
+    ask("Read passage: Maya bought a large coat. Sam found a coin.");
+    assert_eq!(
+        ask(
+            "What can we infer about Maya? (A) Maya purchased a big coat. (B) Maya purchased a small coat."
+        ),
+        "Maya purchased a big coat."
+    );
+    assert!(
+        ask("What can we infer about Maya? (A) Sam found a coin. (B) Maya purchased a small coat.")
+            .contains("couldn't verify")
+    );
+    let summary = "What is the main idea of the passage? (A) The village changed over time. (B) The village was empty.";
+    ask(
+        "Read passage: 1 The village was small at first. 2 Years later the village grew. 3 Finally the village became a city.",
+    );
+    assert_eq!(ask(summary), "The village changed over time.");
+    let proof = ask("Why?");
+    assert!(proof.contains("Paragraph 1") && proof.contains("Paragraph 3"));
+    assert!(ask("What is the main idea of the passage? (A) The village changed over time. (B) The village developed in stages.").contains("couldn't verify"));
+    assert!(ask("How sure are you?").contains("Ambiguous"));
+    ask(
+        "Read passage: 1 The village was small at first. 2 Years later the village was small. 3 Finally the village was small.",
+    );
+    assert!(ask(summary).contains("couldn't verify"));
+}

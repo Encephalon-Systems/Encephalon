@@ -1,0 +1,73 @@
+{
+  "3": {
+    "total": 15,
+    "correct": 6,
+    "answered": 6,
+    "abstained": 9,
+    "selections": {
+      "1": "A",
+      "2": "A",
+      "3": null,
+      "5": null,
+      "6": null,
+      "7": null,
+      "8": "B",
+      "10": "B",
+      "11": null,
+      "14": null,
+      "16": "B",
+      "17": null,
+      "18": "A",
+      "19": null,
+      "20": null
+    }
+  },
+  "7": {
+    "total": 17,
+    "correct": 1,
+    "answered": 1,
+    "abstained": 16,
+    "selections": {
+      "1": null,
+      "2": null,
+      "3": null,
+      "4": null,
+      "5": null,
+      "6": null,
+      "7": "A",
+      "8": null,
+      "9": null,
+      "11": null,
+      "12": null,
+      "14": null,
+      "15": null,
+      "16": null,
+      "17": null,
+      "18": null,
+      "19": null
+    }
+  },
+  "8": {
+    "total": 15,
+    "correct": 0,
+    "answered": 0,
+    "abstained": 15,
+    "selections": {
+      "1": null,
+      "2": null,
+      "3": null,
+      "4": null,
+      "5": null,
+      "6": null,
+      "7": null,
+      "8": null,
+      "9": null,
+      "13": null,
+      "14": null,
+      "15": null,
+      "16": null,
+      "17": null,
+      "18": null
+    }
+  }
+}
