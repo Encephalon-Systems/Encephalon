@@ -163,7 +163,27 @@ pub(super) fn solve(
     // Exact symbolic answers have priority. A self-contained stem must
     // never borrow a previous passage when its own evidence is insufficient.
     if matches.is_empty() && inverse.is_none() {
-        let inline = stem.rsplit_once(". ");
+        // A reading instruction refers to the active document. A quotation
+        // or a new fact before the question still supplies its own context.
+        let inline = stem.rsplit_once(". ").filter(|(prefix, _)| {
+            let lower = prefix.to_lowercase();
+            ![
+                "reread paragraph ",
+                "reread paragraphs ",
+                "read paragraph ",
+                "read paragraphs ",
+            ]
+            .iter()
+            .any(|intro| {
+                lower.strip_prefix(intro).is_some_and(|refs| {
+                    refs.split_whitespace().all(|w| {
+                        matches!(w, "and" | "to" | "through")
+                            || w.chars()
+                                .all(|c| c.is_ascii_digit() || matches!(c, ',' | '-' | '–'))
+                    })
+                })
+            })
+        });
         let source = inline
             .map(|(s, _)| s)
             .or_else(|| ctx.passage.as_ref().map(|p| p.source.as_str()));

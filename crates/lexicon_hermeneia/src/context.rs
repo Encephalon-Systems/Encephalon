@@ -62,8 +62,8 @@ pub fn interpret(lex: &Lexicon, source: &str, q: &str) -> Option<Answer> {
             (text.into(), ids, why)
         }
         _ if q.contains("mean") => {
-            let word =
-                meaning(q).or_else(|| q.strip_prefix("what does ")?.strip_suffix(" mean"))?;
+            let word = vocabulary::target(q)
+                .or_else(|| q.strip_prefix("what does ")?.strip_suffix(" mean"))?;
             if word.is_empty() || !word.chars().all(char::is_alphabetic) {
                 return None;
             }

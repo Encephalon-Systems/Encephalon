@@ -88,3 +88,31 @@ python3 -B evaluation/phase9_unseen.py /tmp/new3.pdf /tmp/new7.pdf /tmp/new8.pdf
 
 To deliberately update practice counts, append `--fit` to the calibration
 command, rebuild the runner and rerun both checks.
+
+## Vocabulary and causal inference retest
+
+The same [47 released questions](reading_vocabulary.json) yielded five
+correct answers, zero incorrect answers and 42 abstentions. Four correct
+answers came from Grade 3 and one from Grade 7. Grade 8 remained at zero.
+The 45 Grade 4–6 questions still had no selections. Use the same commands
+above to reproduce both runs. The questions were examined during
+development, so these results measure regression performance.
+
+All five gains involve vocabulary. The reader checks a word occurrence
+against a synonym, an inflection-normalized dictionary definition or
+a comma-marked restatement with lexical support. A numbered rereading
+instruction keeps the active passage available. The reader still searches
+the whole passage and can mistake a different sense of the same word.
+It gives no practice percentage for these lexical decisions.
+
+To check causal reasoning, try these three turns.
+
+```text
+Read passage: The road closed because the bridge broke. The road closed, so Nina waited.
+Why did Nina wait? (A) The bridge broke. (B) The train arrived.
+Why?
+```
+
+The intermediate event must match in both sentences including polarity.
+The explanation cites both sentences. This rule handles short explicit
+chains. It produced no additional exam selections.

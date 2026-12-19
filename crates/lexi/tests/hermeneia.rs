@@ -210,3 +210,47 @@ fn copy_subject_from_evidence() {
     assert_eq!(ask("Who found gold?"), "Tovin");
     assert!(mind.memory().is_empty());
 }
+
+#[test]
+fn lexical_evidence_and_causal_links() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    ask("Read passage: The horse was rapid. The rider smiled.");
+    assert_eq!(
+        ask("What is the meaning of the word rapid? (A) fast (B) cold"),
+        "fast"
+    );
+    assert!(!ask("How sure are you?").contains('%'));
+    assert!(ask("What does the word silent mean? (A) quiet (B) cold").contains("couldn't verify"));
+    assert!(ask("What does rapid mean? (A) fast (B) swift").contains("couldn't verify"));
+    ask("Read passage: We could laugh, or cry. It was late.");
+    assert!(
+        ask("Which word helps explain the meaning of cry? (A) laugh (B) late")
+            .contains("couldn't verify")
+    );
+    ask("Read passage: The surface began to tremble, or shake. Then it stopped.");
+    assert_eq!(
+        ask(
+            "Reread paragraphs 1 and 2. Which word helps explain the meaning of shake? (A) stopped (paragraph 2) (B) tremble (paragraph 1)"
+        ),
+        "tremble (paragraph 1)"
+    );
+    ask("Read passage: The road closed because the bridge broke. The road closed, so Nina waited.");
+    let q = "Why did Nina wait? (A) The bridge broke. (B) The train arrived.";
+    assert_eq!(ask(q), "The bridge broke.");
+    let proof = ask("Why?");
+    assert!(
+        proof.contains("Sentence 1") && proof.contains("Sentence 2"),
+        "{proof}"
+    );
+    ask(
+        "Read passage: The road did not close because the bridge broke. The road closed, so Nina waited.",
+    );
+    assert!(ask(q).contains("couldn't verify"));
+    ask("Read passage: The shop closed because the bridge broke. The road closed, so Nina waited.");
+    assert!(ask(q).contains("couldn't verify"));
+}

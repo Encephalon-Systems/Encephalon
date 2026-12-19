@@ -1,5 +1,6 @@
 //! Compare each proposed answer to passage evidence without storing the options.
 mod copy;
+mod vocabulary;
 pub use copy::copy_subject;
 mod context;
 pub use context::interpret;
@@ -127,22 +128,6 @@ fn evidence_for(lex: &Lexicon, graph: &Discourse, claim: &Proposition) -> Eviden
     result
 }
 
-fn meaning(q: &str) -> Option<&str> {
-    if !q.contains("mean") && !q.contains("synonym") {
-        return None;
-    }
-    if let Some((_, tail)) = q.split_once("what does the word ") {
-        if let Some((word, _)) = tail.split_once(" mean") {
-            if word.chars().all(char::is_alphabetic) {
-                return Some(word);
-            }
-        }
-    }
-    let (_, tail) = q.split_once('“').or_else(|| q.split_once('"'))?;
-    let word = tail.split(['”', '"']).next()?;
-    word.chars().all(char::is_alphabetic).then_some(word)
-}
-
 /// Bind the shared head in "Who carried the box that contained the tools?".
 /// Require both predicates and an actual mention link. No support from a
 /// matching noun alone or from the wrong actor.
@@ -186,6 +171,7 @@ fn reason(lex: &Lexicon, lines: &[String], question: &str, answer: &str) -> Evid
         lex,
         normalized.strip_prefix("because ").unwrap_or(&normalized),
     );
+    let mut links = Vec::new();
     for (id, text) in lines.iter().enumerate() {
         let lower = text.trim_end_matches('.').to_lowercase();
         let pair = lower
@@ -203,17 +189,39 @@ fn reason(lex: &Lexicon, lines: &[String], question: &str, answer: &str) -> Evid
         };
         let observed = proposition(lex, event);
         let stated = proposition(lex, explanation);
-        if effect.negative == observed.negative
-            && aligned(lex, &effect.terms, &observed.terms)
-            && aligned(lex, &cause.terms, &stated.terms)
-        {
+        links.push((id, observed, stated));
+    }
+    for (id, observed, stated) in &links {
+        if effect.negative != observed.negative || !aligned(lex, &effect.terms, &observed.terms) {
+            continue;
+        }
+        if aligned(lex, &cause.terms, &stated.terms) {
             if cause.negative == stated.negative {
-                result.support.push(id);
+                result.support.push(*id);
             } else {
-                result.against.push(id);
+                result.against.push(*id);
+            }
+            continue;
+        }
+        // Require a complete shared event, matching polarity and distinct
+        // witnesses. Never join on just a participant or a loose synonym.
+        if stated.terms.len() < 2 || cause.terms == effect.terms || stated.terms == effect.terms {
+            continue;
+        }
+        for (other, bridge, origin) in &links {
+            if id != other
+                && stated.terms == bridge.terms
+                && stated.negative == bridge.negative
+                && origin.terms == cause.terms
+                && origin.negative == cause.negative
+                && origin.terms != bridge.terms
+            {
+                result.support.extend([*other, *id]);
             }
         }
     }
+    result.support.sort_unstable();
+    result.support.dedup();
     result
 }
 
@@ -311,20 +319,11 @@ fn interpretation(
     {
         return reason(lex, lines, action, choice);
     }
-    if let Some(word) = meaning(q) {
-        let mut evidence = Evidence::default();
-        let option = choice.trim_end_matches('.').to_lowercase();
-        let term = terms(lex, word).0;
-        if let [base] = term.as_slice() {
-            if option != *base && equivalent(lex, base, &option) {
-                for (i, s) in graph.sentences.iter().enumerate() {
-                    if s.terms.contains(base) {
-                        evidence.support.push(i);
-                    }
-                }
-            }
-        }
-        return evidence;
+    if let Some(word) = vocabulary::target(q) {
+        return Evidence {
+            support: vocabulary::support(lex, lines, q, word, choice),
+            against: vec![],
+        };
     }
     let mut claim = proposition(lex, choice);
     if let Some((_, focus)) = q.split_once("statement about ") {
@@ -442,12 +441,20 @@ pub fn read_ranked(
         }
     }
     Some(Reading {
-        confidence: lexicon_logos::evidence::basis(
-            &evidence,
-            selected,
-            selected.is_some_and(|i| inferred[i]),
-            seek_false,
-        ),
+        confidence: if selected.is_some_and(|i| !inferred[i]) && vocabulary::target(q).is_some() {
+            lexicon_logos::evidence::Basis::Lexical
+        } else if selected.is_some_and(|i| !inferred[i] && evidence[i].support.len() > 1)
+            && (q.contains("why did ") || q.contains("why does "))
+        {
+            lexicon_logos::evidence::Basis::Causal
+        } else {
+            lexicon_logos::evidence::basis(
+                &evidence,
+                selected,
+                selected.is_some_and(|i| inferred[i]),
+                seek_false,
+            )
+        },
         selected,
         evidence,
         explanation: explanation.trim_end().to_owned(),
