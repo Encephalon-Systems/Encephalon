@@ -8,6 +8,8 @@ mod rank;
 mod vocabulary;
 pub use copy::copy_subject;
 mod context;
+pub mod guess;
+pub mod markup;
 pub use context::interpret;
 use lexicon_grammaticae::{
     Lexicon,

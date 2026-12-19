@@ -142,6 +142,7 @@ const ADVERB_NOT_PLURAL: &[&str] = &["afterwards", "sideways"];
 pub fn apply_plural_rules(lexicon: &mut Lexicon) {
     let singulars: Vec<String> = lexicon.list_words_by_type(&WordType::NounSg);
     let mut generated = 0;
+    let mut carried = Vec::new();
 
     // Singulars that already have an irregular plural ("crisis" -> "crises",
     // "man" -> "men", "leaf" -> "leaves"). The regular rule would add a wrong
@@ -164,10 +165,16 @@ pub fn apply_plural_rules(lexicon: &mut Lexicon) {
             generated += 1;
         }
         // Carry the singular's animacy onto its plural so plural subjects
-        // ("the dogs bark", "the rocks fall") get the same reasoning.
+        // ("the dogs bark", "the rocks fall") get the same reasoning. Tagged
+        // AFTER the loop: tagging inside it let a plural that is also listed
+        // as a singular ("bagpipes") pass its fresh tag on to "bagpipeses" or
+        // not, by HashMap order, so the registry differed from run to run.
         if let Some(a) = animacy::lookup(sg) {
-            animacy::tag(&plural, a);
+            carried.push((plural, a));
         }
+    }
+    for (plural, a) in carried {
+        animacy::tag(&plural, a);
     }
 
     println!("   ✓ Generated {} plural noun forms", generated);

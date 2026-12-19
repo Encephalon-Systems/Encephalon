@@ -1,6 +1,13 @@
 use lexi::answer::{Context, Mind, reply_to_turn};
 use lexicon_grammaticae::{Lexicon, Validator, init_patterns};
 
+/// A question no rule can prove is declined, or answered as a GUESS whose
+/// explanation says so: never presented as proven.
+fn unproven(ask: &mut impl FnMut(&str) -> String, q: impl AsRef<str>) -> bool {
+    let reply = ask(q.as_ref());
+    reply.contains("couldn't verify") || ask("Why?").contains("Evidence class Guess")
+}
+
 #[test]
 fn evidence_and_elimination() {
     let mut lex = Lexicon::new();
@@ -33,8 +40,7 @@ fn evidence_and_elimination() {
         "Lena carried the basket."
     );
     assert!(
-        ask("Which statement is true? (A) Lena carried the basket. (B) Lena saw the basket.")
-            .contains("couldn't verify")
+        unproven(&mut ask, "Which statement is true? (A) Lena carried the basket. (B) Lena saw the basket.")
     );
     ask("Read passage: Mira bought a lamp. She placed the lamp on the shelf.");
     assert_eq!(
@@ -56,22 +62,18 @@ fn evidence_and_elimination() {
         "{proof}"
     );
     assert!(
-        ask("Who carried the box that contained the coins? (A) Mark (B) Elena")
-            .contains("couldn't verify")
+        unproven(&mut ask, "Who carried the box that contained the coins? (A) Mark (B) Elena")
     );
     ask("Read passage: Ben helped Ada. Ada helped Mira.");
     assert!(
-        ask("Which statement is true? (A) Ada helped Ben. (B) Mira helped Ada.")
-            .contains("couldn't verify")
+        unproven(&mut ask, "Which statement is true? (A) Ada helped Ben. (B) Mira helped Ada.")
     );
     assert!(
-        ask("Which statement is true? (A) Ben helped Ada. (B) Ada helped Mira.")
-            .contains("couldn't verify")
+        unproven(&mut ask, "Which statement is true? (A) Ben helped Ada. (B) Ada helped Mira.")
     );
     ask("Read passage: Maya painted the wall. Maya did not paint the wall.");
     assert!(
-        ask("Which statement is true? (A) Maya painted the wall. (B) Maya painted the door.")
-            .contains("couldn't verify")
+        unproven(&mut ask, "Which statement is true? (A) Maya painted the wall. (B) Maya painted the door.")
     );
     assert!(ask("Why?").contains("conflicting"));
     let note = ask("How sure are you?");
@@ -89,7 +91,7 @@ fn evidence_and_elimination() {
         ask("Which statement is true? (A) Daniel closed the window. (B) Daniel opened the window."),
         "Daniel closed the window."
     );
-    assert!(ask("Which statement about Ava is true? (A) Daniel closed the window. (B) Ava opened the window.").contains("couldn't verify"));
+    assert!(unproven(&mut ask, "Which statement about Ava is true? (A) Daniel closed the window. (B) Ava opened the window."));
     ask("Read passage: Because the trail flooded, Maya stayed home. Ben visited the library.");
     assert_eq!(
         ask(
@@ -98,7 +100,7 @@ fn evidence_and_elimination() {
         "The trail flooded."
     );
     ask("Read passage: Mira and Elena saw a lamp. She purchased the lamp.");
-    assert!(ask("Who purchased the lamp? (A) Elena (B) Mira").contains("couldn't verify"));
+    assert!(unproven(&mut ask, "Who purchased the lamp? (A) Elena (B) Mira"));
     ask("Read passage: The soup was hot. The plates were clean.");
     assert_eq!(
         ask("Which statement is false? (A) The soup was cold. (B) The plates were clean."),
@@ -106,15 +108,14 @@ fn evidence_and_elimination() {
     );
     ask("Read passage: The soup was not hot. The plates were clean.");
     assert!(
-        ask("Which statement is true? (A) The soup was cold. (B) The soup was hot.")
-            .contains("couldn't verify")
+        unproven(&mut ask, "Which statement is true? (A) The soup was cold. (B) The soup was hot.")
     );
     ask("Read passage: Ben carried the bag. Mark opened a box.");
-    assert!(
-        ask("Which statement about Ben is true? (A) Ben opened a bag. (B) Mark opened a box.")
-            .contains("couldn't verify")
-    );
-    assert!(ask("Why?").contains("inconclusive"));
+    let reply = ask("Which statement about Ben is true? (A) Ben opened a bag. (B) Mark opened a box.");
+    let why = ask("Why?");
+    // The rules' finding stays in the explanation, guess or not.
+    assert!(why.contains("inconclusive"), "{why}");
+    assert!(reply.contains("couldn't verify") || why.contains("Evidence class Guess"));
     assert!(mind.memory().is_empty());
 }
 
@@ -201,7 +202,7 @@ fn copy_subject_from_evidence() {
     assert_eq!(ask("Who found water?"), "Tovin");
     assert!(ask("Why?").contains("Sentence 2"));
     assert_eq!(ask("Who found gold?"), "Xavri");
-    assert!(ask("Who found silver?").contains("couldn't verify"));
+    assert!(unproven(&mut ask, "Who found silver?"));
     ask("Read passage: Xavri found gold. Tovin found gold.");
     assert!(ask("Who found gold?").contains("More than one"));
     ask("Read passage: Xavri found gold. Xavri did not find gold.");
@@ -225,12 +226,11 @@ fn lexical_evidence_and_causal_links() {
         "fast"
     );
     assert!(ask("How sure are you?").contains("8/8 correct, smoothed"));
-    assert!(ask("What does the word silent mean? (A) quiet (B) cold").contains("couldn't verify"));
-    assert!(ask("What does rapid mean? (A) fast (B) swift").contains("couldn't verify"));
+    assert!(unproven(&mut ask, "What does the word silent mean? (A) quiet (B) cold"));
+    assert!(unproven(&mut ask, "What does rapid mean? (A) fast (B) swift"));
     ask("Read passage: We could laugh, or cry. It was late.");
     assert!(
-        ask("Which word helps explain the meaning of cry? (A) laugh (B) late")
-            .contains("couldn't verify")
+        unproven(&mut ask, "Which word helps explain the meaning of cry? (A) laugh (B) late")
     );
     ask("Read passage: The surface began to tremble, or shake. Then it stopped.");
     assert_eq!(
@@ -250,9 +250,9 @@ fn lexical_evidence_and_causal_links() {
     ask(
         "Read passage: The road did not close because the bridge broke. The road closed, so Nina waited.",
     );
-    assert!(ask(q).contains("couldn't verify"));
+    assert!(unproven(&mut ask, q));
     ask("Read passage: The shop closed because the bridge broke. The road closed, so Nina waited.");
-    assert!(ask(q).contains("couldn't verify"));
+    assert!(unproven(&mut ask, q));
 }
 
 #[test]
@@ -291,7 +291,7 @@ fn parallel_actions_require_both_citations() {
         format!("{start} 3 Nina opened the door and rang the bell for Rina."),
     ] {
         ask(&format!("Read passage: {story}"));
-        assert!(ask(&choices).contains("couldn't verify"), "{story}");
+        assert!(unproven(&mut ask, &choices), "{story}");
     }
 }
 
@@ -366,7 +366,7 @@ fn weighted_inferences_and_paragraphs() {
         "1 Milo is a robin. 2 All robins are birds. 3 All birds are animals. 4 Milo is not an animal.",
     ] {
         ask(&format!("Read passage: {story}"));
-        assert!(ask(q).contains("couldn't verify"), "{story}");
+        assert!(unproven(&mut ask, q), "{story}");
     }
     ask("Read passage: 1 Zora is a pilot. 2 All pilots are trained. 3 No pilots are careless.");
     assert_eq!(
@@ -382,8 +382,7 @@ fn weighted_inferences_and_paragraphs() {
         "Maya purchased a big coat."
     );
     assert!(
-        ask("What can we infer about Maya? (A) Sam found a coin. (B) Maya purchased a small coat.")
-            .contains("couldn't verify")
+        unproven(&mut ask, "What can we infer about Maya? (A) Sam found a coin. (B) Maya purchased a small coat.")
     );
     let summary = "What is the main idea of the passage? (A) The village changed over time. (B) The village was empty.";
     ask(
@@ -392,12 +391,12 @@ fn weighted_inferences_and_paragraphs() {
     assert_eq!(ask(summary), "The village changed over time.");
     let proof = ask("Why?");
     assert!(proof.contains("Paragraph 1") && proof.contains("Paragraph 3"));
-    assert!(ask("What is the main idea of the passage? (A) The village changed over time. (B) The village developed in stages.").contains("couldn't verify"));
+    assert!(unproven(&mut ask, "What is the main idea of the passage? (A) The village changed over time. (B) The village developed in stages."));
     assert!(ask("How sure are you?").contains("Ambiguous"));
     ask(
         "Read passage: 1 The village was small at first. 2 Years later the village was small. 3 Finally the village was small.",
     );
-    assert!(ask(summary).contains("couldn't verify"));
+    assert!(unproven(&mut ask, summary));
 }
 
 #[test]
@@ -423,7 +422,7 @@ fn character_evidence_and_messages() {
         "Mara smiled. Mara laughed. Mara cried. Mara sobbed.",
     ] {
         ask(&format!("Read passage: {story}"));
-        assert!(ask(choice).contains("couldn't verify"), "{story}");
+        assert!(unproven(&mut ask, choice), "{story}");
     }
     ask("Read passage: Mara smiled. Mara laughed. Mara was sad.");
     assert_eq!(ask(choice), "sad");
@@ -438,7 +437,7 @@ fn character_evidence_and_messages() {
     let lesson = "What lesson does the author want readers to learn? (A) Teamwork (B) Perseverance";
     assert_eq!(ask(lesson), "Perseverance");
     ask("Read passage: Tara failed. Ben tried again. Tara finally succeeded.");
-    assert!(ask(lesson).contains("couldn't verify"));
+    assert!(unproven(&mut ask, lesson));
     ask(
         "Read passage: Leo could not move the cart alone. Leo and Anna worked together to move the cart.",
     );
@@ -448,5 +447,31 @@ fn character_evidence_and_messages() {
     assert_eq!(ask(comparison), "To emphasize how cold the river is.");
     assert!(ask("Why?").contains("Sentence 1"));
     ask("Read passage: The river was not as cold as ice. The sun rose.");
-    assert!(ask(comparison).contains("couldn't verify"));
+    assert!(unproven(&mut ask, comparison));
+}
+
+#[test]
+fn marked_up_passages_and_labelled_guesses() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    // HTML: the words are read, the tags and the script are not.
+    ask("Read passage: <html><head><script>var gate = 1 < 2;</script></head><body>\
+         <h1>The Farm</h1><p>Lena opened the <b>gate</b>.</p><p>She did not carry the basket.</p></body></html>");
+    let q = "Which statement is true? (A) Lena sold the farm. (B) Lena opened the gate.";
+    assert_eq!(ask(q), "Lena opened the gate.");
+    assert!(!ask("Why?").contains("Guess"));
+    // Markdown, likewise.
+    ask("Read passage: # The Farm\n\n**Lena** opened the [gate](https://x.org).\n\n- She did not carry the basket.");
+    assert_eq!(ask(q), "Lena opened the gate.");
+    assert!(!ask("Why?").contains("Guess"));
+    // No rule proves either choice: the answer is given, and labelled a guess.
+    ask("Read passage: 1 The storm knocked out the power. 2 The family lit candles and told stories until morning.");
+    let reply = ask("What is the mood of paragraph 2? (A) cozy and calm (B) loud and angry");
+    assert!(["cozy and calm", "loud and angry"].contains(&reply.as_str()), "{reply}");
+    assert_eq!(ctx.reading_qualifier("What is the mood of paragraph 2? (A) cozy and calm (B) loud and angry"), Some("My best guess is"));
+    assert!(reply_to_turn(&mut ctx, &mut mind, &lex, &v, "Why?").contains("Evidence class Guess"));
 }

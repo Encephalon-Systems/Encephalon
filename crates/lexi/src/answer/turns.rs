@@ -32,6 +32,18 @@ pub fn reply_to_turn(
     input: &str,
 ) -> String {
     use lexicon_dialogos::Move;
+    // A page or a document is read for its words, not its tags. The label
+    // ("Read passage:") is kept; only what follows it is unmarked.
+    let unmarked;
+    let input = if lexicon_hermeneia::markup::has_markup(input) {
+        unmarked = match input.split_once(':').filter(|(l, _)| l.trim().eq_ignore_ascii_case("read passage")) {
+            Some((label, body)) => format!("{label}: {}", lexicon_hermeneia::markup::as_turn(body)),
+            None => lexicon_hermeneia::markup::as_turn(input),
+        };
+        unmarked.as_str()
+    } else {
+        input
+    };
     let lower = normalize(input);
     if matches!(lower.as_str(), "how sure are you" | "how confident are you") {
         if let Some(basis) = ctx.confidence {

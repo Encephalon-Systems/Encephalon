@@ -44,6 +44,8 @@ pub enum Basis {
     Conflict,
     Ambiguous,
     Missing,
+    /// No rule proved a choice; the passage's wording favours this one.
+    Guess,
 }
 
 pub fn basis(
@@ -108,6 +110,9 @@ impl Basis {
         if matches!(self, Self::Conflict | Self::Missing | Self::Ambiguous) {
             return None;
         }
+        if self == Self::Guess {
+            return Some("My best guess is");
+        }
         let Some((_, _, rate)) = self.practice() else {
             return Some("One possibility is");
         };
@@ -138,6 +143,9 @@ impl Basis {
                 "The word occurs in the passage and matches a dictionary sense or local restatement."
             }
             Self::Direct => "One option matches a statement in the passage.",
+            Self::Guess => {
+                "No rule proved a choice. This one shares the most distinctive wording with the passage, which is evidence of topic, not of truth."
+            }
             Self::Linked => "The answer uses evidence from multiple sentences.",
             Self::Contextual => "The answer depends on interpreting the context.",
         };

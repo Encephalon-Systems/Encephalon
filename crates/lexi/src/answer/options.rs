@@ -190,18 +190,66 @@ pub(super) fn solve(
         if let Some(source) = source {
             let text = super::reading::explicit_passage(source).unwrap_or(source);
             let query = inline.map(|(_, q)| normalize(q)).unwrap_or(q);
-            if let Some(report) =
+            let report =
                 lexicon_hermeneia::read_ranked(v.lexicon, text, &query, &choices, |_q, _c, _s| {
                     #[cfg(feature = "lingua")]
                     if let Some(model) = crate::lingua::model() {
                         return model.relevance(_q, _c, _s);
                     }
                     0.0
-                })
-            {
+                });
+            if let Some(report) = &report {
                 ctx.confidence = Some(report.confidence);
                 reason = format!("{} {}", report.explanation, report.confidence.explain());
                 if let Some(index) = report.selected {
+                    matches.push(choices[index]);
+                }
+            }
+            // A test question left blank is wrong for certain. When no rule
+            // proves a choice, guess from the passage's wording, and say so.
+            // A number is computed or not at all: wording says nothing of it.
+            let numeric = choices.iter().all(|c| c.trim().trim_end_matches('.').replace([',', '$', '%'], "").parse::<f64>().is_ok());
+            // A passage that contradicts itself, or proves two choices
+            // equally, is a finding a guess would only hide.
+            use lexicon_logos::evidence::Basis;
+            let found = report.as_ref().is_some_and(|r| matches!(r.confidence, Basis::Conflict | Basis::Ambiguous));
+            if matches.is_empty() && !numeric && !found {
+                // The whole stem is the question: a box or a definition before
+                // the question names what to look for. Its prefix is not the
+                // passage when one is active; search both together.
+                let question = stem;
+                let joined;
+                let text = match (inline, ctx.passage.as_ref()) {
+                    (Some((prefix, _)), Some(p)) => {
+                        let full = super::reading::explicit_passage(&p.source).unwrap_or(&p.source);
+                        joined = format!("{prefix}. {full}");
+                        joined.as_str()
+                    }
+                    _ => text,
+                };
+                let negative = lexicon_hermeneia::guess::negative(question);
+                // Evidence that already narrowed the field limits the guess.
+                let narrowed: Vec<usize> = report
+                    .as_ref()
+                    .map(|r| {
+                        (0..choices.len())
+                            .filter(|&i| {
+                                let e = &r.evidence[i];
+                                if negative { !e.against.is_empty() } else { !e.support.is_empty() && e.against.is_empty() }
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let candidates: Vec<usize> =
+                    if narrowed.is_empty() { (0..choices.len()).collect() } else { narrowed };
+                if let Some((index, why)) =
+                    lexicon_hermeneia::guess::guess(text, question, &choices, &candidates)
+                {
+                    let basis = lexicon_logos::evidence::Basis::Guess;
+                    ctx.confidence = Some(basis);
+                    // What the rules found stays in the explanation.
+                    let found = report.as_ref().map_or(String::new(), |r| format!("{} ", r.explanation));
+                    reason = format!("{found}{why} {}", basis.explain());
                     matches.push(choices[index]);
                 }
             }
