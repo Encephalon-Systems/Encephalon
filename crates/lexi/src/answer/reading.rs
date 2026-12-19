@@ -205,7 +205,7 @@ impl Passage {
                 0.0
             }) { return Some(answer); }
             if let Some(a) = lexicon_hermeneia::interpret(v.lexicon, text, q) {
-                let reply = if q.starts_with("why did ") {format!("Possibly to {}.",a.text.trim_start_matches("To "))}
+                let reply = if let Some(goal) = a.text.strip_prefix("To ").filter(|_| q.starts_with("why did ")) {format!("Possibly to {goal}.")}
                     else {format!("{}.",a.text.trim_end_matches('.'))};
                 return Some((reply,a.reason));
             }

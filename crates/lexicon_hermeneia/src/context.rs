@@ -10,6 +10,7 @@ pub struct Answer {
 pub fn interpret(lex: &Lexicon, source: &str, q: &str) -> Option<Answer> {
     if source.len() > 16384
         || !(q.starts_with("why did ")
+            || q.contains("paragraphs ")
             || q.contains("main idea")
             || q.contains("theme")
             || q.contains("lesson")
@@ -24,6 +25,9 @@ pub fn interpret(lex: &Lexicon, source: &str, q: &str) -> Option<Answer> {
         .collect();
     if !(2..=256).contains(&lines.len()) {
         return None;
+    }
+    if let Some(pattern) = parallel::detect(lex, &lines, q) {
+        return Some(pattern.answer);
     }
     let (text, ids, how) = match q {
         "what is the main idea"

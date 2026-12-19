@@ -254,3 +254,43 @@ fn lexical_evidence_and_causal_links() {
     ask("Read passage: The shop closed because the bridge broke. The road closed, so Nina waited.");
     assert!(ask(q).contains("couldn't verify"));
 }
+
+#[test]
+fn parallel_actions_require_both_citations() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    let q = "Why did the author repeat similar words in paragraphs 1 and 3?";
+    let choices = format!(
+        "{q} (A) To explain the weather. (B) To show that Rina follows the same steps as Maya."
+    );
+    let start = "1 Maya opened the door and rang the bell. 2 The night fell.";
+    let end = "3 Rina opens the door and rings the bell.";
+    ask(&format!("Read passage: {start} {end}"));
+    assert!(ask(q).starts_with("The author may"));
+    assert_eq!(
+        ask(&choices),
+        "To show that Rina follows the same steps as Maya."
+    );
+    let why = ask("Why?");
+    assert!(
+        why.contains("open door") && why.contains("ring bell") && why.contains("Sentence 3"),
+        "{why}"
+    );
+    assert!(!ask("How sure are you?").contains('%'));
+    for story in [
+        format!("{start} 3 Rina rang the bell and opened the door."),
+        format!("{start} 3 Rina never opened the door and rang the bell."),
+        format!("{start} 3 Rina saw the door and the bell."),
+        format!("{start} 1 A new text begins. {end}"),
+        format!("{start} {end} {start} {end}"),
+        format!("{start} 3 Nina opened the door and rang the bell."),
+        format!("{start} 3 Nina opened the door and rang the bell for Rina."),
+    ] {
+        ask(&format!("Read passage: {story}"));
+        assert!(ask(&choices).contains("couldn't verify"), "{story}");
+    }
+}

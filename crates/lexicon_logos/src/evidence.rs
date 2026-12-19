@@ -37,6 +37,7 @@ pub enum Basis {
     Linked,
     Contextual,
     Lexical,
+    Parallel,
     Causal,
     Conflict,
     Ambiguous,
@@ -86,6 +87,7 @@ impl Basis {
             Self::Ambiguous => "Multiple choices fit. Can you narrow the question?",
             Self::Missing => "There is not enough evidence to choose. Can you give another detail?",
             Self::Causal => "The passage links the cause to the outcome through a shared event.",
+            Self::Parallel => "Repeated actions suggest a comparison between the two paragraphs.",
             Self::Lexical => {
                 "The word occurs in the passage and matches a dictionary sense or local restatement."
             }

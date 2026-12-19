@@ -116,3 +116,33 @@ Why?
 The intermediate event must match in both sentences including polarity.
 The explanation cites both sentences. This rule handles short explicit
 chains. It produced no additional exam selections.
+
+## Repetition and author purpose
+
+Try three turns in chat.
+
+```text
+Read passage: 1 Maya opened the door and rang the bell. 2 The night fell. 3 Rina opens the door and rings the bell.
+Why did the author repeat similar words in paragraphs 1 and 3?
+Why?
+```
+
+Hermeneia looks for at least two distinct actions with matching words
+after the verbs, in the same order in both numbered paragraphs. It can
+suggest a comparison in an open answer or check a small set of comparison
+phrases in multiple choice. The explanation identifies the paragraph
+numbers and matching actions. The inference has no calibrated percentage.
+
+The rule assumes standalone numbers mark paragraphs and 1 starts a new
+text. Numbers in prose can interfere. It uses simple participant positions
+and a few possessive family relationships. It cannot generally infer
+intent, distinguish every verb from a noun, or resolve distant pronouns.
+Multiple matching text pairs leave the question unresolved.
+
+The [development retest](reading_parallel.json) added one correct Grade 3
+answer about repetition. The 47 questions now have six correct answers,
+zero incorrect selections and 41 abstentions. The separate 45 questions
+in Grades 4–6 remain unanswered. The implementation was developed while
+inspecting the released examples, including the comparison wording and
+family relationship on the newly answered item. Generalization to
+unseen readings has yet to be measured.

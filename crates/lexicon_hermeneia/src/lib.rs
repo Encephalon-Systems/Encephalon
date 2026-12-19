@@ -1,5 +1,6 @@
 //! Compare each proposed answer to passage evidence without storing the options.
 mod copy;
+mod parallel;
 mod vocabulary;
 pub use copy::copy_subject;
 mod context;
@@ -391,7 +392,19 @@ pub fn read_ranked(
         .map(|choice| interpretation(lex, &graph, &lines, q, choice))
         .collect();
 
-    let contextual = interpret(lex, source, q);
+    let parallel = parallel::detect(lex, &lines, q);
+    if let Some(pattern) = &parallel {
+        for (item, choice) in evidence.iter_mut().zip(choices) {
+            if pattern.supports(choice) {
+                item.support.extend(&pattern.answer.ids);
+            }
+        }
+    }
+    let contextual = if parallel.is_none() {
+        interpret(lex, source, q)
+    } else {
+        None
+    };
     let mut inferred = vec![false; choices.len()];
     if let Some(answer) = &contextual {
         let expected = terms(lex, &answer.text);
@@ -408,6 +421,10 @@ pub fn read_ranked(
     let mut explanation = contextual
         .map(|a| format!("{} ", a.reason))
         .unwrap_or_default();
+    if let Some(pattern) = &parallel {
+        explanation.push_str(&pattern.answer.reason);
+        explanation.push(' ');
+    }
     for (i, e) in evidence.iter().enumerate() {
         let mut ids: Vec<_> = e.support.iter().chain(&e.against).copied().collect();
         ids.sort_unstable();
@@ -441,7 +458,9 @@ pub fn read_ranked(
         }
     }
     Some(Reading {
-        confidence: if selected.is_some_and(|i| !inferred[i]) && vocabulary::target(q).is_some() {
+        confidence: if parallel.is_some() && selected.is_some() {
+            lexicon_logos::evidence::Basis::Parallel
+        } else if selected.is_some_and(|i| !inferred[i]) && vocabulary::target(q).is_some() {
             lexicon_logos::evidence::Basis::Lexical
         } else if selected.is_some_and(|i| !inferred[i] && evidence[i].support.len() > 1)
             && (q.contains("why did ") || q.contains("why does "))
