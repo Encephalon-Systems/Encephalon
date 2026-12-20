@@ -2832,3 +2832,110 @@ fn a_participle_after_a_linking_verb_is_adjectival() {
     }
     assert!(!v.is_valid("I feel stressed the dog."));
 }
+
+/// A wh-noun with a prepositional phrase before do-support: "What kind of
+/// music do you like?" was REJECTED (no frame, and the agreement walk read
+/// "music do" as subject and verb) while "What music do you like?" passed.
+/// The operator still agrees with the pronoun after it.
+#[test]
+fn a_wh_noun_with_a_pp_takes_do_support() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in [
+        "What kind of music do you like?",
+        "What kinds of books do you read?",
+        "What sort of food did they eat?",
+        "What type of music does she like?",
+    ] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in [
+        "What kind of music does you like?",
+        "What kind of music do she like?",
+        "What kinds of books does they read?",
+        "What kind of music do you liked?",
+        "What kind of music do I likes?",
+    ] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// "What do you?" and "Why eat they?" VALIDATED through `q_what_are_pronoun`
+/// (QuestionWord + any plural verb + pronoun), found when Sermo, the
+/// conversational model, proposed "What do you?" as a reply. Only the
+/// elliptical do-question with an adjunct wh-word is English.
+#[test]
+fn an_elliptical_do_question_needs_do_and_an_adjunct_wh_word() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in ["Why do you?", "Where do they?", "When do we?", "What are you?", "Who are they?"] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in ["What do you?", "Who do you?", "How do you?", "Why eat they?"] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}
+
+/// "That sounds hard." was REJECTED: "that sounds" tagged determiner + plural
+/// noun, as in "those sounds" ("That seems hard." passed: "seems" has no noun
+/// reading). A singular demonstrative before a linking-verb homograph and a
+/// predicate is pronoun + verb; a plural demonstrative, or a following verb,
+/// keeps the noun.
+#[test]
+fn that_sounds_is_a_pronoun_and_a_linking_verb() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in ["That sounds hard.", "This looks great.", "That sounds like fun.", "That works."] {
+        let demonstrative = s.split(' ').next().unwrap().to_lowercase();
+        assert_eq!(tag_in(&lex, s, &demonstrative), WordType::PronounSubj, "{s}");
+        assert!(v.is_valid(s), "{s}");
+    }
+    assert_eq!(tag_in(&lex, "That sounds tiring.", "sounds"), WordType::VerbSg);
+    assert_eq!(tag_in(&lex, "Those sounds are loud.", "sounds"), WordType::NounPl);
+    assert_eq!(tag_in(&lex, "I know that dogs bark.", "dogs"), WordType::NounPl);
+    // "fun" is a mass noun: no plural.
+    assert!(v.is_valid("We had fun."));
+    assert!(!v.is_valid("They had funs."));
+}
+
+/// "I hope you can rest." was REJECTED: "you" after a content verb was always
+/// its object, though here it is the subject of a that-less complement clause
+/// ("I hope SHE can rest." passed). After a verb of thinking, before a modal,
+/// a be-form or a finite verb, it is the subject; elsewhere still the object.
+#[test]
+fn you_opens_a_complement_clause_after_a_verb_of_thinking() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in ["I hope you can rest after work.", "I think you are right.", "I know you can do it."] {
+        assert_eq!(tag_in(&lex, s, "you"), WordType::PronounSubj, "{s}");
+        assert!(v.is_valid(s), "{s}");
+    }
+    for s in ["I know you.", "I know you well.", "I told you."] {
+        assert_eq!(tag_in(&lex, s, "you"), WordType::PronounObj, "{s}");
+    }
+    assert!(!v.is_valid("I hope you can rests."));
+    assert!(!v.is_valid("I think you is right."));
+}
+
+/// "How long have you been playing the piano?" was REJECTED: no frame took
+/// an inverted perfect PROGRESSIVE, nor "how long" (an adjective) before the
+/// operator; and "you" after "have" read as its object before "been".
+/// Agreement must still hold after "how long".
+#[test]
+fn perfect_progressive_and_how_long_questions() {
+    let lex = build();
+    let v = validator(&lex);
+    for ok in [
+        "How long have you been playing the piano?", "Have you been playing?", "How long have you played?",
+        "How long have you been here?", "Has she been playing the piano?", "How long has she been reading?",
+    ] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    for bad in [
+        "Have you been plays the piano?", "How long has you played the piano?", "How long has you been playing?",
+        "Have you been play the piano?", "Has they been playing?", "How long have you play?",
+        "How big have you been playing?", "Have you playing the piano?", "Have you been played the piano?",
+    ] {
+        assert!(!v.is_valid(bad), "{bad}");
+    }
+}

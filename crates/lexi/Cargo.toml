@@ -97,3 +97,20 @@ path = "examples/lexi.rs"
 name = "convo"
 path = "examples/convo.rs"
 required-features = ["ml"]
+
+# These read Lingua's own weights: only with the `lingua` feature.
+[[example]]
+name = "probe_lingua_defaults"
+required-features = ["lingua"]
+
+[[example]]
+name = "probe_lingua_hybrid"
+required-features = ["lingua"]
+
+[[example]]
+name = "probe_lingua_read"
+required-features = ["lingua"]
+
+[[example]]
+name = "probe_lingua_synonyms"
+required-features = ["lingua"]

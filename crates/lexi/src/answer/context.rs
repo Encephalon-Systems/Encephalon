@@ -77,6 +77,9 @@ pub struct Context {
     // Session only. Never persist the transcript in long-term memory.
     last_question: Option<String>,
     pub(super) last_reply: Option<String>,
+    /// Every reply Lexi gave, the last one: Sermo's context for the next
+    /// turn. (`last_reply` is only what follow-ups may refer back to.)
+    pub(super) lexi_said: Option<String>,
     pub(super) explanation: Option<String>,
     pub(super) confidence: Option<lexicon_logos::evidence::Basis>,
     exposure: Option<super::exposure::Scenario>,

@@ -172,6 +172,30 @@ pub fn load(lexicon: &mut Lexicon) {
                         [opener.clone(), subj(), vec![Slot::opt(Adverb), r(VerbPast), obj()]].concat());
                 }
             }
+            // How long have you played? / How long have you been here?
+            // ("long" tags Adjective, so the wh-adverb opener above missed it.)
+            let how = || vec![r(QuestionWord), r(Adjective), r(op.clone())];
+            add(format!("soc_perfhow_{si}{oi}"), [how(), subj(), vec![Slot::opt(Adverb), r(VerbPast)]].concat());
+            add(format!("soc_perfhow_adv_{si}{oi}"), [how(), subj(), vec![r(VerbPast), r(Adverb)]].concat());
+            for (bi, obj) in objects.iter().enumerate() {
+                add(format!("soc_perfhow_obj_{si}{oi}{bi}"),
+                    [how(), subj(), vec![Slot::opt(Adverb), r(VerbPast), obj()]].concat());
+            }
+            // Have you been playing (the piano)? / How long has she been reading?
+            // (The how-opener frames are "soc_perfhowprog_": `licensed`
+            // checks their degree word like the other "soc_perfhow" frames.)
+            for (wi, opener) in [vec![r(op.clone())], vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], how()]
+                .into_iter()
+                .enumerate()
+            {
+                let prefix = if wi == 2 { "soc_perfhowprog" } else { "soc_perfprog" };
+                add(format!("{prefix}_{si}{oi}{wi}"),
+                    [opener.clone(), subj(), vec![r(VerbPast), r(VerbIng)]].concat());
+                for (bi, obj) in objects.iter().enumerate() {
+                    add(format!("{prefix}_obj_{si}{oi}{wi}{bi}"),
+                        [opener.clone(), subj(), vec![r(VerbPast), r(VerbIng), obj()]].concat());
+                }
+            }
         }
         // Was Ella awake and happy? / Was Ella awake and full of energy?
         add(format!("soc_be_adj_and_{si}"),
@@ -204,6 +228,22 @@ pub fn load(lexicon: &mut Lexicon) {
         // What are you talking about?   (stranded preposition after a progressive)
         add(format!("soc_wh_be_ing_stranded_{si}"),
             [vec![r(QuestionWord), r(VerbBe)], subj(), vec![r(VerbIng), r(Preposition)]].concat());
+    }
+
+    // What kind of music do you like? / Which book about cats did she want?
+    // A wh-noun with a prepositional phrase, then do-support. The subject is
+    // a PRONOUN: the operator then sits where the generator writes a do-form
+    // (before pronoun + bare verb), and `licensed` checks that word.
+    for (ni, n) in [NounSg, NounPl].iter().enumerate() {
+        for (mi, m) in [NounSg, NounPl].iter().enumerate() {
+            for (oi, op) in operators.iter().enumerate() {
+                for (vi, v) in bases.iter().enumerate() {
+                    add(format!("soc_whn_pp_do_v_{ni}{mi}{oi}{vi}"),
+                        vec![r(QuestionWord), r(n.clone()), r(Preposition), r(m.clone()),
+                             r(op.clone()), r(PronounSubj), r(v.clone())]);
+                }
+            }
+        }
     }
 
     // Who is tall? / Who is the tallest? / Which box is the lightest?
@@ -351,6 +391,19 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
             ["has", "have", "had"].iter().any(|h| w.eq_ignore_ascii_case(h))
                 && (participle(i + 1) || participle(i + 2))
         })
+    } else if name.starts_with("soc_perfhow") || name.starts_with("soc_perfprog_") {
+        // has/have/had in operator position: first or after a wh-word (and
+        // its adverb), or — for the "soc_perfhow" frames — after "how" + a
+        // degree word ("how LONG have…"). A progressive needs "been" + -ing.
+        let k = words.iter().position(|w| ["has", "have", "had"].iter().any(|h| w.eq_ignore_ascii_case(h)));
+        let operator = if name.starts_with("soc_perfhow") {
+            is(0, &["how"]) && is(1, &["long", "often", "far", "much"]) && k == Some(2)
+        } else {
+            k.is_some_and(|k| k == 0 || (k <= 2 && is(0, &["who", "what", "where", "when", "why", "how", "which"])))
+        };
+        operator
+            && (!name.contains("prog_")
+                || words.windows(2).any(|w| w[0].eq_ignore_ascii_case("been") && w[1].ends_with("ing")))
     } else if name.starts_with("soc_perf_") {
         // has/have/had in operator position: first, or after the wh-word
         // and its adverb ("how often HAS he…").
@@ -370,6 +423,7 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
         wh_phrase()
             && (!name.starts_with("soc_whn_be_the_adj_") || superlative())
             && (!name.starts_with("soc_whn_do_v_") || words.iter().take(4).any(|w| DO_FORMS.contains(&w.as_str())))
+            && (!name.starts_with("soc_whn_pp_do_v_") || is(4, &DO_FORMS))
     } else if name.starts_with("soc_wh_be_the_adj") {
         superlative()
     } else if name.starts_with("soc_do_vv_") {
@@ -413,6 +467,13 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
     } else if name.starts_with("soc_modal_v_to_v_") {
         // Would you like to take a break?
         is(0, &MODALS) && has("to")
+    } else if name == "q_what_are_pronoun" {
+        // (patterns/questions/wh_questions.rs) An ELLIPTICAL do-question:
+        // "I like rowing." — "Why do you?" The operator is a do-form and the
+        // wh-word an adjunct; what/who/which need the object the ellipsis
+        // took ("What do you?"), and a lexical verb cannot invert ("Why eat
+        // they?"). A be-form tags VerbBe and is matched elsewhere.
+        is(0, &["why", "where", "when"]) && is(1, &DO_FORMS)
     } else {
         true
     }

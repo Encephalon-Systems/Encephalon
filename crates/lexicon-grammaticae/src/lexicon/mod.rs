@@ -2809,6 +2809,32 @@ impl Lexicon {
             }
         }
 
+        // 0c-link. "That SOUNDS hard." / "This looks great." A SINGULAR
+        //     demonstrative cannot determine a plural noun, so "that sounds"
+        //     before a predicate (an adjective, a participle, an adverb,
+        //     "like", or the clause end) is pronoun + linking verb. Retagged
+        //     as a PAIR: 0c below waits for a verb after the demonstrative,
+        //     and the verb waits for a subject. "Those sounds are loud." (a
+        //     plural demonstrative) and "I know that dogs bark." (a verb
+        //     follows) are untouched.
+        for i in 0..words.len().saturating_sub(1) {
+            if matches!(words[i].as_str(), "this" | "that")
+                && tags[i] == WordType::Determiner
+                && tags[i + 1] == WordType::NounPl
+                && matches!(words[i + 1].as_str(),
+                    "sounds" | "looks" | "feels" | "smells" | "tastes" | "seems" | "appears" | "works" | "helps")
+            {
+                let predicate = match tags.get(i + 2) {
+                    None => true,
+                    Some(t) => matches!(t, WordType::Adjective | WordType::VerbIng | WordType::Adverb)
+                        || words[i + 2] == "like",
+                };
+                if predicate {
+                    tags[i + 1] = WordType::VerbSg;
+                }
+            }
+        }
+
         // 0c. Demonstrative pronoun. "this/that/these/those" tagged as a
         //     determiner but NOT heading a noun phrase is really a demonstrative
         //     pronoun: "how big is this?", "this works", "I want that". We retag
@@ -3599,15 +3625,19 @@ impl Lexicon {
         //     its bare verb for `check_perfect_operator_bare` to reject.
         if words.last().is_some() {
             let mut k = usize::from(tags.first() == Some(&WordType::QuestionWord));
-            if k == 1 && tags.get(1) == Some(&WordType::Adverb) {
+            // "How OFTEN have…", "How LONG have…": the wh-word's degree word.
+            if k == 1
+                && (tags.get(1) == Some(&WordType::Adverb)
+                    || words.get(1).is_some_and(|w| matches!(w.as_str(), "long" | "often" | "far" | "much")))
+            {
                 k = 2;
             }
             if words.get(k).is_some_and(|w| matches!(w.as_str(), "has" | "have" | "had")) {
                 // `you`/`it` right after the operator read as its OBJECT
                 // ("have you" = possess you); before a participle they are
-                // the subject: "Have you finished?".
+                // the subject: "Have you finished?", "Have you BEEN playing?".
                 let participle_at = |j: usize| {
-                    words.get(j).is_some_and(|w| w.ends_with("ed") || verbs::is_irregular_participle(w))
+                    words.get(j).is_some_and(|w| w.ends_with("ed") || w == "been" || verbs::is_irregular_participle(w))
                 };
                 if tags.get(k + 1) == Some(&WordType::PronounObj)
                     && matches!(words[k + 1].as_str(), "you" | "it")
@@ -4358,6 +4388,26 @@ impl Lexicon {
                     || self.has_type(prev, &WordType::VerbPast))
                     && !matches!(prev, "do" | "does" | "did" | "had")
                     && !self.has_type(prev, &WordType::Auxiliary);
+                // After a verb of THINKING, "you" + a modal, a be-form or a
+                // finite verb opens a that-less complement clause, and is its
+                // subject: "I hope you can rest", "I think you are right",
+                // "I hope you feel better". ("I know you." / "She made you
+                // feel better" keep the object.)
+                const THINKING: [&str; 22] = [
+                    "think", "thought", "know", "knew", "hope", "hoped", "believe", "believed",
+                    "guess", "bet", "suppose", "wish", "expect", "trust", "imagine", "doubt",
+                    "reckon", "assume", "feel", "mean", "say", "said",
+                ];
+                let clause_follows = next_word.is_some_and(|n| {
+                    matches!(n, "can" | "could" | "will" | "would" | "should" | "shall" | "may" | "might"
+                        | "must" | "are" | "were" | "do" | "did" | "don't" | "didn't" | "have" | "had")
+                        || ((self.has_type(n, &WordType::VerbPl) || self.has_type(n, &WordType::VerbPast))
+                            && !self.has_type(n, &WordType::NounSg)
+                            && !self.has_type(n, &WordType::Adverb))
+                });
+                if THINKING.contains(&prev) && clause_follows {
+                    return WordType::PronounSubj;
+                }
                 // Object of a preposition is always objective case ("depend on you").
                 if prev_is_content_verb || self.has_type(prev, &WordType::Preposition) {
                     return WordType::PronounObj;
@@ -5069,7 +5119,12 @@ impl Lexicon {
                         && second_verb_after(5))
                     || (is_noun(ty(1))
                         && matches!(ty(2), Some(WordType::VerbBe))
-                        && is_pron(ty(3))))
+                        && is_pron(ty(3)))
+                    // "what kind OF MUSIC do you like?": the fronted noun has a
+                    // PP; its object is skipped by the fronted-PP guard below.
+                    || (is_noun(ty(1)) && matches!(ty(2), Some(WordType::Preposition))
+                        && is_noun(ty(3)) && is_finite(ty(4)) && is_pron(ty(5))
+                        && second_verb_after(6)))
         };
         let mut wh_object_pending = wh_object_fronting;
 

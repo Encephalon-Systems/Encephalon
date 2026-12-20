@@ -21,6 +21,7 @@ MAXVAL  ?= 4000
 
 .DEFAULT_GOAL := help
 .PHONY: help build build-all check test test-fast test-lg test-lexi ratchet babi grade5 \
+        sermo-data sermo-train sermo-compare \
         corpus corpus-drift probes lg lexi chat ml ml-gpu lint fmt fmt-check \
         hooks docker docker-test audit clean tree engine-only warnings
 
@@ -112,6 +113,43 @@ babi: ## Fetch the bAbI test split for the grade-5 benchmark (verified)
 
 grade5: babi ## Score Lexi on bAbI, per task (PER_TASK=50 items each)
 	$(CARGO) run $(REL) -p lexi_test --example grade5 -- $(PER_TASK)
+
+## --------------------------------------------------------------- sermo ----
+
+# Sermo, the conversational model replacing Lingua (experiments/sermo). The
+# datasets are pinned by revision and SHA-256 (experiments/sermo/DATA.md) and
+# never committed. prepare.py needs a Python with pyarrow (SODA is Parquet):
+# set SERMO_PY, e.g. a venv's python.
+SERMO_DIR := crates/lexi_test/data/sermo
+SERMO_PY  ?= python3
+SODA_REV  := fdc848ab0183208ea7808206c91c724414d0a071
+TC_REV    := 7c939229cbcf6f55f6977b341a5a2f2fe982d53f
+OA_REV    := fdf72ae0827c1cda404aff25b6603abec9e3399b
+define sermo_fetch
+	@test -f $(SERMO_DIR)/$(1) || curl -sSfL -o $(SERMO_DIR)/$(1) $(2)
+	@echo "$(3)  $(SERMO_DIR)/$(1)" | sha256sum -c -
+endef
+
+sermo-data: ## Fetch Sermo's pinned datasets, prepare and encode them
+	@mkdir -p $(SERMO_DIR)
+	$(call sermo_fetch,soda_train.parquet,https://huggingface.co/datasets/allenai/soda/resolve/$(SODA_REV)/train.parquet,b21314575fdc4cbf9fc74f7af4854d55fba8cc9ba72f2f3791ae2df8b23032c4)
+	$(call sermo_fetch,soda_valid.parquet,https://huggingface.co/datasets/allenai/soda/resolve/$(SODA_REV)/valid.parquet,3e813e5b14c4edca5849cb7922f9c38568ecb71f27931a7c4c29ec1160bd0d1c)
+	$(call sermo_fetch,topical_train.json,https://raw.githubusercontent.com/alexa/Topical-Chat/$(TC_REV)/conversations/train.json,39a079d8464ea5f44f0fd78dbc85fd4eed96303347cbf4f9301f823e3c0f437f)
+	$(call sermo_fetch,topical_valid_freq.json,https://raw.githubusercontent.com/alexa/Topical-Chat/$(TC_REV)/conversations/valid_freq.json,d14e8bde94fa5556d4aad8fd3fb666df674e4fef8b4193c8c3c06c72822a366b)
+	$(call sermo_fetch,topical_valid_rare.json,https://raw.githubusercontent.com/alexa/Topical-Chat/$(TC_REV)/conversations/valid_rare.json,b0f3c59584ea4ed61e368dc94feade6ba499a207a6437573b028d1f3ff918714)
+	$(call sermo_fetch,oasst1_ready.trees.jsonl.gz,https://huggingface.co/datasets/OpenAssistant/oasst1/resolve/$(OA_REV)/2023-04-12_oasst_ready.trees.jsonl.gz,2a9a8fd343e9b28e04a895a669d3253f82d93e9c174d440199ae19d5fafbdff7)
+	$(SERMO_PY) -I experiments/sermo/prepare.py $(SERMO_DIR)
+	python3 experiments/sermo/synthetic.py $(SERMO_DIR)
+	$(CARGO) run $(REL) -p lexi_test --example sermo_data
+
+sermo-train: ## Train Sermo on the GPU (Vulkan); writes experiments/sermo/sermo.bin
+	SERMO_D=384 SERMO_LAYERS=8 SERMO_HEADS=6 SERMO_STEPS=40000 SERMO_EVERY=4000 \
+	  $(CARGO) run $(REL) -p lexi_test --example train_sermo --features sermo-gpu
+	$(CARGO) run $(REL) -p lexi_test --example sermo_heads
+
+sermo-compare: ## Sermo against Lingua on Lingua's and Sermo's held-out sets
+	$(CARGO) run $(REL) -p lexi --example compare_speakers
+	LEXI_SPEAKER=lingua $(CARGO) run $(REL) -p lexi --example compare_speakers
 
 ## ----------------------------------------------------------------- run ----
 

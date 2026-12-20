@@ -253,16 +253,15 @@ fn doubles_a_word(sentence: &str) -> bool {
     words.windows(2).any(|w| !w[0].is_empty() && w[0] == w[1])
 }
 
-/// Lingua's preferred join between the phrasings the engine accepted, and
-/// whether Lingua made the choice: without the model (or the `lingua`
-/// feature) it is "." and nobody is credited, so "why?" never attributes a
-/// rule's choice to the model.
+/// The language model's preferred join between the phrasings the engine
+/// accepted, and whether the model made the choice: without one it is "."
+/// and nobody is credited, so "why?" never attributes a rule's choice to the
+/// model.
 fn fact_join() -> (&'static str, bool) {
-    #[cfg(feature = "lingua")]
-    if let Some(word) = crate::lingua::model().and_then(|m| m.fact_join()) {
-        return (word, true);
+    match super::speaker::fact_join() {
+        Some(word) => (word, true),
+        None => (".", false),
     }
-    (".", false)
 }
 
 /// Append a `label: a, b, c` line to `out` when `words` is non-empty, capping a

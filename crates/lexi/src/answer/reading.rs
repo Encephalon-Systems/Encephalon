@@ -225,11 +225,7 @@ impl Passage {
             return Some(answer);
         }
         if let Some(text) = explicit_passage(&self.source) {
-            if let Some(answer) = lexicon_hermeneia::copy_subject(v.lexicon, text, q, |_q, _name, _line| {
-                #[cfg(feature = "lingua")]
-                if let Some(model) = crate::lingua::model() { return model.relevance(_q, _name, _line); }
-                0.0
-            }) { return Some(answer); }
+            if let Some(answer) = lexicon_hermeneia::copy_subject(v.lexicon, text, q, super::speaker::relevance) { return Some(answer); }
             if let Some(a) = lexicon_hermeneia::interpret(v.lexicon, text, q) {
                 let reply = if q.starts_with("how ") && q.ends_with(" feel") {
                     format!("Most likely {}.", a.text)

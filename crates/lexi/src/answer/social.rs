@@ -1,5 +1,7 @@
-//! Lexi decides the dialogue act and owns all state. Lingua receives only
-//! the relevant slots. Reject changes to participants, polarity or question.
+//! Lexi decides the dialogue act and owns all state. The language model
+//! (Sermo, or Lingua until Sermo replaces it: `speaker.rs`) receives only the
+//! turn and what Lexi last said. Reject changes to participants, polarity or
+//! question.
 
 use lexicon_grammaticae::Validator;
 
@@ -59,7 +61,7 @@ fn is_silence(reply: &str) -> bool {
 /// of turn it is. A farewell is answered only by a farewell ("Bye for now."
 /// once became "What did you see?"), and a greeting, welcome or goodbye never
 /// stands in for anything else.
-fn keeps_the_move(stock: &str, plan: &super::speech::Plan) -> bool {
+pub(super) fn keeps_the_move(stock: &str, plan: &super::speech::Plan) -> bool {
     use super::speech::Plan;
     if super::conversation::is_farewell(stock) {
         return matches!(plan, Plan::Farewell);
@@ -76,7 +78,7 @@ fn keeps_the_move(stock: &str, plan: &super::speech::Plan) -> bool {
 /// A question about a FEELING must be about the one the user named: "I feel
 /// sad today." was answered "What are you happy about?". The feeling, or a
 /// thesaurus synonym of it, has to be a word of the input.
-fn names_the_feeling(input: &str, plan: &super::speech::Plan) -> bool {
+pub(super) fn names_the_feeling(input: &str, plan: &super::speech::Plan) -> bool {
     let super::speech::Plan::AskFeelingAbout { feeling } = plan else { return true };
     let lower = input.to_lowercase();
     let words: Vec<&str> = lower.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
@@ -122,6 +124,7 @@ fn is_stock(reply: &str) -> bool {
 /// rule's.
 pub(super) fn phrase(
     input: &str,
+    previous: Option<&str>,
     rules: String,
     validator: &Validator,
     kind_of: &dyn Fn(&str) -> Option<String>,
@@ -131,19 +134,35 @@ pub(super) fn phrase(
     if !silent && !goal_opener && !is_stock(&rules) {
         return (rules, None);
     }
-    // Lingua CHOOSES the reply; its text is read back as a plan and the
-    // grammar engine WRITES the sentence, judging each one it writes.
-    let written = generate_read(input, validator, kind_of).and_then(|(lingua, reading)| {
-        let plan = super::speech::plan_of(&lingua)?;
-        if !silent && !keeps_the_move(&rules, &plan) {
-            return None;
-        }
-        if !names_the_feeling(input, &plan) {
-            return None;
-        }
-        let text = lexicon_grammaticae::speak::say(validator, &plan.parts())?;
-        Some((text, plan, reading))
-    });
+    if super::speaker::sermo().is_some() {
+        let lead = if silent {
+            "My rules had nothing to say to that".to_string()
+        } else {
+            format!("My rules had only a stock reply (“{rules}”)")
+        };
+        let stock = (!silent).then_some(rules.as_str());
+        return match super::sermo_reply::propose(input, previous, stock, validator) {
+            Some(spoken) => {
+                let why = match &spoken.plan {
+                    Some(plan) => format!(
+                        "{lead}, so Sermo, my language model, chose the reply: to {}. I checked that it keeps your \
+                         names, activities and yes-or-no. My grammar engine wrote the sentence and accepted every \
+                         part of it; my fallback was “{rules}”",
+                        plan.describe()
+                    ),
+                    None => format!(
+                        "{lead}, so Sermo, my language model, wrote the reply itself. My grammar engine accepted \
+                         every sentence of it, and I checked that it uses no name, number or unfamiliar word you \
+                         didn't, claims no life of my own, and names no feeling you didn't; my fallback was “{rules}”"
+                    ),
+                };
+                (spoken.text, Some(why))
+            }
+            None => (rules, None),
+        };
+    }
+    let _ = previous;
+    let written = lingua_written(input, (!silent).then_some(rules.as_str()), validator, kind_of);
     match written {
         Some((reply, plan, reading)) => {
             let lead = if silent {
@@ -164,6 +183,42 @@ pub(super) fn phrase(
     }
 }
 
+/// Lingua CHOOSES the reply; its text is read back as a plan and the grammar
+/// engine WRITES the sentence, judging each one it writes. `stock` is the
+/// rules' stock reply it would replace (None when they were silent).
+fn lingua_written(
+    input: &str,
+    stock: Option<&str>,
+    validator: &Validator,
+    kind_of: &dyn Fn(&str) -> Option<String>,
+) -> Option<(String, super::speech::Plan, Option<String>)> {
+    generate_read(input, validator, kind_of).and_then(|(lingua, reading)| {
+        let plan = super::speech::plan_of(&lingua)?;
+        if stock.is_some_and(|s| !keeps_the_move(s, &plan)) {
+            return None;
+        }
+        if !names_the_feeling(input, &plan) {
+            return None;
+        }
+        let text = lexicon_grammaticae::speak::say(validator, &plan.parts())?;
+        Some((text, plan, reading))
+    })
+}
+
+/// The active language model's reply to a turn as Lexi would speak it, with
+/// no rules in front: for comparing Sermo and Lingua (examples/compare_speakers.rs).
+pub(super) fn model_alone(
+    input: &str,
+    previous: Option<&str>,
+    validator: &Validator,
+    kind_of: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
+    if super::speaker::sermo().is_some() {
+        return super::sermo_reply::propose(input, previous, None, validator).map(|s| s.text);
+    }
+    lingua_written(input, None, validator, kind_of).map(|(text, _, _)| text)
+}
+
 #[cfg(test)]
 fn grammatical(validator: &Validator, reply: &str) -> bool {
     let sentences = lexicon_grammaticae::utils::split_sentences(reply);
@@ -179,20 +234,16 @@ pub(super) fn interest(item: &str, name: Option<&str>) -> String {
     if !activity(item) {
         return write(&plain);
     }
-    // Lingua chooses the verb; the engine writes the question.
-    #[cfg(feature = "lingua")]
-    if let Some(verb) = crate::lingua::model().and_then(|m| m.interest_verb(name.is_some())) {
+    // The language model chooses the verb; the engine writes the question.
+    if let Some(verb) = super::speaker::interest_verb(item, name) {
         return write(&Plan::AskAbout { verb: verb.into(), activity: item.into(), name: name.map(str::to_owned) });
     }
-    #[cfg(not(feature = "lingua"))]
-    let _ = name;
     write(&plain)
 }
 
 pub(super) fn alternative(item: &str) -> String {
-    #[cfg(feature = "lingua")]
     if activity(item) {
-        if let Some(plan) = crate::lingua::model().and_then(|m| m.alternative_question()).and_then(super::speech::plan_of) {
+        if let Some(plan) = super::speaker::alternative_question(item).and_then(super::speech::plan_of) {
             return super::speech::write(&plan);
         }
     }
@@ -231,9 +282,9 @@ pub(super) fn outing_question(person: &str, verb: &str) -> String {
     if !(name(person) && activity(verb)) {
         return fallback();
     }
-    // Lingua chooses the verb, or the reply; the engine writes the question.
-    #[cfg(feature = "lingua")]
-    if let Some(word) = crate::lingua::model().and_then(|model| model.shared_activity_verb()) {
+    // The language model chooses the verb, or the reply; the engine writes
+    // the question.
+    if let Some(word) = super::speaker::shared_activity_verb(person, verb) {
         let plan = super::speech::Plan::AskShared { verb: word.into(), name: person.into(), activity: verb.into() };
         return super::speech::write(&plan);
     }

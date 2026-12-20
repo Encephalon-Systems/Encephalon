@@ -1,0 +1,239 @@
+"""Synthetic plan conversations for Sermo, and the held-out evaluation set.
+
+    python3 experiments/sermo/synthetic.py crates/lexi_test/data/sermo
+
+Writes `synthetic.txt` (same format as prepare.py: `source<TAB>turn...`) into
+the data directory. Every reply is the exact wording `speech::plan_of` reads
+back as a plan, so when Sermo says one of them, Lexi's engine writes it.
+
+FAIRNESS. Lingua's evaluation holds out one wording per family
+(experiments/lingua: dialogue.py FAMILIES, expand.py MORE, practice.py), and
+`heldout.tsv` here holds a second, fresh set written before Sermo was trained.
+No prompt of either is generated here: `excluded()` reads them and every
+generated prompt is checked against them with names and activities
+abstracted, and the script fails if one slips through.
+"""
+import random
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+LINGUA = HERE.parent / "lingua"
+SEED = 1219
+
+NAMES = """Maya Leo Priya Omar Hana Felix Zara Theo Nina Kofi Lucia Ravi Elena Jonas
+Amara Diego Ines Mateo Sofia Tariq Yuki Anya Bruno Clara Dev Esme Farid Greta Hugo
+Iris Jamal Kira Lars Mira Nils Olga Pablo Quinn Rosa Sami Tess Uma Vera Wes Ximena
+Yara Zane Aisha Ben Chloe Dara Eli Fern Gus Hattie Ivan June Kai Luz""".split()
+# Names and activities the held-out sets use are never trained on.
+EVAL_NAMES = {"Ada", "Bo", "Kwame", "Imogen", "Tobias"}
+ACTIVITIES = """cycling reading swimming singing painting hiking dancing skating cooking
+gardening running fishing rowing climbing surfing knitting drawing skiing baking sailing
+kayaking jogging bowling camping writing sketching juggling skateboarding snowboarding
+pottery photography woodworking boxing fencing golfing diving hunting sewing quilting
+weaving carving rafting canoeing biking walking yoga chess tennis archery""".split()
+EVAL_ACTIVITIES = {"birdwatching", "stargazing", "beekeeping"}
+TOPICS = """volcanoes planets history dinosaurs oceans robots music trees birds rivers
+castles stars magnets plants insects weather islands deserts bridges whales""".split()
+KINDS = """music books movies food games art sports films shows songs animals plants
+cars flowers stories puzzles""".split()
+EVENTS = """concert party movie game trip wedding show meeting class exam interview
+picnic match festival recital lecture""".split()
+
+
+def plan_families():
+    """(reply, prompts, needs) — `needs` names the slots a prompt uses."""
+    P, H = "{P}", "{H}"
+    return [
+        (f"What do you like about {H}, {P}?", [
+            f"I'm {P}. I like {H}.", f"I'm {P}. I love {H}.", f"I am {P}. I like {H}.",
+            f"Hi, I'm {P}. I like {H}.", f"Hello, I'm {P}. I love {H}.",
+            f"I'm {P} and I like {H}.", f"I'm {P}, and I love {H}."]),
+        (f"Nice to meet you, {P}. How often do you practice {H}?", [
+            f"My name is {P}. I enjoy {H}.", f"My name is {P}. I love {H}.",
+            f"My name is {P}. I like {H}.", f"Hi, my name is {P}. I enjoy {H}.",
+            f"My name's {P}. I love {H}.", f"My name is {P} and I enjoy {H}."]),
+        (f"{P} likes {H}.", [
+            f"{P} likes {H}. Who likes it?", f"{P} likes {H}. What does {P} like?",
+            f"{P} likes {H}. Who likes {H}?", f"{P} enjoys {H}. Who likes {H}?"]),
+        (f"Did you and {P} enjoy {H}?", [
+            f"I went {H} with {P}.", f"I tried {H} with {P}.", f"I went {H} with {P} today.",
+            f"Yesterday I went {H} with {P}.", f"I went {H} with {P} yesterday.",
+            f"{P} and I went {H}.", f"I tried {H} with {P} today."]),
+        (f"What do you enjoy about {H}?", [
+            f"I like {H}.", f"I enjoy {H}.", f"I really love {H}.", f"I love {H}.",
+            f"I really enjoy {H}.", f"I'm into {H}.", f"I'm a big fan of {H}.",
+            f"I like {H} a lot."]),
+        (f"How did {H} go?", [
+            f"I tried {H} today.", f"I went {H} today.", f"I tried {H}.",
+            f"I tried {H} yesterday.", f"I went {H} this morning.",
+            f"I finally tried {H}."]),
+        (f"What made you want to try {H}?", [
+            f"I want to try {H}.", f"I would like to try {H}.", f"I want to learn {H}.",
+            f"I'd like to try {H}.", f"I'm thinking of trying {H}.",
+            f"I want to start {H}."]),
+        (f"Nice to meet you, {P}. How are you?", [
+            f"I'm {P}.", f"My name is {P}.", f"I am {P}.", f"Hi, I'm {P}.",
+            f"Hi! I'm {P}.", f"My name's {P}.", f"Hey, I'm {P}.", f"Call me {P}."]),
+        ("What happened?", [
+            "I'm sad.", "I feel sad.", "I'm feeling sad.", "I'm upset.", "I feel upset.",
+            "I am upset.", "I'm sad today.", "I'm feeling down.", "I feel down today.",
+            "I'm unhappy.", "I'm really sad.", "I had a bad day."]),
+        ("What are you {F} about?", [
+            "I'm {F}.", "I feel {F}.", "I'm feeling {F}.", "I am {F}.", "I'm so {F}.",
+            "I'm {F} today.", "I feel {F} today.", "I am feeling {F}."]),
+        ("Would you like to take a break?", [
+            "I'm tired.", "I feel tired.", "I'm feeling tired.", "I am tired.",
+            "I'm exhausted.", "I'm so tired.", "I'm worn out.", "I'm tired today.",
+            "I feel exhausted."]),
+        ("Hello! How are you?", [
+            "Hi!", "Hello!", "Hi there!", "Hey!", "Hey there!", "Good morning!",
+            "Good evening!", "Hiya!", "Hello."]),
+        ("You're welcome!", [
+            "Thanks!", "Thank you!", "Thanks for the help!", "Thanks a lot!",
+            "Thank you so much!", "Thanks, that helps.", "Many thanks!", "Cheers, thanks!"]),
+        ("Goodbye! See you soon.", [
+            "Bye!", "Goodbye!", "See you soon!", "Bye for now.", "I have to go now. Bye!",
+            "Good night!", "Talk to you later!", "Take care!", "I'm off now. Goodbye!"]),
+        ("What would you rather do?", [
+            f"I don't like {H}.", f"I don't enjoy {H}.", f"I dislike {H}.", f"I hate {H}.",
+            f"I can't stand {H}.", f"I'm not a fan of {H}.", f"I don't care for {H}."]),
+        (f"What do you and {P} like about {H}?", [
+            f"{P} and I like {H}.", f"{P} and I enjoy {H}.", f"{P} and I love {H}.",
+            f"Me and {P} like {H}.", f"Both {P} and I love {H}."]),
+        ("What did you learn?", [
+            "I learned about {T}.", "I studied {T}.", "I learned about {T} today.",
+            "We learned about {T} at school.", "Today we studied {T}."]),
+        ("What did you read?", [
+            "I read about {T}.", "I was reading about {T}.", "I read a book about {T}.",
+            "I read an article about {T}."]),
+        ("What did you see?", [
+            "I saw {T}.", "I noticed {T}.", "I saw some {T}.", "We saw {T} on the trip."]),
+        # New plans: these did not exist for Lingua.
+        ("I'm glad to hear that!", [
+            "I'm fine.", "I'm good.", "I'm good, thanks.", "Pretty good.", "I'm doing great.",
+            "Not bad, thanks.", "I'm doing well.", "Great, thanks!", "I'm fine, thank you.",
+            "Very well, thanks."]),
+        ("That's great news!", [
+            "I passed my exam!", "I got the job!", "I won the race!", "We won the game!",
+            "I passed my driving test!", "I got a promotion!", "My sister had a baby!",
+            "I finished my project!", "I got into college!", "We bought a house!"]),
+        ("What kind of {K} do you like?", [
+            "I like {K}.", "I love {K}.", "I really like {K}.", "I enjoy {K}.",
+            "I'm into {K}."]),
+        ("How was the {E}?", [
+            "I went to a {E} yesterday.", "I went to the {E} last night.", "I had a {E} today.",
+            "We went to a {E}.", "I just got back from the {E}.", "I was at a {E} today."]),
+    ]
+
+
+FEELINGS_ABOUT = ["excited", "worried", "happy", "nervous", "anxious", "scared", "proud",
+                  "glad", "thrilled", "afraid"]
+# Lingua's trained feelings first: the reply above keeps its exact wording.
+
+
+def lingua_heldout():
+    """Every prompt Lingua's own evaluations hold out, with slots abstracted."""
+    sys.path.insert(0, str(LINGUA))
+    import dialogue  # noqa: E402  (Lingua's scripts; numpy is their only need)
+    import expand
+    import practice
+    held = set()
+    for _answer, *prompts in dialogue.FAMILIES:
+        held.add(prompts[-1].replace("Person", "{P}").replace("person", "{P}").replace("hobby", "{H}"))
+    for _answer, *prompts in expand.MORE:
+        held.add(prompts[-1].replace("{}", "{T}"))
+    for prompt, _answer in practice.conversation(True):
+        held.add(prompt.replace("person", "{P}").replace("hobby", "{H}"))
+    return held
+
+
+def shape(prompt, slots):
+    """A prompt with its slot values abstracted again, for the fairness check."""
+    out = prompt
+    for key, value in sorted(slots.items(), key=lambda kv: -len(kv[1])):
+        out = re.sub(rf"\b{re.escape(value)}\b", "{" + key + "}", out)
+    return out.lower()
+
+
+def heldout_shapes():
+    shapes = set()
+    for line in (HERE / "heldout.tsv").read_text().splitlines():
+        if line and not line.startswith("#"):
+            prompt = line.split("\t")[1]
+            shapes.add(prompt.lower())
+    return shapes
+
+
+def generate(rng):
+    held = [pattern for _h, pattern in held_patterns()]
+    fresh = heldout_shapes()
+    # A fresh held-out prompt is stored with ITS slot values; abstract those
+    # the same way before comparing.
+    fresh_shapes = set()
+    for p in fresh:
+        s = p
+        for name in EVAL_NAMES:
+            s = re.sub(rf"\b{name.lower()}\b", "{p}", s)
+        for act in EVAL_ACTIVITIES | {"rowing", "kayaking"}:
+            s = re.sub(rf"\b{act}\b", "{h}", s)
+        fresh_shapes.add(s)
+    openers = ["Hello! How are you?", "What would you like to talk about?", "Tell me about your day.",
+               "How was your day?", "Hi! What's new?"]
+    names = [n for n in NAMES if n not in EVAL_NAMES]
+    activities = [a for a in ACTIVITIES if a not in EVAL_ACTIVITIES]
+    rows = []
+    for reply, prompts in plan_families():
+        for prompt in prompts:
+            for _ in range(60):
+                slots = {"P": rng.choice(names), "H": rng.choice(activities), "T": rng.choice(TOPICS),
+                         "K": rng.choice(KINDS), "E": rng.choice(EVENTS), "F": rng.choice(FEELINGS_ABOUT)}
+                used = {k: v for k, v in slots.items() if "{" + k + "}" in prompt + reply}
+                said = prompt.format(**slots)
+                answer = reply.format(**slots)
+                key = shape(said, used)
+                if any(p.fullmatch(said.lower()) for p in held) or key in fresh_shapes or said.lower() in fresh:
+                    continue  # a held-out wording: never trained on
+                if rng.random() < 0.3:
+                    rows.append(["synthetic", rng.choice(openers), said, answer])
+                else:
+                    rows.append(["synthetic", said, answer])
+    return rows
+
+
+def held_patterns():
+    """Lingua's held-out wordings as regexes over a concrete prompt: any name,
+    activity or topic may fill a slot."""
+    out = []
+    for h in lingua_heldout():
+        pattern = re.escape(h.lower())
+        for slot in ("p", "h", "t"):
+            pattern = pattern.replace(r"\{" + slot + r"\}", r"[a-z]+")
+        out.append((h, re.compile(pattern)))
+    return out
+
+
+def check(rows):
+    held = held_patterns()
+    fresh = heldout_shapes()
+    for row in rows:
+        prompt = row[-2].lower()
+        if prompt in fresh:
+            raise SystemExit(f"fresh held-out prompt generated: {row[-2]!r}")
+        for h, pattern in held:
+            if pattern.fullmatch(prompt):
+                raise SystemExit(f"held-out wording generated: {row[-2]!r} ~ {h!r}")
+
+
+def main(directory):
+    rng = random.Random(SEED)
+    rows = generate(rng)
+    check(rows)
+    rng.shuffle(rows)
+    Path(directory, "synthetic.txt").write_text("\n".join("\t".join(r) for r in rows) + "\n")
+    print(len(rows), "synthetic dialogues;", len({r[-1] for r in rows}), "distinct replies")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

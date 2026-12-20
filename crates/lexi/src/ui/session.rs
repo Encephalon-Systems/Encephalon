@@ -22,6 +22,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     (":plans", "", "upcoming plans by date"),
     (":resume", "", "pick up an unfinished conversation"),
     (":save", "", "save memory now"),
+    (":sermo", "<prompt>", "Sermo's candidate replies, scored and judged"),
     #[cfg(feature = "lingua")]
     (":lingua", "[prompt]", "talk to Lingua directly, with the engine's verdict"),
     #[cfg(feature = "ml")]
@@ -177,6 +178,22 @@ impl<'a> Session<'a> {
                 Entry::Note("usage: :know <concept>".into(), Tone::Dim)
             } else {
                 Entry::Detail(report_knowledge(&self.mind, concept))
+            });
+            return false;
+        }
+
+        // ":sermo <prompt>" — every reply Sermo proposes for the turn, its
+        // score, and what Lexi made of it (the plan it read, the guard that
+        // refused it, or the one it would say).
+        if let Some(prompt) = input.strip_prefix(":sermo ").map(str::trim).filter(|p| !p.is_empty()) {
+            let rows = lexi::answer::sermo_report(self.validator, None, prompt);
+            out.push(if rows.is_empty() {
+                Entry::Note("(no Sermo weights found — experiments/sermo/sermo.bin)".into(), Tone::Dim)
+            } else {
+                Entry::Note(
+                    rows.iter().map(|(text, score, verdict)| format!("{score:>6.2}  {text}\n        {verdict}")).collect::<Vec<_>>().join("\n"),
+                    Tone::Plain,
+                )
             });
             return false;
         }
@@ -565,6 +582,7 @@ fn help() -> Vec<Line> {
         ("my name is Joey", "I'll remember you"),
         (":sense The rock sleeps.", "grammar and sense, judged separately"),
         (":sense The dog ate the theorem.", "odd is a third answer, not a refusal"),
+        (":sermo I'm tired after work.", "Sermo's candidates for a turn, and which Lexi would say"),
         #[cfg(feature = "lingua")]
         (":lingua I feel tired.", "talk to Lingua directly (bare :lingua shows usage)"),
         (":know dog", "everything I hold about a concept, with sources"),

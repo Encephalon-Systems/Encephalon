@@ -75,10 +75,7 @@ pub(super) fn respond(ctx: &mut Context, input: &str, q: &str, pending: bool) ->
         return None;
     }
     let fallback = ["disciplina", "dialogos", "logos", "default"];
-    #[cfg(feature = "lingua")]
-    let order = crate::lingua::model().map_or(fallback, |m| m.engine_order(q));
-    #[cfg(not(feature = "lingua"))]
-    let order = fallback;
+    let order = super::speaker::engine_order(q).unwrap_or(fallback);
     for engine in order {
         // Permit a polite wrapper on the model's first choice. The inner
         // request still has to pass that engine's own grammar.

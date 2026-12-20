@@ -3536,9 +3536,32 @@ impl<'a> Validator<'a> {
         if op == 1 && words.get(1).is_some_and(|w| w == "many" || w == "much") {
             op = 2;
         }
+        // "How LONG has she been…", "How FAR have they gone?": a degree
+        // adjective (social_questions `soc_perfhow`).
+        if op == 1
+            && words[0].eq_ignore_ascii_case("how")
+            && words.get(1).is_some_and(|w| matches!(w.as_str(), "long" | "far"))
+        {
+            op = 2;
+        }
         if op >= 1 && op + 1 < words.len() && matches!(tags[op], NounSg | NounPl) {
             op += 1;
             after_wh_phrase = true;
+        }
+        // "What kind OF MUSIC does she like?" — the wh-noun carries a PP; the
+        // operator follows its object (social_questions `soc_whn_pp_do_v_`).
+        if after_wh_phrase && tags.get(op) == Some(&Preposition) {
+            let mut j = op + 1;
+            while matches!(tags.get(j), Some(Determiner | Adjective)) {
+                j += 1;
+            }
+            let start = j;
+            while matches!(tags.get(j), Some(NounSg | NounPl)) {
+                j += 1;
+            }
+            if j > start && j + 1 < words.len() {
+                op = j;
+            }
         }
         if words.len() < op + 2 {
             return None;

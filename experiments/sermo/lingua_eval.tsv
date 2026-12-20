@@ -1,0 +1,90 @@
+# Lingua's own dialogue evaluations, exported from experiments/lingua
+# (dialogue.py FAMILIES, expand.py MORE, practice.py conversation(held=True))
+# with Ada / rowing / volcanoes in the slots, as dialogue.py's evaluate() fills them.
+# set<TAB>context<TAB>prompt<TAB>expected
+lingua-dialogue-train		I'm Ada. I like rowing.	What do you like about rowing, Ada?
+lingua-dialogue-train		I'm Ada. I love rowing.	What do you like about rowing, Ada?
+lingua-dialogue-train		I am Ada. I enjoy rowing.	What do you like about rowing, Ada?
+lingua-dialogue-held		I'm Ada. I enjoy rowing.	What do you like about rowing, Ada?
+lingua-dialogue-train		My name is Ada. I enjoy rowing.	Nice to meet you, Ada. How often do you practice rowing?
+lingua-dialogue-train		My name is Ada. I love rowing.	Nice to meet you, Ada. How often do you practice rowing?
+lingua-dialogue-train		My name is Ada. I like rowing.	Nice to meet you, Ada. How often do you practice rowing?
+lingua-dialogue-held		My name is Ada. I really enjoy rowing.	Nice to meet you, Ada. How often do you practice rowing?
+lingua-dialogue-train		Ada likes rowing. Who likes it?	Ada likes rowing.
+lingua-dialogue-train		Ada likes rowing. What does Ada like?	Ada likes rowing.
+lingua-dialogue-train		Ada likes rowing. Who likes rowing?	Ada likes rowing.
+lingua-dialogue-held		Ada likes rowing. Who really likes it?	Ada likes rowing.
+lingua-dialogue-train		I went rowing with Ada.	Did you and Ada enjoy rowing?
+lingua-dialogue-train		I tried rowing with Ada.	Did you and Ada enjoy rowing?
+lingua-dialogue-train		I went rowing with Ada today.	Did you and Ada enjoy rowing?
+lingua-dialogue-held		Today I went rowing with Ada.	Did you and Ada enjoy rowing?
+lingua-dialogue-train		I like rowing.	What do you enjoy about rowing?
+lingua-dialogue-train		I enjoy rowing.	What do you enjoy about rowing?
+lingua-dialogue-train		I really love rowing.	What do you enjoy about rowing?
+lingua-dialogue-held		I really like rowing.	What do you enjoy about rowing?
+lingua-dialogue-train		I tried rowing today.	How did rowing go?
+lingua-dialogue-train		I went rowing today.	How did rowing go?
+lingua-dialogue-train		I tried rowing.	How did rowing go?
+lingua-dialogue-held		Today I tried rowing.	How did rowing go?
+lingua-dialogue-train		I want to try rowing.	What made you want to try rowing?
+lingua-dialogue-train		I would like to try rowing.	What made you want to try rowing?
+lingua-dialogue-train		I want to learn rowing.	What made you want to try rowing?
+lingua-dialogue-held		I would really like to try rowing.	What made you want to try rowing?
+lingua-dialogue-train		I'm Ada.	Nice to meet you, Ada. How are you?
+lingua-dialogue-train		My name is Ada.	Nice to meet you, Ada. How are you?
+lingua-dialogue-train		I am Ada.	Nice to meet you, Ada. How are you?
+lingua-dialogue-held		Hello, I'm Ada.	Nice to meet you, Ada. How are you?
+lingua-dialogue-train		I'm sad.	What happened?
+lingua-dialogue-train		I feel sad.	What happened?
+lingua-dialogue-train		I'm feeling sad.	What happened?
+lingua-dialogue-held		I feel really sad.	What happened?
+lingua-dialogue-train		I'm excited.	What are you excited about?
+lingua-dialogue-train		I feel excited.	What are you excited about?
+lingua-dialogue-train		I'm feeling excited.	What are you excited about?
+lingua-dialogue-held		I feel really excited.	What are you excited about?
+lingua-dialogue-train		I'm tired.	Would you like to take a break?
+lingua-dialogue-train		I feel tired.	Would you like to take a break?
+lingua-dialogue-train		I'm feeling tired.	Would you like to take a break?
+lingua-dialogue-held		I feel really tired.	Would you like to take a break?
+lingua-dialogue-train		Hi!	Hello! How are you?
+lingua-dialogue-train		Hello!	Hello! How are you?
+lingua-dialogue-train		Hi there!	Hello! How are you?
+lingua-dialogue-held		Hello there!	Hello! How are you?
+lingua-dialogue-train		Thanks!	You're welcome!
+lingua-dialogue-train		Thank you!	You're welcome!
+lingua-dialogue-train		Thanks for the help!	You're welcome!
+lingua-dialogue-held		Thank you for the help!	You're welcome!
+lingua-dialogue-train		Bye!	Goodbye! See you soon.
+lingua-dialogue-train		Goodbye!	Goodbye! See you soon.
+lingua-dialogue-train		See you soon!	Goodbye! See you soon.
+lingua-dialogue-held		See you!	Goodbye! See you soon.
+lingua-dialogue-train		I don't like rowing.	What would you rather do?
+lingua-dialogue-train		I don't enjoy rowing.	What would you rather do?
+lingua-dialogue-train		I dislike rowing.	What would you rather do?
+lingua-dialogue-held		I don't really like rowing.	What would you rather do?
+lingua-dialogue-train		Ada and I like rowing.	What do you and Ada like about rowing?
+lingua-dialogue-train		Ada and I enjoy rowing.	What do you and Ada like about rowing?
+lingua-dialogue-train		Ada and I love rowing.	What do you and Ada like about rowing?
+lingua-dialogue-held		Ada and I really like rowing.	What do you and Ada like about rowing?
+lingua-expand-held		Today I studied volcanoes.	What did you learn?
+lingua-expand-held		Today I read about volcanoes.	What did you read?
+lingua-expand-held		Today I noticed volcanoes.	What did you see?
+lingua-expand-held		I am worried.	What are you worried about?
+lingua-expand-held		I am upset.	What happened?
+lingua-expand-held		I am happy.	What are you happy about?
+lingua-practice-held		Today I'm feeling sad.	What happened?
+lingua-practice-held		I really am sad.	What happened?
+lingua-practice-held		Today I'm feeling upset.	What happened?
+lingua-practice-held		I really am upset.	What happened?
+lingua-practice-held		Today I'm feeling worried.	What are you worried about?
+lingua-practice-held		I really am worried.	What are you worried about?
+lingua-practice-held		Today I'm feeling happy.	What are you happy about?
+lingua-practice-held		I really am happy.	What are you happy about?
+lingua-practice-held		Today I'm feeling excited.	What are you excited about?
+lingua-practice-held		I really am excited.	What are you excited about?
+lingua-practice-held		Today I'm feeling tired.	Would you like to take a break?
+lingua-practice-held		I really am tired.	Would you like to take a break?
+lingua-practice-held		I really do like rowing.	What do you enjoy about rowing?
+lingua-practice-held		I went rowing with you today.	How did rowing go?
+lingua-practice-held		Today I want to try rowing.	What made you want to try rowing?
+lingua-practice-held		Hello! My name is Ada.	Nice to meet you, Ada. How are you?

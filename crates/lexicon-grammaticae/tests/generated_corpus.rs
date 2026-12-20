@@ -367,10 +367,15 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         // and "did the boy and the dog eat" has no pronoun right after `did`.
         let wh_phrase_end = matches!(prev, Some(NounSg | NounPl))
             && (matches!(prev2, Some(QuestionWord))
-                || (matches!(prev2, Some(Determiner)) && i >= 3 && types[i - 3] == QuestionWord));
+                || (matches!(prev2, Some(Determiner)) && i >= 3 && types[i - 3] == QuestionWord)
+                // "which kind OF MUSIC does…" (social_questions `soc_whn_pp_do_v_`)
+                || (matches!(prev2, Some(Preposition)) && i >= 4 && types[i - 4] == QuestionWord
+                    && matches!(types[i - 3], NounSg | NounPl)));
         let operator_position = i == 0
             || matches!(prev, Some(QuestionWord))
             || (matches!(prev, Some(Adverb)) && matches!(prev2, Some(QuestionWord)))
+            // "how LONG have …" (social_questions `soc_perfhow_`)
+            || (matches!(prev, Some(Adjective)) && matches!(prev2, Some(QuestionWord)))
             || wh_phrase_end;
         // The verb tag after an NP subject in operator position (skipping an
         // adverb), so the operator can be do-support or an inverted perfect.
@@ -416,6 +421,15 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             (VerbPl, Some(VerbPast)) => Some("have"),
             (VerbSg, Some(VerbPast)) => Some("has"),
             (VerbPast, Some(VerbIng)) if matches!(prev, Some(VerbPast)) => Some("been"),
+            // An inverted perfect PROGRESSIVE: "have you BEEN playing", the
+            // participle slot right after the inverted subject
+            // (social_questions `soc_perfprog_`).
+            (VerbPast, Some(VerbIng))
+                if matches!(prev, Some(PronounSubj | PronounSg3 | NounSg | NounPl | ProperNoun))
+                    && types[..i].iter().any(|t| matches!(t, VerbPl | VerbSg | VerbPast)) =>
+            {
+                Some("been")
+            }
             // The perfect participle phrase: "the race HAVING ended"
             // (participle_phrases `abs_phrase_perfect`).
             (VerbIng, Some(VerbPast)) => Some("having"),
@@ -562,7 +576,14 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             // object position: "Believe it or not" — "believe they or not" is
             // rightly refused by the imperative object-case check.
             PronounSubj => {
-                if prev_is_verb(types, i) && !heads_own_clause(types, i) {
+                // The inverted subject of a do/have operator just written
+                // agrees with it: "does HE eat", "do THEY eat".
+                let op = out.last().map(String::as_str);
+                if matches!(op, Some("does" | "has")) {
+                    pick(&["he", "she"], i)
+                } else if matches!(op, Some("do" | "have")) {
+                    pick(&["they", "we"], i)
+                } else if prev_is_verb(types, i) && !heads_own_clause(types, i) {
                     pick(&["them", "they", "he", "it"], i)
                 } else {
                     // Agree with the pronoun's OWN next finite verb, not the
@@ -748,6 +769,16 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             other => pick(pool(other), i),
         };
         out.push(word);
+    }
+    // "HOW LONG have you played?": a wh-word + adjective before an operator
+    // is the degree question (social_questions `soc_perfhow`).
+    if types.len() > 2
+        && types[0] == QuestionWord
+        && types[1] == Adjective
+        && matches!(types[2], VerbPl | VerbSg | VerbPast)
+    {
+        out[0] = "how".to_string();
+        out[1] = "long".to_string();
     }
     out
 }

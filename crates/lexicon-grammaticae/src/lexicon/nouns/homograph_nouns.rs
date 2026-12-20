@@ -53,7 +53,16 @@ const HOMOGRAPH_NOUNS: &[&str] = &[
     "sacrifice", "answer", "witness", "purchase", "pardon",
 ];
 
+/// Mass nouns the lexicon had only as ADJECTIVES ("have fun", "for fun",
+/// "That sounds like fun." was rejected). Same treatment: a secondary noun
+/// reading; the thesaurus entry is on the adjective side.
+const ADJECTIVE_HOMOGRAPH_NOUNS: &[&str] = &["fun"];
+
 pub fn load(lexicon: &mut Lexicon) {
+    for &w in ADJECTIVE_HOMOGRAPH_NOUNS {
+        lexicon.add_word(w, WordType::NounSg);
+        super::animacy::tag(w, super::animacy::Animacy::Inanimate);
+    }
     for &w in HOMOGRAPH_NOUNS {
         lexicon.add_word(w, WordType::NounSg);
         super::animacy::tag(w, super::animacy::Animacy::Inanimate);

@@ -191,13 +191,7 @@ pub(super) fn solve(
             let text = super::reading::explicit_passage(source).unwrap_or(source);
             let query = inline.map(|(_, q)| normalize(q)).unwrap_or(q);
             let report =
-                lexicon_hermeneia::read_ranked(v.lexicon, text, &query, &choices, |_q, _c, _s| {
-                    #[cfg(feature = "lingua")]
-                    if let Some(model) = crate::lingua::model() {
-                        return model.relevance(_q, _c, _s);
-                    }
-                    0.0
-                });
+                lexicon_hermeneia::read_ranked(v.lexicon, text, &query, &choices, super::speaker::relevance);
             if let Some(report) = &report {
                 ctx.confidence = Some(report.confidence);
                 reason = format!("{} {}", report.explanation, report.confidence.explain());

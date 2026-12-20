@@ -123,7 +123,7 @@ const NO_REGULAR_PLURAL: &[&str] = &[
     "smoothness", "brightness", "loudness", "quietness", "softness", "stillness",
     "richness", "goodness", "sweetness", "bitterness", "warmth", "wisdom",
     "courage", "patience", "honesty", "knowledge", "information", "advice",
-    "furniture", "luggage", "equipment", "homework", "progress", "research",
+    "furniture", "luggage", "equipment", "homework", "progress", "research", "fun",
     // Taxonomy categories that are MASS nouns: "a shoe is clothing", never
     // "a clothing" (and "clothings" is not a word).
     "clothing", "jewelry", "jewellery", "footwear", "music",

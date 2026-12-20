@@ -48,6 +48,10 @@ optional = true
 [features]
 default = []
 
+# Train Sermo (examples/train_sermo.rs) on the GPU through Burn's Vulkan
+# backend. Burn is already a plain dependency here; this only adds the backend.
+sermo-gpu = ["burn/vulkan"]
+
 # ONNX Runtime execution providers
 onnx-cuda = ["ort/cuda"]
 onnx-directml = ["ort/directml"]

@@ -37,6 +37,8 @@ mod conditions;
 mod conversation;
 mod social;
 mod speech;
+pub(crate) mod speaker;
+mod sermo_reply;
 mod subjects;
 mod plans;
 mod dispatch;
@@ -139,12 +141,43 @@ pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
 /// Teaching goes through `Mind::learn`, so a fact taught mid-conversation is
 /// immediately available to reasoning in the SAME session rather than only
 /// after a reload.
+/// The active language model's own reply to `input` (after Lexi's
+/// `previous` reply), exactly as Lexi would speak it, with no rules in front
+/// of it. For evaluation only: `examples/compare_speakers.rs` runs it under
+/// Sermo and under Lingua (`LEXI_SPEAKER=lingua`).
+pub fn model_reply(mind: &Mind, validator: &Validator, previous: Option<&str>, input: &str) -> Option<String> {
+    let graph = mind.graph();
+    let kind_of = |w: &str| activity_kind(graph, w);
+    social::model_alone(input, previous, validator, &kind_of)
+}
+
+/// Sermo's candidates for a turn, scored and judged (`:sermo` in the REPL).
+pub fn sermo_report(validator: &Validator, previous: Option<&str>, input: &str) -> Vec<(String, f32, String)> {
+    sermo_reply::report(input, previous, validator)
+}
+
 pub fn reply_with_mind(
     ctx: &mut Context,
     mind: &mut Mind,
     lexicon: &Lexicon,
     validator: &Validator,
     input: &str,
+) -> String {
+    // What Lexi said BEFORE this turn: the context Sermo reads ("Beth."
+    // after "Do you mean Alice or Beth?" is an answer, not an introduction).
+    let previous = ctx.lexi_said.clone();
+    let reply = reply_inner(ctx, mind, lexicon, validator, input, previous.as_deref());
+    ctx.lexi_said = Some(reply.clone());
+    reply
+}
+
+fn reply_inner(
+    ctx: &mut Context,
+    mind: &mut Mind,
+    lexicon: &Lexicon,
+    validator: &Validator,
+    input: &str,
+    previous: Option<&str>,
 ) -> String {
     use lexicon_grammaticae::rephrase::{active_voice, direct_question, ordered_actions};
     // "Bye, Lexi!" / "Lexi, what is a wolf?" — Lexi's own name, used to
@@ -205,10 +238,7 @@ pub fn reply_with_mind(
     }
     if lower.starts_with("tell me about ") || lower.starts_with("describe ")
         || matches!(lower.as_str(), "say that another way" | "rephrase that") {
-        #[cfg(feature = "lingua")]
-        let join = crate::lingua::model().and_then(|m| m.fact_join()) == Some("and");
-        #[cfg(not(feature = "lingua"))]
-        let join = false;
+        let join = speaker::fact_join() == Some("and");
         if let Some(reply) = ctx.lesson.describe(mind.memory().lessons(), input, join) {
             ctx.learning = None;
             return reply;
@@ -343,7 +373,7 @@ pub fn reply_with_mind(
         // Lingua says something else instead, that question was never asked,
         // so the goal must not wait for its answer.
         let goal_opener = ctx.asks_goal_question(&reply);
-        let (reply, why) = social::phrase(input, reply, validator, &kind_of, goal_opener);
+        let (reply, why) = social::phrase(input, previous, reply, validator, &kind_of, goal_opener);
         if goal_opener && why.is_some() {
             ctx.drop_goal();
         }

@@ -228,10 +228,7 @@ impl Sales {
             r.units, self.price, r.gross, r.gross, self.expense, r.net
         );
         if matches!(q, "how much" | "how much money" | "and the money") {
-            #[cfg(feature = "lingua")]
-            let joined = crate::lingua::model().and_then(|m| m.fact_join()) == Some("and");
-            #[cfg(not(feature = "lingua"))]
-            let joined = false;
+            let joined = crate::answer::speaker::fact_join() == Some("and");
             let question = if joined {
                 "I have sales and expenses. Do you mean the proceeds or the donation?"
             } else {
@@ -247,10 +244,7 @@ impl Sales {
             q,
             "summarize the sale" | "summarize the sales" | "what were the sales results"
         ) {
-            #[cfg(feature = "lingua")]
-            let join = crate::lingua::model().and_then(|m| m.fact_join()) == Some("and");
-            #[cfg(not(feature = "lingua"))]
-            let join = false;
+            let join = crate::answer::speaker::fact_join() == Some("and");
             let link = if join { ", and they" } else { ". They" };
             return Some((
                 format!(

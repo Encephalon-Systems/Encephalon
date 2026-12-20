@@ -39,7 +39,22 @@ pub(super) enum Plan {
     AskBothAbout { name: String, activity: String },
     /// "What did you learn / read / see?"
     AskWhatYouDid { verb: String },
+    // Sermo's plans beyond Lingua's 21 replies.
+    /// "I'm glad to hear that!" — to "I'm fine, thanks."
+    GladToHear,
+    /// "That's great news!" — to "I passed my exam!"
+    GoodNews,
+    /// "What kind of music do you like?"
+    AskWhatKind { thing: String },
+    /// "How was the concert?"
+    AskHowWas { event: String },
 }
+
+/// The feelings "What are you … about?" may name (the user's own word or a
+/// synonym of it must be in the turn: `social::names_the_feeling`).
+pub(super) const FEELINGS: &[&str] = &[
+    "excited", "worried", "happy", "nervous", "anxious", "scared", "proud", "glad", "thrilled", "afraid",
+];
 
 fn thing(s: &str) -> Np {
     Np::Thing(s.to_owned())
@@ -107,6 +122,21 @@ impl Plan {
             )
             .wh("what"))],
             Plan::AskWhatYouDid { verb } => vec![C(Clause::new(you(), Vp::new(verb)).past().wh("what"))],
+            Plan::GladToHear => vec![C(Clause::new(
+                Np::I,
+                Vp::new("be").complement("glad").then(Infinitive::To, Vp::new("hear").object(thing("that"))),
+            )
+            .contract()
+            .exclaim())],
+            Plan::GoodNews => {
+                vec![C(Clause::new(thing("that"), Vp::new("be").complement("great news")).contract().exclaim())]
+            }
+            Plan::AskWhatKind { thing } => {
+                vec![C(Clause::new(you(), Vp::new("like")).wh(&format!("what kind of {thing}")))]
+            }
+            Plan::AskHowWas { event } => {
+                vec![C(Clause::new(Np::Thing(format!("the {event}")), Vp::new("be")).past().wh("how"))]
+            }
         }
     }
 
@@ -129,6 +159,10 @@ impl Plan {
             Plan::AskRather => "ask what you would rather do".into(),
             Plan::AskBothAbout { name, activity } => format!("ask what you and {name} like about {activity}"),
             Plan::AskWhatYouDid { verb } => format!("ask what you {}", lexicon_grammaticae::lexicon::inflect(verb, lexicon_grammaticae::lexicon::VerbForm::Past)),
+            Plan::GladToHear => "say I'm glad to hear it".into(),
+            Plan::GoodNews => "share your good news".into(),
+            Plan::AskWhatKind { thing } => format!("ask what kind of {thing} you like"),
+            Plan::AskHowWas { event } => format!("ask how the {event} was"),
         }
     }
 }
@@ -159,6 +193,11 @@ const TEMPLATES: &[&str] = &[
     "What did you learn?",
     "What did you read?",
     "What did you see?",
+    "I'm glad to hear that!",
+    "That's great news!",
+    "What kind of {H} do you like?",
+    "How was the {H}?",
+    "What are you {H} about?",
 ];
 
 /// Match `text` against a template, returning its slot values.
@@ -217,11 +256,24 @@ pub(super) fn plan_of(lingua: &str) -> Option<Plan> {
             "What did you learn?" => Plan::AskWhatYouDid { verb: "learn".into() },
             "What did you read?" => Plan::AskWhatYouDid { verb: "read".into() },
             "What did you see?" => Plan::AskWhatYouDid { verb: "see".into() },
+            "I'm glad to hear that!" => Plan::GladToHear,
+            "That's great news!" => Plan::GoodNews,
+            "What kind of {H} do you like?" if one_word(&activity) => Plan::AskWhatKind { thing: activity },
+            "How was the {H}?" if one_word(&activity) => Plan::AskHowWas { event: activity },
+            "What are you {H} about?" if FEELINGS.contains(&activity.as_str()) => {
+                Plan::AskFeelingAbout { feeling: activity }
+            }
             _ => continue,
         };
         return Some(plan);
     }
     None
+}
+
+/// A slot filled by one plain word: a plan never carries a phrase the model
+/// made up ("the big concert" is not an event name).
+fn one_word(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphabetic())
 }
 
 /// The engine's text for a plan, unchecked (`speech_tests` checks every
@@ -244,7 +296,13 @@ mod speech_tests {
         init_patterns(&mut lex);
         let v = Validator::new(&lex);
         for template in TEMPLATES {
-            let text = template.replace("{P}", "Ada").replace("{H}", "rowing");
+            let slot = match *template {
+                "What are you {H} about?" => "nervous",
+                "What kind of {H} do you like?" => "music",
+                "How was the {H}?" => "concert",
+                _ => "rowing",
+            };
+            let text = template.replace("{P}", "Ada").replace("{H}", slot);
             let plan = plan_of(&text).unwrap_or_else(|| panic!("no plan for {text:?}"));
             assert_eq!(write(&plan), text, "{plan:?}");
             assert_eq!(lexicon_grammaticae::speak::say(&v, &plan.parts()).as_deref(), Some(text.as_str()), "rejected: {text}");
@@ -253,7 +311,14 @@ mod speech_tests {
 
     #[test]
     fn untrained_text_is_not_a_plan() {
-        for text in ["What is rowing?", "I like rowing.", "Did you and Ada enjoy?", ""] {
+        for text in [
+            "What is rowing?",
+            "I like rowing.",
+            "Did you and Ada enjoy?",
+            "",
+            "What are you rowing about?",
+            "How was the big concert?",
+        ] {
             assert_eq!(plan_of(text), None, "{text:?}");
         }
     }
