@@ -313,8 +313,17 @@ Shared principles across the world, prose, logic, quantity and clue readers:
   A new checkpoint ships only after `engines.py --extended`, `evidence.py`, the
   English and conversation comparisons and `cargo test --release -p lexi`
   (procedure in `experiments/lingua/README.md#synonym-continuation`).
-- The hybrid is RULES FIRST: Lingua answers only where the rules are silent,
-  never changes what a reply is about, and is ATTRIBUTED in "why?".
+- The hybrid is RULES FIRST for anything the rules WORKED OUT: answers,
+  readings, arithmetic, event echoes and every admission of not knowing are
+  never replaced. Lingua speaks where the rules were SILENT, and may also
+  override a STOCK reply (`social::is_stock`: template reflections, "Noted: …"
+  echoes, the farewell, a goal's opening question — the user's decision,
+  2026-12-19, to sound less mechanical). An override must keep the kind of
+  turn (`keeps_the_move`: no greeting or introduction in place of anything
+  else, a farewell only for a farewell) and name the user's feeling
+  (`names_the_feeling`). Lingua sees the turn alone, never the question it
+  answers. It never changes what a reply is about, and it is ATTRIBUTED in
+  "why?", which names the stock reply it replaced.
 - **Lingua PLANS, the engine WRITES.** Lingua's text is never spoken: it is
   read back as one of its 21 trained replies (`answer/speech.rs::plan_of`),
   and the engine's writer (`lexicon_grammaticae::speak`: clause description

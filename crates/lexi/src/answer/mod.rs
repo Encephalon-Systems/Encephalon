@@ -339,7 +339,15 @@ pub fn reply_with_mind(
     } else {
         let graph = mind.graph();
         let kind_of = |w: &str| activity_kind(graph, w);
-        social::phrase(input, reply, validator, &kind_of)
+        // A goal dialogue that opened this turn asks its first question; if
+        // Lingua says something else instead, that question was never asked,
+        // so the goal must not wait for its answer.
+        let goal_opener = ctx.asks_goal_question(&reply);
+        let (reply, why) = social::phrase(input, reply, validator, &kind_of, goal_opener);
+        if goal_opener && why.is_some() {
+            ctx.drop_goal();
+        }
+        (reply, why)
     };
     if let Some(why) = phrased {
         ctx.explanation = Some(why);
@@ -927,15 +935,13 @@ fn answer_turn(
                 // comparisons" read two turns before).
                 const LABELS: &[&str] = &["the comparisons", "the passage", "the story", "your plan"];
                 let own_antecedent = lower.starts_with("if ");
-                return match ctx
+                let topic = ctx
                     .topic()
                     .filter(|t| !own_antecedent && !LABELS.contains(t) && refers_to_topic(&lower, t))
-                {
-                    Some(t) => format!(
-                        "That parses fine, but I don't have that information about \"{t}\". I can give you its definition, synonyms, or related words."
-                    ),
-                    None => "That parses fine, but I can't answer it. I know arithmetic, particle physics, the periodic table, and word meanings."
-                        .to_string(),
+                    .map(str::to_owned);
+                return match topic {
+                    Some(t) => format!("I don't know that about {t}. I could tell you what \"{t}\" means, though."),
+                    None => dont_know(ctx),
                 };
             }
             if details.result == ValidationResult::Warning {
@@ -952,9 +958,7 @@ fn answer_turn(
             // world cup" is perfectly clear English this engine simply cannot
             // answer, and criticising its phrasing is wrong.
             if is_interrogative(&lower, input) {
-                return "I can't answer that one. I know arithmetic, particle physics, \
-                        the periodic table, and word meanings."
-                    .to_string();
+                return dont_know(ctx);
             }
             // Several sentences reach the validator as ONE string (split_words
             // drops the full stops), so "Sam is happy. She smiled." was judged
@@ -1349,6 +1353,17 @@ fn join_clauses(parts: &[&str]) -> String {
 /// deliberately absent — unknown words are exactly where a model's guess is
 /// worth least — and so is the parse failure, since an ungrammatical turn is
 /// answered about its grammar.
+/// A question nothing could answer. Plainly said, and the list of what Lexi
+/// CAN do only the first time in a conversation — repeated on every miss, it
+/// read like an error message. Later misses vary the wording.
+fn dont_know(ctx: &mut Context) -> String {
+    ctx.misses += 1;
+    match ctx.misses {
+        1 => "I don't know that one. I'm best with arithmetic, word meanings, the periodic table and particle physics.".into(),
+        n => ["I'm afraid I don't know.", "I don't know that one.", "That one is beyond me, I'm afraid."][n % 3].into(),
+    }
+}
+
 pub fn is_last_resort(reply: &str) -> bool {
     matches!(
         reply,

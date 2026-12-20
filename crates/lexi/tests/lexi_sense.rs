@@ -118,7 +118,9 @@ fn a_coherent_first_person_statement_still_gets_its_follow_up() {
     let lex = engine();
     let v = Validator::new(&lex);
     let r = say(&lex, &v, "I am happy");
-    assert!(r.contains("Why are you"), "{r}");
+    // The rules' reflection, or Lingua's rewording of it: a question about
+    // the feeling either way.
+    assert!(r.ends_with('?') && r.contains("happy"), "{r}");
 }
 
 /// A misgiving is an ASIDE; an objection REPLACES the reply. Keeping them

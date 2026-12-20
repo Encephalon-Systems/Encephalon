@@ -2850,3 +2850,39 @@ The corpus figure was not measured against these changes: `history_files`
 was deleted for copyright risk. The replacement, `corpus/` (original prose),
 was measured afterwards with them included — baseline in
 `docs/CORPUS_CHANGELOG.md`.
+
+## Lingua may override STOCK replies (2026-12-19)
+
+The user asked for Lingua to be able to override default replies, so Lexi
+sounds less machine-like; they chose "canned chat only". Probe:
+`crates/lexi/examples/probe_lingua_defaults.rs` (Lexi's reply, Lingua's raw
+choice, and [LINGUA] when "why?" attributes the turn to it).
+
+- Measured first: Lingua DECLINES almost every turn that got a canned reply
+  (10 of 12) — its 21 replies are small talk and it cannot be retrained — so
+  overriding alone changes little. Where it does speak it can beat the rules:
+  "I am tired." got the goal dialogue's "Do you already have pajamas?" and now
+  gets "Would you like to take a break?".
+- STOCK (`social::is_stock`): template reflections ("Why are you…?", "What
+  makes you…?", "It does sound like…!"), "Noted: …" echoes, "I follow, though
+  some words are unfamiliar.", the farewell, and a goal dialogue's opening
+  question (`goal_opener`; when Lingua replaces it the goal is DROPPED, or the
+  next "yes" answers a question the user never saw). NOT stock: answers,
+  readings, sympathy ("I'm sorry to hear…"), "Welcome back!", every "I don't
+  know", and the event echo "Got it. …".
+- Three wrong overrides the guards now stop, each found by the probe or a test:
+  "Bye for now." → "What did you see?" (via the reading path; a farewell may
+  only become a farewell); "I feel sad today." → "What are you happy about?"
+  (`names_the_feeling`: the feeling or a thesaurus synonym must be in the
+  input — this guard runs on the silent path too); "Beth." answering "Do you
+  mean Alice or Beth?" → "Nice to meet you, Beth. How are you?" (Lingua sees
+  the turn alone; an introduction never replaces anything, and the event echo
+  is not stock). Pinned in `tests/lingua_hybrid.rs` and `dialogue_transfer.rs`.
+- The rules' own wording: a question nothing answers says "I don't know that
+  one." and lists what Lexi can do only on the FIRST miss of a conversation
+  (`dont_know`, `Context::misses`); later misses rotate three plain forms. "That
+  parses fine, but…" is gone (grammar talk in a chat). Farewell: "Goodbye! It
+  was nice talking with you." The "Noted: …" echo swaps person in its object
+  ("you finished YOUR exams"), presentation only.
+- Found, not fixed: "My dog chewed my shoes." is objected to by the sense
+  checker ("'shoes' isn't edible") — chewing is not eating.

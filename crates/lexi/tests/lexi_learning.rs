@@ -118,7 +118,10 @@ fn the_reflective_route_still_owns_first_person_turns() {
     let lex = engine();
     let v = Validator::new(&lex);
     let r = conversation(&lex, &v, &["I am happy"]);
-    assert!(r[0].contains("Why are you"), "{:?}", r[0]);
+    // A follow-up question about the feeling — the rules' "Why are you
+    // happy?" or, since stock reflections may be Lingua's, "What are you
+    // happy about?" — never a learned fact.
+    assert!(r[0].ends_with('?') && r[0].contains("happy"), "{:?}", r[0]);
 }
 
 #[test]

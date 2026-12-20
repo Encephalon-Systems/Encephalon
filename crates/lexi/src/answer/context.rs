@@ -81,6 +81,8 @@ pub struct Context {
     pub(super) confidence: Option<lexicon_logos::evidence::Basis>,
     exposure: Option<super::exposure::Scenario>,
     pub(super) previous: Vec<String>,
+    /// Questions nothing could answer, this conversation (`dont_know`).
+    pub(super) misses: usize,
     related_index: usize,
     choice: Option<super::clarify::Choice>,
 }
@@ -251,6 +253,16 @@ impl Context {
 
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Is `reply` the question a pending goal dialogue is waiting on?
+    pub(super) fn asks_goal_question(&self, reply: &str) -> bool {
+        self.checkpoint.goal.as_ref().is_some_and(|g| g.question() == reply)
+    }
+
+    /// Forget the pending goal dialogue: its question was never asked.
+    pub(super) fn drop_goal(&mut self) {
+        self.checkpoint.goal = None;
     }
 
     /// The current topic, if any.

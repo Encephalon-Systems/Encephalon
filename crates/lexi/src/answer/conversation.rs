@@ -198,10 +198,29 @@ pub fn respond(lower: &str) -> Option<String> {
             "later",
         ],
     ) {
-        return Some("Goodbye! Come back with more sentences to parse.".into());
+        return Some(FAREWELL.into());
     }
 
     None
+}
+
+const FAREWELL: &str = "Goodbye! It was nice talking with you.";
+
+/// Lexi's stock farewell — a reply Lingua may word its own way.
+pub(super) fn is_farewell(reply: &str) -> bool {
+    reply == FAREWELL
+}
+
+/// A reflection built from a TEMPLATE ("Why are you tired?", "What makes you
+/// think so?", "It does sound like a lovely day!"): the rules had a frame,
+/// not something to say, so Lingua may word the turn instead. The sympathetic
+/// replies ("I'm sorry to hear…") are not templates in this sense — they
+/// carry what the rules made of the remark — and are never handed over.
+pub(super) fn is_template_reflection(reply: &str) -> bool {
+    ["Why are you ", "Why do you ", "What makes you "]
+        .iter()
+        .any(|p| reply.starts_with(p) && reply.ends_with('?'))
+        || reply.starts_with("It does sound like ") && reply.ends_with('!')
 }
 
 /// Turn a grammatical first-person statement into a reflective follow-up

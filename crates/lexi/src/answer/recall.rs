@@ -188,8 +188,11 @@ pub(super) fn store_and_report_tagged(
     // The object's capitals too ("Jupiter is bigger than Earth" came back
     // "... than earth"); only words typed capitalised mid-sentence or known
     // names change, so a common noun stays as it was.
+    // Said back to the user, their "my" is "your": "I finished my exams
+    // today!" was echoed "you finished my exams today". Only the echo; the
+    // fact is stored as taught.
     if let Some(stem) = echo.strip_suffix(fact.object.as_str()) {
-        echo = format!("{stem}{}", restore_caps(&fact.object, original, proper));
+        echo = format!("{stem}{}", super::conversation::swap_person(&restore_caps(&fact.object, original, proper)));
     }
     // An invariant noun's number is the user's: "The data are inconclusive"
     // must not come back as "data is inconclusive".

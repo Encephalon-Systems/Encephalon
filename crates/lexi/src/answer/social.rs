@@ -55,6 +55,53 @@ fn is_silence(reply: &str) -> bool {
     super::is_last_resort(reply) || reply == "Tell me more about that."
 }
 
+/// Overriding a stock reply rewords the turn; it must not change what KIND
+/// of turn it is. A farewell is answered only by a farewell ("Bye for now."
+/// once became "What did you see?"), and a greeting, welcome or goodbye never
+/// stands in for anything else.
+fn keeps_the_move(stock: &str, plan: &super::speech::Plan) -> bool {
+    use super::speech::Plan;
+    if super::conversation::is_farewell(stock) {
+        return matches!(plan, Plan::Farewell);
+    }
+    // An introduction is a greeting too: "Beth." answering "Do you mean
+    // Alice or Beth?" became "Nice to meet you, Beth. How are you?" — Lingua
+    // sees the turn alone, not the question it answers.
+    !matches!(
+        plan,
+        Plan::Farewell | Plan::Welcome | Plan::GreetAndAskHow | Plan::MeetAndAskHow { .. } | Plan::MeetAndAskPractice { .. }
+    )
+}
+
+/// A question about a FEELING must be about the one the user named: "I feel
+/// sad today." was answered "What are you happy about?". The feeling, or a
+/// thesaurus synonym of it, has to be a word of the input.
+fn names_the_feeling(input: &str, plan: &super::speech::Plan) -> bool {
+    let super::speech::Plan::AskFeelingAbout { feeling } = plan else { return true };
+    let lower = input.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
+    let mut accepted = lexicon_grammaticae::lexicon::thesaurus::synonyms(feeling);
+    accepted.push(feeling.clone());
+    words.iter().any(|w| accepted.iter().any(|a| a == w))
+}
+
+/// STOCK replies: the rules did reply, but from a template rather than from
+/// anything they worked out — an echo of what was stored, a reflection frame,
+/// a farewell, a goal dialogue's opening question. These Lingua may override,
+/// so Lexi sounds less mechanical (the user's decision, 2026-12-19). Answers,
+/// readings, arithmetic, and every admission of not knowing stay the rules'.
+/// The fact behind an echo is stored whichever reply is said.
+///
+/// NOT the event echo ("Got it. Beth put the ball in the box."): it says how
+/// the rules READ the event — who "she" was, what "it" was — and confirms the
+/// answer to a clarification, which Lingua cannot see.
+fn is_stock(reply: &str) -> bool {
+    reply == "I follow, though some words are unfamiliar."
+        || reply.starts_with("Noted: ")
+        || super::conversation::is_template_reflection(reply)
+        || super::conversation::is_farewell(reply)
+}
+
 /// THE HYBRID SEAM. The rules answer first; only when they had nothing to
 /// say does Lingua phrase the reply. Lexi still decides: `Model::reply`
 /// refuses unknown words, rejects a reply that drops or swaps a name or an
@@ -66,28 +113,46 @@ fn is_silence(reply: &str) -> bool {
 /// engine stopped rejecting ordinary small talk (patterns/social_questions.rs
 /// in the engine); before it, 11 of Lingua's 16 replies failed.
 ///
-/// Returns the reply to use and, when Lingua wrote it, the explanation "why?"
-/// gives — a model's sentence is never passed off as a rule's.
+/// Lingua may also override a STOCK reply (`is_stock`), or the opening
+/// question of a goal dialogue (`goal_opener`; the caller then drops the
+/// goal, since its question was never asked).
+///
+/// Returns the reply to use, whether Lingua wrote it, and when it did the
+/// explanation "why?" gives — a model's sentence is never passed off as a
+/// rule's.
 pub(super) fn phrase(
     input: &str,
     rules: String,
     validator: &Validator,
     kind_of: &dyn Fn(&str) -> Option<String>,
+    goal_opener: bool,
 ) -> (String, Option<String>) {
-    if !is_silence(&rules) {
+    let silent = is_silence(&rules);
+    if !silent && !goal_opener && !is_stock(&rules) {
         return (rules, None);
     }
     // Lingua CHOOSES the reply; its text is read back as a plan and the
     // grammar engine WRITES the sentence, judging each one it writes.
     let written = generate_read(input, validator, kind_of).and_then(|(lingua, reading)| {
         let plan = super::speech::plan_of(&lingua)?;
+        if !silent && !keeps_the_move(&rules, &plan) {
+            return None;
+        }
+        if !names_the_feeling(input, &plan) {
+            return None;
+        }
         let text = lexicon_grammaticae::speak::say(validator, &plan.parts())?;
         Some((text, plan, reading))
     });
     match written {
         Some((reply, plan, reading)) => {
+            let lead = if silent {
+                "My rules had nothing to say to that".to_string()
+            } else {
+                format!("My rules had only a stock reply (“{rules}”)")
+            };
             let why = format!(
-                "My rules had nothing to say to that, so Lingua, my small language model, chose the reply: to {}. \
+                "{lead}, so Lingua, my small language model, chose the reply: to {}. \
                  {}I checked that it keeps your names, activities and yes-or-no. My grammar engine wrote the \
                  sentence and accepted every part of it; my fallback was “{rules}”",
                 plan.describe(),
