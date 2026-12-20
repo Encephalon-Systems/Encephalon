@@ -301,9 +301,16 @@ Shared principles across the world, prose, logic, quantity and clue readers:
 ### Lingua
 - **Never retrain Lingua.** Widen it only through engine preprocessing
   (`answer/lingua_read.rs`), raw prompt first, every rewrite recorded.
-- The hybrid is RULES FIRST: Lingua phrases only where the rules are silent,
-  never changes what a reply is about, is ATTRIBUTED in "why?", and every
-  sentence it produces must validate.
+- The hybrid is RULES FIRST: Lingua answers only where the rules are silent,
+  never changes what a reply is about, and is ATTRIBUTED in "why?".
+- **Lingua PLANS, the engine WRITES.** Lingua's text is never spoken: it is
+  read back as one of its 21 trained replies (`answer/speech.rs::plan_of`),
+  and the engine's writer (`lexicon_grammaticae::speak`: clause description
+  -> verb forms from the irregular table, agreement, do-support, inversion)
+  writes it, validating every sentence (`speak::say`). New reply kinds are a
+  `Plan` variant plus its `parts()`, never a string. The plan carries words
+  Lingua does not know ("Bartholomew", "kayaking"), so its vocabulary limits
+  what it can choose, not what Lexi can say.
 
 ### TUI and tokenizer
 - Palettes are per background (`LEXI_THEME`, `COLORFGBG`); change a colour in

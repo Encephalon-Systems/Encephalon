@@ -37,6 +37,8 @@ fn lingua_hybrid() {
         assert_eq!(r[0], "How did rowing go?");
         // ATTRIBUTED: "why?" says a model wrote it and what the rules had.
         assert!(r[1].contains("Lingua") && r[1].contains("Tell me more about that."), "{}", r[1]);
+        // Lingua CHOSE the reply; the grammar engine WROTE it.
+        assert!(r[1].contains("chose the reply: to ask how rowing went") && r[1].contains("grammar engine wrote"), "{}", r[1]);
         let r = talk(&lex, &["Today I went rowing with Ada."]);
         assert_eq!(r[0], "Did you and Ada enjoy rowing?");
         let r = talk(&lex, &["Ada and I enjoy rowing."]);

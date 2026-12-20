@@ -77,12 +77,20 @@ pub(super) fn phrase(
     if !is_silence(&rules) {
         return (rules, None);
     }
-    match generate_read(input, validator, kind_of).filter(|(reply, _)| grammatical(validator, reply)) {
-        Some((reply, reading)) => {
+    // Lingua CHOOSES the reply; its text is read back as a plan and the
+    // grammar engine WRITES the sentence, judging each one it writes.
+    let written = generate_read(input, validator, kind_of).and_then(|(lingua, reading)| {
+        let plan = super::speech::plan_of(&lingua)?;
+        let text = lexicon_grammaticae::speak::say(validator, &plan.parts())?;
+        Some((text, plan, reading))
+    });
+    match written {
+        Some((reply, plan, reading)) => {
             let why = format!(
-                "My rules had nothing to say to that, so Lingua, my small language model, phrased the reply. \
-                 {}I checked that it keeps your names, activities and yes-or-no, and my grammar engine \
-                 accepted every sentence of it; my fallback was “{rules}”",
+                "My rules had nothing to say to that, so Lingua, my small language model, chose the reply: to {}. \
+                 {}I checked that it keeps your names, activities and yes-or-no. My grammar engine wrote the \
+                 sentence and accepted every part of it; my fallback was “{rules}”",
+                plan.describe(),
                 reading.unwrap_or_default()
             );
             (reply, Some(why))
@@ -91,7 +99,7 @@ pub(super) fn phrase(
     }
 }
 
-/// Whether the engine accepts every sentence of `reply`.
+#[cfg(test)]
 fn grammatical(validator: &Validator, reply: &str) -> bool {
     let sentences = lexicon_grammaticae::utils::split_sentences(reply);
     !sentences.is_empty()
@@ -101,28 +109,31 @@ fn grammatical(validator: &Validator, reply: &str) -> bool {
 }
 
 pub(super) fn interest(item: &str, name: Option<&str>) -> String {
-    let plain = format!("What do you like about {item}?");
+    use super::speech::{write, Plan};
+    let plain = Plan::AskAbout { verb: "like".into(), activity: item.into(), name: None };
     if !activity(item) {
-        return plain;
+        return write(&plain);
     }
+    // Lingua chooses the verb; the engine writes the question.
     #[cfg(feature = "lingua")]
     if let Some(verb) = crate::lingua::model().and_then(|m| m.interest_verb(name.is_some())) {
-        let address = name.map(|n| format!(", {n}")).unwrap_or_default();
-        return format!("What do you {verb} about {item}{address}?");
+        return write(&Plan::AskAbout { verb: verb.into(), activity: item.into(), name: name.map(str::to_owned) });
     }
     #[cfg(not(feature = "lingua"))]
     let _ = name;
-    plain
+    write(&plain)
 }
 
 pub(super) fn alternative(item: &str) -> String {
     #[cfg(feature = "lingua")]
     if activity(item) {
-        if let Some(question) = crate::lingua::model().and_then(|m| m.alternative_question()) {
-            return question.into();
+        if let Some(plan) = crate::lingua::model().and_then(|m| m.alternative_question()).and_then(super::speech::plan_of) {
+            return super::speech::write(&plan);
         }
     }
-    format!("What would you prefer instead of {item}?")
+    use lexicon_grammaticae::speak::{write, Clause, Np, Part, Vp};
+    let prefer = Vp::new("prefer").pp("instead of", Some(Np::Thing(item.into())));
+    write(&[Part::Clause(Clause::new(Np::You, prefer).modal("would").wh("what"))])
 }
 
 fn name(s: &str) -> bool {
@@ -147,20 +158,23 @@ pub(super) fn outing(raw: &str) -> Option<(String, String)> {
 }
 
 pub(super) fn outing_question(person: &str, verb: &str) -> String {
-    let fallback = format!("How was {verb} with {person}?");
-    #[cfg(feature = "lingua")]
-    if name(person) && activity(verb) {
-        if let Some(word) = crate::lingua::model().and_then(|model| model.shared_activity_verb()) {
-            return format!("Did you and {person} {word} {verb}?");
-        }
-    }
-    let Some(reply) = generate(&format!("I went {verb} with {person}.")) else {
-        return fallback;
+    use lexicon_grammaticae::speak::{write, Clause, Np, Part, Vp};
+    let fallback = || {
+        let how = Vp::new("be").pp("with", Some(Np::Name(person.into())));
+        write(&[Part::Clause(Clause::new(Np::Thing(verb.into()), how).past().wh("how"))])
     };
-    if reply == format!("Did you and {person} enjoy {verb}?") {
-        reply
-    } else {
-        fallback
+    if !(name(person) && activity(verb)) {
+        return fallback();
+    }
+    // Lingua chooses the verb, or the reply; the engine writes the question.
+    #[cfg(feature = "lingua")]
+    if let Some(word) = crate::lingua::model().and_then(|model| model.shared_activity_verb()) {
+        let plan = super::speech::Plan::AskShared { verb: word.into(), name: person.into(), activity: verb.into() };
+        return super::speech::write(&plan);
+    }
+    match generate(&format!("I went {verb} with {person}.")).and_then(|r| super::speech::plan_of(&r)) {
+        Some(plan @ super::speech::Plan::AskShared { .. }) => super::speech::write(&plan),
+        _ => fallback(),
     }
 }
 

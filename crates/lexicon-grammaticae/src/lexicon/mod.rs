@@ -6,6 +6,7 @@ pub mod multi_def_speech;
 mod names;
 pub(crate) mod nouns;
 mod verbs;
+pub use verbs::{inflect, VerbForm};
 pub(crate) use verbs::{base_of_irregular, is_irregular_participle, participle_of_base};
 pub mod adverbs;
 mod adjectives;

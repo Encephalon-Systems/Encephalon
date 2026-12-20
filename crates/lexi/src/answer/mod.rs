@@ -36,6 +36,7 @@ mod context;
 mod conditions;
 mod conversation;
 mod social;
+mod speech;
 mod subjects;
 mod plans;
 mod dispatch;

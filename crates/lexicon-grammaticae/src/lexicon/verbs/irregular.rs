@@ -1066,6 +1066,12 @@ pub fn is_irregular_participle(word: &str) -> bool {
 }
 
 /// The irregular past participle of `base` ("go" -> "gone"), or None.
+/// The third-singular and past forms of an irregular verb, from the same
+/// table that registers them. None for a regular verb.
+pub fn forms_of(base: &str) -> Option<(&'static str, &'static str)> {
+    IRREGULARS.iter().find(|&&(b, _, _)| b == base).map(|&(_, t, p)| (t, p))
+}
+
 pub fn participle_of_base(base: &str) -> Option<&'static str> {
     let b = base.to_lowercase();
     PAST_PARTICIPLES.iter().find(|&&(x, _)| x == b).and_then(|&(_, p)| p.split('/').next())

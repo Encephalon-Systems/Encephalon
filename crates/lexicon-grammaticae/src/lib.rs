@@ -17,6 +17,8 @@ pub mod math;
 pub mod patterns;
 pub mod roles;
 pub mod rephrase;
+/// The engine as a writer: a sentence from a description of what to say.
+pub mod speak;
 pub mod paraphrase;
 
 /// A small query language over the lexicon, the pattern catalogue and the

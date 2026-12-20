@@ -47,6 +47,36 @@ fn load_bulk_verbs(lexicon: &mut Lexicon) {
     println!("   ✓ Bulk verbs loaded ({n} base verbs)");
 }
 
+/// A verb form to write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VerbForm {
+    Base,
+    Sg3,
+    Past,
+    Ing,
+    Participle,
+}
+
+/// `base` in the asked form, from the irregular table that registers verbs
+/// and the same spelling rules that generate the regular forms, so what the
+/// engine writes is what it reads. "be" is the caller's: its forms agree
+/// with the subject (am/is/are, was/were), which no single form can say.
+pub fn inflect(base: &str, form: VerbForm) -> String {
+    let b = base.to_lowercase();
+    let irregular = irregular::forms_of(&b);
+    let past = || match irregular {
+        Some((_, p)) => p.split('/').next().unwrap_or(p).to_owned(),
+        None => rules::make_ed_form(&b),
+    };
+    match form {
+        VerbForm::Base => b.clone(),
+        VerbForm::Sg3 => irregular.map_or_else(|| rules::make_s_form(&b), |(t, _)| t.to_owned()),
+        VerbForm::Past => past(),
+        VerbForm::Ing => rules::make_ing_form(&b),
+        VerbForm::Participle => irregular::participle_of_base(&b).map_or_else(past, str::to_owned),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::lexicon::{Lexicon, WordType};

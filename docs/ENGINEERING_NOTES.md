@@ -2005,6 +2005,17 @@ fires only when the rules' reply is a last resort (`answer::is_last_resort`:
 the grammar-only acknowledgements) or the neutral "Tell me more about that."
 On Lingua's own 64 prompts that took silent turns from 15 to 1. Three rules:
 
+- **Lingua plans, the engine writes (2026-12-19).** Lingua's output is no
+  longer spoken. `answer/speech.rs::plan_of` matches it against Lingua's 21
+  trained replies and returns a `Plan` (which reply, with the user's name and
+  activity); the engine's `speak` module writes the plan from clause
+  descriptions and judges each sentence (`speak::say`), so a reply the
+  engine would reject is never said. `speech_tests` pins that every trained
+  reply is rewritten word for word and validates. Anything Lingua emits that
+  is not a trained reply is no plan, and the rules' fallback stands. The
+  helpers that took one word from Lingua (`interest`, `alternative`,
+  `outing_question`) pass that word into a plan too. The "Lingua words"
+  rule below describes the earlier design.
 - **Lexi decides, Lingua words.** `Model::reply` refuses unknown words and
   rejects a reply that drops or swaps a name or activity, or flips a dislike.
   So the model can change how a turn is answered, never what it is about.
