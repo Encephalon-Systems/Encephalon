@@ -24,7 +24,7 @@ use std::collections::HashMap;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let dir = args.next().unwrap_or_else(|| "history_files".to_string());
+    let dir = args.next().unwrap_or_else(|| "corpus".to_string());
     let limit: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(1200);
 
     let mut lexicon = Lexicon::new();

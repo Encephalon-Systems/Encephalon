@@ -61,7 +61,7 @@ fn engine() -> (&'static Lexicon, Validator<'static>) {
 }
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| "history_files".into());
+    let path = std::env::args().nth(1).unwrap_or_else(|| "corpus".into());
     let mode = std::env::args().nth(2).unwrap_or_else(|| "gaps".into());
     let maxval: usize = std::env::args().nth(3).and_then(|s| s.parse().ok()).unwrap_or(400);
 

@@ -39,7 +39,7 @@ fn collect(dir: &Path, out: &mut Vec<String>) {
 }
 
 fn main() {
-    let dir = std::env::args().nth(1).unwrap_or_else(|| "history_files".to_string());
+    let dir = std::env::args().nth(1).unwrap_or_else(|| "corpus".to_string());
     let mut sentences = Vec::new();
     collect(Path::new(&dir), &mut sentences);
     println!("{} sentences from {dir}\n", sentences.len());

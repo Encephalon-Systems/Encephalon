@@ -61,7 +61,7 @@ make help                     # every entry point, with the reasoning
 make test                     # = cargo test --release --workspace  (the gate)
 make test-fast                # everything except the ~6min pattern ratchet
 make warnings                 # reproduce CI's -D warnings across feature sets
-make corpus                   # prose_scan gaps over history_files
+make corpus                   # prose_scan gaps over corpus/ (original prose)
 make probes                   # list the diagnostic probes
 make grade5                   # grade-5 + bAbI benchmark (PER_TASK=1000 for full)
 make babi                     # fetch bAbI (pinned commit, SHA-256 checked)
@@ -229,10 +229,16 @@ the same reason — `markdown::tests::agrees_with_utils` keeps it in step with
 `metric`, `mfail`, `buckets`. `gaps` validates the first `maxval` all-known
 sentences, so pass a maxval above the corpus size when comparing.
 
-Current: 3625/4016 sentences all-known (**90%**); of those 2902 valid, 723
+The corpus is `corpus/` — ORIGINAL prose written for this repo (rules in
+`corpus/README.txt`: nothing copied, never edit a sentence to make it pass,
+add rather than replace). The old `history_files` corpus was DELETED for
+copyright risk: never restore, re-fetch or suggest it. Its figures in the
+changelog (last: 2902/723) are history and are not comparable.
+
+Current: 256/259 sentences all-known (**99%**); of those 170 valid, 86
 rejected. When this moves, add an entry to `docs/CORPUS_CHANGELOG.md` and update
-this line. (The `history_files` corpus is not always on this machine — say so
-rather than guessing when it could not be measured.)
+this line. When the corpus itself grows, the pool changes too: record the new
+baseline separately from any engine change.
 
 - A falling valid count is not automatically a loss, nor a rising one a win;
   the reject checks and negative ratchet speak to over-acceptance.

@@ -41,7 +41,7 @@ fn main() {
     let v = Validator::new(&lexicon);
 
     let mut sentences = Vec::new();
-    collect(Path::new("history_files"), &mut sentences);
+    collect(Path::new("corpus"), &mut sentences);
     println!("corpus sentences: {}", sentences.len());
 
     // A dative verb has to be present for the tier to have anything to say;

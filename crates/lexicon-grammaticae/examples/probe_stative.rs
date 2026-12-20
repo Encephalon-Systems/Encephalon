@@ -55,7 +55,7 @@ fn ing_of(base: &str) -> String {
 }
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| "history_files".into());
+    let path = std::env::args().nth(1).unwrap_or_else(|| "corpus".into());
 
     let mut lex = Lexicon::new();
     lex.load_all();

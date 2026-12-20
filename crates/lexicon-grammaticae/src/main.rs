@@ -477,7 +477,7 @@ fn run(lexicon: &Lexicon) {
                             message("Usage: :read <file.md | directory> - Validate prose from Markdown")
                                 .color(Color::Yellow)
                                 .send();
-                            message("Example: :read history_files/.../bio.md")
+                            message("Example: :read corpus/stories.md")
                                 .color(Color::Cyan)
                                 .send();
                         } else {

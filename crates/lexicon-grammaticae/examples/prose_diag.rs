@@ -34,7 +34,7 @@ fn is_valid(v: &Validator, s: &str) -> bool {
 }
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| "history_files".into());
+    let path = std::env::args().nth(1).unwrap_or_else(|| "corpus".into());
 
     if path == "val" {
         let v = engine();

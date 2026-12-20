@@ -25,7 +25,7 @@ use lexicon_grammaticae::patterns::init_patterns;
 use lexicon_grammaticae::validator::Validator;
 
 const DEFAULT_PATH: &str =
-    "history_files/black_american_history/civil_rights/heros/martin_luther_king_jr.mdeb/book/Z97_bio.md";
+    "corpus/stories.md";
 
 fn main() {
     println!("== Lexicon Grammaticae: Markdown reader (quarantined) ==\n");

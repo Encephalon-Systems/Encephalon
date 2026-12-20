@@ -22,7 +22,7 @@ use lexicon_grammaticae::{init_patterns, resolve_like_validator, Lexicon, Valida
 use std::path::Path;
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| "history_files".to_string());
+    let path = std::env::args().nth(1).unwrap_or_else(|| "corpus".to_string());
 
     let mut lexicon = Lexicon::new();
     lexicon.load_all();

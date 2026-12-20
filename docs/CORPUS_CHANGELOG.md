@@ -13,6 +13,18 @@ reason. Each entry says which.
 
 ---
 
+**NEW CORPUS — baseline 170/86** (pool 256/259, 99% all-known), 2026-12-19.
+`history_files` was deleted for copyright risk; everything below this entry
+was measured on it and is NOT comparable with anything above. The new corpus
+is `corpus/`: eight Markdown files of original prose written for this repo
+(stories, science, an invented town's history, instructions, letters and
+opinion, invented news, description, conversation), not run through the
+validator before it was committed. It accepts 66% where the old corpus
+accepted 80% — read that as how much of the old figure was the engine having
+been tuned on the old text, not as a regression. Engine state: the reading
+session's tagger rules (bare month, 0-pastadj, elliptical numeral object) are
+included. Unknown vocabulary on the first scan: `gap`, `gaps`, `o'clock`.
+
 **2769/798 → 2902/723** (pool 3567/3984 → 3625/4016) — the READER fix for bold
 label lead-ins. 997 glued label+definition pairs split, of which 543 had been
 ACCEPTED as clauses. Do not quote the +133 as the win: the DEFINITION half now

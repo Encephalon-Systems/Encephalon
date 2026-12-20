@@ -16,7 +16,7 @@
 CARGO   ?= cargo
 REL     := --release
 WS      := --workspace
-CORPUS  ?= history_files
+CORPUS  ?= corpus
 MAXVAL  ?= 4000
 
 .DEFAULT_GOAL := help
@@ -75,8 +75,8 @@ ratchet: ## Just the three ratchets (zero, negative, recall)
 # comparing before/after, and compare reject COUNTS rather than percentages.
 corpus: ## Corpus reject measurement (MAXVAL is the third arg — see notes)
 	@test -d $(CORPUS) || { \
-	  echo "corpus '$(CORPUS)' not found — it is a separate, gitignored repository."; \
-	  echo "Clone it there, or point at another tree: make corpus CORPUS=path"; exit 1; }
+	  echo "corpus '$(CORPUS)' not found — the original corpus lives in corpus/ (see corpus/README.txt)."; \
+	  echo "Point at another tree with: make corpus CORPUS=path"; exit 1; }
 	$(CARGO) run $(REL) -p lexicon_grammaticae --example prose_scan \
 	  --features markdown -- $(CORPUS) gaps $(MAXVAL)
 

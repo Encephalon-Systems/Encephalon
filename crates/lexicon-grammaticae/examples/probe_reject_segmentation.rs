@@ -36,7 +36,7 @@ use std::path::Path;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let path = args.next().unwrap_or_else(|| "history_files".to_string());
+    let path = args.next().unwrap_or_else(|| "corpus".to_string());
     let maxval: usize = args.next().and_then(|s| s.parse().ok()).unwrap_or(5000);
 
     let mut lexicon = Lexicon::new();
