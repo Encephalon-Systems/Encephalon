@@ -1,4 +1,10 @@
-"""Continue from the expanded checkpoint while replaying dialogue tasks."""
+"""Continue from the expanded checkpoint while replaying dialogue tasks.
+
+With --synonyms, some prose windows have one context word replaced by a
+thesaurus synonym that Lingua already knows (see synonym_table). The word to
+predict is never replaced and dialogue replay is never touched, so the
+vocabulary and the 21 trained replies stay as they are.
+"""
 import argparse
 from pathlib import Path
 
@@ -11,7 +17,42 @@ import route
 import practice
 
 
-def train(book, source, destination, steps, seed=914, extended=False):
+def synonym_table(path, vocab):
+    """Map token id -> ids of its synonyms, from export_lingua_synonyms TSV.
+
+    Only pairs the thesaurus lists in BOTH directions are kept, which drops
+    most one-way rare senses. The first 83 ids (dialogue alphabet and
+    control tokens) are never swapped.
+    """
+    pairs = set()
+    for line in Path(path).read_text().splitlines():
+        word, synonym, _ = line.split("\t")
+        pairs.add((word, synonym))
+    table = {}
+    for word, synonym in pairs:
+        if (synonym, word) not in pairs:
+            continue
+        a, b = vocab.get(word), vocab.get(synonym)
+        if a is None or b is None or a < 83 or b < 83:
+            continue
+        table.setdefault(a, []).append(b)
+    return {k: np.array(sorted(v)) for k, v in table.items()}
+
+
+def swap_synonyms(batch, table, rate, rng):
+    """Replace one context word in about `rate` of the rows."""
+    batch = batch.copy()
+    for row in np.flatnonzero(rng.random(len(batch)) < rate):
+        spots = [i for i, t in enumerate(batch[row, :-1]) if t in table]
+        if spots:
+            i = spots[rng.integers(len(spots))]
+            choices = table[batch[row, i]]
+            batch[row, i] = choices[rng.integers(len(choices))]
+    return batch
+
+
+def train(book, source, destination, steps, seed=914, extended=False,
+          synonyms=None, swap_rate=.15):
     if source.resolve() == destination.resolve() or destination.exists():
         raise ValueError("Choose a fresh checkpoint path")
     if destination.suffix != ".npz" or steps < 1:
@@ -35,9 +76,12 @@ def train(book, source, destination, steps, seed=914, extended=False):
         for kind, count in (("cause", 16), ("passage", 24), ("dialogue", 8)):
             replay.append((extra[kind], count))
             prose_count -= count
+    table = synonym_table(synonyms, vocab) if synonyms else {}
     velocity = [np.zeros_like(w) for w in weights]
     for step in range(steps):
         batch = prose[rng.integers(len(prose), size=prose_count)]
+        if table:
+            batch = swap_synonyms(batch, table, swap_rate, rng)
         x, y = [batch[:, :-1]], [batch[:, -1]]
         for (features, labels), count in replay:
             indices = rng.integers(len(labels), size=count)
@@ -64,4 +108,6 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=160)
     parser.add_argument("--seed", type=int, default=914)
     parser.add_argument("--extended", action="store_true", help="Mix in short practice tasks")
+    parser.add_argument("--synonyms", type=Path, help="TSV from export_lingua_synonyms")
+    parser.add_argument("--swap-rate", type=float, default=.15)
     train(**vars(parser.parse_args()))

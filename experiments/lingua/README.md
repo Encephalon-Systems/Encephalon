@@ -421,3 +421,60 @@ An explicit denial is a hard veto. A competing interpretation within one
 score unit prevents selection. On Phase 10 ranked choices the learned
 ordering can veto a symbolic winner but cannot rescue a failing choice.
 The scores are uncalibrated. The main language model was unchanged.
+
+## Synonym continuation
+
+The installed weights continue from 33faa91 with thesaurus synonyms mixed
+into the prose. The vocabulary (6,400 words) and the 21 trained replies are
+unchanged, and the archive is the same 94,301,886 bytes. Keep it under
+100,000,000 bytes: grow nothing but the training, not the vocabulary or the
+layer widths.
+
+[synonyms.tsv](synonyms.tsv) lists thesaurus pairs where both words are in
+the vocabulary, share a part of speech and have a real definition in that
+part of speech. Training keeps only pairs listed in both directions (1,361
+words, 2,044 links), never swaps the 83 dialogue and control tokens, never
+swaps the word to predict and never touches dialogue replay. Regenerate the
+list from the repository root after a thesaurus change:
+
+```sh
+python3 -c "import numpy as np; print('\n'.join(np.load('experiments/lingua/expanded.npz')['vocab']))" > /tmp/vocab.txt
+cargo run --release -p lexicon_grammaticae --no-default-features --example export_lingua_synonyms -- /tmp/vocab.txt > experiments/lingua/synonyms.tsv
+```
+
+Then, from this directory with the Fifth Reader file described above:
+
+```sh
+git show 33faa91:experiments/lingua/expanded.npz > /tmp/pre-synonym.npz
+OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2 python3 continue_training.py /tmp/fifth.txt /tmp/pre-synonym.npz /tmp/synonym.npz --extended --seed 917 --steps 320 --synonyms synonyms.tsv --swap-rate .5
+python3 evaluate_synonyms.py /tmp/fifth.txt synonyms.tsv /tmp/pre-synonym.npz /tmp/synonym.npz
+```
+
+`evaluate_synonyms.py` swaps one context word for a synonym in each
+reserved window that has one (8,370 windows) and counts how often the top
+prediction stays the same. Two controls ran the same continuation without
+synonyms to measure seed noise.
+
+| Checkpoint | Next-token hits / 10,368 | Mean loss | Same prediction after a swap / 8,370 |
+| --- | --- | --- | --- |
+| 33faa91 (before) | 1,623 | 5.6760 | 7,291 |
+| Control, seed 917 | 1,666 | 5.6330 | 7,407 |
+| Control, seed 918 | 1,676 | 5.6386 | 7,261 |
+| Synonyms, swap rate .15 | 1,661 | 5.6315 | 7,322 |
+| **Synonyms, swap rate .5 (installed)** | 1,667 | 5.6385 | **7,531** |
+
+The installed run is about 200 swaps above the controls' mean, and the two
+controls differ from each other by about 150, so the effect is real but
+modest. Every checkpoint kept dialogue at 13/16 and 15/15 with 30/30 new
+training prompts. practice.py stayed at 11/72 answerable causes, 24/24
+missing causes, 0/256 and 64/64 passages and 15/16 dialogue. After
+installing, `engines.py --extended` scored 59/59, 8/8 and 8/8 and
+`evidence.py` 40/40 and 10/10. The 36 English probes and 30 conversation
+cases gave word-for-word the same replies before and after, and
+`cargo test --release -p lexi` passed. The runtime files total
+94,305,310 bytes.
+
+`check_conversations.py` stops on the restart case whose second turn is a
+`:lingua` command, because that reply is printed after `lingua:` rather
+than `lexi > `. This happens with the 33faa91 weights too. The comparison
+above counted those lines as replies.

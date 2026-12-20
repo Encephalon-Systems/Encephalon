@@ -299,8 +299,14 @@ Shared principles across the world, prose, logic, quantity and clue readers:
 - `tests/memory.rs::scratch` keys files by test name — never share a key.
 
 ### Lingua
-- **Never retrain Lingua.** Widen it only through engine preprocessing
-  (`answer/lingua_read.rs`), raw prompt first, every rewrite recorded.
+- **Retrain Lingua only by continuation, inside its shape.** Keep the 6,400-word
+  vocabulary and the layer widths so the archive stays under 100,000,000 bytes
+  and `plan_of` still reads back the same 21 replies; widen what it understands
+  through engine preprocessing (`answer/lingua_read.rs`, raw prompt first, every
+  rewrite recorded) and the thesaurus pairs in `experiments/lingua/synonyms.tsv`.
+  A new checkpoint ships only after `engines.py --extended`, `evidence.py`, the
+  English and conversation comparisons and `cargo test --release -p lexi`
+  (procedure in `experiments/lingua/README.md#synonym-continuation`).
 - The hybrid is RULES FIRST: Lingua answers only where the rules are silent,
   never changes what a reply is about, and is ATTRIBUTED in "why?".
 - **Lingua PLANS, the engine WRITES.** Lingua's text is never spoken: it is
