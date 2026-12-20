@@ -297,14 +297,10 @@ fn related(
         .map(|(_, i)| i)
 }
 
-fn interpretation(
-    lex: &Lexicon,
-    graph: &Discourse,
-    lines: &[String],
-    q: &str,
-    choice: &str,
-) -> Evidence {
-    let q = [
+/// Remove a lead-in such as "according to the passage, " from a lowercased
+/// question. Every reader that matches question frames shares this list.
+pub fn strip_lead_in(q: &str) -> &str {
+    [
         "according to the passage, ",
         "based on the passage, ",
         "according to the story, ",
@@ -312,7 +308,17 @@ fn interpretation(
     ]
     .iter()
     .find_map(|p| q.strip_prefix(p))
-    .unwrap_or(q);
+    .unwrap_or(q)
+}
+
+fn interpretation(
+    lex: &Lexicon,
+    graph: &Discourse,
+    lines: &[String],
+    q: &str,
+    choice: &str,
+) -> Evidence {
+    let q = strip_lead_in(q);
     if let Some(action) = q
         .strip_prefix("why did ")
         .or_else(|| q.strip_prefix("why does "))
