@@ -1099,6 +1099,20 @@ impl Lexicon {
                 {
                     tags[i] = WordType::NounPl;
                 }
+                // The same ellipsis as a verb's OBJECT ("he gave five to his
+                // sister", "she bought three", "I have two"): the counted noun
+                // was named earlier. Gated on an action verb right before it (a
+                // copula — "she is five", "it was ten" — is a predicate, not an
+                // object) and on nothing countable after it ("bought three
+                // apples", "lost two hundred", "five more").
+                let prev_verb = matches!(tags[i - 1],
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBase);
+                let next_counted = matches!(tags.get(i + 1),
+                    Some(WordType::NounSg | WordType::NounPl | WordType::Adjective
+                        | WordType::Number | WordType::Adverb));
+                if prev_verb && !next_counted && tags[i] == WordType::Number {
+                    tags[i] = WordType::NounPl;
+                }
             }
         }
 
@@ -1377,6 +1391,25 @@ impl Lexicon {
             if matches!(words[i].as_str(), "may" | "march" | "august")
                 && !matches!(tags[i], WordType::ProperNoun)
                 && matches!(tags[i + 1], WordType::Number)
+            {
+                tags[i] = WordType::ProperNoun;
+            }
+        }
+        //    The month with no day number ("planted tomatoes in May", "closed
+        //    since May", "in early May"). Gated on the WORD before (a temporal
+        //    preposition or month modifier) and on there being no verb after it,
+        //    so the modal ("they may go", "if we may", "this may be") is untouched.
+        for i in 1..words.len() {
+            if words[i] == "may"
+                && !matches!(tags[i], WordType::ProperNoun)
+                && matches!(words[i - 1].as_str(),
+                    "in" | "by" | "since" | "until" | "till" | "during" | "through"
+                    | "throughout" | "from" | "of" | "before" | "after" | "early"
+                    | "late" | "mid" | "last" | "next")
+                && !tags.get(i + 1).is_some_and(|t| matches!(t,
+                    WordType::VerbBase | WordType::VerbPl | WordType::VerbSg
+                    | WordType::VerbPast | WordType::VerbBe | WordType::Adverb
+                    | WordType::Auxiliary))
             {
                 tags[i] = WordType::ProperNoun;
             }
@@ -2135,6 +2168,53 @@ impl Lexicon {
                 tags[i + 1] = agreeing.1;
                 tags[i + 2] = WordType::NounSg;
                 tags[i + 3] = WordType::NounPl;
+            }
+        }
+
+        // 0-pastadj. An -ed adjective/past homograph straight after the clause's
+        //    subject, in a clause with no finite verb, is that clause's verb:
+        //    "The bakery CLOSED early.", "It closed at noon." read the adjective
+        //    and left the clause verbless, while "The bakery opened early." and
+        //    the transitive "The guard closed the gate." were right. The clause
+        //    runs from the sentence start or a conjunction to the next
+        //    conjunction; the subject is a noun phrase (determiner, adjectives,
+        //    numbers before the head) or a subject pronoun. A copula ("was
+        //    closed") or any other finite verb in the clause leaves it alone.
+        {
+            let bounds: Vec<bool> = (0..words.len()).map(|j| tags[j] == WordType::Conjunction
+                || matches!(words[j].as_str(), "because" | "so" | "and" | "but" | "when"
+                    | "while" | "until" | "after" | "before" | "since" | "although" | "though"))
+                .collect();
+            let boundary = |j: usize| bounds[j];
+            for i in 1..words.len() {
+                if tags[i] != WordType::Adjective
+                    || !words[i].ends_with("ed")
+                    || !self.has_type(&words[i], &WordType::VerbPast)
+                    || !matches!(tags[i - 1], WordType::NounSg | WordType::NounPl
+                        | WordType::ProperNoun | WordType::PronounSubj)
+                {
+                    continue;
+                }
+                // Walk back over the subject's modifiers to the clause start.
+                let mut s = i - 1;
+                while s > 0 && matches!(tags[s - 1], WordType::Determiner
+                    | WordType::Adjective | WordType::Number)
+                {
+                    s -= 1;
+                }
+                if s > 0 && !boundary(s - 1) {
+                    continue;
+                }
+                if tags[i - 1] == WordType::PronounSubj && s != i - 1 {
+                    continue;
+                }
+                let end = (i + 1..words.len()).find(|&j| boundary(j)).unwrap_or(words.len());
+                let finite = (s..end).any(|j| j != i && matches!(tags[j],
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+                    | WordType::VerbBe | WordType::Auxiliary));
+                if !finite {
+                    tags[i] = WordType::VerbPast;
+                }
             }
         }
 

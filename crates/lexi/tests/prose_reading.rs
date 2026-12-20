@@ -19,6 +19,11 @@ fn prose_reader() {
         ("a_stated_cause_is_plain_an_inferred_one_is_hedged", a_stated_cause_is_plain_an_inferred_one_is_hedged),
         ("signs_earn_yes_and_no_and_silence_is_not_no", signs_earn_yes_and_no_and_silence_is_not_no),
         ("the_main_idea_is_a_topic_the_passage_returns_to", the_main_idea_is_a_topic_the_passage_returns_to),
+        ("times_durations_and_frequencies_are_read_off_the_event", times_durations_and_frequencies_are_read_off_the_event),
+        ("places_beneficiaries_and_counts_come_from_the_event", places_beneficiaries_and_counts_come_from_the_event),
+        ("subject_questions_reasons_and_references", subject_questions_reasons_and_references),
+        ("a_missed_question_keeps_the_passage", a_missed_question_keeps_the_passage),
+        ("a_third_person_story_is_a_passage_and_chat_is_not", a_third_person_story_is_a_passage_and_chat_is_not),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -109,4 +114,126 @@ fn the_main_idea_is_a_topic_the_passage_returns_to(lex: &Lexicon) {
     // Control: three unrelated sentences have no main idea to find.
     let a = ask(lex, "The bus was late. Sam ate an apple. The sun came out.", &q);
     assert!(!a[0].contains("mostly about"), "{}", a[0]);
+}
+
+fn times_durations_and_frequencies_are_read_off_the_event(lex: &Lexicon) {
+    let a = ask(
+        lex,
+        "The library opens at ten. Felix arrived late, so he missed the story hour. He read comics for twenty minutes instead.",
+        &["When does the library open?", "How long did he read comics?", "How long did Felix miss the story hour?"],
+    );
+    assert!(a[0].contains("at ten"), "{a:?}");
+    assert!(a[1].contains("for twenty minutes"), "{a:?}");
+    // CONTROL: no duration was stated for that event.
+    assert!(!a[2].contains("minutes"), "{a:?}");
+
+    let a = ask(
+        lex,
+        "Nadia knitted a scarf for her brother. She finished it in December. Her brother wore it every day.",
+        &["When did she finish it?", "How often did her brother wear it?", "How often did Nadia knit?"],
+    );
+    assert!(a[0].contains("in december"), "{a:?}");
+    assert!(a[1].contains("every day"), "{a:?}");
+    assert!(!a[2].contains("every day"), "{a:?}");
+
+    // Told in sequence with no time phrase: after what it waited "until".
+    let a = ask(
+        lex,
+        "The fox chased the rabbit into a hole. The rabbit hid there until the fox left. Then it came out slowly.",
+        &["When did the rabbit come out?", "When did the fox leave?"],
+    );
+    assert!(a[0].contains("after the fox left"), "{a:?}");
+    assert!(!a[1].contains("after"), "{a:?}");
+}
+
+fn places_beneficiaries_and_counts_come_from_the_event(lex: &Lexicon) {
+    let a = ask(
+        lex,
+        "The fox chased the rabbit into a hole. The rabbit hid there until the fox left. Then it came out slowly.",
+        &["Where did the rabbit go?", "Where did the rabbit hide?", "Where did the fox go?"],
+    );
+    assert!(a[0].contains("into a hole"), "{a:?}");
+    // "there" is the place named before it.
+    assert!(a[1].contains("hole"), "{a:?}");
+    // CONTROL: where the fox went is never said.
+    assert!(!a[2].contains("hole"), "{a:?}");
+
+    let a = ask(
+        lex,
+        "Priya baked a cake for her grandmother's birthday. She forgot to add sugar, so the cake tasted bland. Her grandmother laughed and ate two slices anyway.",
+        &["Who was the cake for?", "How many slices did her grandmother eat?", "Who was the pie for?", "How many cakes did Priya eat?"],
+    );
+    assert!(a[0].contains("grandmother"), "{a:?}");
+    assert!(a[1].contains("two"), "{a:?}");
+    assert!(!a[2].contains("grandmother"), "{a:?}");
+    assert!(!a[3].contains("two"), "{a:?}");
+
+    // A place adverb, and a recipient's count that is the transfer, not a total.
+    let a = ask(lex, "Leah arrived early, so she waited outside. Then she went home.", &["Where did Leah wait?"]);
+    assert!(a[0].contains("outside"), "{a:?}");
+    let a = ask(
+        lex,
+        "Marco had ten stickers. He gave four to his friend and lost one on the bus.",
+        &["How many stickers did his friend get?", "How many stickers does Marco have now?"],
+    );
+    assert!(a[0].contains('4'), "{a:?}");
+    assert!(a[1].contains('5'), "{a:?}");
+
+    // Left somewhere: the thing is there, before anyone was placed.
+    let a = ask(lex, "Tomas left his keys in the kitchen. Then he walked to the garden.", &["Where are the keys?", "Where is Tomas?"]);
+    assert!(a[0].contains("kitchen"), "{a:?}");
+    assert!(a[1].contains("garden"), "{a:?}");
+}
+
+fn subject_questions_reasons_and_references(lex: &Lexicon) {
+    let a = ask(
+        lex,
+        "The dog chased the cat up a tree. The cat stayed there until the dog fell asleep. Then it climbed down quietly.",
+        &["What chased the cat?", "What does \"it\" refer to?", "When did the cat climb down?"],
+    );
+    assert!(a[0].contains("the dog"), "{a:?}");
+    assert!(a[1].contains("the cat"), "{a:?}");
+    // The capital that opened a sentence is not a typed capital.
+    assert!(a[2].contains("after the dog fell asleep"), "{a:?}");
+
+    // A relative clause on the subject is not the clause's verb.
+    let a = ask(
+        lex,
+        "The bakery closed early because the oven broke. Customers who came in the afternoon found a sign on the door.",
+        &["What did customers find?", "Why did the bakery close early?"],
+    );
+    assert!(a[0].contains("a sign"), "{a:?}");
+    assert!(a[1].contains("oven"), "{a:?}");
+
+    // "so" states the cause; a yes is earned by an event, a no by a negated one.
+    let a = ask(
+        lex,
+        "Felix arrived late, so he missed the story hour. He did not eat lunch.",
+        &["Why did Felix miss the story hour?", "Did Felix miss the story hour?", "Did Felix eat lunch?", "Did Felix miss the bus?"],
+    );
+    assert!(a[0].contains("because felix arrived late"), "{a:?}");
+    assert!(a[1].starts_with("yes"), "{a:?}");
+    assert!(a[2].starts_with("no"), "{a:?}");
+    assert!(!a[3].starts_with("yes") && !a[3].starts_with("no"), "{a:?}");
+}
+
+fn a_missed_question_keeps_the_passage(lex: &Lexicon) {
+    let a = ask(
+        lex,
+        "Priya baked a cake for her grandmother's birthday. She forgot to add sugar, so the cake tasted bland. Her grandmother laughed and ate two slices anyway.",
+        &["Did the cake have frosting?", "What did Priya bake?"],
+    );
+    assert!(a[1].contains("a cake"), "{a:?}");
+}
+
+fn a_third_person_story_is_a_passage_and_chat_is_not(lex: &Lexicon) {
+    let v = Validator::new(lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let r = reply_with_mind(&mut ctx, &mut mind, lex, &v, "The dog chased the cat up a tree. The cat stayed there.");
+    assert!(r.starts_with("I've read the passage"), "{r}");
+    assert_eq!(mind.memory().event_count(), 0, "a story is not the user's events");
+    // CONTROL: the speaker's own news stays a statement.
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let r = reply_with_mind(&mut ctx, &mut mind, lex, &v, "My brother went home. He was tired.");
+    assert!(!r.starts_with("I've read the passage"), "{r}");
 }

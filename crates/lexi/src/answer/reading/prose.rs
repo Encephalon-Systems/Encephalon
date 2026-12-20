@@ -56,6 +56,8 @@ struct Event {
     time: Option<String>,
     /// The connective that introduced this clause, if any.
     link: Option<String>,
+    /// The sequence marker it opened with ("then", "later"), if any.
+    marker: Option<String>,
 }
 
 /// A noun phrase the passage mentions.
@@ -90,6 +92,17 @@ const TIME_NOUNS: &[&str] = &[
     "december", "day", "days", "week", "weeks", "month", "months", "year", "years", "weekend", "today",
     "tomorrow", "yesterday", "dawn", "dusk", "sunrise", "sunset", "breakfast", "lunch", "dinner",
 ];
+/// Day and month names, written with a capital.
+const CALENDAR_NAMES: &[&str] = &[
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march",
+    "april", "may", "june", "july", "august", "september", "october", "november", "december",
+];
+const CLOCK: &[&str] = &["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "noon", "midnight", "dawn", "dusk"];
+/// Places said as a single word after the verb ("waited outside").
+const PLACE_ADVERBS: &[&str] = &["outside", "inside", "home", "upstairs", "downstairs", "outdoors", "indoors", "abroad", "there", "here", "nearby", "downtown"];
+const PLACE: &[&str] = &["to", "at", "in", "into", "near", "on", "under", "behind", "inside", "from", "across", "through", "up", "onto", "over", "around", "along", "beside", "toward", "towards"];
+const DURATION: &[&str] = &["second", "minute", "hour", "day", "week", "month", "year", "while", "night", "afternoon", "morning", "evening", "summer", "winter"];
+const FREQUENCY: &[&str] = &["always", "often", "usually", "sometimes", "daily", "weekly", "monthly", "yearly", "nightly", "rarely", "never", "twice", "once"];
 const COLLECTIVE: &[&str] = &["class", "team", "family", "group", "crowd", "audience", "band", "club", "crew", "staff", "people"];
 const PRONOUNS: &[&str] = &["he", "she", "it", "they", "him", "her", "them"];
 
@@ -223,6 +236,23 @@ impl Prose {
         Some(prose)
     }
 
+    /// A third-person STORY: past-tense clauses in at least two sentences,
+    /// and nobody speaking or spoken to. Such text is a passage to read even
+    /// when no specialised reader claims it ("The dog chased the cat up a
+    /// tree. The cat stayed there…" was logged as the user's own events).
+    /// First-person narration and chat ("My sister moved. She…") stay what
+    /// they were, statements for memory.
+    pub(super) fn is_narrative(&self) -> bool {
+        const PERSONAL: &[&str] = &["i", "me", "my", "mine", "we", "us", "our", "ours", "you", "your", "yours", "i'm", "i've", "we're"];
+        let spoken = self.sentences.iter().any(|s| {
+            s.split(|c: char| !c.is_alphabetic() && c != '\'').any(|w| PERSONAL.contains(&w.to_lowercase().as_str()))
+        });
+        let mut told: Vec<usize> = self.events.iter().filter(|e| e.tags[e.verb] == WordType::VerbPast).map(|e| e.sentence).collect();
+        let past = told.len();
+        told.dedup();
+        !spoken && past >= 2 && told.len() >= 2
+    }
+
     /// Split a chunk at connectives that begin a new clause.
     fn segments(words: &[String], tags: &[WordType]) -> Vec<(usize, usize, Option<String>)> {
         let mut out = Vec::new();
@@ -256,6 +286,14 @@ impl Prose {
     }
 
     fn time_phrase(words: &[String], tags: &[WordType]) -> Option<String> {
+        // A clock time: "at nine", "at 9", "at eight o'clock".
+        let clock = (0..words.len().saturating_sub(1)).find(|&i| {
+            words[i] == "at" && (CLOCK.contains(&words[i + 1].as_str()) || words[i + 1].chars().all(|c| c.is_ascii_digit() || c == ':'))
+        });
+        if let Some(i) = clock {
+            let end = if words.get(i + 2).is_some_and(|w| matches!(w.as_str(), "o'clock" | "am" | "pm")) { i + 3 } else { i + 2 };
+            return Some(words[i..end].join(" "));
+        }
         let p = words.iter().position(|w| TIME_NOUNS.contains(&w.as_str()))?;
         let start = (0..p).rev().find(|&i| tags[i] == WordType::Preposition)?;
         // Only a phrase that is all preposition + determiners/numbers + noun.
@@ -266,6 +304,7 @@ impl Prose {
 
     fn event(v: &Validator, sentence: usize, words: &[String], tags: &[WordType], link: Option<String>, before: &[Event]) -> Option<Event> {
         let mut lo = 0;
+        let marker = words.first().filter(|w| MARKERS.contains(&w.as_str())).cloned();
         while lo < words.len() && (MARKERS.contains(&words[lo].as_str()) || (words[lo] == "after" && words.get(lo + 1).is_some_and(|w| w == "that"))) {
             lo += if words[lo] == "after" { 2 } else { 1 };
         }
@@ -277,7 +316,20 @@ impl Prose {
                 lo = p + 1;
             }
         }
-        let first_verb = (lo..words.len()).find(|&i| finite(&tags[i]) || (tags[i] == WordType::VerbBase && i > lo))?;
+        let mut first_verb = (lo..words.len()).find(|&i| finite(&tags[i]) || (tags[i] == WordType::VerbBase && i > lo))?;
+        // "Customers WHO CAME in the afternoon FOUND a sign": a relative
+        // clause on the subject has its own verb; the clause's verb is the
+        // next finite one after it, and the subject ends at the relativiser.
+        let mut subject_end = first_verb;
+        if first_verb > lo + 1
+            && matches!(words[first_verb - 1].as_str(), "who" | "which" | "that")
+            && nounish(&tags[first_verb - 2])
+        {
+            if let Some(main) = (first_verb + 1..words.len()).find(|&i| finite(&tags[i])) {
+                subject_end = first_verb - 1;
+                first_verb = main;
+            }
+        }
         // The main verb: past auxiliaries, "did not", modals.
         let mut verb = first_verb;
         let mut negated = false;
@@ -296,13 +348,13 @@ impl Prose {
                 break;
             }
         }
-        let subject = phrases(words, tags, lo, first_verb).last().map(|&(s, h)| {
+        let subject = phrases(words, tags, lo, subject_end).last().map(|&(s, h)| {
             let mut m = mention(words, tags, s, h);
             // "Tom and Ana", "the dog and the cat": a coordinated subject is
             // plural.
-            if words[lo..first_verb].iter().any(|w| w == "and") {
+            if words[lo..subject_end].iter().any(|w| w == "and") {
                 m.plural = true;
-                m.text = words[lo..first_verb].iter().map(|w| capital_if_name(v, w)).collect::<Vec<_>>().join(" ");
+                m.text = words[lo..subject_end].iter().map(|w| capital_if_name(v, w)).collect::<Vec<_>>().join(" ");
             }
             m
         });
@@ -315,7 +367,7 @@ impl Prose {
         }
         let lemma = verb_lemma(v.lexicon, &words[verb], &tags[verb]);
         let time = time.or_else(|| Self::time_phrase(&words[verb..], &tags[verb..]));
-        Some(Event { sentence, words: words.to_vec(), tags: tags.to_vec(), subject, pred: first_verb, verb, lemma, negated, time, link })
+        Some(Event { sentence, words: words.to_vec(), tags: tags.to_vec(), subject, pred: first_verb, verb, lemma, negated, time, link, marker })
     }
 
     /// Every mention an event makes, subject first.
@@ -416,7 +468,7 @@ impl Prose {
 
     /// Content words of a predicate, for matching a question to an event.
     fn content(words: &[String]) -> Vec<&str> {
-        const STOP: &[&str] = &["the", "a", "an", "his", "her", "their", "its", "to", "of", "in", "on", "at", "for", "with", "into", "and", "my", "your", "our", "some", "two", "very"];
+        const STOP: &[&str] = &["the", "a", "an", "his", "her", "their", "its", "to", "of", "in", "on", "at", "for", "with", "into", "and", "my", "your", "our", "some", "two", "very", "them", "him", "it", "me", "us"];
         words.iter().map(String::as_str).filter(|w| !STOP.contains(w)).collect()
     }
 
@@ -462,6 +514,14 @@ impl Prose {
 
     /// Does event `i`'s subject (resolved) match the phrase `s`?
     fn is_subject(&self, i: usize, s: &str) -> bool {
+        // "when did HE plant them": the question's pronoun names whoever the
+        // event's subject is, if that agrees (number, gender, animacy).
+        if PRONOUNS.contains(&s) {
+            let p = mention(&[s.to_string()], &[WordType::PronounSubj], 0, 0);
+            let e = self.events[i].subject.as_ref();
+            return e.is_some_and(|m| m.head == s)
+                || self.referents[i].as_ref().or(e).is_some_and(|m| Self::agrees_as(&p, m, false));
+        }
         let s = s.trim_start_matches("the ");
         let head = s.rsplit(' ').next().unwrap_or(s);
         let m = self.referents[i].as_ref().or(self.events[i].subject.as_ref());
@@ -504,37 +564,274 @@ impl Prose {
             let i = self.events.len().checked_sub(1)?;
             return Some((format!("{}.", self.told(i)), self.sentence_of(i)));
         }
+        if let Some(answer) = self.refers(&q) {
+            return Some(answer);
+        }
+        if let Some(answer) = self.beneficiary(v, &q) {
+            return Some(answer);
+        }
         if let Some(rest) = q.strip_prefix("who ") {
             return self.who(v, rest);
         }
-        if let Some(rest) = q.strip_prefix("when did ") {
+        // "What chased the cat?" — a subject question, as "who" is for people.
+        if let Some(rest) = q.strip_prefix("what ") {
+            let first = rest.split_whitespace().next().unwrap_or("");
+            let finite_verb = [WordType::VerbPast, WordType::VerbSg].iter().any(|t| v.lexicon.has_type(first, t));
+            if finite_verb && !matches!(first, "did" | "does" | "do" | "was" | "were" | "is" | "are" | "has" | "had" | "happened") {
+                return self.who(v, rest);
+            }
+        }
+        if let Some(rest) = q.strip_prefix("when did ").or_else(|| q.strip_prefix("when does ")) {
             let (_, _, i) = self.do_question(v, rest)?;
-            let time = self.events[i].time.clone()?;
-            return Some((format!("{}.", capital(&time)), self.sentence_of(i)));
+            if let Some(time) = self.events[i].time.clone() {
+                // Months and days keep their capital: "In December."
+                let time = time.split(' ').map(|w| if CALENDAR_NAMES.contains(&w) { capital(w) } else { w.to_string() });
+                return Some((format!("{}.", capital(&time.collect::<Vec<_>>().join(" "))), self.sentence_of(i)));
+            }
+            // No time phrase, but told in sequence ("Then it climbed down"):
+            // it happened after the event before it — and when that event
+            // lasted "until" something, after THAT ("hid there until the fox
+            // left. Then it came out": after the fox left).
+            let e = &self.events[i];
+            if i > 0 && matches!(e.marker.as_deref(), Some("then" | "next" | "later" | "afterwards" | "finally")) {
+                let p = &self.events[i - 1];
+                let after = match p.words.iter().skip(p.verb + 1).position(|w| w == "until") {
+                    Some(k) if k + p.verb + 2 < p.words.len() => p.words[k + p.verb + 2..].join(" "),
+                    _ => lower_first(&self.told(i - 1)),
+                };
+                return Some((
+                    format!("After {after}."),
+                    format!("{} {}", self.sentence_of(i - 1), self.sentence_of(i)),
+                ));
+            }
+            return None;
+        }
+        if let Some(rest) = q.strip_prefix("how long did ").or_else(|| q.strip_prefix("how long does ")) {
+            return self.duration(v, rest);
+        }
+        if let Some(rest) = q.strip_prefix("how often did ").or_else(|| q.strip_prefix("how often does ")) {
+            return self.frequency(v, rest);
+        }
+        if let Some(rest) = q.strip_prefix("how many ") {
+            return self.how_many(v, rest);
         }
         if let Some(rest) = q.strip_prefix("what did ") {
             return self.sequence(v, rest);
         }
         // "Where did Tom walk?" — the place phrase after the event's verb.
-        if let Some(rest) = q.strip_prefix("where did ") {
-            let (_, _, i) = self.do_question(v, rest)?;
-            let e = &self.events[i];
-            const PLACE: &[&str] = &["to", "at", "in", "into", "near", "on", "under", "behind", "inside", "from", "across", "through"];
-            let p = (e.verb + 1..e.words.len()).find(|&k| PLACE.contains(&e.words[k].as_str()))?;
-            // To the end of the phrase: the next preposition or connective.
-            let end = (p + 1..e.words.len())
-                .find(|&k| matches!(e.tags[k], WordType::Preposition | WordType::Conjunction) && k > p + 1)
-                .unwrap_or(e.words.len());
-            let place = e.words[p..end].join(" ");
-            return Some((format!("{}.", capital(&place)), self.sentence_of(i)));
+        if let Some(rest) = q.strip_prefix("where did ").or_else(|| q.strip_prefix("where does ")) {
+            return self.place(v, rest);
         }
         if let Some(rest) = q.strip_prefix("why did ") {
             return self.why(v, rest);
         }
         if matches!(words.first().map(String::as_str), Some("was" | "were" | "did" | "is" | "are" | "does")) {
-            return signs::answer(&self.sentences, &q);
+            if let Some(answer) = signs::answer(&self.sentences, &q) {
+                return Some(answer);
+            }
+        }
+        if let Some(rest) = q.strip_prefix("did ") {
+            return self.yes_no(v, rest);
         }
         None
+    }
+
+    /// "Who does she refer to?", "What does “it” refer to?": every clause
+    /// with that pronoun as its subject, and what each resolved to. One
+    /// referent throughout is the answer; several are said as ambiguous.
+    fn refers(&self, q: &str) -> Option<(String, String)> {
+        let rest = q.strip_prefix("who does ").or_else(|| q.strip_prefix("what does "))?;
+        let pronoun = rest.strip_suffix(" refer to")?.trim_matches(|c: char| !c.is_alphabetic());
+        if !PRONOUNS.contains(&pronoun) {
+            return None;
+        }
+        let uses: Vec<usize> = (0..self.events.len())
+            .filter(|&i| self.events[i].subject.as_ref().is_some_and(|m| m.pronoun && m.head == pronoun))
+            .collect();
+        let &first = uses.first()?;
+        let mut found: Vec<Mention> = Vec::new();
+        for &i in &uses {
+            for m in self.candidates(i) {
+                if !found.iter().any(|f| f.head == m.head) {
+                    found.push(m);
+                }
+            }
+        }
+        let evidence = uses.iter().map(|&i| self.sentence_of(i)).collect::<Vec<_>>().join(" ");
+        match found.as_slice() {
+            [] => None,
+            [one] => Some((format!("{}.", capital(&one.text)), format!("{evidence} — \"{pronoun}\" can only mean {}.", one.text))),
+            many => Some((
+                format!("I can't tell — \"{pronoun}\" could be {}.", many.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join(" or ")),
+                self.sentence_of(first),
+            )),
+        }
+    }
+
+    /// "Who was the cake for?", "Who did Priya bake a cake for?": the "for"
+    /// phrase of the event whose object it is. "for her grandmother's
+    /// birthday" names the grandmother: the person is the possessor.
+    fn beneficiary(&self, v: &Validator, q: &str) -> Option<(String, String)> {
+        let rest = q.strip_prefix("who ")?.strip_suffix(" for")?;
+        let i = if let Some(thing) = rest.strip_prefix("was ").or_else(|| rest.strip_prefix("is ")) {
+            let head = thing.rsplit(' ').next()?;
+            self.events.iter().position(|e| {
+                let f = e.words.iter().position(|w| w == "for");
+                f.is_some_and(|f| e.words[e.verb + 1..f].iter().any(|w| w == head))
+            })?
+        } else {
+            let rest = rest.strip_prefix("did ").or_else(|| rest.strip_prefix("does "))?;
+            self.do_question(v, rest)?.2
+        };
+        let e = &self.events[i];
+        let f = (e.verb + 1..e.words.len()).find(|&k| e.words[k] == "for")?;
+        // The phrase runs to the next preposition or connective. Read by
+        // shape: "her" there is a determiner, not the pronoun.
+        let end = (f + 1..e.words.len())
+            .find(|&k| matches!(e.tags[k], WordType::Preposition | WordType::Conjunction))
+            .unwrap_or(e.words.len());
+        if end == f + 1 {
+            return None;
+        }
+        let whose = (f + 1..end).find(|&k| e.words[k] == "'s" || e.words[k].ends_with("'s"));
+        let who = match whose {
+            Some(k) if e.words[k] == "'s" => e.words[f + 1..k].join(" "),
+            Some(k) => format!("{} {}", e.words[f + 1..k].join(" "), e.words[k].trim_end_matches("'s")).trim().to_string(),
+            None => e.words[f + 1..end].join(" "),
+        };
+        if TIME_NOUNS.contains(&who.rsplit(' ').next().unwrap_or("")) {
+            return None;
+        }
+        Some((format!("{}.", capital(&who)), self.sentence_of(i)))
+    }
+
+    /// "Where did she wait?": the place phrase after the verb, or a place
+    /// adverb ("outside", "home"). "there" is the place named before it.
+    /// A trailing "first" asks for the earliest such event, which `find`
+    /// already returns.
+    fn place(&self, v: &Validator, rest: &str) -> Option<(String, String)> {
+        let rest = rest.strip_suffix(" first").unwrap_or(rest);
+        let Some((_, _, i)) = self.do_question(v, rest) else {
+            return self.moved_object(rest);
+        };
+        let place = self.place_of(i)?;
+        if place == "there" {
+            let (earlier, j) = (0..i).rev().find_map(|j| self.place_of(j).filter(|p| p != "there").map(|p| (p, j)))?;
+            return Some((format!("{}.", capital(&earlier)), format!("{} {}", self.sentence_of(j), self.sentence_of(i))));
+        }
+        Some((format!("{}.", capital(&place)), self.sentence_of(i)))
+    }
+
+    /// "Where did the cat go?" over "The dog chased the cat up a tree.":
+    /// the cat went nowhere as a subject, but it is the object of a clause
+    /// with a direction ("up a tree", "into the barn"), which is where it went.
+    fn moved_object(&self, rest: &str) -> Option<(String, String)> {
+        let who = rest.strip_suffix(" go")?;
+        let head = who.rsplit(' ').next()?;
+        (0..self.events.len()).rev().find_map(|i| {
+            let e = &self.events[i];
+            let &(_, h) = phrases(&e.words, &e.tags, e.verb + 1, e.words.len()).first()?;
+            if e.words[h] != head || e.tags.get(h + 1) != Some(&WordType::Preposition) {
+                return None;
+            }
+            if !matches!(e.words[h + 1].as_str(), "up" | "down" | "into" | "onto" | "to" | "across" | "over" | "out" | "through" | "toward" | "towards") {
+                return None;
+            }
+            let place = self.place_of(i)?;
+            Some((format!("{}.", capital(&place)), self.sentence_of(i)))
+        })
+    }
+
+    fn place_of(&self, i: usize) -> Option<String> {
+        let e = &self.events[i];
+        let p = (e.verb + 1..e.words.len()).find(|&k| {
+            PLACE.contains(&e.words[k].as_str()) && e.tags[k] == WordType::Preposition
+                // "at nine" is a time, not a place.
+                && !(e.words[k] == "at" && e.words.get(k + 1).is_some_and(|w| CLOCK.contains(&w.as_str())))
+                || PLACE_ADVERBS.contains(&e.words[k].as_str())
+        })?;
+        if PLACE_ADVERBS.contains(&e.words[p].as_str()) {
+            return Some(e.words[p].clone());
+        }
+        // To the end of the phrase: the next preposition or connective.
+        let end = (p + 1..e.words.len())
+            .find(|&k| matches!(e.tags[k], WordType::Preposition | WordType::Conjunction) && k > p + 1)
+            .unwrap_or(e.words.len());
+        // A duration or a time is not where.
+        let phrase = &e.words[p..end];
+        if phrase.iter().any(|w| TIME_NOUNS.contains(&w.as_str())) {
+            return None;
+        }
+        Some(phrase.join(" "))
+    }
+
+    /// "How long did she wait?": "for an hour", "for three days".
+    fn duration(&self, v: &Validator, rest: &str) -> Option<(String, String)> {
+        let (_, _, i) = self.do_question(v, rest)?;
+        let e = &self.events[i];
+        let f = (e.verb + 1..e.words.len()).find(|&k| {
+            e.words[k] == "for"
+                && (k + 1..e.words.len().min(k + 4)).any(|j| DURATION.contains(&e.words[j].trim_end_matches('s')))
+        })?;
+        let end = (f + 1..e.words.len()).find(|&j| DURATION.contains(&e.words[j].trim_end_matches('s')))?;
+        Some((format!("{}.", capital(&e.words[f..=end].join(" "))), self.sentence_of(i)))
+    }
+
+    /// "How often did he pick tomatoes?": "every morning", "twice a week".
+    fn frequency(&self, v: &Validator, rest: &str) -> Option<(String, String)> {
+        let (_, _, i) = self.do_question(v, rest)?;
+        let e = &self.events[i];
+        if let Some(k) = (e.verb + 1..e.words.len()).find(|&k| matches!(e.words[k].as_str(), "every" | "each")) {
+            let end = (k + 1..e.words.len()).find(|&j| TIME_NOUNS.contains(&e.words[j].as_str()))?;
+            return Some((format!("{}.", capital(&e.words[k..=end].join(" "))), self.sentence_of(i)));
+        }
+        let k = (e.pred..e.words.len()).find(|&k| FREQUENCY.contains(&e.words[k].as_str()))?;
+        Some((format!("{}.", capital(&e.words[k])), self.sentence_of(i)))
+    }
+
+    /// "How many slices did her grandmother eat?": the number counting that
+    /// noun in the event. Nothing is counted that the event does not state.
+    fn how_many(&self, v: &Validator, rest: &str) -> Option<(String, String)> {
+        let (noun, clause) = rest.split_once(" did ").or_else(|| rest.split_once(" does "))?;
+        let noun = noun.rsplit(' ').next()?;
+        let (_, _, i) = self.do_question(v, clause)?;
+        let e = &self.events[i];
+        if !Self::same_relations(clause, e) {
+            return None;
+        }
+        let n = (e.verb + 1..e.words.len()).find(|&k| e.words[k].trim_end_matches('s') == noun.trim_end_matches('s'))?;
+        let count = (e.verb + 1..n).rev().find(|&k| matches!(e.tags[k], WordType::Number) || e.words[k].chars().all(|c| c.is_ascii_digit()))?;
+        // Only the numeral directly counting it ("two slices", "two big slices").
+        if !(count + 1..n).all(|k| e.tags[k] == WordType::Adjective) {
+            return None;
+        }
+        Some((format!("{}.", capital(&e.words[count])), self.sentence_of(i)))
+    }
+
+    /// `find` matches content words only, so "AT the bridge" would match an
+    /// event "NEAR the bridge". A count or a Yes is a claim about THAT
+    /// event: every relation the question names must be the event's own.
+    fn same_relations(question: &str, e: &Event) -> bool {
+        const RELATIONS: &[&str] = &["at", "near", "in", "on", "by", "under", "behind", "beside", "inside", "from", "with", "into", "onto", "over", "across", "through", "before", "after"];
+        question.split_whitespace().filter(|w| RELATIONS.contains(w)).all(|w| e.words.iter().any(|x| x == w))
+    }
+
+    /// "Did Leah wait outside?": Yes when an event says so. No is earned
+    /// only by the passage saying it did NOT — never read from absence.
+    fn yes_no(&self, v: &Validator, rest: &str) -> Option<(String, String)> {
+        if let Some((_, _, i)) = self.do_question(v, rest) {
+            if !Self::same_relations(rest, &self.events[i]) {
+                return None;
+            }
+            return Some((format!("Yes, {}.", lower_first(&self.told(i))), self.sentence_of(i)));
+        }
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let negated = (1..words.len()).find_map(|k| {
+            let clause: Vec<String> = std::iter::once("not").chain(words[k..].iter().copied()).map(str::to_string).collect();
+            let subject = words[..k].join(" ");
+            self.find(v, Some(&subject), &clause)
+        })?;
+        Some((format!("No, {}.", lower_first(&self.told(negated))), self.sentence_of(negated)))
     }
 
     /// "the students arrive late" -> ("the students", [arrive, late]): the
@@ -665,6 +962,11 @@ impl Prose {
         if matches!(e.link.as_deref(), Some("because" | "since")) && i > 0 {
             // The question named the cause clause itself; nothing to add.
             return None;
+        }
+        // "Leah arrived late, so she waited outside": a "so" clause is the
+        // result, and the clause before it is the stated cause.
+        if e.link.as_deref() == Some("so") && i > 0 && self.events[i - 1].sentence == e.sentence {
+            return Some((format!("Because {}.", lower_first(&self.told(i - 1))), self.sentence_of(i)));
         }
         let purpose = next.filter(|n| n.link.as_deref() == Some("so")).map(|_| self.told(i + 1));
         // "flooded after a week of heavy rain": an AFTER phrase on the event.

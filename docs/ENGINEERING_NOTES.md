@@ -2779,3 +2779,74 @@ Four pieces made it work, and three of them are not pattern changes:
 phrases — adverb stacking, copular complements, modal chains. Those are the
 constructions themselves, and collapsing them would lose grammar rather than
 enumeration.
+
+## A reading session (2026-12-19)
+
+Fresh short passages fed to Lexi (`crates/lexi/examples/probe_reading_wide.rs`:
+a file of blocks, passage line then `question | key,key` lines; each block a
+fresh Context). First battery 16/41; after the fixes below 36/41, and a
+held-out battery written AFTER the fixes 23/23. The misses that remain are
+kept on purpose: each needs a fact the text does not state ("two slices" →
+the cake, "picked a full basket" → tomatoes, "taller plants" → they grew,
+"closed" → not open). Pinned in `crates/lexi/tests/prose_reading.rs` (five
+new cases, each with a control; all fail with the reader changes stashed)
+and `crates/lexicon-grammaticae/tests/reading_sentences.rs`.
+
+Engine — three ordinary sentences rejected, each a RESOLUTION bug:
+
+- **0-mon, bare month**: "in May" read the modal. `may` after a temporal word
+  (in/by/since/until/during/of/early/last/…) with no verb, adverb or
+  auxiliary after it is the month. "It may rain in May" keeps both readings.
+  March/August were already fine.
+- **0-pastadj**: an -ed adjective/past homograph right after the clause's
+  subject, in a clause with no finite verb, is the verb ("The bakery CLOSED
+  early", "It closed at noon"). The transitive twin and "opened" were already
+  right; `closed` has an adjective primary. Clause = start or conjunction to
+  the next conjunction; a copula or linking verb in it leaves the adjective.
+- **Elliptical numeral object**: "gave FIVE to his sister", "I have TWO"
+  re-tag the numeral NounPl after an action verb when nothing countable
+  follows (not after a copula: "she is five"). Compound numerals ("has two
+  hundred") are still rejected — a later rule re-tags them Number; untouched.
+- Found and NOT fixed (pre-existing): "We left in June the." is accepted via
+  `trailing_adjunct` (any ProperNoun object); "They counted to ten." tags
+  `ten` Adjective and is rejected.
+
+Lexi — the biggest single cause was the CONTEXT, not a reader: **one
+unanswered question dropped the passage** (`context.rs`, kept only for
+documents), so every later question failed. A missed question now keeps it;
+a statement still ends the session.
+
+- `Passage::parse` claims a **third-person past-tense story** when no
+  specialised reader does (`Prose::is_narrative`: ≥2 past clauses in ≥2
+  sentences, no I/my/we/you…). Before, "The dog chased the cat…" was logged
+  as the user's EVENTS. First-person news ("My brother went home. He was
+  tired.") is still a statement — pinned.
+- `with_typed_capitals` treated every sentence-initial capital as typed, so
+  answers said "the dog chased The cat". Only mid-sentence capitals count.
+- Prose reader frames added: clock times ("at nine"), `when does`, sequence
+  time from a then/later marker ("after the fox left" — the `until` clause of
+  the event before), `how long` (for + duration), `how often` (every/each +
+  time noun, frequency adverbs), `how many N did …` (the numeral directly on
+  that noun in the event), `who was X for` / `who did … for` (a possessive
+  names the person: "for her grandmother's birthday" → her grandmother),
+  `what` + finite verb as a subject question, `who/what does X refer to`
+  (every clause with that pronoun subject; several referents said as
+  ambiguous), `where` with place adverbs, `there` resolved to the place before
+  it, the moved OBJECT ("chased the rabbit into a hole" → where did the rabbit
+  go), and yes/no `did …` (Yes from an event, No only from a negated event).
+  A pronoun question subject matches by agreement (`is_subject`); object
+  pronouns are not content words.
+- `why` reads a `so` clause's cause from the clause before it.
+- A relative clause on the subject ("Customers WHO CAME … found a sign") no
+  longer supplies the clause's verb.
+- World model: "left his keys IN the kitchen" places the person there (in/at/
+  inside only — "on the table" is not being AT it), so a story that OPENS with
+  a drop records the thing; `where are` answers plural things.
+- Quantities: a give clause records what the recipient GOT
+  (`received`), answering "how many did his sister get" without starting her
+  own count at zero (still never invented).
+
+The corpus figure was not measured against these changes: `history_files`
+was deleted for copyright risk. The replacement, `corpus/` (original prose),
+was measured afterwards with them included — baseline in
+`docs/CORPUS_CHANGELOG.md`.

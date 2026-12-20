@@ -94,6 +94,10 @@ pub(super) struct Quantities {
     sightings: Vec<(String, String, i64)>,
     /// The seer of the clause just read, for "… and two seagulls".
     seer: Option<String>,
+    /// What a give clause handed over: (recipient, unit, n, sentence).
+    /// "He gave five to his sister" says how many she GOT, even when her
+    /// own count was never stated and so is not on the ledger.
+    received: Vec<(String, String, i64, usize)>,
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -465,8 +469,11 @@ impl Quantities {
             // Starting Bo at zero would invent a fact the passage never gave.
             if let Some(to) = ws[ni..].iter().position(|w| w == "to") {
                 let rec = ws[ni + to + 1..].iter().filter(|w| !matches!(w.as_str(), "the" | "a" | "her" | "his" | "their" | "my")).cloned().collect::<Vec<_>>().join(" ");
-                if let Some(c) = self.ledger.get_mut(&(rec, unit.clone())) {
+                if let Some(c) = self.ledger.get_mut(&(rec.clone(), unit.clone())) {
                     c.changes.push(n);
+                }
+                if lemma == "give" && !rec.is_empty() {
+                    self.received.push((rec, unit.clone(), n, self.sentences.len()));
                 }
             }
             done
@@ -523,8 +530,33 @@ impl Quantities {
         if std::env::var_os("LEXI_QUANTITY_TRACE").is_some() {
             eprintln!("QUANTITY ledger {:?} occupants {:?}", q.ledger, q.occupants);
         }
-        ((read > 0 && !q.ledger.is_empty()) || !q.transfers.is_empty() || !q.costs.is_empty() || !q.rates.is_empty() || !q.sightings.is_empty())
+        ((read > 0 && !q.ledger.is_empty())
+            || !q.received.is_empty() || !q.transfers.is_empty() || !q.costs.is_empty() || !q.rates.is_empty() || !q.sightings.is_empty())
             .then_some(q)
+    }
+
+    /// "How many marbles did his sister get?": what was handed to her, summed
+    /// over the give clauses — not her total, which the passage never gave.
+    fn received_answer(&self, v: &Validator, q: &str) -> Option<(String, String)> {
+        let ws = words(q);
+        if ws.len() < 6 || ws[0] != "how" || ws[1] != "many" || !matches!(ws.last()?.as_str(), "get" | "receive") {
+            return None;
+        }
+        let d = ws.iter().position(|w| matches!(w.as_str(), "did" | "does"))?;
+        let unit = Self::unit(v, &ws[d - 1]);
+        let rec = ws[d + 1..ws.len() - 1]
+            .iter()
+            .filter(|w| !matches!(w.as_str(), "the" | "a" | "her" | "his" | "their" | "my"))
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let hits: Vec<&(String, String, i64, usize)> = self.received.iter().filter(|(r, u, ..)| *r == rec && *u == unit).collect();
+        if hits.is_empty() {
+            return None;
+        }
+        let total = hits.iter().try_fold(0i64, |a, h| a.checked_add(h.2))?;
+        let evidence = hits.iter().filter_map(|h| self.sentences.get(h.3).cloned()).collect::<Vec<_>>().join(" ");
+        Some((format!("{total}."), evidence))
     }
 
     /// The value of a count, with its working, or None if it rests on
@@ -555,6 +587,9 @@ impl Quantities {
     }
 
     pub(super) fn answer(&self, v: &Validator, q: &str) -> Option<(String, String)> {
+        if let Some(answer) = self.received_answer(v, q) {
+            return Some(answer);
+        }
         if let Some(query) = super::super::semantica::Amount::parse(q, v) {
             let mut hits = self
                 .transfers

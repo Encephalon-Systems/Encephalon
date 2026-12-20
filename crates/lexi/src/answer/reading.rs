@@ -161,13 +161,15 @@ impl Passage {
         let scene = graph::Scene::parse(raw);
         let world = world::World::parse(raw, v);
         let logic = logic::Logic::parse(raw, v);
+        let prose = prose::Prose::parse(raw, v);
         // A set of premises can be a passage even without movement or events.
         (sales.is_some()
             || scene.is_some()
             || movements.is_some()
             || reader.is_some()
             || world.is_some()
-            || logic.as_ref().is_some_and(logic::Logic::is_passage))
+            || logic.as_ref().is_some_and(logic::Logic::is_passage)
+            || prose.as_ref().is_some_and(prose::Prose::is_narrative))
         .then(|| Self {
             source: raw.into(),
             sales,
@@ -176,7 +178,7 @@ impl Passage {
             world,
             logic,
             scene,
-            prose: prose::Prose::parse(raw, v),
+            prose,
             quantities: quantities::Quantities::parse(raw, v),
         })
     }

@@ -682,8 +682,11 @@ impl Context {
                 self.explanation = Some(evidence);
                 reply
             } else {
-                // A question that missed the index need not end a reading session.
-                if !input.trim_end().ends_with('?') || !self.passage.as_ref().is_some_and(|p| p.is_document()) {
+                // A question that missed need not end a reading session: one
+                // unanswerable question used to drop the passage, and every
+                // later question about it went unanswered. A statement still
+                // ends it.
+                if !input.trim_end().ends_with('?') && !super::is_interrogative(&lower, input.trim()) {
                     self.passage = None;
                 }
                 if let Some((reply, evidence)) = self.events.spatial_question(&lower).or_else(|| self.events.previous_position(&lower)) {

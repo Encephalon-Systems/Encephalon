@@ -332,6 +332,15 @@ impl World {
             if self.is_place(&thing) {
                 return false;
             }
+            // "left his keys IN THE KITCHEN": the clause says where, so the
+            // person was there when they let go of it — even when the story
+            // opens with it and nobody has been placed yet. Only a room-like
+            // "in/at/inside": "put the cup on the table" is not being AT it.
+            if let Some(place) = oblique(&["in", "at", "inside"]).map(&phrase) {
+                for who in &actors {
+                    self.locate(who, Loc::At(place.clone()), step, time);
+                }
+            }
             for who in &actors {
                 self.drop(who, &thing, step, time);
             }
@@ -989,6 +998,17 @@ impl World {
             let path = self.path(&key);
             let (place, step) = path.last()?;
             return Some((format!("The {key} is in the {place}."), self.proof([*step])));
+        }
+        // "Where are the keys?" / "Where are his keys?": a plural thing.
+        if let Some(what) = q.strip_prefix("where are ") {
+            let what = ["his ", "her ", "their "].iter().find_map(|p| what.strip_prefix(p)).unwrap_or(what);
+            let key = self.thing_key(what)?;
+            if self.holder.get(&key).is_some_and(Option::is_some) {
+                return None;
+            }
+            let path = self.path(&key);
+            let (place, step) = path.last()?;
+            return Some((format!("The {key} are in the {place}."), self.proof([*step])));
         }
         if let Some(rest) = q.strip_prefix("is ") {
             let (who, place) = rest.split_once(" in ")?;

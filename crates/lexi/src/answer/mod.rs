@@ -1433,10 +1433,12 @@ fn without_aside(lower: &str) -> &str {
 /// it is not evidence.
 fn with_typed_capitals(reply: &str, input: &str) -> String {
     let clean = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
-    let capitals: Vec<String> = input
-        .split_whitespace()
-        .skip(1)
-        .map(clean)
+    // A capital that only opens a sentence says nothing about the word:
+    // "The cat stayed there." must not turn a later "the cat" into "The cat".
+    let tokens: Vec<&str> = input.split_whitespace().collect();
+    let capitals: Vec<String> = (1..tokens.len())
+        .filter(|&i| !tokens[i - 1].ends_with(['.', '!', '?']))
+        .map(|i| clean(tokens[i]))
         .filter(|w| w.starts_with(char::is_uppercase) && w != "I")
         .collect();
     reply
