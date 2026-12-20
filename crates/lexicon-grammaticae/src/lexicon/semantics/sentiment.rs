@@ -97,6 +97,13 @@ static SENTIMENT_WORDS: Lazy<HashMap<&'static str, f32>> = Lazy::new(|| {
         m.insert(word, -0.8);
     }
 
+    // Bodily states — "My legs are really sore." drew no sympathy because
+    // none of these was listed.
+    for word in ["sore", "aching", "achy", "sick", "ill", "exhausted", "injured",
+        "sprained", "swollen", "itchy", "dizzy", "feverish", "nauseous", "stiff"] {
+        m.insert(word, -0.8);
+    }
+
     // More very negative.
     for word in ["abhorrent", "loathsome", "despicable", "heinous", "gruesome",
         "ghastly", "nightmarish", "calamitous", "ruinous", "cataclysmic",

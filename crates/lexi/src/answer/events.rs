@@ -260,8 +260,24 @@ impl Event {
         phrase.push(self.item.clone());
         phrase.join(" ")
     }
+    /// The summary opening a sentence.
+    fn said(&self) -> String {
+        cap(&self.summary())
+    }
     fn summary(&self) -> String {
-        let mut words = vec![cap(&self.actor), self.verb.clone()];
+        // The actor is stored as its head word, so a common-noun actor lost
+        // its determiner: "The dog ate the theorem." echoed "Got it. Dog
+        // ate the theorem." Names are capitalised at parse time and "you" is
+        // the user; anything else lowercase is a common noun and is said
+        // definite — lowercase, since a summary is also said mid-sentence
+        // ("In the story, the dog…"); `said` capitalises it to open one. (Stored as the head on purpose: the event save format is
+        // positional, and the matchers compare head words.)
+        let actor = if self.actor != "you" && self.actor.starts_with(char::is_lowercase) {
+            format!("the {}", self.actor)
+        } else {
+            cap(&self.actor)
+        };
+        let mut words = vec![actor, self.verb.clone()];
         if let Some(r) = &self.recipient {
             words.push(r.clone());
         }
@@ -444,7 +460,7 @@ impl Events {
 
     // A saved event becomes a pronoun target only on an explicit resume.
     pub(super) fn resume(&mut self, bookmark: Bookmark) -> Option<String> {
-        let summary = self.records.get(bookmark.index)?.summary();
+        let summary = self.records.get(bookmark.index)?.said();
         self.end_focus();
         self.focus = Some(bookmark.index);
         let mut reply = format!("We were discussing this event. {summary}.");
@@ -497,8 +513,8 @@ impl Events {
             Time => e.time_label(),
             Place => e.place.clone(),
             Color => e.color(),
-            Summary => Some(e.summary()),
-            Confirm => Some(format!("Yes. {}", e.summary())),
+            Summary => Some(e.said()),
+            Confirm => Some(format!("Yes. {}", e.said())),
             Reason => e
                 .reason
                 .as_ref()
@@ -542,7 +558,7 @@ impl Events {
             e.reason = Some(reason.clone());
             return Some(format!(
                 "That explains why. {} because {reason}.",
-                e.summary()
+                e.said()
             ));
         }
         if COLORS.contains(&value)
@@ -579,7 +595,7 @@ impl Events {
         } else {
             return None;
         }
-        Some(format!("Thanks. {}.", e.summary()))
+        Some(format!("Thanks. {}.", e.said()))
     }
 
     pub(super) fn choices(&self) -> Option<String> {
@@ -594,7 +610,7 @@ impl Events {
         let options = ids
             .iter()
             .enumerate()
-            .map(|(i, id)| format!("{} ({})", self.records[*id].summary(), i + 1))
+            .map(|(i, id)| format!("{} ({})", self.records[*id].said(), i + 1))
             .collect::<Vec<_>>();
         format!("Which event do you mean? {}", options.join(" or "))
     }
@@ -686,14 +702,14 @@ impl Events {
             if e.reason.is_some() {
                 self.records[i].reason = e.reason;
             }
-            return format!("I remember. {summary}.");
+            return format!("I remember. {}.", cap(&summary));
         }
         if self.records.len() == 32 {
             self.records.remove(0);
         }
         self.records.push(e);
         self.focus = Some(self.records.len() - 1);
-        format!("Got it. {summary}.")
+        format!("Got it. {}.", cap(&summary))
     }
 
     pub(super) fn transferred(&mut self, v: &Validator, q: &str) -> Option<(String, String)> {

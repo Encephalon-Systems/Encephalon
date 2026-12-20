@@ -520,6 +520,37 @@ pub(super) fn comparison_fact(input: &str) -> Option<crate::memory::Fact> {
 /// A comparison question answered from comparisons taught in SEPARATE turns:
 /// the remembered facts are read as one passage by the same transitive,
 /// evidence-carrying reader a passage uses. Returns (reply, evidence).
+/// "How many pets do I have?" answered from possessions told in EARLIER
+/// turns ("I have two cats and a dog."). The quantity reader only saw the
+/// last statement, so a count asked later was unanswerable. The remembered
+/// "has" facts are replayed as a passage through the same ledger, which
+/// already sums a question's kind over the owner's counts.
+pub(super) fn count_from_memory(v: &Validator, facts: &[crate::memory::Fact], question: &str) -> Option<(String, String)> {
+    let q = question.trim().to_lowercase();
+    if !q.starts_with("how many ") || !q.trim_end_matches('?').ends_with(" have") {
+        return None;
+    }
+    let text: Vec<String> = facts
+        .iter()
+        .filter(|f| matches!(&f.relation, crate::memory::Relation::Other(r) if r == "has"))
+        .filter_map(|f| {
+            if f.subject == super::recall::USER {
+                Some(format!("I have {}.", f.object))
+            } else if !f.subject.contains(' ') {
+                let mut c = f.subject.chars();
+                let name: String = c.next()?.to_uppercase().chain(c).collect();
+                Some(format!("{name} has {}.", f.object))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if text.is_empty() {
+        return None;
+    }
+    quantities::Quantities::parse(&text.join(" "), v)?.answer(v, &q)
+}
+
 pub(super) fn compare_from_memory(facts: &[crate::memory::Fact], question: &str) -> Option<(String, String)> {
     // Each word of a side: "mount fuji" -> "Mount Fuji".
     let cap = |s: &str| {

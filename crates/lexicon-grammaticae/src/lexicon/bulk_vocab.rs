@@ -1814,7 +1814,7 @@ pub const WORDS: &[&str] = &[
     "taxon", "nemesis", "confessional", "neuronal", "taunton", "sorrento", "parma", "yuma",
     "spokeswoman", "opium", "goalie", "darkroom", "musculus", "topo", "latham", "bonita",
     "cong", "psoriasis", "spartan", "resid", "shetland", "provocative", "guido", "interferon",
-    "selectable", "rufus", "thoracic", "wordperfect", "selenium", "comme", "adrenal", "acton",
+    "selectable", "thoracic", "wordperfect", "selenium", "comme", "adrenal", "acton",
     "colombo", "serotonin", "ligne", "bodoni", "speedo", "detachable", "sleeveless",
     "leviticus", "uterine", "apartheid", "nada", "telford", "maison", "futuristic", "junkie",
     "seminole", "rotational", "armageddon", "penelope", "taiwanese", "caracas", "microfilm",

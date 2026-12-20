@@ -74,6 +74,8 @@ fn turns() {
         ("a_first_person_passage", a_first_person_passage),
         ("the_speaker_in_a_syllogism", the_speaker_in_a_syllogism),
         ("agenda_and_when_and_where", agenda_and_when_and_where),
+        ("tenth_session_fixes", tenth_session_fixes),
+        ("eleventh_session_fixes", eleventh_session_fixes),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -458,6 +460,10 @@ fn prices_add_up(lex: &Lexicon) {
 fn an_invented_past_is_named(lex: &Lexicon) {
     let r = talk(lex, &["Yesterday I goed to the store."]);
     assert!(r[0].contains("went"), "{}", r[0]);
+    // A first-person opener used to reach the reflective follow-up first
+    // ("Tell me more about that.") and the invented past went unnamed.
+    let r = talk(lex, &["I goed to the store yesterday."]);
+    assert!(r[0].contains("went"), "{}", r[0]);
     // Control: a real word the lexicon lacks is still just unfamiliar.
     let r = talk(lex, &["The glorbed cat sat."]);
     assert!(r[0].contains("don't know the word"), "{}", r[0]);
@@ -608,9 +614,11 @@ fn addressing_lexi_and_describing(lex: &Lexicon) {
 
 fn a_mass_category_takes_no_article(lex: &Lexicon) {
     let r = talk(lex, &["Are shoes clothing?", "Is a chair furniture?", "Is an ant an insect?"]);
-    assert_eq!(r[0], "yes — shoe is clothing.");
-    assert_eq!(r[1], "yes — chair is furniture.");
-    assert_eq!(r[2], "yes — ant is an insect.");
+    // The OBJECT's article is what this pins; the subject takes its own
+    // (`with_subject_article`).
+    assert_eq!(r[0], "yes — a shoe is clothing.");
+    assert_eq!(r[1], "yes — a chair is furniture.");
+    assert_eq!(r[2], "yes — an ant is an insect.");
 }
 
 fn comparisons_chain_across_turns(lex: &Lexicon) {
@@ -889,4 +897,68 @@ fn agenda_and_when_and_where(lex: &Lexicon) {
     assert_eq!(r[3], "Olga bakes bread every Saturday.");
     assert!(!r[4].contains("Saturday"), "{}", r[4]);
     assert_eq!(r[6], "You told me you live in a small town near the sea.");
+}
+
+/// A tenth conversation (2026-12-18).
+fn tenth_session_fixes(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "My name is Joey.",
+        "My name is Rowan.",
+        "I just got back from a long hike in the mountains.",
+        "My legs are really sore.",
+        "My car is blue.",
+        "My sister Ines lives in Lisbon.",
+        "She works as a nurse.",
+        "What does Ines do?",
+        "Ines is a nurse.",
+        "The dog ate the bone.",
+    ]);
+    // A renaming says the NEW name.
+    assert!(r[1].contains("Rowan"), "{}", r[1]);
+    // An outing is asked about; a feeling about something of the user's is
+    // met with one — and a neutral state is not.
+    assert_eq!(r[2], "Welcome back! How was the hike?");
+    assert_eq!(r[3], "I'm sorry to hear your legs are sore.");
+    assert!(!r[4].contains("sorry") && !r[4].contains("good to hear"), "{}", r[4]);
+    // "works as" after a name was the plural noun "Ines works"; the pronoun
+    // reaches the person, and the occupation is what she does.
+    assert_eq!(r[6], "Noted: Ines works as a nurse.");
+    assert_eq!(r[7], "Ines works as a nurse.");
+    // A name ending in -s is singular.
+    assert_eq!(r[8], "Noted: Ines is a nurse.");
+    // A common-noun actor keeps its article.
+    assert_eq!(r[9], "Got it. The dog ate the bone.");
+    // An occupation alone answers "what does X do".
+    let r = talk_raw(lex, &["Ines is a nurse.", "What does Ines do?", "My brother Felix is a teacher.", "What does Felix do?", "What does my brother do?"]);
+    assert_eq!(r[1], "Ines is a nurse.");
+    assert_eq!(r[3], "Felix is a teacher.");
+    assert_eq!(r[4], "Your brother is a teacher.");
+}
+
+/// An eleventh conversation (2026-12-18).
+fn eleventh_session_fixes(lex: &Lexicon) {
+    let r = talk_raw(lex, &[
+        "I have two cats and a dog.",
+        "My dog is named Rufus.",
+        "Rufus loves chasing squirrels.",
+        "What does Rufus love?",
+        "Yesterday I baked forty croissants for a wedding.",
+        "I feel stressed about work.",
+        "How many pets do I have?",
+        "How many cats do I have?",
+        "Is a dolphin a mammal?",
+    ]);
+    // A taught name the bulk list held as a common noun.
+    assert!(r[2].starts_with("Noted"), "{}", r[2]);
+    assert!(r[3].contains("chasing squirrels"), "{}", r[3]);
+    // A fronted time word no longer hides the deed.
+    assert!(r[4].starts_with("Noted") && r[4].contains("croissants"), "{}", r[4]);
+    assert!(!r[5].contains("doesn't parse"), "{}", r[5]);
+    // Counts told in an EARLIER turn; a pet is an animal the owner has.
+    assert_eq!(r[6], "3.");
+    assert_eq!(r[7], "2.");
+    assert_eq!(r[8], "Yes — a dolphin is a mammal.");
+    // Control: nothing told, nothing counted.
+    let r = talk_raw(lex, &["How many pets do I have?"]);
+    assert_ne!(r[0], "0.");
 }

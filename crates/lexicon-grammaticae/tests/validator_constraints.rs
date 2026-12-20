@@ -2743,6 +2743,8 @@ fn sofia_is_a_name() {
     assert_eq!(tag_in(&lex, "Sofia loves horses.", "sofia"), WordType::ProperNoun);
     assert_eq!(tag_in(&lex, "Sofia loves horses.", "loves"), WordType::VerbSg);
     assert_eq!(tag_in(&lex, "Nigel likes tea.", "nigel"), WordType::ProperNoun);
+    // "Rufus loves chasing squirrels." read "rufus loves" as a compound.
+    assert_eq!(tag_in(&lex, "Rufus loves chasing squirrels.", "loves"), WordType::VerbSg);
 }
 
 /// A number predicate after a name or noun phrase: "Sofia is seven."
@@ -2795,4 +2797,38 @@ fn a_coordinated_object_before_a_time_phrase() {
     assert_eq!(tag_in(&lex, "She sells eggs and milks cows.", "milks"), WordType::VerbSg);
     // …even before a time phrase, where only that agreement tells them apart.
     assert_eq!(tag_in(&lex, "She sells eggs and milks every morning.", "milks"), WordType::VerbSg);
+}
+
+/// A name opening the clause, then an -s noun/verb homograph: "John WALKS to
+/// school." read the plural noun "John walks" and left the clause verbless
+/// — "John works hard." and "John plays the piano." REJECTED while their
+/// pronoun twins passed. Coordination and a later finite verb keep the
+/// compound reading.
+#[test]
+fn a_name_before_an_s_homograph_is_its_subject() {
+    let lex = build();
+    let v = validator(&lex);
+    for s in ["John walks to school.", "Priya works as a nurse.", "John works hard."] {
+        let w = s.split(' ').nth(1).unwrap();
+        assert_eq!(tag_in(&lex, s, w), WordType::VerbSg, "{s}");
+    }
+    for ok in ["John works hard.", "John walks to school.", "John plays the piano."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    assert!(!v.is_valid("Sam and Ada walks to school."));
+}
+
+/// A regular -ed participle after a linking verb is its predicate adjective,
+/// though the lexicon lists none: "I feel stressed." REJECTED (`stressed`
+/// tagged VerbPast) while "I feel worried." passed. An object after it keeps
+/// the verb reading, and so the error.
+#[test]
+fn a_participle_after_a_linking_verb_is_adjectival() {
+    let lex = build();
+    let v = validator(&lex);
+    assert_eq!(tag_in(&lex, "I feel stressed about work.", "stressed"), WordType::Adjective);
+    for ok in ["I feel stressed.", "He felt betrayed.", "They stayed married.", "He remained seated."] {
+        assert!(v.is_valid(ok), "{ok}");
+    }
+    assert!(!v.is_valid("I feel stressed the dog."));
 }

@@ -157,6 +157,9 @@ impl Quantities {
         // cats and 2 apples", "how many animals" is 3.
         if parts.is_empty() {
             let wordnet = super::super::needs::wordnet();
+            // A PET is an animal someone keeps, and every count here is
+            // already somebody's: "how many pets" is the owner's animals.
+            let unit = if matches!(unit, "pet" | "pets") { "animal" } else { unit };
             let mine: Vec<&(String, String)> = self.ledger.keys().filter(|(o, _)| o == owner).collect();
             let kinds: Vec<&&(String, String)> = mine
                 .iter()
@@ -301,6 +304,16 @@ impl Quantities {
                 }
             }
             return false;
+        }
+        // "I have two cats and A DOG": the article is a count of one, in the
+        // same verbless continuation of a STATE clause as "… and 4 blue
+        // balls" below — and only there, where the noun phrase is the whole
+        // clause (the dog went uncounted, so "how many pets" said 2).
+        if matches!(ws[0].as_str(), "a" | "an") && self.last_state && !last_owner.is_empty() && ws.len() >= 2 {
+            if let Some(unit) = Self::unit_phrase(v, ws, 1).filter(|u| u.split_whitespace().count() == ws.len() - 1) {
+                self.set(&last_owner.clone(), &unit, Base::Num(1));
+                return true;
+            }
         }
         // "18 people are sitting on the bus."
         if let Some(n) = number(&ws[0]) {

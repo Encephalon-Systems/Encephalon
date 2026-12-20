@@ -215,6 +215,9 @@ pub fn reflect(lower: &str) -> Option<String> {
             }
         }
     }
+    if let Some(r) = reflect_possession_state(lower).or_else(|| reflect_return(lower)) {
+        return Some(r);
+    }
     // "I am happy" -> "Why are you happy?"
     for lead in ["i am ", "i'm "] {
         if let Some(rest) = lower.strip_prefix(lead) {
@@ -241,6 +244,54 @@ pub fn reflect(lower: &str) -> Option<String> {
     }
 
     None
+}
+
+/// "My legs are really sore." -> "I'm sorry to hear your legs are sore."
+/// A state of something of the speaker's, said with a feeling the sentiment
+/// table KNOWS — a neutral adjective ("my car is blue") is a fact, not news
+/// to react to, and gets None. Degree words are dropped from the echo.
+fn reflect_possession_state(lower: &str) -> Option<String> {
+    use lexicon_grammaticae::SentimentAnalyzer;
+    const DEGREE: &[&str] = &["really", "very", "so", "quite", "pretty", "extremely", "super", "a", "bit", "little", "kind", "of"];
+    let s = lower.trim_end_matches(['.', '!']).trim();
+    let rest = s.strip_prefix("my ")?;
+    let (thing, verb, state) = [" is ", " are ", " feels ", " feel "]
+        .iter()
+        .find_map(|v| rest.split_once(v).map(|(a, b)| (a, v.trim(), b)))?;
+    if thing.split_whitespace().count() > 2 {
+        return None;
+    }
+    let words: Vec<&str> = state.split_whitespace().skip_while(|w| DEGREE.contains(w)).collect();
+    let [adj] = words.as_slice() else { return None };
+    let score = SentimentAnalyzer::new().analyze_word(adj);
+    if score <= -0.5 {
+        Some(format!("I'm sorry to hear your {thing} {verb} {adj}."))
+    } else if score >= 0.5 {
+        Some(format!("That's good to hear — your {thing} {verb} {adj}!"))
+    } else {
+        None
+    }
+}
+
+/// "I just got back from a long hike in the mountains." -> "How was the
+/// hike?" A return from an outing names the outing; ask about it rather than
+/// the blank "Tell me more about that."
+fn reflect_return(lower: &str) -> Option<String> {
+    const LEADS: &[&str] = &[
+        "i just got back from ", "i got back from ", "i just came back from ", "i came back from ",
+        "i just returned from ", "i returned from ", "i'm back from ", "i am back from ", "i just finished ",
+        "i finished ",
+    ];
+    let s = lower.trim_end_matches(['.', '!']).trim();
+    let rest = LEADS.iter().find_map(|l| s.strip_prefix(l))?;
+    // The outing ends at its first preposition: "a long hike IN the mountains".
+    const PREPS: &[&str] = &["in", "at", "on", "with", "to", "near", "by", "through", "around", "for", "and"];
+    let phrase: Vec<&str> = rest.split_whitespace().take_while(|w| !PREPS.contains(w)).collect();
+    let head = *phrase.last()?;
+    if phrase.len() > 4 || !phrase.first().is_some_and(|d| matches!(*d, "a" | "an" | "the" | "my" | "our")) {
+        return None;
+    }
+    Some(format!("Welcome back! How was the {head}?"))
 }
 
 /// Swap first-person pronouns for second-person ones so a reflected clause reads

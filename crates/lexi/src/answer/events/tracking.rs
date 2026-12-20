@@ -389,7 +389,7 @@ impl Events {
         });
         match (answer, previous) {
             (Some(reply), Some(event)) => {
-                Some((reply, format!("{}. Then {current_step}.", event.summary())))
+                Some((reply, format!("{}. Then {current_step}.", event.said())))
             }
             _ => Some((
                 format!(
@@ -445,7 +445,7 @@ impl Events {
                 return None;
             }
             if let Some(path) = world.carried_with(item, container) {
-                let proof = path.into_iter().map(|i| self.records[i].summary())
+                let proof = path.into_iter().map(|i| self.records[i].said())
                     .collect::<Vec<_>>().join(". ");
                 return Some((format!("Yes, the {item} is still in the {container} according to the story."),
                     format!("{proof}. No later placement broke that chain.")));
@@ -466,7 +466,7 @@ impl Events {
                 return Some(("I can't tell whether it would move.".into(),
                     format!("I have no chain of placements inside {container}.")));
             };
-            let proof = path.into_iter().map(|i| self.records[i].summary())
+            let proof = path.into_iter().map(|i| self.records[i].said())
                 .collect::<Vec<_>>().join(". ");
             return Some((format!("Yes, {item} would move with {container}."),
                 format!("{proof}. Moving a container carries its contents.")));
@@ -552,7 +552,7 @@ impl Events {
                 } else {
                     e.place.clone()?
                 });
-                proof.push(e.summary());
+                proof.push(e.said());
             }
         }
         Some((
@@ -583,7 +583,9 @@ impl Events {
         {
             return path
                 .iter()
-                .map(|(_, i)| self.records[*i].summary())
+                .enumerate()
+                // The first follows "In the story, "; the rest open sentences.
+                .map(|(n, (_, i))| if n == 0 { self.records[*i].summary() } else { self.records[*i].said() })
                 .collect::<Vec<_>>()
                 .join(". ");
         }
