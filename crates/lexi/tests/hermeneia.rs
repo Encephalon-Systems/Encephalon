@@ -5,7 +5,11 @@ use lexicon_grammaticae::{Lexicon, Validator, init_patterns};
 /// explanation says so: never presented as proven.
 fn unproven(ask: &mut impl FnMut(&str) -> String, q: impl AsRef<str>) -> bool {
     let reply = ask(q.as_ref());
-    reply.contains("couldn't verify") || ask("Why?").contains("Evidence class Guess")
+    if reply.contains("couldn't verify") {
+        return true;
+    }
+    let why = ask("Why?");
+    why.contains("Evidence class Guess") || why.contains("Evidence class Elimination")
 }
 
 #[test]
@@ -115,7 +119,7 @@ fn evidence_and_elimination() {
     let why = ask("Why?");
     // The rules' finding stays in the explanation, guess or not.
     assert!(why.contains("inconclusive"), "{why}");
-    assert!(reply.contains("couldn't verify") || why.contains("Evidence class Guess"));
+    assert!(reply.contains("couldn't verify") || why.contains("Evidence class Guess") || why.contains("Evidence class Elimination"));
     assert!(mind.memory().is_empty());
 }
 
@@ -474,4 +478,20 @@ fn marked_up_passages_and_labelled_guesses() {
     assert!(["cozy and calm", "loud and angry"].contains(&reply.as_str()), "{reply}");
     assert_eq!(ctx.reading_qualifier("What is the mood of paragraph 2? (A) cozy and calm (B) loud and angry"), Some("My best guess is"));
     assert!(reply_to_turn(&mut ctx, &mut mind, &lex, &v, "Why?").contains("Evidence class Guess"));
+}
+
+#[test]
+fn thinking_rules_choices_out_before_guessing() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    ask("Read passage: Maya trained with her brother Leo every morning. Some days she ran in the rain. She did not win the first race.");
+    let q = "What can the reader conclude about Maya? (A) She trained with Carlos. (B) She always ran in the rain. (C) She worked hard to improve.";
+    assert_eq!(ask(q), "She worked hard to improve.");
+    assert_eq!(ctx.reading_qualifier(q), Some("Ruling out the others, the answer is"));
+    let why = reply_to_turn(&mut ctx, &mut mind, &lex, &v, "Why?");
+    assert!(why.contains("Carlos") && why.contains("“always”") && why.contains("Evidence class Elimination"), "{why}");
 }

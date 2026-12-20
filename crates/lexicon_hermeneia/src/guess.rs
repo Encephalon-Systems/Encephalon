@@ -634,6 +634,121 @@ pub fn scores(passage: &str, question: &str, choices: &[&str]) -> Vec<f64> {
 
 /// The choice to guess among `candidates` (indices into `choices`), and why.
 /// None only when nothing distinguishes them.
+/// Why a choice was ruled out before any guess.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ruled {
+    /// A passage sentence says the same thing with the other polarity.
+    Contradicted(String),
+    /// It names someone or something the passage never mentions.
+    Stranger(String),
+    /// An absolute word ("only", "never") the passage never uses.
+    Absolute(String),
+}
+
+impl Ruled {
+    fn say(&self) -> String {
+        match self {
+            Ruled::Contradicted(s) => format!("the passage says otherwise: “{s}”"),
+            Ruled::Stranger(w) => format!("it names {w}, who is not in the passage"),
+            Ruled::Absolute(w) => format!("it says “{w}”, which the passage never claims"),
+        }
+    }
+}
+
+const NEGATORS: &[&str] = &["not", "never", "no", "nobody", "nothing", "neither", "nor", "cannot", "without"];
+const ABSOLUTES: &[&str] = &["always", "never", "only", "completely", "entirely", "totally", "impossible", "everyone", "nobody", "nothing", "forever", "solely", "all"];
+
+fn negated(text: &str) -> bool {
+    text.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
+        .any(|w| {
+            let w = w.to_lowercase();
+            NEGATORS.contains(&w.as_str()) || w.ends_with("n't") || w.ends_with("n’t")
+        })
+}
+
+fn sentences(text: &str) -> Vec<&str> {
+    text.split_inclusive(['.', '!', '?']).map(str::trim).filter(|s| s.split_whitespace().count() >= 3).collect()
+}
+
+/// The reasons, if any, to rule out one choice before guessing.
+pub fn rule_out(passage: &str, question: &str, choice: &str) -> Option<Ruled> {
+    let text = uncited(choice);
+    let own: HashSet<String> = content(text).into_iter().collect();
+    if own.is_empty() {
+        return None;
+    }
+    let known: HashSet<String> = words(passage).chain(words(question)).collect();
+    // A name the passage never mentions: a capitalised word past the first.
+    for (k, w) in text.split_whitespace().enumerate() {
+        let bare = w.trim_matches(|c: char| !c.is_alphanumeric());
+        let capital = bare.chars().next().is_some_and(char::is_uppercase) && bare.len() > 1;
+        if k > 0 && capital && bare != "I" && !bare.chars().all(char::is_uppercase) {
+            let low = bare.to_lowercase();
+            let low = low.trim_end_matches("’s").trim_end_matches("'s");
+            if !known.contains(low) && !known.contains(&format!("{low}s")) {
+                return Some(Ruled::Stranger(bare.to_owned()));
+            }
+        }
+    }
+    let choice_words: Vec<String> = words(text).collect();
+    for a in ABSOLUTES {
+        if choice_words.iter().any(|w| w == a) && !known.contains(*a) {
+            return Some(Ruled::Absolute((*a).to_owned()));
+        }
+    }
+    // Same claim, other polarity: most of the choice's content in one
+    // sentence, and exactly one of the two negated.
+    let neg = negated(text);
+    for s in sentences(passage) {
+        let theirs: HashSet<String> = content(s).into_iter().collect();
+        let shared = own.intersection(&theirs).count();
+        if own.len() >= 2 && shared * 3 >= own.len() * 2 && negated(s) != neg {
+            return Some(Ruled::Contradicted(s.to_owned()));
+        }
+    }
+    None
+}
+
+/// A considered answer: the pick, why, and whether it was reached by ruling
+/// out every other choice rather than by comparing wording.
+#[derive(Debug, Clone)]
+pub struct Thought {
+    pub index: usize,
+    pub why: String,
+    pub by_elimination: bool,
+}
+
+/// Think before guessing: rule out what the passage contradicts or never
+/// mentions, answer by elimination when one choice is left, and otherwise
+/// guess among the survivors. A NOT/EXCEPT question is not ruled on, since
+/// there the choice that does not fit is the answer.
+pub fn think(passage: &str, question: &str, choices: &[&str], candidates: &[usize]) -> Option<Thought> {
+    let mut ruled = Vec::new();
+    if !negative(question) {
+        for &i in candidates {
+            if let Some(r) = rule_out(passage, question, choices[i]) {
+                ruled.push((i, r));
+            }
+        }
+    }
+    let left: Vec<usize> = candidates.iter().copied().filter(|i| !ruled.iter().any(|(j, _)| j == i)).collect();
+    // Ruling out everything is a sign the checks are wrong, not the choices.
+    let (left, ruled) = if left.is_empty() { (candidates.to_vec(), Vec::new()) } else { (left, ruled) };
+    let notes: Vec<String> = ruled.iter().map(|(i, r)| format!("{} is out: {}.", (b'A' + *i as u8) as char, r.say())).collect();
+    if let [only] = left.as_slice() {
+        if !ruled.is_empty() {
+            return Some(Thought {
+                index: *only,
+                why: format!("{} That leaves {}.", notes.join(" "), (b'A' + *only as u8) as char),
+                by_elimination: true,
+            });
+        }
+    }
+    let (index, why) = guess(passage, question, choices, &left)?;
+    let why = if notes.is_empty() { why } else { format!("{} {why}", notes.join(" ")) };
+    Some(Thought { index, why, by_elimination: false })
+}
+
 pub fn guess(passage: &str, question: &str, choices: &[&str], candidates: &[usize]) -> Option<(usize, String)> {
     let s = scores(passage, question, choices);
     let neg = negative(question);
@@ -728,6 +843,25 @@ mod tests {
         assert_eq!(guess(p, "Which sentence best suggests that Auggie is familiar with the idea that old items can be reused?", &c, &[0, 1, 2]).unwrap().0, 0);
         let c = ["“The last decade was the warmest on record.” (paragraph 4)", "“It barely scratches the surface of how heroic these organisms could be.” (paragraph 5)", "“Waste is costly.” (paragraph 2)"];
         assert_eq!(guess(p, "Which sentence best contributes to the optimistic tone of the article?", &c, &[0, 1, 2]).unwrap().0, 1);
+    }
+
+    #[test]
+    fn thinking_rules_out_with_reasons_and_answers_by_elimination() {
+        let p = "Maya did not win the race. She trained with her brother Leo every morning, and some days she ran in the rain.";
+        let q = "What can the reader conclude about Maya?";
+        assert!(matches!(rule_out(p, q, "Maya won the race."), Some(Ruled::Contradicted(_))));
+        assert!(matches!(rule_out(p, q, "She trained with Carlos."), Some(Ruled::Stranger(_))));
+        assert!(matches!(rule_out(p, q, "She always ran in the rain."), Some(Ruled::Absolute(_))));
+        // Controls: a name the passage has, and an absolute word it uses.
+        assert_eq!(rule_out(p, q, "She trained with Leo."), None);
+        assert_eq!(rule_out("Everyone ran every morning.", q, "Everyone trained."), None);
+        let c = ["Maya won the race.", "She trained with Carlos.", "She worked hard to improve.", "She always ran in the rain."];
+        let t = think(p, q, &c, &[0, 1, 2, 3]).unwrap();
+        assert_eq!(t.index, 2);
+        assert!(t.by_elimination && t.why.contains("A is out") && t.why.contains("Carlos"), "{}", t.why);
+        // A NOT question is not ruled on: the choice that does not fit is the answer.
+        let t = think(p, "Which of these is NOT true of Maya?", &c, &[0, 1, 2, 3]).unwrap();
+        assert!(!t.by_elimination);
     }
 
     #[test]

@@ -46,6 +46,9 @@ pub enum Basis {
     Missing,
     /// No rule proved a choice; the passage's wording favours this one.
     Guess,
+    /// Every other choice was ruled out by a stated reason; the one left is
+    /// not itself proved.
+    Elimination,
 }
 
 pub fn basis(
@@ -113,6 +116,9 @@ impl Basis {
         if self == Self::Guess {
             return Some("My best guess is");
         }
+        if self == Self::Elimination {
+            return Some("Ruling out the others, the answer is");
+        }
         let Some((_, _, rate)) = self.practice() else {
             return Some("One possibility is");
         };
@@ -145,6 +151,9 @@ impl Basis {
             Self::Direct => "One option matches a statement in the passage.",
             Self::Guess => {
                 "No rule proved a choice. This one shares the most distinctive wording with the passage, which is evidence of topic, not of truth."
+            }
+            Self::Elimination => {
+                "Each other choice was ruled out for a stated reason. The one left is not itself proved by the passage."
             }
             Self::Linked => "The answer uses evidence from multiple sentences.",
             Self::Contextual => "The answer depends on interpreting the context.",

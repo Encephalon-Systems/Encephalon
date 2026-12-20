@@ -242,10 +242,12 @@ pub(super) fn solve(
                     .unwrap_or_default();
                 let candidates: Vec<usize> =
                     if narrowed.is_empty() { (0..choices.len()).collect() } else { narrowed };
-                if let Some((index, why)) =
-                    lexicon_hermeneia::guess::guess(text, question, &choices, &candidates)
+                // Think first: rule out what the passage contradicts or never
+                // mentions, and guess only among what is left.
+                if let Some(lexicon_hermeneia::guess::Thought { index, why, by_elimination }) =
+                    lexicon_hermeneia::guess::think(text, question, &choices, &candidates)
                 {
-                    let basis = lexicon_logos::evidence::Basis::Guess;
+                    let basis = if by_elimination { Basis::Elimination } else { Basis::Guess };
                     ctx.confidence = Some(basis);
                     // What the rules found stays in the explanation.
                     let found = report.as_ref().map_or(String::new(), |r| format!("{} ", r.explanation));
