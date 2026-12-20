@@ -125,6 +125,14 @@ pub fn respond(lower: &str) -> Option<String> {
                 "Yes — I keep the facts you tell me and save them between sessions. Ask “what do you remember about me?” to see them.".into(),
             );
         }
+        // "Do you understand me?" asks whether Lexi is FOLLOWING, and it is:
+        // each sentence is parsed and its facts kept. Saying "No" there told
+        // the user they were not being understood, which is false.
+        if faculty == "understand anything" && follows_the_user(lower) {
+            return Some(
+                "Yes, in my way — I parse each sentence you write, check its grammar and keep the facts it states. I don't understand things the way a person does, so if I get something wrong, ask “why?” and I'll show you how I read it.".into(),
+            );
+        }
         return Some(format!(
             "No — I don't {faculty} the way a person does. I'm rule-based. I can remember facts, follow relationships and explain how I reached an answer."
         ));
@@ -325,6 +333,22 @@ fn contains_any(s: &str, needles: &[&str]) -> bool {
     needles.iter().any(|n| s.contains(n))
 }
 
+/// "do you understand me", "do you understand what I mean", or bare "do you
+/// understand": a check that Lexi is following, not a question about minds.
+fn follows_the_user(lower: &str) -> bool {
+    let q = lower.trim_end_matches(['?', '.', '!']).trim();
+    let Some(rest) = ["do you understand", "can you understand", "do you comprehend", "you understand"]
+        .iter()
+        .find_map(|p| q.strip_prefix(p))
+    else {
+        return false;
+    };
+    let rest = rest.trim();
+    rest.is_empty()
+        || ["me", "me now", "what i'm saying", "what i am saying", "what i mean", "what i said", "what i'm asking", "what i am asking", "my question", "that", "this"]
+            .contains(&rest)
+}
+
 /// A question about one of Lexi's own cognitive faculties, returning the faculty
 /// phrased for the reply ("reason", "think for yourself", ...).
 ///
@@ -416,12 +440,23 @@ mod tests {
             "can you think",
             "are you able to learn",
             "are you conscious",
-            "do you understand me",
+            "do you understand the way people do",
         ] {
             let r = respond(q).unwrap_or_else(|| panic!("no reply for {q:?}"));
             assert!(r.starts_with("No —"), "{q:?} -> {r}");
             assert!(r.contains("rule-based"), "{q:?} -> {r}");
         }
+    }
+
+    #[test]
+    fn being_followed_is_not_a_question_about_minds() {
+        for q in ["do you understand me", "do you understand me?", "do you understand what i mean", "do you understand"] {
+            let r = respond(q).unwrap_or_else(|| panic!("no reply for {q:?}"));
+            assert!(r.starts_with("Yes, in my way"), "{q:?} -> {r}");
+        }
+        // Understanding as a faculty is still answered honestly.
+        let r = respond("can you really understand anything").unwrap();
+        assert!(r.starts_with("No —"), "{r}");
     }
 
     #[test]

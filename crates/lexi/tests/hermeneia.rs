@@ -495,3 +495,25 @@ fn thinking_rules_choices_out_before_guessing() {
     let why = reply_to_turn(&mut ctx, &mut mind, &lex, &v, "Why?");
     assert!(why.contains("Carlos") && why.contains("“always”") && why.contains("Evidence class Elimination"), "{why}");
 }
+
+#[test]
+fn a_long_article_is_kept_for_multiple_choice() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |q: &str| reply_to_turn(&mut ctx, &mut mind, &lex, &v, q);
+    // Over 16 KB: too long for the full readers, still read for choices.
+    let filler: String = (1..400).map(|n| format!("{n} The weather on the island stayed mild that season. ")).collect();
+    let article = format!("Read passage: {filler}400 In the end, the lighthouse keeper rescued the fishermen from the storm.");
+    assert!(article.len() > 16384);
+    assert!(ask(&article).contains("read the passage"));
+    // Pasted without the label, it is still read, and promptly.
+    let start = std::time::Instant::now();
+    assert!(ask(article.trim_start_matches("Read passage: ")).contains("read the passage"));
+    assert!(start.elapsed().as_secs() < 10);
+    let q = "Based on paragraph 400, what did the lighthouse keeper do? (A) He rescued the fishermen. (B) He sold the boat.";
+    let reply = ask(q);
+    assert_eq!(reply, "He rescued the fishermen.");
+}

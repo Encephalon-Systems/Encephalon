@@ -27,6 +27,7 @@ mod learning;
 mod scenarios;
 mod realize;
 mod reading;
+pub use reading::MAX_PASSAGE;
 mod needs;
 mod signs;
 mod clarify;

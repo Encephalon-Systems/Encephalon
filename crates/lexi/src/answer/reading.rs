@@ -90,6 +90,9 @@ enum Reader {
     Vocabulary(vocabulary::Vocabulary),
 }
 
+/// The longest passage Lexi keeps: a long article, not a book.
+pub const MAX_PASSAGE: usize = 512 * 1024;
+
 pub(super) fn explicit_passage(raw: &str) -> Option<&str> {
     let (label, text) = raw.split_once(':')?;
     label.trim().eq_ignore_ascii_case("read passage").then(|| text.trim())
@@ -106,8 +109,25 @@ impl Passage {
     }
 
     pub fn parse(raw: &str, v: &Validator) -> Option<Self> {
-        if raw.len() > 16384 || raw.ends_with('?') {
+        if raw.len() > MAX_PASSAGE || raw.ends_with('?') {
             return None;
+        }
+        // Past 16 KB the readers' cost grows too fast to run them, but an
+        // explicit long passage (a whole article or story) is still kept:
+        // multiple-choice questions are answered over it by the cheap
+        // evidence, elimination and guess steps.
+        if raw.len() > 16384 {
+            return explicit_passage(raw).is_some().then(|| Self {
+                reader: None,
+                source: raw.into(),
+                sales: None,
+                scene: None,
+                movements: None,
+                world: None,
+                logic: None,
+                prose: None,
+                quantities: None,
+            });
         }
         if let Some(doc) = document::Document::parse(raw) {
             return Some(Self {

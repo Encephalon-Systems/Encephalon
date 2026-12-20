@@ -44,6 +44,16 @@ pub fn reply_to_turn(
     } else {
         input
     };
+    // A pasted article or page is too long to be a chat message: read it as
+    // a passage. Judged as one sentence it took minutes, or was answered by
+    // whichever small-talk phrase it happened to contain.
+    let labelled;
+    let input = if input.len() > 16384 && !input.contains(" (A) ") && super::reading::explicit_passage(input).is_none() {
+        labelled = format!("Read passage: {input}");
+        labelled.as_str()
+    } else {
+        input
+    };
     let lower = normalize(input);
     if matches!(lower.as_str(), "how sure are you" | "how confident are you") {
         if let Some(basis) = ctx.confidence {
