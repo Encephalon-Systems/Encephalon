@@ -984,13 +984,16 @@ now regression fixtures. The evaluation uses similar sentence patterns and
 measures these particular skills. A separate test saves and reloads a profile
 to check that an imagined move leaves the real location intact.
 
-### Native Lingua
+### Sermo
 
-Lexi uses [Lingua](experiments/lingua/README.md#native-lexi-command) by default
-for selected conversational replies. The symbolic engines handle memory,
-reasoning and factual answers. The 94.3 MB checkpoint loads on demand. Lingua can request
-help from the symbolic reader for unfamiliar wording or activities.
-Try `:lingua I went kayaking with Ana.` to inspect the decision and lookup.
+Lexi's conversational replies come from [Sermo](experiments/sermo/README.md),
+a 41 MB language model that runs in plain Rust. The symbolic engines handle
+memory, reasoning and factual answers. Sermo speaks only where the rules had
+nothing to say or only a stock reply. It either picks one of the replies the
+grammar engine writes, or writes its own words. Its own words must pass Lexi's
+guards (no invented facts, names or feelings) and the grammar engine. Try
+`:sermo I went kayaking with Ana.` to see every candidate and why it was kept
+or refused.
 
 Lexi tracks the latest subject you read about, studied or learned about
 during a conversation. Try switching subjects and then returning to one.
@@ -1006,8 +1009,7 @@ You   Tell me more about them.
 ```
 
 The engine keeps the original subject (up to seven words) and can use it
-for a follow-up lookup. Lingua receives a placeholder for that phrase.
-This also works for subjects outside its vocabulary. Whether Lexi can
+for a follow-up lookup. Whether Lexi can
 explain a subject depends on its knowledge sources. The three recent
 subjects are session context and clear with “Clear this conversation.”
 

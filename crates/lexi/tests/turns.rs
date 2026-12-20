@@ -582,7 +582,10 @@ fn echoes_keep_what_was_typed(lex: &Lexicon) {
         "I love Paris.",
     ]);
     assert!(r[0].contains("Lisbon"), "{}", r[0]);
-    assert_eq!(r[1], "Why are you pretty worn out?");
+    // The reflection keeps what was typed; Sermo may replace that stock
+    // reply with its offer of a break (decided 2026-12-19), never with a
+    // reflection that collapses the words.
+    assert!(r[1] == "Why are you pretty worn out?" || r[1] == "Would you like to take a break?", "{}", r[1]);
     assert!(r[2].contains("Paris"), "{}", r[2]);
 }
 

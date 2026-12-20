@@ -512,7 +512,7 @@ pub fn read_ranked(
 /// Lingua's pairwise head scores direct evidence, corroborating observations,
 /// counterevidence and paraphrase. The result is an ordering only.
 fn preference(features: [u8; 4]) -> f32 {
-    let weights: &[u8; 16] = include_bytes!("../../../experiments/lingua/answer_rank.bin");
+    let weights: &[u8; 16] = include_bytes!("../../../experiments/hermeneia/answer_rank.bin");
     weights
         .chunks_exact(4)
         .zip(features)

@@ -115,26 +115,16 @@ pub(super) fn respond(ctx: &mut Context, input: &str, rules: &str) -> Option<(St
     let (key, subject) = statement(input)?;
     ctx.recent_subjects.insert(key, subject.clone());
     ctx.set_topic(subject.clone());
-    #[cfg(feature = "lingua")]
-    {
-        let (prefix, verb) = match key {
-            "read" => ("i read about", "read"),
-            "study" => ("i studied", "learn"),
-            _ => ("i learned about", "learn"),
-        };
-        if let Some(question) = crate::lingua::model()
-            .and_then(|m| m.subject_question(prefix))
-            .filter(|s| *s == format!("what did you {verb} ?"))
-        {
-            let mut stem = question.trim_end_matches(" ?").to_owned();
-            stem[..1].make_ascii_uppercase();
-            return Some((
-                format!("{stem} about {subject}?"),
-                format!(
-                    "Lingua supplied the follow-up question. I kept “{subject}” from your message."
-                ),
-            ));
-        }
+    // Sermo chooses between asking what they read/learned and what stood
+    // out; the subject is always the user's own words.
+    let verb = if key == "read" { "read" } else { "learn" };
+    let options = [format!(" did you {verb} about {subject}?"), format!(" stood out to you about {subject}?")];
+    let refs = [options[0].as_str(), options[1].as_str()];
+    if super::speaker::sermo().and_then(|m| m.prefer(input, "What", &refs)) == Some(0) {
+        return Some((
+            format!("What{}", options[0]),
+            format!("Sermo, my language model, chose the follow-up question. I kept “{subject}” from your message."),
+        ));
     }
     Some((
         format!("What stood out to you about {subject}?"),

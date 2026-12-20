@@ -1,0 +1,41 @@
+# Lingua's held-out prompt wordings, slots abstracted ({P} person, {H} activity, {T} topic).
+# Frozen from experiments/lingua (dialogue.py FAMILIES, expand.py MORE, practice.py)
+# when Lingua was removed; synthetic.py never trains on a matching prompt.
+Hello there!
+Hello! My name is {P}.
+Hello, I'm {P}.
+I am happy.
+I am upset.
+I am worried.
+I don't really like {H}.
+I feel really excited.
+I feel really sad.
+I feel really tired.
+I really am excited.
+I really am happy.
+I really am sad.
+I really am tired.
+I really am upset.
+I really am worried.
+I really do like {H}.
+I really like {H}.
+I went {H} with you today.
+I would really like to try {H}.
+I'm {P}. I enjoy {H}.
+My name is {P}. I really enjoy {H}.
+See you!
+Thank you for the help!
+Today I noticed {T}.
+Today I read about {T}.
+Today I studied {T}.
+Today I tried {H}.
+Today I want to try {H}.
+Today I went {H} with {P}.
+Today I'm feeling excited.
+Today I'm feeling happy.
+Today I'm feeling sad.
+Today I'm feeling tired.
+Today I'm feeling upset.
+Today I'm feeling worried.
+{P} and I really like {H}.
+{P} likes {H}. Who really likes it?

@@ -7,7 +7,7 @@ The numbered order reflects the proposed development cycle. The first two work t
 3. **Lexicon Cosmos** — Distinguish identical objects automatically, track quantities and physical changes, navigate connected locations, model relationships and beliefs, and reason about hypothetical actions.
 4. **Lexicon Enkyklios** — Add noun and relationship packs for materials, buildings, geography, ecology, occupations, household items, education, music, weather, anatomy, clothing and infrastructure. Keep question patterns in Rust.
 5. **Independent evaluation** — Assess bAbI, SQuAD, CoQA, CommonsenseQA, GSM8K and OpenBookQA where licenses permit. Separate first-run results from regression scores.
-6. **Lingua** — Improve question rewriting, natural explanations, interpretation ranking and intent recognition. Check responses against symbolic conclusions while keeping the model small.
+6. **Sermo** (replaced Lingua, 2026-12-20) — Widen what its plans can say, let more of its own replies through the guards safely, and keep the model under 100 MB.
 7. **Efficiency** — Measure startup, memory, CPU use, response latency, model size and energy per conversation before optimizing.
 
 **Grammaticae** supports all stages. Continue improving contextual word senses, nested clauses, informal English, spelling, idioms, active and passive transformations, and implied subjects.
@@ -38,7 +38,7 @@ The first three steps have initial implementations. [Example conversations](READ
 6. **Disciplina** — Learn concepts and apply corrections across examples.
 7. **Memoria** — Consolidate long-term memories and recall relevant details selectively.
 8. **Chronos** — Reason about relative dates and recurring events.
-9. **Lingua** — Improve phrasing and rank interpretations while keeping the model small.
+9. **Sermo** — Improve phrasing and rank interpretations while keeping the model small.
 10. **Independent evaluation** — Expand unseen tests and report retests separately.
 
 ### First pass on steps 4–6

@@ -4238,7 +4238,6 @@ dependencies = [
  "rustyline",
  "serde",
  "unicode-width 0.2.3",
- "zip 0.6.6",
 ]
 
 [[package]]

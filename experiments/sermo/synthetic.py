@@ -7,7 +7,7 @@ the data directory. Every reply is the exact wording `speech::plan_of` reads
 back as a plan, so when Sermo says one of them, Lexi's engine writes it.
 
 FAIRNESS. Lingua's evaluation holds out one wording per family
-(experiments/lingua: dialogue.py FAMILIES, expand.py MORE, practice.py), and
+(lingua_heldout.txt, frozen from Lingua's dialogue.py, expand.py and practice.py), and
 `heldout.tsv` here holds a second, fresh set written before Sermo was trained.
 No prompt of either is generated here: `excluded()` reads them and every
 generated prompt is checked against them with names and activities
@@ -19,7 +19,6 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LINGUA = HERE.parent / "lingua"
 SEED = 1219
 
 NAMES = """Maya Leo Priya Omar Hana Felix Zara Theo Nina Kofi Lucia Ravi Elena Jonas
@@ -134,19 +133,10 @@ FEELINGS_ABOUT = ["excited", "worried", "happy", "nervous", "anxious", "scared",
 
 
 def lingua_heldout():
-    """Every prompt Lingua's own evaluations hold out, with slots abstracted."""
-    sys.path.insert(0, str(LINGUA))
-    import dialogue  # noqa: E402  (Lingua's scripts; numpy is their only need)
-    import expand
-    import practice
-    held = set()
-    for _answer, *prompts in dialogue.FAMILIES:
-        held.add(prompts[-1].replace("Person", "{P}").replace("person", "{P}").replace("hobby", "{H}"))
-    for _answer, *prompts in expand.MORE:
-        held.add(prompts[-1].replace("{}", "{T}"))
-    for prompt, _answer in practice.conversation(True):
-        held.add(prompt.replace("person", "{P}").replace("hobby", "{H}"))
-    return held
+    """Every prompt Lingua's own evaluations hold out, with slots abstracted
+    (frozen in lingua_heldout.txt when Lingua's scripts were removed)."""
+    lines = (HERE / "lingua_heldout.txt").read_text().splitlines()
+    return {line for line in lines if line and not line.startswith("#")}
 
 
 def shape(prompt, slots):

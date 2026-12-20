@@ -33,10 +33,12 @@ fn shared_interest_survives_restart() {
         "Because it gives me time to think.\nWhy do I like baking?\nWhy do I like skating?",
     );
     std::fs::remove_dir_all(dir).unwrap();
-    #[cfg(feature = "lingua")]
-    assert!(first.contains("What do you enjoy about baking?"), "{first}");
-    #[cfg(not(feature = "lingua"))]
-    assert!(first.contains("What do you like about baking?"), "{first}");
+    // The same plan in either verb: Lingua chose "enjoy", Sermo and the rules
+    // "like".
+    assert!(
+        first.contains("What do you enjoy about baking?") || first.contains("What do you like about baking?"),
+        "{first}"
+    );
     assert!(
         next.contains("You said it's because it gives you time to think."),
         "{next}"

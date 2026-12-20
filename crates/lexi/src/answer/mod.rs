@@ -20,8 +20,6 @@ mod options;
 mod practical;
 mod goals;
 mod calendar;
-#[cfg(feature = "lingua")]
-pub mod lingua_read;
 mod exposure;
 mod learning;
 mod scenarios;
@@ -141,14 +139,11 @@ pub fn reply(lexicon: &Lexicon, validator: &Validator, input: &str) -> String {
 /// Teaching goes through `Mind::learn`, so a fact taught mid-conversation is
 /// immediately available to reasoning in the SAME session rather than only
 /// after a reload.
-/// The active language model's own reply to `input` (after Lexi's
-/// `previous` reply), exactly as Lexi would speak it, with no rules in front
-/// of it. For evaluation only: `examples/compare_speakers.rs` runs it under
-/// Sermo and under Lingua (`LEXI_SPEAKER=lingua`).
-pub fn model_reply(mind: &Mind, validator: &Validator, previous: Option<&str>, input: &str) -> Option<String> {
-    let graph = mind.graph();
-    let kind_of = |w: &str| activity_kind(graph, w);
-    social::model_alone(input, previous, validator, &kind_of)
+/// Sermo's own reply to `input` (after Lexi's `previous` reply), exactly as
+/// Lexi would speak it, with no rules in front of it. For evaluation only:
+/// `examples/evaluate_sermo.rs`.
+pub fn model_reply(validator: &Validator, previous: Option<&str>, input: &str) -> Option<String> {
+    social::model_alone(input, previous, validator)
 }
 
 /// Sermo's candidates for a turn, scored and judged (`:sermo` in the REPL).
@@ -367,13 +362,11 @@ fn reply_inner(
     let (reply, phrased) = if let Some((answer, why)) = subjects::respond(ctx, input, &reply) {
         (answer, Some(why))
     } else {
-        let graph = mind.graph();
-        let kind_of = |w: &str| activity_kind(graph, w);
         // A goal dialogue that opened this turn asks its first question; if
-        // Lingua says something else instead, that question was never asked,
+        // Sermo says something else instead, that question was never asked,
         // so the goal must not wait for its answer.
         let goal_opener = ctx.asks_goal_question(&reply);
-        let (reply, why) = social::phrase(input, previous, reply, validator, &kind_of, goal_opener);
+        let (reply, why) = social::phrase(input, previous, reply, validator, goal_opener);
         if goal_opener && why.is_some() {
             ctx.drop_goal();
         }

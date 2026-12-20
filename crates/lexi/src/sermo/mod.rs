@@ -508,7 +508,18 @@ impl Model {
 
     /// Mean log-probability per token of `reply` (and its end) after `prompt`.
     pub fn score(&self, prompt: &[u32], reply: &str) -> Option<f32> {
-        let (mut cache, mut next) = self.prefill(prompt)?;
+        let (cache, next) = self.prefill(prompt)?;
+        self.score_from(&cache, &next, reply)
+    }
+
+    /// Score several replies to one prompt, reading the prompt once.
+    pub fn score_all(&self, prompt: &[u32], replies: &[&str]) -> Option<Vec<f32>> {
+        let (cache, next) = self.prefill(prompt)?;
+        replies.iter().map(|r| self.score_from(&cache, &next, r)).collect()
+    }
+
+    fn score_from(&self, cache: &Cache, next: &[f32], reply: &str) -> Option<f32> {
+        let (mut cache, mut next) = (cache.clone(), next.to_vec());
         let mut ids = self.vocab.encode(reply);
         ids.push(USER);
         let mut total = 0.0;

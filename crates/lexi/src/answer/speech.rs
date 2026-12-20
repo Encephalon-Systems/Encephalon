@@ -169,7 +169,7 @@ impl Plan {
 
 /// Lingua's trained replies, as templates: {P} is the person slot, {H} the
 /// activity. Each maps to the plan it expresses.
-const TEMPLATES: &[&str] = &[
+pub(super) const TEMPLATES: &[&str] = &[
     "What do you like about {H}, {P}?",
     "Nice to meet you, {P}. How often do you practice {H}?",
     "{P} likes {H}.",

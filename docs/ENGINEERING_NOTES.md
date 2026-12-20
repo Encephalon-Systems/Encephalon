@@ -2886,3 +2886,71 @@ choice, and [LINGUA] when "why?" attributes the turn to it).
   ("you finished YOUR exams"), presentation only.
 - Found, not fixed: "My dog chewed my shoes." is objected to by the sense
   checker ("'shoes' isn't edible") — chewing is not eating.
+
+## Sermo replaces Lingua (2026-12-19 – 2026-12-20)
+
+The user asked for a new model to replace Lingua, which could not be
+retrained. Their choices:
+- **Job:** both plans and its own text, validated.
+- **Data:** synthetic plus open data. They chose SODA, Topical-Chat and
+  OASST1. The non-commercial dialogue sets were ruled out, because the repo is
+  GPL.
+- **Size:** under 100 MB.
+- **Lingua:** replaced only after Sermo wins.
+
+Procedure and numbers: `experiments/sermo/README.md`.
+
+- **What decided it.** The finished model (validation perplexity 4.4) scored
+  WORSE on plans than its 4,000-step checkpoint. Beam search over open-dialogue
+  style finds "Why do you like it?" and "Why did you do that?" first. Plans
+  only became competitive when Sermo SCORED filled templates instead of
+  generating. Even then mean log-probability chose the generic plan ("What
+  did you see?" over "Did you and Ada enjoy rowing?"), so tiers by slots
+  filled come first. Rare held-out names drag scores down, hence the per-slot
+  floor credit.
+- **Slot words come from the engine's tags, not from capitals.** Before that,
+  "Today" became a person and "these" and "someday" became activities.
+  `plan_fits` gained cue tables, one per plan. Before them, "What did you
+  learn?" answered "I'm Imogen…" and "What would you rather do?" answered
+  "I'm not sure what to cook".
+- **Free-text guard holes found by measurement**, each pinned in
+  `sermo_reply` tests or `tests/sermo_hybrid.rs`:
+  - "What do you?" was accepted; it was an engine bug (below).
+  - "I'm sorry to hear that." answered "I aced my maths test!".
+  - "Yeah, you look it. What do you want?" replaced the goal opener "Do you
+    already have water?". That broke the kitchen continuity case in
+    `dialogue_benchmark`, and Lexi can't see the user.
+  - "Yes, they are very friendly dogs." replaced "Noted: a gizmo is a dog."
+    This broke seven learning tests and invented a fact. Hence the no-claims
+    rule, and free text never answers a question or replaces a "Noted:" echo.
+  - "Why did you do that?" answered "I baked bread for the first time."
+- **Engine fixes found by Sermo's replies.** Tests run in both directions, and
+  the negatives behave the same with and without each change:
+  - "What do you?" / "Why eat they?" were accepted by `q_what_are_pronoun`,
+    which is now licensed to the elliptical do-question.
+  - "What kind of music do you like?" (a wh-noun with a PP).
+  - "That sounds hard." (a singular demonstrative before a linking-verb
+    homograph is pronoun + verb).
+  - "fun" as a mass noun.
+  - "I hope you can rest." ("you" after a verb of thinking opens a clause).
+  - "How long have you been playing the piano?" (perfect progressive and
+    how-long frames).
+
+  The ratchet generator learned these: "how long", "do" after a wh-PP, and a
+  subject pronoun that agrees with the operator. It found that
+  "how long have a teacher 's boy" passes only in its spaced possessive form.
+- **Removed with Lingua:**
+  - `lingua.rs`, `lingua/selector.rs`, `answer/lingua_read.rs`;
+  - the `lingua` feature and the `zip` dependency;
+  - the `:lingua` and `:raw-lingua` commands;
+  - `experiments/lingua` (101 MB) and the synonym exporter.
+
+  Moved or replaced:
+  - Hermeneia's `answer_rank.bin` moved to `experiments/hermeneia/`.
+  - `activities.txt` moved to `experiments/sermo/`.
+  - Lingua's held-out wordings are frozen in
+    `experiments/sermo/lingua_heldout.txt`. The synthetic data regenerates
+    byte-identical.
+  - The passage reading "X likes Y." used to need Lingua's confirmation and
+    otherwise hedged with "According to the passage, …". It now states the
+    answer, with the passage as evidence.

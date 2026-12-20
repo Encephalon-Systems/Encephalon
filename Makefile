@@ -21,7 +21,7 @@ MAXVAL  ?= 4000
 
 .DEFAULT_GOAL := help
 .PHONY: help build build-all check test test-fast test-lg test-lexi ratchet babi grade5 \
-        sermo-data sermo-train sermo-compare \
+        sermo-data sermo-train sermo-eval \
         corpus corpus-drift probes lg lexi chat ml ml-gpu lint fmt fmt-check \
         hooks docker docker-test audit clean tree engine-only warnings
 
@@ -116,7 +116,7 @@ grade5: babi ## Score Lexi on bAbI, per task (PER_TASK=50 items each)
 
 ## --------------------------------------------------------------- sermo ----
 
-# Sermo, the conversational model replacing Lingua (experiments/sermo). The
+# Sermo, Lexi's conversational model (experiments/sermo). The
 # datasets are pinned by revision and SHA-256 (experiments/sermo/DATA.md) and
 # never committed. prepare.py needs a Python with pyarrow (SODA is Parquet):
 # set SERMO_PY, e.g. a venv's python.
@@ -147,9 +147,8 @@ sermo-train: ## Train Sermo on the GPU (Vulkan); writes experiments/sermo/sermo.
 	  $(CARGO) run $(REL) -p lexi_test --example train_sermo --features sermo-gpu
 	$(CARGO) run $(REL) -p lexi_test --example sermo_heads
 
-sermo-compare: ## Sermo against Lingua on Lingua's and Sermo's held-out sets
-	$(CARGO) run $(REL) -p lexi --example compare_speakers
-	LEXI_SPEAKER=lingua $(CARGO) run $(REL) -p lexi --example compare_speakers
+sermo-eval: ## Sermo on Lingua's evaluation sets and its own held-out set
+	$(CARGO) run $(REL) -p lexi --example evaluate_sermo
 
 ## ----------------------------------------------------------------- run ----
 

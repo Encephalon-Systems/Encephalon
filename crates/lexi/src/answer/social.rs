@@ -1,53 +1,14 @@
 //! Lexi decides the dialogue act and owns all state. The language model
-//! (Sermo, or Lingua until Sermo replaces it: `speaker.rs`) receives only the
+//! (Sermo: `speaker.rs`, `sermo_reply.rs`) receives only the
 //! turn and what Lexi last said. Reject changes to participants, polarity or
 //! question.
 
 use lexicon_grammaticae::Validator;
 
 pub(super) fn activity(word: &str) -> bool {
-    include_str!("../../../../experiments/lingua/activities.txt")
+    include_str!("../../../../experiments/sermo/activities.txt")
         .split_whitespace()
         .any(|w| w == word)
-}
-
-fn generate(_prompt: &str) -> Option<String> {
-    #[cfg(feature = "lingua")]
-    {
-        crate::lingua::model()?.reply(_prompt)
-    }
-    #[cfg(not(feature = "lingua"))]
-    {
-        None
-    }
-}
-
-/// Try the learned route first. Retain the other path if it declines.
-fn generate_read(
-    _prompt: &str,
-    _validator: &Validator,
-    _kind_of: &dyn Fn(&str) -> Option<String>,
-) -> Option<(String, Option<String>)> {
-    #[cfg(feature = "lingua")]
-    {
-        let model = crate::lingua::model()?;
-        let requested = model.requests_reader(_prompt);
-        let direct = || model.reply(_prompt).map(|reply| (reply, None));
-        let assisted = || {
-            let reading = super::lingua_read::read(_prompt, model.vocabulary(), _validator.lexicon, _kind_of).ok()?;
-            if reading.steps.is_empty() {
-                return None;
-            }
-            let reply = model.reply_with(&reading.text, &|w| reading.activities.iter().any(|a| a == w))?;
-            let reason = if requested { "Lingua requested engine help" } else { "Lingua declined the original wording" };
-            Some((reply, Some(format!("{reason}. I read “{}” as “{}” — {}. ", _prompt.trim(), reading.text, reading.steps.join("; ")))))
-        };
-        if requested { assisted().or_else(direct) } else { direct().or_else(assisted) }
-    }
-    #[cfg(not(feature = "lingua"))]
-    {
-        None
-    }
 }
 
 /// The replies that mean the rules found nothing to SAY: the grammar-only
@@ -105,43 +66,34 @@ fn is_stock(reply: &str) -> bool {
 }
 
 /// THE HYBRID SEAM. The rules answer first; only when they had nothing to
-/// say does Lingua phrase the reply. Lexi still decides: `Model::reply`
-/// refuses unknown words, rejects a reply that drops or swaps a name or an
-/// activity, and rejects one that flips a dislike into enthusiasm, so the
-/// model can change the WORDING of a turn but never what it is about.
+/// say, or only a STOCK reply (`is_stock`) or a goal dialogue's opening
+/// question (`goal_opener`; the caller then drops the goal), does Sermo
+/// speak (`sermo_reply::propose`): it picks a plan that the grammar engine
+/// writes, or writes a reply that must pass every guard and validate
+/// sentence by sentence. It can change the wording of a turn but never what
+/// it is about.
 ///
-/// The second check is the grammar engine: every sentence of the reply must
-/// validate, or the rules' fallback stands. That became possible only once the
-/// engine stopped rejecting ordinary small talk (patterns/social_questions.rs
-/// in the engine); before it, 11 of Lingua's 16 replies failed.
-///
-/// Lingua may also override a STOCK reply (`is_stock`), or the opening
-/// question of a goal dialogue (`goal_opener`; the caller then drops the
-/// goal, since its question was never asked).
-///
-/// Returns the reply to use, whether Lingua wrote it, and when it did the
-/// explanation "why?" gives — a model's sentence is never passed off as a
-/// rule's.
+/// Returns the reply to use and, when Sermo wrote it, the explanation "why?"
+/// gives — a model's sentence is never passed off as a rule's.
 pub(super) fn phrase(
     input: &str,
     previous: Option<&str>,
     rules: String,
     validator: &Validator,
-    kind_of: &dyn Fn(&str) -> Option<String>,
     goal_opener: bool,
 ) -> (String, Option<String>) {
     let silent = is_silence(&rules);
     if !silent && !goal_opener && !is_stock(&rules) {
         return (rules, None);
     }
-    if super::speaker::sermo().is_some() {
+    {
         let lead = if silent {
             "My rules had nothing to say to that".to_string()
         } else {
             format!("My rules had only a stock reply (“{rules}”)")
         };
         let stock = (!silent).then_some(rules.as_str());
-        return match super::sermo_reply::propose(input, previous, stock, validator) {
+        return match super::sermo_reply::propose(input, previous, stock, !goal_opener, validator) {
             Some(spoken) => {
                 let why = match &spoken.plan {
                     Some(plan) => format!(
@@ -161,62 +113,12 @@ pub(super) fn phrase(
             None => (rules, None),
         };
     }
-    let _ = previous;
-    let written = lingua_written(input, (!silent).then_some(rules.as_str()), validator, kind_of);
-    match written {
-        Some((reply, plan, reading)) => {
-            let lead = if silent {
-                "My rules had nothing to say to that".to_string()
-            } else {
-                format!("My rules had only a stock reply (“{rules}”)")
-            };
-            let why = format!(
-                "{lead}, so Lingua, my small language model, chose the reply: to {}. \
-                 {}I checked that it keeps your names, activities and yes-or-no. My grammar engine wrote the \
-                 sentence and accepted every part of it; my fallback was “{rules}”",
-                plan.describe(),
-                reading.unwrap_or_default()
-            );
-            (reply, Some(why))
-        }
-        None => (rules, None),
-    }
 }
 
-/// Lingua CHOOSES the reply; its text is read back as a plan and the grammar
-/// engine WRITES the sentence, judging each one it writes. `stock` is the
-/// rules' stock reply it would replace (None when they were silent).
-fn lingua_written(
-    input: &str,
-    stock: Option<&str>,
-    validator: &Validator,
-    kind_of: &dyn Fn(&str) -> Option<String>,
-) -> Option<(String, super::speech::Plan, Option<String>)> {
-    generate_read(input, validator, kind_of).and_then(|(lingua, reading)| {
-        let plan = super::speech::plan_of(&lingua)?;
-        if stock.is_some_and(|s| !keeps_the_move(s, &plan)) {
-            return None;
-        }
-        if !names_the_feeling(input, &plan) {
-            return None;
-        }
-        let text = lexicon_grammaticae::speak::say(validator, &plan.parts())?;
-        Some((text, plan, reading))
-    })
-}
-
-/// The active language model's reply to a turn as Lexi would speak it, with
-/// no rules in front: for comparing Sermo and Lingua (examples/compare_speakers.rs).
-pub(super) fn model_alone(
-    input: &str,
-    previous: Option<&str>,
-    validator: &Validator,
-    kind_of: &dyn Fn(&str) -> Option<String>,
-) -> Option<String> {
-    if super::speaker::sermo().is_some() {
-        return super::sermo_reply::propose(input, previous, None, validator).map(|s| s.text);
-    }
-    lingua_written(input, None, validator, kind_of).map(|(text, _, _)| text)
+/// Sermo's reply to a turn as Lexi would speak it, with no rules in front
+/// (examples/evaluate_sermo.rs).
+pub(super) fn model_alone(input: &str, previous: Option<&str>, validator: &Validator) -> Option<String> {
+    super::sermo_reply::propose(input, previous, None, true, validator).map(|s| s.text)
 }
 
 #[cfg(test)]
@@ -288,14 +190,11 @@ pub(super) fn outing_question(person: &str, verb: &str) -> String {
         let plan = super::speech::Plan::AskShared { verb: word.into(), name: person.into(), activity: verb.into() };
         return super::speech::write(&plan);
     }
-    match generate(&format!("I went {verb} with {person}.")).and_then(|r| super::speech::plan_of(&r)) {
-        Some(plan @ super::speech::Plan::AskShared { .. }) => super::speech::write(&plan),
-        _ => fallback(),
-    }
+    fallback()
 }
 
-/// Bind the question to explicit facts before sending a single canonical
-/// statement to Lingua. Never infer an activity from recency alone.
+/// Bind the question to explicit facts. Never infer an activity from recency
+/// alone.
 #[derive(Debug, PartialEq)]
 pub(super) enum Reading<'a> {
     Unique(&'a str, String, &'a str),
@@ -355,11 +254,8 @@ pub(super) fn reading(raw: &str) -> Option<(String, String)> {
             "I found multiple matching statements in the passage.".into(),
         ));
     };
-    let expected = format!("{person} likes {item}.");
-    let answer = generate(&format!("{expected} Who likes it?"))
-        .filter(|r| r == &expected)
-        .unwrap_or_else(|| format!("According to the passage, {expected}"));
-    Some((answer, format!("The passage says “{fact}.”")))
+    // The answer alone; the passage's words are the evidence ("why?").
+    Some((format!("{person} likes {item}."), format!("The passage says “{fact}.”")))
 }
 
 #[cfg(test)]
@@ -367,10 +263,10 @@ mod tests {
     use super::grammatical;
     use lexicon_grammaticae::{init_patterns, Lexicon, Validator};
 
-    /// The second check on Lingua: every sentence must validate. Both
+    /// The check on a model's reply: every sentence must validate. Both
     /// directions, so a gate that always said yes (or no) fails.
     #[test]
-    fn lingua_replies_are_judged_sentence_by_sentence() {
+    fn model_replies_are_judged_sentence_by_sentence() {
         let mut lex = Lexicon::new();
         lex.load_all();
         init_patterns(&mut lex);

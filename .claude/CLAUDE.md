@@ -140,7 +140,7 @@ the same reason — `markdown::tests::agrees_with_utils` keeps it in step with
   either tagging. Verify every new test FAILS with the change stubbed out.
 - **A wave needs its own negative probe, run twice** — with and without the
   wave — to tell a new leak from an old one.
-- **A consultation is a probe.** When Lexi, Lingua or the benchmarks get
+- **A consultation is a probe.** When Lexi, Sermo or the benchmarks get
   ordinary English refused by the engine, that is an engine bug report. Real
   conversations with the `lexi` binary have been the most productive source of
   bugs; record what a session finds in the notes file, and pin each fix in
@@ -304,34 +304,38 @@ Shared principles across the world, prose, logic, quantity and clue readers:
   Questions about the user read both (`Context::about_user`).
 - `tests/memory.rs::scratch` keys files by test name — never share a key.
 
-### Lingua
-- **Retrain Lingua only by continuation, inside its shape.** Keep the 6,400-word
-  vocabulary and the layer widths so the archive stays under 100,000,000 bytes
-  and `plan_of` still reads back the same 21 replies; widen what it understands
-  through engine preprocessing (`answer/lingua_read.rs`, raw prompt first, every
-  rewrite recorded) and the thesaurus pairs in `experiments/lingua/synonyms.tsv`.
-  A new checkpoint ships only after `engines.py --extended`, `evidence.py`, the
-  English and conversation comparisons and `cargo test --release -p lexi`
-  (procedure in `experiments/lingua/README.md#synonym-continuation`).
+### Sermo (the language model; replaced Lingua 2026-12-20)
+- Sermo is the ONLY model in Lexi (`crates/lexi/src/sermo/`, plain Rust, f16
+  weights in `experiments/sermo/sermo.bin`, < 100 MB; Burn only in
+  lexi_test). Lingua and its code are gone; do not restore them. Procedure,
+  data, licences and results: `experiments/sermo/README.md`, `DATA.md`.
+- A new checkpoint ships only after `make sermo-eval` holds every held-out
+  set (Lingua's and `heldout.tsv`) and `cargo test --release -p lexi` passes.
+  `synthetic.py` must never train on a held-out wording (`check()` aborts).
 - The hybrid is RULES FIRST for anything the rules WORKED OUT: answers,
   readings, arithmetic, event echoes and every admission of not knowing are
-  never replaced. Lingua speaks where the rules were SILENT, and may also
+  never replaced. Sermo speaks where the rules were SILENT, and may also
   override a STOCK reply (`social::is_stock`: template reflections, "Noted: …"
   echoes, the farewell, a goal's opening question — the user's decision,
   2026-12-19, to sound less mechanical). An override must keep the kind of
-  turn (`keeps_the_move`: no greeting or introduction in place of anything
-  else, a farewell only for a farewell) and name the user's feeling
-  (`names_the_feeling`). Lingua sees the turn alone, never the question it
-  answers. It never changes what a reply is about, and it is ATTRIBUTED in
+  turn (`keeps_the_move`) and name the user's feeling (`names_the_feeling`).
+  Sermo sees the turn and Lexi's previous reply only. It is ATTRIBUTED in
   "why?", which names the stock reply it replaced.
-- **Lingua PLANS, the engine WRITES.** Lingua's text is never spoken: it is
-  read back as one of its 21 trained replies (`answer/speech.rs::plan_of`),
-  and the engine's writer (`lexicon_grammaticae::speak`: clause description
-  -> verb forms from the irregular table, agreement, do-support, inversion)
-  writes it, validating every sentence (`speak::say`). New reply kinds are a
-  `Plan` variant plus its `parts()`, never a string. The plan carries words
-  Lingua does not know ("Bartholomew", "kayaking"), so its vocabulary limits
-  what it can choose, not what Lexi can say.
+- **Plans first, the engine WRITES them.** Templates are filled from the
+  turn's own words as the ENGINE tags them; `plan_fits` keeps only plans
+  whose slots, polarity and cue (introduction, liking, past outing, wish,
+  lesson, weariness, good news…) fit; Sermo chooses by likelihood WITHIN
+  specificity tiers (more slots first, floor `PLAN_FLOOR - SLOT_CREDIT*slots`)
+  — raw mean log-prob prefers the generic reply. New reply kinds are a `Plan`
+  variant plus its `parts()` and a template, never a string.
+- **Free text is the exception and is guarded** (`free_text_fits`): it
+  validates sentence by sentence, makes NO claim (each sentence asks or
+  reacts), invents no name/number/feeling/life, never claims to perceive the
+  user, never challenges ("Why did you…"), and sympathy needs trouble. It
+  never answers a question and never replaces a farewell, a goal opener or a
+  "Noted:" echo. When a guard hole is found, add the case to the guard's test.
+- Trace a turn: `:sermo <prompt>` in the REPL, or
+  `SERMO_CASES=<tsv> LEXI_SERMO_TRACE=1 cargo run --release -p lexi --example evaluate_sermo`.
 
 ### TUI and tokenizer
 - Palettes are per background (`LEXI_THEME`, `COLORFGBG`); change a colour in

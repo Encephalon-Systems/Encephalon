@@ -97,8 +97,8 @@ def main():
     median = {k: statistics.median(r[k] for r in runs) for k in runs[0]
               if isinstance(runs[0][k], (float, int))}
     median["turns_ms"] = {k: statistics.median(r["turns_ms"][k] for r in runs) for k, _ in TURNS}
-    model = ROOT / "experiments/lingua/expanded.npz"
-    print(json.dumps(dict(binary_bytes=binary.stat().st_size, dialogue_archive_bytes=model.stat().st_size,
+    model = ROOT / "experiments/sermo/sermo.bin"
+    print(json.dumps(dict(binary_bytes=binary.stat().st_size, model_bytes=model.stat().st_size,
                           median=median, runs=runs), indent=2))
 
 

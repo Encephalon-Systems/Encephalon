@@ -18,7 +18,7 @@ use lexicon_grammaticae::lexicon::WordType;
 use lexicon_grammaticae::validator::ValidationResult;
 use lexicon_grammaticae::Validator;
 
-use super::speech::{plan_of, Plan};
+use super::speech::{plan_of, Plan, TEMPLATES};
 
 /// How many replies Sermo proposes, and how long one may be (tokens).
 const WIDTH: usize = 4;
@@ -27,6 +27,118 @@ const MAX_TOKENS: usize = 32;
 /// model is guessing, whatever the guards say. Set on the held-out set
 /// (experiments/sermo/README.md).
 pub(super) const FLOOR: f32 = -1.6;
+
+/// The least mean log-probability per token a PLAN reply may have when Sermo
+/// scores it against the turn, for a plan that carries none of the turn's
+/// words; each slot filled from the turn lowers it by `SLOT_CREDIT`. A rare
+/// name ("Imogen") drags the mean down without making the reply any less
+/// right, and `plan_fits` has already checked those words against the turn.
+/// Set on the held-out set (experiments/sermo/README.md).
+pub(super) const PLAN_FLOOR: f32 = -2.5;
+pub(super) const SLOT_CREDIT: f32 = 1.25;
+
+/// Every plan reply that could answer this turn: each template filled with
+/// the turn's own words (a capitalised word as the person, any other word as
+/// the activity, event or feeling), read back by `plan_of`, and kept only if
+/// it fits the turn. Sermo then chooses among them by likelihood.
+fn plan_candidates(input: &str, stock: Option<&str>, validator: &Validator) -> Vec<(String, Plan, usize)> {
+    // The engine reads the slots: a proper noun is a person (or a
+    // capitalised word that does not open a sentence), and a noun or an -ing
+    // word is a thing — never a time word or a function word.
+    let mut people: Vec<String> = Vec::new();
+    let mut things: Vec<String> = Vec::new();
+    for sentence in lexicon_grammaticae::utils::split_sentences(input) {
+        let raw: Vec<&str> = sentence
+            .split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '\u{2019}')
+            .filter(|w| !w.is_empty())
+            .collect();
+        let details = validator.validate(&sentence);
+        for (i, w) in raw.iter().enumerate() {
+            let tag = details.words.iter().position(|x| x == &w.to_lowercase()).and_then(|j| details.tags.get(j));
+            let capital = w.chars().next().is_some_and(char::is_uppercase) && *w != "I" && !w.contains(['\'', '\u{2019}']);
+            let before_and = raw.get(i + 1).is_some_and(|n| n.eq_ignore_ascii_case("and"));
+            if capital && (tag == Some(&WordType::ProperNoun) || i > 0 || before_and) && !people.iter().any(|p| p == w) {
+                people.push((*w).to_string());
+            }
+        }
+        for (w, t) in details.words.iter().zip(&details.tags) {
+            if (matches!(t, WordType::NounSg | WordType::NounPl | WordType::VerbIng)
+                || super::speech::FEELINGS.contains(&w.as_str()))
+                && w.len() >= 3
+                && !w.contains('\'')
+                && !STOP.contains(&w.as_str())
+                && !TIME.contains(&w.as_str())
+                && !people.iter().any(|p| p.to_lowercase() == *w)
+                && !things.contains(w)
+            {
+                things.push(w.clone());
+            }
+        }
+    }
+    let mut out: Vec<(String, Plan, usize)> = Vec::new();
+    for template in TEMPLATES {
+        let ps: Vec<Option<&str>> = if template.contains("{P}") { people.iter().map(|p| Some(p.as_str())).collect() } else { vec![None] };
+        let hs: Vec<Option<&str>> = if template.contains("{H}") { things.iter().map(|h| Some(h.as_str())).collect() } else { vec![None] };
+        for p in &ps {
+            for h in &hs {
+                let mut text = template.to_string();
+                if let Some(p) = p {
+                    text = text.replace("{P}", p);
+                }
+                if let Some(h) = h {
+                    text = text.replace("{H}", h);
+                }
+                let Some(plan) = plan_of(&text) else { continue };
+                if stock.is_some_and(|s| !super::social::keeps_the_move(s, &plan)) {
+                    continue;
+                }
+                if plan_fits(input, &plan) && super::social::names_the_feeling(input, &plan) && !out.iter().any(|(t, ..)| *t == text) {
+                    let slots = usize::from(p.is_some()) + usize::from(h.is_some());
+                    out.push((text, plan, slots));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The plans Sermo would say, best first: the fitting plans that carry the
+/// MOST of the turn (slots filled from its words: "Did you and Ada enjoy
+/// rowing?" over "What did you see?") come first, each tier ordered by
+/// Sermo's mean log-probability, keeping only those above the tier's floor.
+/// Mean log-probability alone prefers the generic reply.
+fn chosen_plans(
+    model: &crate::sermo::Model,
+    prompt: &[u32],
+    input: &str,
+    stock: Option<&str>,
+    validator: &Validator,
+) -> Vec<(String, Plan, f32)> {
+    let candidates = plan_candidates(input, stock, validator);
+    let trace = std::env::var_os("LEXI_SERMO_TRACE").is_some();
+    let mut out = Vec::new();
+    for tier in (0..=2usize).rev() {
+        let this: Vec<(String, Plan, usize)> = candidates.iter().filter(|c| c.2 == tier).cloned().collect();
+        if this.is_empty() {
+            continue;
+        }
+        let texts: Vec<&str> = this.iter().map(|(t, ..)| t.as_str()).collect();
+        let Some(scores) = model.score_all(prompt, &texts) else { return out };
+        let floor = PLAN_FLOOR - SLOT_CREDIT * tier as f32;
+        let mut kept: Vec<(String, Plan, f32)> = Vec::new();
+        for ((text, plan, _), score) in this.into_iter().zip(scores) {
+            if trace {
+                eprintln!("sermo plan [{tier}] {score:7.3}  {text}");
+            }
+            if score >= floor {
+                kept.push((text, plan, score));
+            }
+        }
+        kept.sort_by(|a, b| b.2.total_cmp(&a.2));
+        out.extend(kept);
+    }
+    out
+}
 
 /// What Sermo said, ready to speak.
 pub(super) struct Spoken {
@@ -51,7 +163,7 @@ fn has_any(ws: &[String], list: &[&str]) -> bool {
 const NEGATIVE: &[&str] = &["not", "don't", "doesn't", "didn't", "never", "dislike", "hate", "can't", "cannot", "bores", "boring", "isn't", "no"];
 const GREETING: &[&str] = &["hi", "hello", "hey", "hiya", "howdy", "morning", "evening", "afternoon", "greetings"];
 const THANKS: &[&str] = &["thanks", "thank", "cheers", "appreciate", "grateful"];
-const FAREWELL: &[&str] = &["bye", "goodbye", "later", "night", "farewell", "off", "leaving", "go", "care", "heading"];
+const FAREWELL: &[&str] = &["bye", "goodbye", "later", "night", "farewell", "off", "leaving", "care", "heading"];
 const INTRODUCTION: &[&str] = &["i'm", "am", "name", "name's", "call", "called"];
 /// Feeling words a reply may only use if the user used them (or a synonym).
 const FEELING_WORDS: &[&str] = &[
@@ -59,6 +171,23 @@ const FEELING_WORDS: &[&str] = &[
     "proud", "glad", "thrilled", "afraid", "lonely", "bored", "stressed", "frustrated", "depressed",
     "disappointed", "jealous", "hurt", "sick", "exhausted", "miserable",
 ];
+
+/// Signs that the turn brought bad news: sympathy needs one, and cheer must
+/// not answer one. (Small and explicit, like the readers' sign tables.)
+const TROUBLE: &[&str] = &[
+    "sad", "worried", "tired", "upset", "angry", "nervous", "anxious", "scared", "afraid", "lonely",
+    "bored", "stressed", "frustrated", "depressed", "disappointed", "jealous", "hurt", "sick",
+    "exhausted", "miserable", "shattered", "awful", "terrible", "bad", "worse", "worst", "lost",
+    "broke", "broken", "failed", "fail", "died", "ill", "injured", "missed", "problem", "trouble",
+    "keeps", "busy", "late", "hard", "difficult", "pain", "cold", "flu", "fired",
+];
+/// How a free sentence that is not a question may open: a reaction.
+const REACTIONS: &[&str] = &[
+    "that", "that's", "sounds", "oh", "wow", "nice", "great", "congratulations", "good", "what", "how", "aw",
+    "ouch", "lovely", "cool", "awesome", "alright", "ok", "okay", "well", "ah",
+];
+/// Cheerful words that must not answer bad news.
+const CHEER: &[&str] = &["great", "glad", "awesome", "cool", "fun", "wonderful", "amazing", "congratulations", "nice", "exciting"];
 
 /// The user used `word`, or a thesaurus synonym of it.
 fn named(input_words: &[String], word: &str) -> bool {
@@ -69,33 +198,134 @@ fn named(input_words: &[String], word: &str) -> bool {
     input_words.iter().any(|w| synonyms.iter().any(|s| s == w))
 }
 
+/// Cues that say what a turn is about, so a plan answers only its own kind
+/// of turn ("What did you learn?" needs a lesson, not any statement).
+/// -ing words that name a thing or an event, not a doing.
+const ING_NOUNS: &[&str] = &[
+    "wedding", "meeting", "morning", "evening", "building", "ceiling", "ring", "king", "thing", "string",
+    "spring", "wing", "sibling", "pudding", "earring", "clothing", "lightning", "feeling", "evening",
+    "painting", "booking", "filling", "icing", "stuffing", "dumpling", "railing", "awning", "sling",
+];
+/// Time words are never a plan's activity or event ("How did today go?").
+const TIME: &[&str] = &[
+    "today", "tonight", "yesterday", "tomorrow", "morning", "evening", "afternoon", "night", "weekend",
+    "week", "day", "days", "time", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+    "sunday", "someday", "lately", "moment",
+    // -ing words that are not an activity ("How did feeling go?").
+    "feeling", "going", "doing", "getting", "being", "having", "trying", "thinking", "looking",
+    "something", "nothing", "anything", "everything", "thing",
+];
+const LIKING: &[&str] = &["like", "likes", "love", "loves", "enjoy", "enjoys", "into", "adore", "crazy", "favourite", "favorite", "fan", "passionate"];
+const DID: &[&str] = &["went", "tried", "did", "today", "yesterday", "earlier", "gave", "morning", "last"];
+const WANTING: &[&str] = &["want", "wants", "would", "i'd", "someday", "hope", "wish", "learn", "start", "planning"];
+const WEARY: &[&str] = &["tired", "exhausted", "shattered", "sleepy", "drained", "worn", "weary", "busy"];
+const GOOD_NEWS: &[&str] = &["aced", "passed", "won", "promoted", "engaged", "accepted", "finished", "graduated", "guess", "finally", "hired"];
+const FINE: &[&str] = &["good", "fine", "great", "well", "better", "okay", "ok", "alright", "happy", "glad"];
+const LESSON: &[&str] = &["class", "school", "lesson", "learned", "learnt", "studied", "covered", "lecture", "course", "taught"];
+const READING: &[&str] = &["read", "book", "article", "novel", "story", "reading"];
+const SAW: &[&str] = &["saw", "visited", "watched", "museum", "zoo", "trip", "gallery", "went"];
+
 /// A plan fits the turn: its slots come from what the user said, its
 /// polarity matches, and greetings, thanks and farewells answer only those.
 pub(super) fn plan_fits(input: &str, plan: &Plan) -> bool {
     let ws = words(input);
     let has = |s: &str| ws.iter().any(|w| w == &s.to_lowercase());
     let negative = has_any(&ws, NEGATIVE);
+    // A plan that asks the user about THEMSELVES needs a turn about them:
+    // "Sofia loves drawing horses." is not "What kind of horses do YOU like?".
+    let about_user = has_any(&ws, &["i", "i'm", "i've", "i'd", "i'll", "me", "my", "we", "we're", "our", "us"]);
+    let addresses_user = !matches!(
+        plan,
+        Plan::StateLikes { .. }
+            | Plan::GreetAndAskHow
+            | Plan::Welcome
+            | Plan::Farewell
+            | Plan::MeetAndAskHow { .. }
+            | Plan::MeetAndAskPractice { .. }
+    );
+    if addresses_user && !about_user {
+        return false;
+    }
+    // Plans that ask about the past do not fit a plan for the future ("my
+    // trip to Lisbon next week").
+    let future = has_any(&ws, &["next", "tomorrow", "will", "going", "soon", "upcoming", "planning"]);
+    // An activity is a doing ("rowing"), not a thing ("folks") or an -ing
+    // noun ("wedding").
+    let doing = |a: &str| {
+        has(a) && (super::social::activity(a) || (a.ends_with("ing") && !ING_NOUNS.contains(&a)))
+    };
+    // "Ada and I", "me and Ada": the person did it WITH the user.
+    let lower = input.to_lowercase();
+    let with_user = |n: &str| {
+        let n = n.to_lowercase();
+        [format!("{n} and i "), format!("{n} and me"), format!("and {n} "), format!("with {n}")]
+            .iter()
+            .any(|p| lower.contains(p.as_str()) || lower.trim_end_matches(['.', '!', '?']).ends_with(p.trim_end()))
+    };
     match plan {
-        Plan::AskAbout { activity, name, .. } => has(activity) && name.as_deref().is_none_or(has) && !negative,
+        // Calling the user by name needs them to have given it.
+        Plan::AskAbout { activity, name, .. } => {
+            has(activity)
+                && name.as_deref().is_none_or(|n| has(n) && has_any(&ws, INTRODUCTION))
+                && has_any(&ws, LIKING)
+                && !negative
+        }
         Plan::MeetAndAskPractice { name, activity } => {
-            has(name) && has(activity) && has_any(&ws, INTRODUCTION) && !negative
+            has(name) && doing(activity) && has_any(&ws, INTRODUCTION) && has_any(&ws, LIKING) && !negative
         }
         Plan::MeetAndAskHow { name } => has(name) && has_any(&ws, INTRODUCTION),
         Plan::StateLikes { name, activity } => has(name) && has(activity) && input.contains('?'),
-        Plan::AskShared { name, activity, .. } | Plan::AskBothAbout { name, activity } => {
-            has(name) && has(activity) && !negative
+        Plan::AskShared { name, activity, .. } => {
+            !future && doing(activity) && with_user(name) && has_any(&ws, DID) && !negative
         }
-        Plan::AskHowItWent { activity } | Plan::AskWhatMadeYouTry { activity } => has(activity) && !negative,
-        Plan::AskRather => negative,
+        Plan::AskBothAbout { name, activity } => doing(activity) && with_user(name) && has_any(&ws, LIKING) && !negative,
+        Plan::AskHowItWent { activity } => !future && doing(activity) && has_any(&ws, DID) && !has_any(&ws, WANTING) && !negative,
+        Plan::AskWhatMadeYouTry { activity } => doing(activity) && has_any(&ws, WANTING) && !negative,
+        // A dislike, not any negation ("I'm not sure what to cook").
+        Plan::AskRather => {
+            negative && (has_any(&ws, LIKING) || has_any(&ws, &["dislike", "hate", "bores", "boring", "bored"]))
+        }
         Plan::GreetAndAskHow => has_any(&ws, GREETING),
-        Plan::Welcome => has_any(&ws, THANKS),
-        Plan::Farewell => has_any(&ws, FAREWELL) && !input.contains('?'),
-        Plan::AskWhatKind { thing } => has(thing) && !negative,
-        Plan::AskHowWas { event } => has(event),
-        Plan::GladToHear => !negative && !input.contains('?'),
-        Plan::GoodNews => !negative && !input.contains('?'),
-        Plan::AskFeelingAbout { feeling } => named(&ws, feeling),
-        Plan::AskWhatHappened | Plan::OfferBreak | Plan::AskWhatYouDid { .. } => !input.contains('?'),
+        // Thanks for help, not "thanks for asking".
+        Plan::Welcome => has_any(&ws, THANKS) && !has("asking"),
+        Plan::Farewell => (has_any(&ws, FAREWELL) || lower.contains("see you")) && !input.contains('?'),
+        Plan::AskWhatKind { thing } => has(thing) && !thing.ends_with("ing") && has_any(&ws, LIKING) && !negative,
+        // An event the user was AT: "went to a wedding", "at the party",
+        // "my exam", "had a party" — not one they baked croissants FOR.
+        Plan::AskHowWas { event } => {
+            has_any(&ws, DID)
+                && !future
+                && (ws.windows(3).any(|p| {
+                    matches!(p[0].as_str(), "to" | "at" | "had" | "attended")
+                        && matches!(p[1].as_str(), "a" | "an" | "the" | "my" | "our")
+                        && p[2] == *event
+                }) || ws.windows(2).any(|p| matches!(p[0].as_str(), "my" | "our") && p[1] == *event))
+        }
+        Plan::GladToHear => has_any(&ws, FINE) && !negative && !has_any(&ws, TROUBLE) && !input.contains('?'),
+        Plan::GoodNews => has_any(&ws, GOOD_NEWS) && !negative && !input.contains('?'),
+        // Not when the turn already says what about ("thrilled about my trip").
+        // ("nervous about tomorrow" still asks: a time is not a what).
+        Plan::AskFeelingAbout { feeling } => {
+            named(&ws, feeling)
+                && !has("because")
+                && !ws.windows(2).any(|p| p[0] == "about" && !TIME.contains(&p[1].as_str()))
+        }
+        // Weariness gets the offer of a break instead.
+        Plan::AskWhatHappened => {
+            // Trouble, or a negated good ("I don't feel good"); a bare "not"
+            // is no trouble ("I'm not sure what to cook").
+            (has_any(&ws, TROUBLE) || (negative && has_any(&ws, FINE))) && !has_any(&ws, WEARY) && !input.contains('?')
+        }
+        Plan::OfferBreak => has_any(&ws, WEARY) && !input.contains('?'),
+        Plan::AskWhatYouDid { verb } => {
+            let cue = match verb.as_str() {
+                "learn" => LESSON,
+                "read" if has_any(&ws, DID) || has("about") => READING,
+                "read" => return false,
+                _ => SAW,
+            };
+            has_any(&ws, cue) && !future && !input.contains('?')
+        }
     }
 }
 
@@ -120,7 +350,9 @@ const STOP: &[&str] = &[
 fn engages(input_words: &[String], ws: &[String]) -> bool {
     let stem = |w: &str| w.chars().take(4).collect::<String>();
     let content = |w: &String| w.len() > 2 && !STOP.contains(&w.as_str());
-    has_any(ws, ANAPHORS)
+    // "this"/"that" engage only a turn with something to refer to ("See
+    // you!" -> "Wow, this is amazing!" refers to nothing).
+    (has_any(ws, ANAPHORS) && input_words.len() >= 4)
         || ws.iter().filter(|w| content(w)).any(|w| {
             input_words.iter().filter(|i| content(i)).any(|i| i == w || (w.len() >= 4 && i.len() >= 4 && stem(i) == stem(w)))
         })
@@ -137,6 +369,26 @@ pub(super) fn free_text_fits(input: &str, text: &str, validator: &Validator) -> 
         return false; // parroting
     }
     if !engages(&input_words, &ws) {
+        return false;
+    }
+    // No claims: each sentence asks, or reacts ("That sounds hard.", "I'm
+    // sorry to hear that."). A statement of fact from the model would be a
+    // fact nobody checked ("Yes, they are very friendly dogs.").
+    for sentence in lexicon_grammaticae::utils::split_sentences(text) {
+        let sw = words(&sentence);
+        let reacts = sentence.trim_end().ends_with('?')
+            || sw.first().is_some_and(|w| REACTIONS.contains(&w.as_str()))
+            || (sw.first().is_some_and(|w| w == "i" || w == "i'm") && sw.get(1).is_some_and(|w| I_AM_MAY.contains(&w.as_str()) || I_MAY.contains(&w.as_str())));
+        if !reacts {
+            return false;
+        }
+    }
+    // Lexi cannot see or hear the user ("You look it.", "You sound tired.").
+    if ws.windows(2).any(|p| p[0] == "you" && matches!(p[1].as_str(), "look" | "looked" | "seem" | "sound" | "sounded")) {
+        return false;
+    }
+    // Never challenge the user for what they did ("Why did you do that?").
+    if ws.first().is_some_and(|w| w == "why") && ws.get(2).is_some_and(|w| w == "you") {
         return false;
     }
     // No life of its own.
@@ -157,6 +409,11 @@ pub(super) fn free_text_fits(input: &str, text: &str, validator: &Validator) -> 
         if FEELING_WORDS.contains(&w.as_str()) && !named(&input_words, w) {
             return false;
         }
+    }
+    // Sympathy answers trouble; cheer never does.
+    let trouble = has_any(&input_words, TROUBLE) || has_any(&input_words, NEGATIVE);
+    if has_any(&ws, &["sorry"]) != trouble && (has_any(&ws, &["sorry"]) || has_any(&ws, CHEER)) {
+        return false;
     }
     if has_any(&ws, &["hi", "hello", "hey", "goodbye", "bye"]) && !has_any(&input_words, GREETING) && !has_any(&input_words, FAREWELL) {
         return false;
@@ -202,10 +459,23 @@ pub(super) fn propose(
     input: &str,
     previous: Option<&str>,
     stock: Option<&str>,
+    // False when the stock reply opens a goal dialogue ("Do you already have
+    // water?"): a plan may still replace it (the goal is then dropped, as for
+    // Lingua), but free text never does — it would lose the goal for words
+    // that answer nothing.
+    free_text: bool,
     validator: &Validator,
 ) -> Option<Spoken> {
     let model = crate::sermo::model()?;
     let prompt = model.prompt(previous, input);
+    // First the plans: Sermo picks the likeliest that fits, and the engine
+    // writes it.
+    for (_, plan, _) in chosen_plans(model, &prompt, input, stock, validator) {
+        if let Some(text) = lexicon_grammaticae::speak::say(validator, &plan.parts()) {
+            return Some(Spoken { text, plan: Some(plan) });
+        }
+    }
+    // Where no plan fits, its own words, guarded.
     let candidates = model.replies(&prompt, WIDTH, MAX_TOKENS);
     for c in candidates {
         if c.score < FLOOR {
@@ -225,10 +495,25 @@ pub(super) fn propose(
         }
         // Free text never replaces a farewell, and replaces other stock
         // replies only when it is not itself a greeting.
-        if stock.is_some_and(super::conversation::is_farewell) {
+        // Nor does it replace the echo of what Lexi just learned ("Noted:
+        // you have two mothers."), or answer a question: an answer is the
+        // rules' to work out, never a guess.
+        if !free_text
+            || stock.is_some_and(|s| super::conversation::is_farewell(s) || s.starts_with("Noted: "))
+            || input.contains('?')
+        {
             continue;
         }
-        if free_text_fits(input, &c.text, validator) {
+        // Replacing a stock reply, it keeps every name or place of the
+        // user's that the stock reply kept ("…my trip to Lisbon…").
+        let keeps_names = stock.is_none_or(|s| {
+            input
+                .split(|ch: char| !ch.is_alphanumeric())
+                .skip(1)
+                .filter(|w| w.chars().next().is_some_and(char::is_uppercase) && *w != "I")
+                .all(|w| !s.contains(w) || c.text.contains(w))
+        });
+        if keeps_names && free_text_fits(input, &c.text, validator) {
             return Some(Spoken { text: c.text, plan: None });
         }
     }
@@ -302,6 +587,14 @@ mod tests {
     fn free_text_keeps_to_what_the_user_said() {
         let v = validator();
         let ok = |input: &str, text: &str| free_text_fits(input, text, &v);
+        assert!(!ok("I baked bread for the first time.", "Why did you do that?"));
+        assert!(!ok("I'm thirsty.", "Yeah, you look it. What do you want?"));
+        assert!(!ok("Gizmos are dogs.", "Yes, they are very friendly dogs. Do you like dogs?"));
+        assert!(!ok("See you!", "Wow, this is amazing!"));
+        // Sympathy answers trouble, and cheer never does.
+        assert!(!ok("Guess what, I aced my maths test!", "I'm sorry to hear that."));
+        assert!(!ok("I failed my maths test.", "That's great! What did you study?"));
+        assert!(ok("I failed my maths test.", "I'm sorry to hear that. What happened?"));
         assert!(ok("My cat keeps waking me up at night.", "That sounds tiring. Does your cat sleep during the day?"));
         // Invented names, numbers, a life of its own, a feeling never named.
         assert!(!ok("My cat keeps waking me up.", "Maybe Bella is hungry."), "invented name");

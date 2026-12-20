@@ -47,9 +47,6 @@ pub use memory::{Fact, LongTermMemory, Relation};
 /// Crate version, surfaced in the REPL banner.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[cfg(feature = "lingua")]
-pub mod lingua;
-
-/// Sermo, the conversational model replacing Lingua. Plain Rust with no ML
+/// Sermo, Lexi's conversational model. Plain Rust with no ML
 /// dependency; it reads its weights from experiments/sermo/sermo.bin.
 pub mod sermo;

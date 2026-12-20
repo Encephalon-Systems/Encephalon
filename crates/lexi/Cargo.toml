@@ -36,7 +36,6 @@ lexicon_memoria.workspace = true
 lexicon_cosmos.workspace = true
 lexicon_disciplina.workspace = true
 lexicon_dialogos.workspace = true
-zip = { version = "0.6.6", default-features = false, optional = true }
 lexicon_logos.workspace = true
 lexicon_chronos.workspace = true
 lexicon_grammaticae.workspace = true
@@ -76,13 +75,12 @@ libc = "0.2"
 workspace = true
 
 [features]
-lingua = ["dep:zip"]
 # ON by default: `:read` is a shipped REPL command, and before the split
 # main.rs declared `mod markdown;` unconditionally. The engine still gates the
 # reader out of ITS default build (`cargo test -p lexicon_grammaticae` never
 # compiles it) — the flag lives there to keep the engine lean, not to make the
 # REPL lose a feature.
-default = ["markdown", "lingua"]
+default = ["markdown"]
 markdown = ["lexicon_grammaticae/markdown"]
 ml = ["dep:burn"]
 ml-vulkan = ["ml", "burn/vulkan"]
@@ -97,20 +95,3 @@ path = "examples/lexi.rs"
 name = "convo"
 path = "examples/convo.rs"
 required-features = ["ml"]
-
-# These read Lingua's own weights: only with the `lingua` feature.
-[[example]]
-name = "probe_lingua_defaults"
-required-features = ["lingua"]
-
-[[example]]
-name = "probe_lingua_hybrid"
-required-features = ["lingua"]
-
-[[example]]
-name = "probe_lingua_read"
-required-features = ["lingua"]
-
-[[example]]
-name = "probe_lingua_synonyms"
-required-features = ["lingua"]

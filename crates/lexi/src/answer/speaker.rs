@@ -1,17 +1,11 @@
-//! Which language model serves Lexi's model-shaped duties, in ONE place.
-//!
-//! Sermo, when its weights are present; Lingua otherwise (it is being
-//! replaced: experiments/sermo/README.md). `LEXI_SPEAKER=lingua` forces
-//! Lingua, which is how the two are compared head to head on the same rules.
+//! Lexi's model-shaped duties, in ONE place, all served by Sermo
+//! (experiments/sermo/README.md) when its weights are present.
 //!
 //! Every duty here is a CHOICE among things the rules already allow — a verb
 //! ("like" or "enjoy"), a join ("and" or "."), the order handlers are tried
 //! in, the order citations are listed in. None of them supplies content.
 
 pub(crate) fn sermo() -> Option<&'static crate::sermo::Model> {
-    if std::env::var("LEXI_SPEAKER").is_ok_and(|v| v == "lingua") {
-        return None;
-    }
     crate::sermo::model()
 }
 
@@ -24,10 +18,6 @@ pub(super) fn interest_verb(item: &str, name: Option<&str>) -> Option<&'static s
         };
         return m.prefer(&input, "What do you", &[" enjoy", " like"]).map(|i| ["enjoy", "like"][i]);
     }
-    #[cfg(feature = "lingua")]
-    if let Some(m) = crate::lingua::model() {
-        return m.interest_verb(name.is_some());
-    }
     None
 }
 
@@ -39,10 +29,6 @@ pub(super) fn shared_activity_verb(person: &str, activity: &str) -> Option<&'sta
             .prefer(&input, &format!("Did you and {person}"), &[" enjoy", " like"])
             .map(|i| ["enjoy", "like"][i]);
     }
-    #[cfg(feature = "lingua")]
-    if let Some(m) = crate::lingua::model() {
-        return m.shared_activity_verb();
-    }
     None
 }
 
@@ -52,10 +38,6 @@ pub(super) fn alternative_question(item: &str) -> Option<&'static str> {
     if let Some(m) = sermo() {
         return m.prefer(&format!("I dislike {item}."), "What", &[" would you rather do?", " do you prefer?"]).map(|i| OPTIONS[i]);
     }
-    #[cfg(feature = "lingua")]
-    if let Some(m) = crate::lingua::model() {
-        return m.alternative_question();
-    }
     None
 }
 
@@ -63,10 +45,6 @@ pub(super) fn alternative_question(item: &str) -> Option<&'static str> {
 pub(crate) fn fact_join() -> Option<&'static str> {
     if let Some(m) = sermo() {
         return m.prefer("What is it?", "It is a hobby", &[", and", "."]).map(|i| ["and", "."][i]);
-    }
-    #[cfg(feature = "lingua")]
-    if let Some(m) = crate::lingua::model() {
-        return m.fact_join();
     }
     None
 }
@@ -76,10 +54,6 @@ pub(crate) fn engine_order(q: &str) -> Option<[&'static str; 4]> {
     if let Some(m) = sermo() {
         return Some(m.engine_order(q));
     }
-    #[cfg(feature = "lingua")]
-    if let Some(m) = crate::lingua::model() {
-        return Some(m.engine_order(q));
-    }
     None
 }
 
@@ -87,10 +61,6 @@ pub(crate) fn engine_order(q: &str) -> Option<[&'static str; 4]> {
 /// order means anything.
 pub(crate) fn relevance(question: &str, choice: &str, sentence: &str) -> f32 {
     if let Some(m) = sermo() {
-        return m.relevance(question, choice, sentence);
-    }
-    #[cfg(feature = "lingua")]
-    if let Some(m) = crate::lingua::model() {
         return m.relevance(question, choice, sentence);
     }
     0.0
