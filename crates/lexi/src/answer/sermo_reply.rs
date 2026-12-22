@@ -41,7 +41,7 @@ pub(super) const SLOT_CREDIT: f32 = 1.25;
 /// the turn's own words (a capitalised word as the person, any other word as
 /// the activity, event or feeling), read back by `plan_of`, and kept only if
 /// it fits the turn. Sermo then chooses among them by likelihood.
-fn plan_candidates(input: &str, stock: Option<&str>, validator: &Validator) -> Vec<(String, Plan, usize)> {
+pub(super) fn plan_candidates(input: &str, stock: Option<&str>, validator: &Validator) -> Vec<(String, Plan, usize)> {
     // The engine reads the slots: a proper noun is a person (or a
     // capitalised word that does not open a sentence), and a noun or an -ing
     // word is a thing — never a time word or a function word.
@@ -107,7 +107,7 @@ fn plan_candidates(input: &str, stock: Option<&str>, validator: &Validator) -> V
 /// rowing?" over "What did you see?") come first, each tier ordered by
 /// Sermo's mean log-probability, keeping only those above the tier's floor.
 /// Mean log-probability alone prefers the generic reply.
-fn chosen_plans(
+pub(super) fn chosen_plans(
     model: &crate::sermo::Model,
     prompt: &[u32],
     input: &str,
@@ -358,8 +358,40 @@ fn engages(input_words: &[String], ws: &[String]) -> bool {
         })
 }
 
-/// Free text passes when Lexi could honestly say it about this turn.
+/// Questions that only ask the user to GO ON ("What happened?", "What's
+/// up?", "What did you see?", "What do you mean?") engage any turn: they
+/// claim nothing and invent nothing. A closed list, so a question that
+/// could follow anything ("How are you?", "What do you like?") is still a
+/// guess, and none presumes trouble ("What's wrong?").
+const GO_ON_OPENERS: &[&str] = &["what", "what's", "how"];
+const GO_ON_WORDS: &[&str] = &[
+    "happened", "happen", "did", "do", "does", "you", "see", "mean", "is", "was", "it", "that", "going", "on", "up",
+    "so", "then", "next", "the",
+];
+
+/// `text` is one short question asking the user to go on, perhaps after a
+/// bare reaction ("Oh, cool. What did you see?").
+fn asks_to_go_on(text: &str) -> bool {
+    let sentences = lexicon_grammaticae::utils::split_sentences(text);
+    let Some((question, before)) = sentences.split_last() else { return false };
+    let qw = words(question);
+    text.matches('?').count() == 1
+        && question.trim_end().ends_with('?')
+        && before.iter().all(|s| words(s).iter().all(|w| REACTIONS.contains(&w.as_str()) || CHEER.contains(&w.as_str())))
+        && qw.len() <= 5
+        && qw.first().is_some_and(|w| GO_ON_OPENERS.contains(&w.as_str()))
+        && qw[1..].iter().all(|w| GO_ON_WORDS.contains(&w.as_str()))
+}
+
+/// Free text passes when Lexi could honestly say it about this turn: its
+/// words pass every guard, and the engine reads each sentence as English
+/// that names, counts and coins nothing the user did not.
 pub(super) fn free_text_fits(input: &str, text: &str, validator: &Validator) -> bool {
+    free_text_guard(input, text) && free_text_reads(input, text, validator)
+}
+
+/// The guards on the words alone (Aeterna's port has exactly these).
+pub(super) fn free_text_guard(input: &str, text: &str) -> bool {
     let ws = words(text);
     let input_words = words(input);
     if ws.is_empty() || ws.len() > 30 || !text.ends_with(['.', '!', '?']) {
@@ -368,7 +400,7 @@ pub(super) fn free_text_fits(input: &str, text: &str, validator: &Validator) -> 
     if text.to_lowercase().trim_end_matches(['.', '!', '?']) == input.to_lowercase().trim().trim_end_matches(['.', '!', '?']) {
         return false; // parroting
     }
-    if !engages(&input_words, &ws) {
+    if !engages(&input_words, &ws) && !asks_to_go_on(text) {
         return false;
     }
     // No claims: each sentence asks, or reacts ("That sounds hard.", "I'm
@@ -378,6 +410,8 @@ pub(super) fn free_text_fits(input: &str, text: &str, validator: &Validator) -> 
         let sw = words(&sentence);
         let reacts = sentence.trim_end().ends_with('?')
             || sw.first().is_some_and(|w| REACTIONS.contains(&w.as_str()))
+            // A greeting answers a greeting ("Hey!" to "Hey, I'm home.").
+            || (sw.first().is_some_and(|w| matches!(w.as_str(), "hi" | "hello" | "hey")) && has_any(&input_words, GREETING))
             || (sw.first().is_some_and(|w| w == "i" || w == "i'm") && sw.get(1).is_some_and(|w| I_AM_MAY.contains(&w.as_str()) || I_MAY.contains(&w.as_str())));
         if !reacts {
             return false;
@@ -419,10 +453,14 @@ pub(super) fn free_text_fits(input: &str, text: &str, validator: &Validator) -> 
         return false;
     }
     let sentences = lexicon_grammaticae::utils::split_sentences(text);
-    if sentences.is_empty() || sentences.len() > 2 || text.matches('?').count() > 1 {
-        return false;
-    }
-    for s in &sentences {
+    !(sentences.is_empty() || sentences.len() > 2 || text.matches('?').count() > 1)
+}
+
+/// The engine's reading of each sentence: valid, and with no name, number
+/// or unknown word the user did not say.
+fn free_text_reads(input: &str, text: &str, validator: &Validator) -> bool {
+    let input_words = words(input);
+    for s in &lexicon_grammaticae::utils::split_sentences(text) {
         let d = validator.validate(s.trim());
         if !matches!(d.result, ValidationResult::Valid) {
             return false;
@@ -466,7 +504,18 @@ pub(super) fn propose(
     free_text: bool,
     validator: &Validator,
 ) -> Option<Spoken> {
-    let model = crate::sermo::model()?;
+    propose_with(crate::sermo::model()?, input, previous, stock, free_text, validator)
+}
+
+/// `propose` with the model given (the Eternity oracle passes a weight file).
+pub(super) fn propose_with(
+    model: &crate::sermo::Model,
+    input: &str,
+    previous: Option<&str>,
+    stock: Option<&str>,
+    free_text: bool,
+    validator: &Validator,
+) -> Option<Spoken> {
     let prompt = model.prompt(previous, input);
     // First the plans: Sermo picks the likeliest that fits, and the engine
     // writes it.
@@ -610,5 +659,24 @@ mod tests {
         assert!(!ok("My cat keeps waking me up at night.", "How are you?"));
         assert!(!ok("I'm learning to play the piano.", "What do you like?"));
         assert!(ok("I'm learning to play the piano.", "How long have you been playing the piano?"));
+        // ...but asking the user to go on engages any turn.
+        assert!(ok("I tried rowing today.", "What happened?"));
+        assert!(ok("We visited the museum.", "Wow. What did you see?"));
+        assert!(ok("Hey, I need to talk to you about something.", "What is it?"));
+        assert!(ok("I am Ada.", "What does that mean?"));
+        // The rule itself, apart from the validator (which still refuses
+        // "Oh, cool.", "What's up?" and "What do you mean?").
+        assert!(asks_to_go_on("Oh, cool. What did you see?"));
+        assert!(asks_to_go_on("What's up?"));
+        assert!(!asks_to_go_on("How are you?"));
+        assert!(!asks_to_go_on("What do you like?"));
+        assert!(!asks_to_go_on("Oh, I see. What happened?"), "a reaction with a claim of its own");
+        assert!(!ok("I won the race!", "What's wrong?"), "presumes trouble");
+        assert!(!ok("I went rowing with Ada today.", "Why?"), "not on the list");
+        assert!(!ok("I tried rowing today.", "What happened? What did you see?"), "one question");
+        assert!(!ok("I tried rowing today.", "What happened to your boat?"), "a word of its own");
+        // A greeting answers a greeting, and only a greeting.
+        assert!(ok("Hey, I'm home from work.", "Hey! How was your day?"));
+        assert!(!ok("I'm home from work.", "Hey! How was your day?"), "a greeting out of nowhere");
     }
 }

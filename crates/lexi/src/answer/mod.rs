@@ -37,6 +37,8 @@ mod social;
 mod speech;
 pub(crate) mod speaker;
 mod sermo_reply;
+#[doc(hidden)]
+pub mod eternity;
 mod subjects;
 mod plans;
 mod dispatch;
