@@ -13,6 +13,15 @@ reason. Each entry says which.
 
 ---
 
+**180/76 → 181/75** (pool 256/259, unchanged), 2026-12-22. The engine bugs
+found by the Eternity Edition's port of the plan machinery (ENGINEERING_NOTES
+"Eternity-port engine fixes"). One sentence moved, and rightly: "I'm sorry I
+missed your call earlier; I was in a meeting." is accepted by the new
+zero-"that" fallback, which restores the complementizer after
+sure/glad/sorry/... and judges the result. The other fixes target
+conversational shapes the corpus barely holds. Precision: 15 new MUST_REJECT
+seeds, and the ratchet stays at zero.
+
 **170/86 → 180/76** (pool 256/259, unchanged), 2026-12-22. The noun-verb
 head session (ENGINEERING_NOTES "Corpus triage, noun-verb heads"): 10
 sentences fixed, none newly rejected. Most of the gain is LEXICON, not

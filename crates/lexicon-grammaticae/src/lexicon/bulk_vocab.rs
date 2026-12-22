@@ -2247,7 +2247,7 @@ pub const WORDS: &[&str] = &[
     "promiscuous", "macfarlane", "trailhead", "brothel", "chitty", "tabu", "ataxia", "sancho",
     "scho", "bourse", "boliviano", "rajiv", "immunotherapy", "inez", "quercus", "amara",
     "microcosm", "raia", "enviable", "christos", "zeke", "sorel", "seta", "tonka", "junky",
-    "gnostic", "bibi", "carpe", "scottie", "fistful", "cornucopia", "catan", "imogen",
+    "gnostic", "bibi", "carpe", "scottie", "fistful", "cornucopia", "catan",
     "vesicle", "lipase", "seamen", "intelligible", "adversarial", "octavia", "hysteresis",
     "campion", "freya", "arian", "stedman", "gurl", "headrest", "chaperone", "augustin",
     "delusional", "tosh", "loup", "unneeded", "pele", "karst", "lemmon", "nant", "catskill",

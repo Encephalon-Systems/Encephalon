@@ -331,6 +331,34 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
         cands[idx].to_string()
     };
 
+    // "What have you been UP TO (lately)?" — a fixed idiom whose literal words
+    // `social_questions::licensed` checks (`soc_upto_`); the operator agrees
+    // with the pronoun written after it.
+    {
+        use WordType::*;
+        let op = |t: &WordType| match t {
+            VerbPl => Some(("have", "you")),
+            VerbSg => Some(("has", "she")),
+            VerbPast => Some(("had", "they")),
+            _ => None,
+        };
+        if (types.len() == 6 || (types.len() == 7 && types[6] == Adverb))
+            && types[0] == QuestionWord
+            && types[2] == PronounSubj
+            && types[3] == VerbPast
+            && types[4] == Adverb
+            && types[5] == Preposition
+        {
+            if let Some((o, p)) = op(&types[1]) {
+                let mut w: Vec<String> = ["what", o, p, "been", "up", "to"].iter().map(|s| s.to_string()).collect();
+                if types.len() == 7 {
+                    w.push("lately".into());
+                }
+                return w;
+            }
+        }
+    }
+
     let mut out: Vec<String> = Vec::with_capacity(types.len());
     for (i, t) in types.iter().enumerate() {
         let next = types.get(i + 1);
@@ -565,6 +593,11 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
             // validator's check fires. A degree word elsewhere retags: "the very
             // big ..." makes "very" an Adjective, breaking the comparative-
             // correlative frame that the plain manner fill satisfies fine.
+            // "What's UP?" — the one clause-final adverb a wh-word + be-form
+            // takes (social_questions `soc_wh_be_up`).
+            Adverb if next.is_none() && matches!(prev, Some(VerbBe)) && i == 2 && types[0] == QuestionWord => {
+                "up".to_string()
+            }
             Adverb if matches!(next, Some(Adjective)) && matches!(prev, Some(VerbBe)) => {
                 pick(&["very", "extremely", "rather", "quite"], i)
             }

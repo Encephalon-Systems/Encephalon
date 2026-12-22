@@ -3045,3 +3045,51 @@ what are the moons of X, how many moons does X have, the largest moon of X).
   it fails with the article guard stubbed.
 - Open: "What is a dwarf planet?" falls to the taxonomy's `planet`, which has
   no dwarf-planet node.
+
+## Eternity-port engine fixes (2026-12-22)
+
+Porting the plan machinery to Aeterna (the Eternity Edition) meant replaying
+477 turns through Lexi's guard, and the guard asks the engine whether each of
+Sermo's proposals is English. Ordinary sentences were refused. Each was
+probed with `probe_why` (verdict, tags, matches, issues) and a control that
+differs in one slot.
+
+Lexicon (bulk-import residue):
+- `imogen` was a common noun; removed, so the name resolves ProperNoun.
+- `yoga` was in the polluted verb list ("practice yoga" read as two verbs).
+- `favourite`/`favorite` had no adjective reading; added, with thesaurus
+  entries. "It is my favourite." keeps the noun.
+
+Resolver:
+- 0-mention: "What do YOU mean?" keeps a pronoun as PronounSubj.
+- 0-like: a STRANDED like after QW + be-form is a preposition ("What was it
+  like?"); after a do-form it stays the verb ("What do you like?").
+- 0-advverb: subject pronoun, adverb run, then a noun∩verb homograph with no
+  finite verb after it is the verb ("I really LOVE rowing").
+- 0-linkthat: "THAT SOUNDS fun." held that=Determiner and sounds=NounPl in
+  place, each waiting for the other; the pair is retagged together before a
+  linking verb with no later finite verb. "Those sounds fun." still rejects.
+
+Constructions (all checked against literal words or by re-validation):
+- `interjection_lead`: an interjection or discourse word, a comma, then a
+  remainder judged in full by `validate` ("Oh, how was it?"). Questions
+  included, unlike the comma route. Accept-only.
+- `zero_that`: sure/glad/afraid/sorry/... + a subject pronoun after a
+  be-form: insert "that" in the original text and re-validate. Accept-only.
+  This moved the corpus (181/75).
+- `soc_wh_do_v_to_v_*`: "What do you like to cook?" (licensed: a do-form and
+  "to").
+- `soc_wh_be_up` ("What's up?", licensed to "what … up") and
+  `soc_wbe_ing_prt` ("What is going on?", who/what + a real particle). The
+  generator writes "up" for a final adverb after QW + be.
+- `soc_upto_*`: "What have you been up to (lately)?", licensed on "been up
+  to" with the operator agreeing with its pronoun; the generator writes the
+  idiom whole.
+- `soc_wh_made_v_to_v_*`: "What made you decide to go (sailing)?", licensed
+  on a causative and "to".
+
+Pinned in `tests/eternity_sentences.rs` (tags for the resolver and lexicon
+fixes, verdicts for the constructions); 15 negatives in `negative_corpus.rs`.
+Aeterna's Prolog slot tagger mirrors 0-linkthat (`aeterna_linked/2`).
+Known and left alone: "Yeah, I know." validates only by reading yeah as a
+do-operator.

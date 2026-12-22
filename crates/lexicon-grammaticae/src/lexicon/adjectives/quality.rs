@@ -25,6 +25,10 @@ pub fn load(lexicon: &mut Lexicon) -> usize {
         // simply never carried them. Batch A = the ones that were fully Unknown,
         // so adding them cannot change any existing tagging.
         "crazy", "dear", "handy", "holy", "lively", "obvious", "rear",
+        // Found by Eternity's port of the plan machinery (2026-12-22): the bulk
+        // import filed both spellings as nouns only, so in my favourite hobby
+        // the word tagged NounSg. The noun reading stays (it is my favourite).
+        "favourite", "favorite",
         // Thesaurus-only adjectives: they have adj() entries but no lexicon
         // home, and adjectives (unlike nouns) do NOT auto-register from the
         // thesaurus — so bulk vocabulary classified them by suffix as nouns.

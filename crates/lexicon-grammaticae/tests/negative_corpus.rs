@@ -229,6 +229,24 @@ const MUST_REJECT: &[(&str, &str)] = &[
     // check_demonstrative_agreement now covers "that" + a final plural.
     ("I like that cars.", "that-plural"),
     ("We stayed in that old houses.", "that-plural"),
+    // Guards the Eternity-port fixes (2026-12-22): the interjection lead, the
+    // zero-that complement and the new question frames judge their remainder,
+    // so a bad remainder must still reject.
+    ("Oh, the dogs is happy.", "interjection-lead-bad-rest"),
+    ("Well, him go home.", "interjection-lead-bad-rest"),
+    ("Oh, how were it?", "interjection-lead-bad-rest"),
+    ("I'm sure you has a great time.", "zero-that-bad-clause"),
+    ("I'm sure him will come.", "zero-that-bad-clause"),
+    ("What does you like to cook?", "wh-do-to-v-agreement"),
+    ("What do he like to cook?", "wh-do-to-v-agreement"),
+    ("What run you like to cook?", "wh-do-to-v-operator"),
+    ("How is quickly?", "wh-be-up-licensed"),
+    ("What is going at?", "wh-be-ing-particle"),
+    ("Those sounds fun.", "linking-that-pair-plural"),
+    ("What has you been up to?", "up-to-operator-agreement"),
+    ("What have he been up to?", "up-to-operator-agreement"),
+    ("What have you been up in?", "up-to-literal"),
+    ("What saw you decide to go?", "wh-made-causative"),
 ];
 
 /// KNOWN OVER-ACCEPTANCE BUGS: ungrammatical sentences the engine wrongly

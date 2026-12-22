@@ -1025,7 +1025,7 @@ fn load_y_verbs(lexicon: &mut Lexicon) {
     let verbs = vec![
         "yack", "yaff", "yage", "yah", "yak", "yank", "yap", "yard", "yarn", "yaw", "yawn",
         "yawp", "yclept", "yeah", "yearn", "yell", "yelp", "yen", "yep", "yest",
-        "yield", "yip", "yodel", "yoga", "yoke", "yokel", "yonder",
+        "yield", "yip", "yodel", "yoke", "yokel", "yonder",
         "yowl", "yuck", "yuk", "yule",
     ];
     for verb in verbs {

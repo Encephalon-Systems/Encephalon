@@ -2397,6 +2397,58 @@ impl<'a> Validator<'a> {
             }
         }
 
+        // A sentence OPENED by an interjection or a discourse word and a comma
+        // ("Oh, cool.", "Oh, how was it?", "Well, how was it?"): the opener
+        // carries no clause, so the rest is judged as a sentence of its own,
+        // in full, questions included (the comma route below skips them). Found
+        // by Eternity's port of the plan machinery: "Oh, how was it?" failed
+        // while "How was it?" passed. Accept-only: the rest must validate alone.
+        if !has_match {
+            if let Some(cut) = sentence.find(',') {
+                let head = expand_contractions(split_words(&downcase_atom(&sentence[..cut])));
+                let rest = sentence[cut + 1..].trim();
+                let opener = head.len() == 1
+                    && (self.lexicon.resolve_sentence(&head).first() == Some(&WordType::Interjection)
+                        || matches!(head[0].as_str(),
+                            "well" | "so" | "okay" | "ok" | "yes" | "yeah" | "no" | "now"
+                            | "alright" | "anyway" | "hmm"));
+                if opener && !rest.is_empty() && matches!(self.validate(rest).result, ValidationResult::Valid) {
+                    pattern_matches.push("interjection_lead".to_string());
+                    has_match = true;
+                }
+            }
+        }
+
+        // A clause after sure/glad/afraid... with its "that" left out ("I'm
+        // sure you'll have a great time." failed; "...sure THAT you'll..."
+        // passed). Put the complementizer back, in the original text so names
+        // keep their capitals, and judge that sentence. Accept-only.
+        if !has_match {
+            const TAKES_CLAUSE: &[&str] = &[
+                "sure", "glad", "afraid", "certain", "happy", "sorry", "aware",
+                "convinced", "confident", "positive", "worried", "surprised", "proud",
+            ];
+            let k = (1..words.len().saturating_sub(2)).find(|&k| {
+                TAKES_CLAUSE.contains(&words[k].as_str())
+                    && tagged[k] == WordType::Adjective
+                    && matches!(tagged[k + 1], WordType::PronounSubj | WordType::PronounSg3)
+                    && tagged[..k].contains(&WordType::VerbBe)
+            });
+            if let Some(k) = k {
+                let needle = format!(" {} ", words[k]);
+                if let Some(at) = sentence.to_lowercase().find(&needle) {
+                    let cut = at + needle.len();
+                    if sentence.is_char_boundary(cut) {
+                        let with_that = format!("{}that {}", &sentence[..cut], &sentence[cut..]);
+                        if matches!(self.validate(&with_that).result, ValidationResult::Valid) {
+                            pattern_matches.push("zero_that".to_string());
+                            has_match = true;
+                        }
+                    }
+                }
+            }
+        }
+
         // Comma-delimited structure. The tokenizer strips commas, fusing
         // appositives, interrupting parentheticals, trailing relatives and serial
         // lists into one unparseable run. Re-split the RAW sentence on commas and

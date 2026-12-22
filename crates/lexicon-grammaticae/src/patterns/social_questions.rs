@@ -45,6 +45,14 @@ pub fn load(lexicon: &mut Lexicon) {
                 // "Does THE music help?" passed, through a determiner frame.
                 add(format!("soc_do_v_bare_{tag}"),
                     [vec![r(op.clone())], subj(), vec![r(v.clone())]].concat());
+                // What do you like to cook? / Where did she want to go? — the
+                // wh-word is the infinitive's object or adjunct (Eternity's
+                // port found it: "Do you like to cook?" passed, this did not).
+                for (wi, w) in bases.iter().enumerate() {
+                    add(format!("soc_wh_do_v_to_v_{tag}{wi}"),
+                        [vec![r(QuestionWord), Slot::opt(Adverb), r(op.clone())], subj(),
+                         vec![r(v.clone()), r(Preposition), r(w.clone())]].concat());
+                }
                 // Did he stop running? / Why did he stop eating lunch? — an
                 // -ing complement ("He stopped running." always passed).
                 for (wi, wh) in [vec![], vec![r(QuestionWord), Slot::opt(Adverb)]].into_iter().enumerate() {
@@ -262,6 +270,20 @@ pub fn load(lexicon: &mut Lexicon) {
         add(format!("soc_whn_be_past_{ni}"), [whp(), vec![r(VerbPast)]].concat());
     }
 
+    // What have you been up to (lately)? / What has she been up to? —
+    // `licensed` checks "been up to" and that the operator agrees with the
+    // pronoun.
+    for (oi, op) in operators.iter().enumerate() {
+        let frame = vec![r(QuestionWord), r(op.clone()), r(PronounSubj), r(VerbPast), r(Adverb), r(Preposition)];
+        add(format!("soc_upto_{oi}"), frame.clone());
+        add(format!("soc_upto_adv_{oi}"), [frame, vec![r(Adverb)]].concat());
+    }
+    // What's up? — the greeting question; `licensed` takes only "up".
+    add("soc_wh_be_up".into(), vec![r(QuestionWord), r(VerbBe), r(Adverb)]);
+    // What is going on? / Who is coming in? — a wh-SUBJECT progressive with a
+    // particle; `licensed` checks the particle.
+    add("soc_wbe_ing_prt".into(), vec![r(QuestionWord), r(VerbBe), r(VerbIng), r(Preposition)]);
+
     // What is the passage (mostly) about? — a stranded preposition after a
     // be + noun-phrase question.
     add("soc_wh_be_strand".into(),
@@ -312,6 +334,15 @@ pub fn load(lexicon: &mut Lexicon) {
             add(format!("soc_wh_made_v_obj_{vi}{bi}"),
                 vec![r(QuestionWord), r(VerbPast), r(PronounObj), r(v.clone()), obj()]);
             for (wi, w) in bases.iter().enumerate() {
+                // (bi is only the object's kind, so the objectless frames are
+                // added once, beside its first.)
+                if bi == 0 {
+                    // What made you decide to go? / ...to go sailing?
+                    add(format!("soc_wh_made_v_to_v_{vi}{wi}"),
+                        vec![r(QuestionWord), r(VerbPast), r(PronounObj), r(v.clone()), r(Preposition), r(w.clone())]);
+                    add(format!("soc_wh_made_v_to_v_ing_{vi}{wi}"),
+                        vec![r(QuestionWord), r(VerbPast), r(PronounObj), r(v.clone()), r(Preposition), r(w.clone()), r(VerbIng)]);
+                }
                 add(format!("soc_wh_made_v_to_v_obj_{vi}{wi}{bi}"),
                     vec![r(QuestionWord), r(VerbPast), r(PronounObj), r(v.clone()), r(Preposition), r(w.clone()), obj()]);
             }
@@ -442,8 +473,18 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
     } else if name.starts_with("soc_modal_vv_") {
         (is(0, &MODALS) || is(1, &MODALS)) && serial()
     } else if name.starts_with("soc_wh_made_") {
-        // What made you leave?
-        is(1, &CAUSATIVES)
+        // What made you leave? (and the infinitive's "to")
+        is(1, &CAUSATIVES) && (!name.starts_with("soc_wh_made_v_to_v") || has("to"))
+    } else if name.starts_with("soc_upto_") {
+        // What have you been up to? — the perfect operator agrees with its
+        // pronoun ("What has you been up to?" is the error), then "been up to".
+        let agrees = match words.get(1).map(String::as_str) {
+            Some("have") => is(2, &["i", "you", "we", "they"]),
+            Some("has") => is(2, &["he", "she", "it"]),
+            Some("had") => true,
+            _ => false,
+        };
+        is(0, &["what", "who"]) && agrees && is(3, &["been"]) && is(4, &["up"]) && is(5, &["to"])
     } else if name.starts_with("soc_do_v_obj_")
         || name.starts_with("soc_do_v_adj_")
         // Defence in depth for the bare/-ing frames: check_lexical_operator
@@ -460,6 +501,17 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
         let n = words.len();
         (is(1, &DO_FORMS) || is(2, &DO_FORMS))
             && !(n >= 2 && ["i", "he", "she", "we", "they"].contains(&words[n - 2].as_str()))
+    } else if name.starts_with("soc_wh_do_v_to_v_") {
+        // What do you like to cook? (a do-operator, and the infinitive's "to")
+        (is(1, &DO_FORMS) || is(2, &DO_FORMS)) && has("to")
+    } else if name == "soc_wh_be_up" {
+        // What's up? and nothing else: "How is quickly?" is not English.
+        is(0, &["what"]) && words.last().is_some_and(|w| w == "up")
+    } else if name == "soc_wbe_ing_prt" {
+        // What is going on? — only who/what as subject, and a real particle
+        // ("What is going at?" is not English).
+        is(0, &["what", "who"])
+            && words.last().is_some_and(|w| ["on", "in", "up", "out", "over", "down", "off", "back", "around"].contains(&w.as_str()))
     } else if name.starts_with("soc_wh_do_v_") {
         // (also soc_wh_do_v_adj_)
         // How did rowing go? / How OFTEN do you practice? (optional adverb)

@@ -1846,7 +1846,13 @@ impl Lexicon {
                 "does" => WordType::VerbSg,
                 _ => WordType::VerbPast,
             };
-            tags[2] = WordType::NounSg;
+            // ...but a PRONOUN there is the subject it always is: "What do
+            // YOU mean?" read `you` as a noun, which "do" cannot agree with.
+            tags[2] = if self.has_type(&words[2], &WordType::PronounSubj) {
+                WordType::PronounSubj
+            } else {
+                WordType::NounSg
+            };
             tags[3] = WordType::VerbBase;
         }
         // 0-timeend. A clause-final deictic time word after a predicate
@@ -1888,13 +1894,61 @@ impl Lexicon {
                         && matches!(tags[k + 1], WordType::PronounSubj | WordType::PronounSg3
                             | WordType::Determiner | WordType::ProperNoun)
                 });
-            if after_be || fronted {
+            // ...and STRANDED at the end of a wh-question on a be-form ("What
+            // is it LIKE?", "What was the party LIKE?"), as 0-strand does for
+            // `about`. Never after a do-form: "What do you like?" is the verb.
+            let stranded = i + 1 == words.len()
+                && i >= 3
+                && tags[0] == WordType::QuestionWord
+                && tags[1] == WordType::VerbBe;
+            if after_be || fronted || stranded {
                 tags[i] = WordType::Preposition;
                 // "Like ME, she reads": the object of the preposition.
                 if fronted && tags[1] == WordType::PronounSubj {
                     tags[1] = WordType::PronounObj;
                 }
             }
+        }
+
+        // 0-linkthat. "THAT SOUNDS fun." read `that` as a determiner and
+        //    `sounds` as its plural noun, each holding the other in place ("It
+        //    sounds fun." passed). Before a linking verb with no other finite
+        //    verb after it, this/that is the subject: retag the PAIR.
+        for i in 0..words.len().saturating_sub(2) {
+            if matches!(words[i].as_str(), "that" | "this")
+                && tags[i] == WordType::Determiner
+                && matches!(words[i + 1].as_str(), "sounds" | "seems" | "looks" | "feels" | "smells" | "tastes")
+                && tags[i + 1] == WordType::NounPl
+                && (i == 0 || !matches!(tags[i - 1], WordType::Preposition | WordType::VerbSg
+                    | WordType::VerbPl | WordType::VerbPast | WordType::VerbBase))
+                && !tags[i + 2..].iter().any(|t| is_finite(t) || *t == WordType::Auxiliary)
+            {
+                tags[i] = WordType::PronounSubj;
+                tags[i + 1] = WordType::VerbSg;
+            }
+        }
+
+        // 0-advverb. A subject pronoun, a run of adverbs, then a word tagged as
+        //    a noun that can be a verb: that word is the clause's verb. "I
+        //    really LOVE rowing" read `love` as a noun (the adverb hid the
+        //    pronoun from the context rule), while "I love rowing" and "I
+        //    really like rowing" (no noun reading) passed. Only when no finite
+        //    verb follows, so the word is the only verb the clause can have.
+        for i in 2..words.len() {
+            if !matches!(tags[i], WordType::NounSg | WordType::NounPl) || !can_be_verb(&words[i]) {
+                continue;
+            }
+            let mut j = i;
+            while j > 0 && tags[j - 1] == WordType::Adverb {
+                j -= 1;
+            }
+            if j == i || j == 0 || !matches!(tags[j - 1], WordType::PronounSubj | WordType::PronounSg3) {
+                continue;
+            }
+            if tags[i + 1..].iter().any(|t| is_finite(t) || *t == WordType::Auxiliary) {
+                continue;
+            }
+            tags[i] = verb_form(&words[i]);
         }
 
         // 0-bepast. A clause-final word after a be-form, tagged as a noun but
