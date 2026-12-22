@@ -130,6 +130,43 @@ fn noun_packs_answer_followups_and_attribute_the_source() {
     assert!(mind.memory().is_empty());
 }
 
+/// The planetary pack's moons and dwarf planets. A body is named, not given
+/// an article; a list is "include" unless the pack's count says it is whole;
+/// "no moons" only where the count is stated; and a moon named like a
+/// common noun ("a titan") does not capture the noun.
+#[test]
+fn moons_and_dwarf_planets() {
+    let mut lex = Lexicon::new();
+    lex.load_all();
+    init_patterns(&mut lex);
+    let v = Validator::new(&lex);
+    let (mut ctx, mut mind) = (Context::new(), Mind::new());
+    let mut ask = |s: &str| reply_with_mind(&mut ctx, &mut mind, &lex, &v, s);
+    for (q, expected) in [
+        ("What is Neptune?", "Neptune is a planet."),
+        ("What is Pluto?", "Pluto is a dwarf planet."),
+        ("What kind of planet is Ceres?", "Ceres is a dwarf planet."),
+        ("Where does Eris orbit?", "Eris orbits in the scattered disc."),
+        ("What is Titan?", "Titan is a moon."),
+        ("What does it orbit?", "Titan orbits Saturn."),
+        ("What does the moon orbit?", "The Moon orbits Earth."),
+        ("What are the moons of Mars?", "The moons of Mars are Phobos and Deimos."),
+        ("What are the moons of Jupiter?", "The moons of Jupiter include Io, Europa, Ganymede, Callisto and Amalthea."),
+        ("What are the moons of Venus?", "Venus has no moons."),
+        ("How many moons does Pluto have?", "Pluto has 5 moons."),
+        ("What is the largest moon of Neptune?", "The largest moon of Neptune is Triton."),
+        ("What does Hydra orbit?", "Hydra orbits Pluto."),
+    ] {
+        assert_eq!(ask(q), expected, "{q}");
+    }
+    // The giants keep gaining small moons: no count rather than a stale one.
+    assert!(!ask("How many moons does Saturn have?").contains("moons."));
+    // Common nouns keep their own readings.
+    assert!(!ask("What is a titan?").contains("moon"));
+    assert!(!ask("What is a hydra?").contains("moon"));
+    assert!(ask("What is a bicycle?").contains("land vehicle"));
+}
+
 #[test]
 fn followups_after_a_bike_ride() {
     let mut lex = Lexicon::new();

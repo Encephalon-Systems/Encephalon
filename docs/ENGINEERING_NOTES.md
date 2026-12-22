@@ -3016,3 +3016,32 @@ Left open (pre-existing, measured):
 - "All that glitters is not gold." and "The upstairs is cold." are rejected.
 - Imperative "do not" patterns cover only Det + singular noun ("Do not eat
   the cakes" is rejected).
+
+## Planetary pack: moons and dwarf planets (2026-12-22)
+
+`planetary_science.pl` grew from the eight planets' classes to the Sun, the
+five IAU dwarf planets (Ceres, Pluto, Haumea, Makemake, Eris) and 33 major
+moons: `orbits/2`, `orbital_region/2`, `has_moon/2`, `moon_count/2`,
+`largest_moon/2`, plus `noun_kind` and `common_name`. Lexi asks them through
+new forms in `answer/knowledge.rs` (what does X orbit, where does X orbit,
+what are the moons of X, how many moons does X have, the largest moon of X).
+
+- `moon_count` is stated only where it is settled. The giants keep gaining
+  small moons, so "How many moons does Saturn have?" stays unanswered rather
+  than stale. `has_moon` lists major moons; the reply says "are" only when
+  the count shows the list is whole, otherwise "include". "What are the
+  moons of Venus?" falls back to a stated count of 0, never to absence.
+- A named body is its own subject. Before, "What is Neptune?" answered "A
+  neptune is a planet." Capitalised `common_name` is NOT the signal: 514
+  pack entries capitalise common nouns ('Bicycle'), and trying it broke "What
+  is a bicycle?". The signal is an `orbits` fact.
+- Moon names that are common nouns (titan, rhea, phoebe, hydra) must not
+  capture the noun: `noun_kind` is refused when the question used "a"/"an"
+  and the noun is a named body. Hydra, Styx and Proteus get no `noun_kind`
+  at all (the myth, and the dictionary's serpent, are as likely); their
+  relations still answer. Earth's Moon has none either, so "What is a
+  moon?" stays the taxonomy's answer.
+- Pinned in `crates/lexi/tests/event_dialogue.rs::moons_and_dwarf_planets`;
+  it fails with the article guard stubbed.
+- Open: "What is a dwarf planet?" falls to the taxonomy's `planet`, which has
+  no dwarf-planet node.

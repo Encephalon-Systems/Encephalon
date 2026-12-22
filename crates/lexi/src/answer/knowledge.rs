@@ -52,6 +52,17 @@ const QUESTIONS: &[Pattern] = &[
     ("what does ", " protect against", "protection_from", "Protection"),
     ("what kind of planet is ", "", "planet_class", "Planet class"),
     ("what type of planet is ", "", "planet_class", "Planet class"),
+    ("what does ", " orbit", "orbits", "Orbits"),
+    ("what do ", " orbit", "orbits", "Orbits"),
+    ("which planet does ", " orbit", "orbits", "Orbits"),
+    ("where does ", " orbit", "orbital_region", "Orbital region"),
+    ("what are the moons of ", "", "has_moon", "Moons"),
+    ("what moons does ", " have", "has_moon", "Moons"),
+    ("which moons does ", " have", "has_moon", "Moons"),
+    ("how many moons does ", " have", "moon_count", "Moon count"),
+    ("what is the largest moon of ", "", "largest_moon", "Largest moon"),
+    ("what is the biggest moon of ", "", "largest_moon", "Largest moon"),
+    ("which is the largest moon of ", "", "largest_moon", "Largest moon"),
     ("which country is ", " in", "landmark_country", "Country"),
     ("what country is ", " in", "landmark_country", "Country"),
     ("what year did ", " happen", "event_year", "Year"),
@@ -188,10 +199,43 @@ pub(super) fn lookup(ctx: &Context, s: &str) -> Option<Fact> {
         }
         Some((noun, p, l))
     })?;
-    named_fact(ctx, name, predicate, label)
+    named_fact(ctx, name, predicate, label).or_else(|| {
+        // No moon listed may mean no moons at all: say so only where the
+        // count is stated ("What are the moons of Venus?").
+        (predicate == "has_moon")
+            .then(|| named_fact(ctx, name, "moon_count", "Moon count"))
+            .flatten()
+            .filter(|fact| fact.values == ["0"])
+    })
+}
+
+/// A named body's proper name ("Pluto", "the Moon"). Packs capitalise
+/// common nouns' `common_name` too ('Bicycle'), so the capital proves
+/// nothing; what does is that the thing is a body with an orbit.
+fn proper_name(atom: &str) -> Option<String> {
+    if properties("orbits", atom).is_empty() {
+        return None;
+    }
+    properties("common_name", atom).into_iter().next()
+}
+
+/// What to call a value in a reply ("the Sun", "the Kuiper belt").
+fn value_name(value: &str) -> String {
+    properties("common_name", value).into_iter().next().unwrap_or_else(|| value.to_string())
+}
+
+fn list_of(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 fn named_fact(ctx: &Context, name: &str, predicate: &'static str, label: &'static str) -> Option<Fact> {
+    // "What is a titan?" asks about the common noun, not the moon: a proper
+    // name takes no indefinite article.
+    let indefinite = name.starts_with("a ") || name.starts_with("an ");
     let name = match name {
         "it" | "its" | "they" => ctx.topic()?,
         n => ["the ", "a ", "an "]
@@ -238,6 +282,9 @@ fn named_fact(ctx: &Context, name: &str, predicate: &'static str, label: &'stati
         }
         None
     })?;
+    if indefinite && predicate == "noun_kind" && proper_name(&noun).is_some() {
+        return None;
+    }
     Some(Fact { noun, predicate, label, values })
 }
 
@@ -268,12 +315,15 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
     let subject = if article == "a" { "A" } else { "An" };
     let mut values = values;
     let last = values.pop()?;
+    let last_value = last.clone();
     let list = if values.is_empty() {
         last
     } else {
         format!("{} and {last}", values.join(", "))
     };
     let value_article = if list.starts_with(['a','e','i','o','u']) { "an" } else { "a" };
+    // A named body ("Pluto", "the Moon") is its own subject: no article.
+    let body = proper_name(&noun).map(|name| cap(&name));
     ctx.explanation = Some(format!(
         "Lexicon Enkyklios lists {list} for {noun} under {} (Scryer Prolog {predicate}/2).",
         label.to_lowercase()
@@ -290,7 +340,37 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
         "material_property" => format!("{} can be {list}.", cap(&noun)),
         "studies" => format!("{} is the study of {list}.", cap(&noun)),
         "primary_function" => format!("One function of the {noun} is {list}."),
-        "planet_class" => format!("{} is {value_article} {list}.", cap(&noun)),
+        "planet_class" => format!("{} is {value_article} {list}.", body.unwrap_or_else(|| cap(&noun))),
+        "orbits" | "has_moon" | "largest_moon" | "orbital_region" => {
+            let subject = body.unwrap_or_else(|| cap(&noun));
+            let mut named: Vec<String> = values.iter().map(|v| value_name(v)).collect();
+            named.push(value_name(&last_value));
+            let named = list_of(&named);
+            match predicate {
+                "orbits" => format!("{subject} orbits {named}."),
+                "orbital_region" => format!("{subject} orbits in {named}."),
+                "largest_moon" => format!("The largest moon of {subject} is {named}."),
+                _ => {
+                    let count = values.len() + 1;
+                    let complete = properties("moon_count", &noun).first().and_then(|c| c.parse::<usize>().ok()) == Some(count);
+                    let verb = if !complete { "include" } else if count == 1 { "is" } else { "are" };
+                    let moons = if count == 1 && complete { "The moon" } else { "The moons" };
+                    format!("{moons} of {subject} {verb} {named}.")
+                }
+            }
+        }
+        "moon_count" => {
+            let subject = body.unwrap_or_else(|| cap(&noun));
+            match list.as_str() {
+                "0" => format!("{subject} has no moons."),
+                "1" => format!("{subject} has one moon."),
+                _ => format!("{subject} has {list} moons."),
+            }
+        }
+        "noun_kind" if body.is_some() => {
+            let kind_article = if list.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+            format!("{} is {kind_article} {list}.", body?)
+        }
         "landmark_country" | "event_year" => {
             let name = properties("common_name", &noun).into_iter().next().unwrap_or(noun);
             if predicate == "event_year" {

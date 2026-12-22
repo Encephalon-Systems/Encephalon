@@ -1101,6 +1101,7 @@ and their properties live in the Prolog packs under
 - “What is a ukulele?” → “What family does it belong to?”
 - “What continent is Ghana in?” → “Where does a librarian work?”
 - “What is a vase made of?” → “What property does ceramic have?”
+- “What is Pluto?” → “How many moons does it have?” → “What are the moons of Mars?” → “What does Titan orbit?”
 
 For dialogue, Enkyklios collects single-line binary noun facts from the
 trusted packs and starts Scryer on the first matching lookup. Use a lowercase
