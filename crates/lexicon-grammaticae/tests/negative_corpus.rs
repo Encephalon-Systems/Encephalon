@@ -220,6 +220,15 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("The boy eats made the apple.", "bogus-perfect"),
     ("They eat made the big boy.", "bogus-perfect"),
     ("The boy is eat the apple.", "progressive-needs-participle"),
+    // 2026-12-22: imperative do-not frames are licensed on a literal
+    // "do not"; before that, any verb + adverb + verb matched them.
+    ("Run quickly eat the cake.", "unlicensed-imperative-do-not"),
+    ("Sing loudly dance.", "unlicensed-imperative-do-not"),
+    // A bare "be" may follow "do not"; a finite copula may not.
+    ("Do not is careless.", "do-not-finite-copula"),
+    // check_demonstrative_agreement now covers "that" + a final plural.
+    ("I like that cars.", "that-plural"),
+    ("We stayed in that old houses.", "that-plural"),
 ];
 
 /// KNOWN OVER-ACCEPTANCE BUGS: ungrammatical sentences the engine wrongly
@@ -494,6 +503,10 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     // check_perfect_participle / check_bare_participle_past.
     ("I have seen it.", "correct-perfect-participle"),
     ("I saw it.", "correct-simple-past"),
+    // Controls for the 2026-12-22 seeds.
+    ("Do not be careless.", "do-not-bare-copula"),
+    ("Don't be silly.", "do-not-bare-copula"),
+    ("I like that car.", "that-singular"),
 ];
 
 #[test]

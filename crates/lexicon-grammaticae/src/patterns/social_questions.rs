@@ -378,6 +378,15 @@ pub(crate) fn licensed(name: &str, words: &[String]) -> bool {
             && !words.iter().skip(2).any(|w| nominative(w))
             && (!name.starts_with("soc_whsubj_to_") || is(2, &["to"]))
             && (!name.starts_with("soc_whsubj_not_") || (is(1, &["does", "did"]) && is(2, &["not"])))
+    } else if name.starts_with("imper_donot_") || name.starts_with("imperative_neg_dont_") {
+        // imperative_expanded.rs / imperative.rs: a NEGATIVE imperative opens
+        // with "do not" ("don't" expands to it). By tag alone the frame is any
+        // verb + adverb + verb, so "Run quickly eat the cake." and "Sing loudly
+        // dance." validated.
+        is(0, &["do"]) && is(1, &["not"])
+    } else if name.starts_with("imper_do_") {
+        // The emphatic imperative opens with "do" ("Do sit down").
+        is(0, &["do"])
     } else if name.starts_with("neg_st_") {
         // negated_statements.rs: do/does/did directly followed by "not".
         words.windows(2).any(|w| DO_FORMS.iter().any(|d| w[0].eq_ignore_ascii_case(d)) && w[1].eq_ignore_ascii_case("not"))

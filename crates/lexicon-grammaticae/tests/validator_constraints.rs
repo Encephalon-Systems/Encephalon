@@ -420,6 +420,21 @@ fn perfect_tense_requires_the_past_participle() {
     // "gotten". (Real corpus false-reject: "we've got to stay together".)
     assert!(v.is_valid("we have got to stay together"));
     assert!(v.is_valid("I have got a car"));
+
+    // A verb with two pasts takes its regular one as a participle too. These
+    // were rejected with "Did you mean 'wrought'" (corpus: "Marta had worked
+    // at the bakery for eleven years, ...").
+    for s in ["she had worked hard", "she had worked at the bakery for years",
+              "she had showed us the way", "he had mowed the lawn", "she had proved the point",
+              "the plants had thrived in the sun", "the river had swelled after the rain"] {
+        assert!(v.is_valid(s), "{s}");
+    }
+    // The strong forms still validate, and a strong verb's simple past is
+    // still caught.
+    assert!(v.is_valid("she had shown us the way"));
+    assert!(v.is_valid("he had mown the lawn"));
+    assert!(!v.is_valid("she had swam across"));
+    assert!(!v.is_valid("he had wrote a letter"));
 }
 
 #[test]

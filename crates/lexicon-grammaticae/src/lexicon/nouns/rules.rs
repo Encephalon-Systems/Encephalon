@@ -137,7 +137,17 @@ const NO_REGULAR_PLURAL: &[&str] = &[
 /// kitchen." rejected, 93 of the grade-5 benchmark's 145 rejects. Checked
 /// against the other -wards adverbs (backwards, upwards, onwards, …), which
 /// were never affected because their stems are not bulk nouns.
-const ADVERB_NOT_PLURAL: &[&str] = &["afterwards", "sideways"];
+///
+/// The second batch (2026-12-22) came from listing every adverb with a NounPl
+/// reading. "always" (from the archaic `alway`) was a plural noun when the
+/// base=past rule ran, so "He always let me win." was rejected; the rest are
+/// the same residue: `sometime`, `upstair`, `oversea`, the -ward and -about
+/// stems. "whereabouts" is not here: it really is a noun ("his whereabouts
+/// are unknown").
+const ADVERB_NOT_PLURAL: &[&str] = &[
+    "afterwards", "sideways", "always", "sometimes", "upstairs", "downstairs", "overseas",
+    "sunwards", "starwards", "spacewards", "thereabouts", "hereabouts",
+];
 
 pub fn apply_plural_rules(lexicon: &mut Lexicon) {
     let singulars: Vec<String> = lexicon.list_words_by_type(&WordType::NounSg);

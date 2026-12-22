@@ -28,7 +28,7 @@ const MIN_WORD: usize = 25;
 const SYNTHETIC_REPEAT: usize = 12;
 /// A cap on open-data turns read (the prepared file is larger than one
 /// training run uses).
-const MAX_TRAIN_TURNS: usize = 5_000_000;
+const MAX_TRAIN_TURNS: usize = 12_000_000;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")

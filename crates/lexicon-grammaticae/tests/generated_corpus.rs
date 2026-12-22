@@ -458,6 +458,19 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                 && matches!(prev, Some(PronounSubj | PronounSg3 | NounSg | NounPl | ProperNoun));
             let bare_after_not = base_at(i + 2)
                 || (matches!(types.get(i + 2), Some(Adverb)) && base_at(i + 3));
+            // A negative or emphatic imperative (imperative_expanded.rs
+            // `imper_donot_` / `imper_do_`, imperative.rs
+            // `imperative_neg_dont_`): DO (NOT) + bare verb, sentence-initial.
+            // "do not be careless": the bare verb may be the copula.
+            let bare_or_be = |k: usize| base_at(k) || matches!(types.get(k), Some(VerbBe));
+            if i == 0 && *t == VerbPl && (matches!(next, Some(Adverb)) && bare_or_be(2) || base_at(1)) {
+                out.push("do".to_string());
+                continue;
+            }
+            if i == 1 && *t == Adverb && out.first().is_some_and(|w| w == "do") && bare_or_be(2) {
+                out.push("not".to_string());
+                continue;
+            }
             if after_subject && matches!(t, VerbPast | VerbSg | VerbPl)
                 && matches!(next, Some(Adverb)) && bare_after_not
             {
@@ -610,7 +623,9 @@ fn instantiate(types: &[WordType], seed: usize) -> Vec<String> {
                     }
                     found
                 };
-                if after_aux {
+                if after_aux || (i == 2 && out.first().is_some_and(|w| w == "do")
+                    && out.get(1).is_some_and(|w| w == "not"))
+                {
                     "be".to_string()
                 } else {
                     // An embedded wh-clause carries its OWN subject, which is not

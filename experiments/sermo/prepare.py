@@ -25,7 +25,10 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 MAX_WORDS = 40
-SODA_DIALOGUES = 600_000
+# Every SODA training dialogue (about 1.19M); the first run sampled 600,000.
+# Validation loss does not compare across the two runs (the vocabulary is
+# rebuilt from the training text); the held-out evaluations do.
+SODA_DIALOGUES = None
 SEED = 20261219
 
 QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"',
@@ -109,6 +112,11 @@ def main(directory):
         ("soda", soda(d / "soda_valid.parquet", 20_000, rng), "valid"),
         ("topical", topical(d / "topical_train.json"), "train"),
         ("topical", topical(d / "topical_valid_freq.json"), "valid"),
+        # The splits Sermo is not validated on are training data: the rare-topic
+        # validation split and both test splits (same pinned revision).
+        ("topical", topical(d / "topical_valid_rare.json"), "train"),
+        ("topical", topical(d / "topical_test_freq.json"), "train"),
+        ("topical", topical(d / "topical_test_rare.json"), "train"),
         ("oasst1", oasst(d / "oasst1_ready.trees.jsonl.gz"), "train"),
     ]
     counts = {}

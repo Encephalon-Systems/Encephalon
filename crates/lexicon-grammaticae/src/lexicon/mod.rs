@@ -2341,8 +2341,12 @@ impl Lexicon {
         //    since their simple past differs, "She run quickly." is a real
         //    agreement error that has to stay rejected. The first draft used the
         //    looser test and `regression_known_verdicts` caught it.
+        //
+        //    VerbBase too: after an adverb the form is tagged as the base ("the
+        //    day it first let him scratch its ears"), which the agreement
+        //    check then rejected exactly as it once rejected "he read".
         for i in 1..words.len() {
-            if !matches!(tags[i], WordType::VerbPl) {
+            if !matches!(tags[i], WordType::VerbPl | WordType::VerbBase) {
                 continue;
             }
             if !verbs::base_equals_past(&words[i]) {
@@ -2874,6 +2878,96 @@ impl Lexicon {
                         WordType::PronounSubj
                     };
                 }
+            }
+        }
+
+        // 0c-det. Demonstrative "that" before adjective + noun. Context-free
+        //     disambiguation sees only the next word, so "that" before an
+        //     adjective came out a pronoun: "I like that/PronounObj red car".
+        //     After a verb, a preposition or at the start, "that" + adjectives
+        //     + a noun is one noun phrase. After a noun it is left alone, since
+        //     a relative "that" goes there ("the book that old men read").
+        //     0c-comp below then reads a plural or a name with its own finite
+        //     verb as a clause.
+        for i in 0..words.len() {
+            if words[i] != "that"
+                || !matches!(tags[i], WordType::PronounObj | WordType::PronounSubj)
+                || (i > 0
+                    && !matches!(
+                        tags[i - 1],
+                        WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBase
+                            | WordType::Preposition
+                    ))
+            {
+                continue;
+            }
+            let mut j = i + 1;
+            while j < tags.len() && matches!(tags[j], WordType::Adjective) {
+                j += 1;
+            }
+            if j > i + 1 && j < tags.len() && matches!(tags[j], WordType::NounSg | WordType::NounPl) {
+                tags[i] = WordType::Determiner;
+            }
+        }
+
+        // 0c-all. "all that" + a noun ending its phrase: "after all that rain",
+        //     "with all that money". Read as a relative clause, "rain" became a
+        //     verb that disagreed with "all" ("Did you mean 'all that
+        //     rains'?"). Only a bare verb form with a singular-noun reading,
+        //     closing the clause, is retagged, so "all that glitters" (a real
+        //     relative, -s verb) is untouched.
+        for i in 1..words.len() {
+            if words[i] != "that" || words[i - 1] != "all" || i + 1 >= words.len() {
+                continue;
+            }
+            let x = i + 1;
+            let closes = x + 1 == words.len()
+                || matches!(tags[x + 1], WordType::Preposition | WordType::Conjunction);
+            if closes
+                && matches!(tags[x], WordType::VerbPl | WordType::VerbBase)
+                && self.has_type(&words[x], &WordType::NounSg)
+            {
+                tags[i] = WordType::Determiner;
+                tags[x] = WordType::NounSg;
+            }
+        }
+
+        // 0c-comp. Complementiser "that" before a plural or a name. A
+        //     determiner "that" is singular ("that dog"; the plural is
+        //     "those"), so after a verb, "that" + adjectives + a PLURAL head or
+        //     a PROPER noun, followed by that noun's own finite verb, opens a
+        //     clause: "critics argue that young children are tired", "the
+        //     council argued that Millbrook would wither". Read as a
+        //     determiner, the clause's subject became the verb's object and
+        //     "argue" was reported as intransitive. The later finite verb is
+        //     required, so "I remember that Monday" keeps its determiner.
+        for i in 1..words.len() {
+            if words[i] != "that"
+                || !matches!(tags[i], WordType::Determiner)
+                || !matches!(
+                    tags[i - 1],
+                    WordType::VerbSg | WordType::VerbPl | WordType::VerbPast | WordType::VerbBase
+                )
+            {
+                continue;
+            }
+            let mut j = i + 1;
+            while j < tags.len() && matches!(tags[j], WordType::Adjective) {
+                j += 1;
+            }
+            let head = j < tags.len() && matches!(tags[j], WordType::NounPl | WordType::ProperNoun);
+            let mut k = j + 1;
+            if k < tags.len() && matches!(tags[k], WordType::Adverb) {
+                k += 1;
+            }
+            let finite = k < tags.len()
+                && matches!(
+                    tags[k],
+                    WordType::VerbBe | WordType::VerbPl | WordType::VerbSg | WordType::VerbPast
+                        | WordType::Auxiliary
+                );
+            if head && finite {
+                tags[i] = WordType::Conjunction;
             }
         }
 
@@ -3949,6 +4043,8 @@ impl Lexicon {
             }
         });
 
+        self.resolve_phrase_heads(words, &mut tags);
+
         // Inversion supplies evidence for the base verb in "Can Rose
         // jump?" and "Can a bird fly?" even when a noun reading won.
         if matches!(words.first().map(String::as_str),
@@ -3975,6 +4071,127 @@ impl Lexicon {
         }
         Self::resolve_can(words, &mut tags);
         tags
+    }
+
+    /// Noun-verb homographs settled by the phrase they sit in, late, once the
+    /// rest of the sentence is tagged. Each rule reads SYNTAX only (an
+    /// article, do-support, a clause with no finite verb), never
+    /// a word list. Verbs load before nouns, so the failures this fixes are all
+    /// one shape: a noun phrase's head read as a verb, or a clause's verb read
+    /// as a plural noun (corpus, 2026-12-22).
+    ///
+    /// L1  An article or possessive, adjectives, then a verb-tagged word with
+    ///     a noun reading that ENDS the phrase is its head: "do not touch the
+    ///     stove" (stove, past of stave), "two of its supports". A noun after
+    ///     the word leaves it alone ("the injured man").
+    /// (A preposition opening the same shape needs no rule: once the head
+    /// has a noun reading, earlier passes already settle it. Measured.)
+    /// L3  "do/does/did not" + a word with a verb reading: the base verb, and a
+    ///     verb-tagged word after it with a noun reading is its object: "do
+    ///     not throw water on it". Not after a verb that takes a bare verb
+    ///     ("do not let go").
+    /// L4  At a clause start, a singular subject (article + adjectives + noun)
+    ///     followed by a word tagged plural noun that is also a 3sg verb, in a
+    ///     clause with no other finite verb, is subject + verb: "so the soil
+    ///     holds together", "if the oil catches fire".
+    fn resolve_phrase_heads(&self, words: &[String], tags: &mut [WordType]) {
+        use WordType::*;
+        let n = words.len();
+        let verbish = |t: &WordType| matches!(t, VerbSg | VerbPl | VerbBase | VerbPast);
+        let finite = |t: &WordType| matches!(t, VerbSg | VerbPl | VerbPast | VerbBe | Auxiliary);
+        let nounish = |t: &WordType| matches!(t, NounSg | NounPl | ProperNoun | Adjective);
+        let as_noun = |w: &str, t: &WordType| -> Option<WordType> {
+            let sg = self.has_type(w, &NounSg);
+            let pl = self.has_type(w, &NounPl);
+            match t {
+                VerbSg if pl => Some(NounPl),
+                _ if sg => Some(NounSg),
+                _ if pl && w.ends_with('s') => Some(NounPl),
+                _ => None,
+            }
+        };
+        const ARTICLES: [&str; 11] = ["a", "an", "the", "my", "your", "his", "its", "our", "their", "every", "another"];
+        const BARE_VERB_TAKERS: [&str; 11] =
+            ["go", "come", "help", "let", "make", "have", "dare", "see", "hear", "watch", "feel"];
+
+        // L3 first: it settles the verb, so L1 does not see "throw" as a head.
+        for i in 0..n.saturating_sub(2) {
+            if !matches!(words[i].as_str(), "do" | "does" | "did") || words[i + 1] != "not" {
+                continue;
+            }
+            let v = i + 2;
+            // The copula keeps its own tag: "do not be late" is VerbBe.
+            if tags[v] == VerbBe || !self.has_type(&words[v], &VerbBase) {
+                continue;
+            }
+            tags[v] = VerbBase;
+            if BARE_VERB_TAKERS.contains(&words[v].as_str()) || v + 1 >= n {
+                continue;
+            }
+            if verbish(&tags[v + 1]) {
+                if let Some(t) = as_noun(&words[v + 1], &tags[v + 1]) {
+                    tags[v + 1] = t;
+                }
+            }
+        }
+
+        // L1.
+        for i in 0..n {
+            if !(ARTICLES.contains(&words[i].as_str()) && tags[i] == Determiner) {
+                continue;
+            }
+            let mut j = i + 1;
+            while j < n && matches!(tags[j], Adjective | Ordinal | Number) {
+                j += 1;
+            }
+            if j >= n || !verbish(&tags[j]) {
+                continue;
+            }
+            if tags.get(j + 1).is_some_and(nounish) {
+                continue; // a modifier: "the injured man", "a frying pan"
+            }
+            if let Some(t) = as_noun(&words[j], &tags[j]) {
+                tags[j] = t;
+            }
+        }
+
+        // L4.
+        for j in 2..n {
+            if tags[j] != NounPl || !self.has_type(&words[j], &VerbSg) || tags[j - 1] != NounSg {
+                continue;
+            }
+            // Back over the subject: noun(s) and adjectives to its article.
+            let mut d = j - 1;
+            while d > 0 && matches!(tags[d - 1], NounSg | Adjective) {
+                d -= 1;
+            }
+            if d == 0 || tags[d - 1] != Determiner {
+                continue;
+            }
+            let start = d - 1;
+            let boundary = start == 0
+                || matches!(tags[start - 1], Conjunction | QuestionWord)
+                || comma_after(start - 1, n);
+            if !boundary {
+                continue;
+            }
+            // No other finite verb before the next clause boundary.
+            let mut k = j + 1;
+            let mut other = false;
+            while k < n && tags[k] != Conjunction {
+                if finite(&tags[k]) {
+                    other = true;
+                    break;
+                }
+                if comma_after(k, n) {
+                    break;
+                }
+                k += 1;
+            }
+            if !other {
+                tags[j] = VerbSg;
+            }
+        }
     }
 
     // Resolve after the general homograph rules, once subject and object

@@ -2915,6 +2915,15 @@ impl<'a> Validator<'a> {
                 continue; // no bare object follows (a preposition here is fine)
             }
 
+            // "that" after one of these verbs opens a clause ("argued that
+            // Millbrook would wither", "hope that prices fall") or is a
+            // demonstrative with a fine object ("argue that point"); it is
+            // never the start of a forbidden direct object. Flagging it gave
+            // "Did you mean 'hope for that prices fall'".
+            if words[j] == "that" {
+                continue;
+            }
+
             // A duration/measure phrase is acceptable even after an intransitive
             // verb ("wait a minute", "slept eight hours"), so don't flag those.
             if Self::object_head_is_temporal(words, tags, j) {
@@ -4427,10 +4436,13 @@ impl<'a> Validator<'a> {
 
     /// Detect a demonstrative whose number contradicts its head noun: "this
     /// cats", "these cat", "those dog". Adjectives/numbers between the
-    /// demonstrative and the head are skipped ("these small cat"). "that" is
-    /// deliberately excluded — as a complementizer it legitimately precedes a
-    /// plural noun ("I know that dogs run fast"), and mis-resolution there
-    /// would cause false rejects.
+    /// demonstrative and the head are skipped ("these small cat").
+    ///
+    /// "that" is checked only against a plural that ends the sentence. A
+    /// complementiser "that" legitimately precedes a plural ("I know that dogs
+    /// run fast", "the fact that prices rose"), and the clause's verb may be
+    /// mis-tagged, so anything after the plural leaves it alone. What remains
+    /// is "I like that cars", "we stayed in that old houses".
     ///
     /// Returns `(issue, suggestion)`; reject-only, like the sibling checks.
     fn check_demonstrative_agreement(words: &[String], tags: &[WordType]) -> Option<(String, Option<String>)> {
@@ -4440,6 +4452,31 @@ impl<'a> Validator<'a> {
             let demonstrative_plural = match w.as_str() {
                 "this" => false,
                 "these" | "those" => true,
+                "that" => {
+                    if tags[i] != Determiner {
+                        continue;
+                    }
+                    let mut j = i + 1;
+                    while j < tags.len() && matches!(tags[j], Adjective | Number | Ordinal) {
+                        j += 1;
+                    }
+                    // Only a plural that ENDS the sentence: anything after it
+                    // could be the rest of a clause whose verb was mis-tagged
+                    // ("I know that dogs in the park bark", "that cats and dogs
+                    // fight"), or the head of a compound ("that sports car").
+                    if j + 1 != tags.len() || tags[j] != NounPl {
+                        continue;
+                    }
+                    let mut fixed = words.to_vec();
+                    fixed[i] = "those".to_string();
+                    return Some((
+                        format!(
+                            "demonstrative 'that' disagrees with the noun '{}' — use 'those'",
+                            words[j].to_lowercase()
+                        ),
+                        Some(Self::recapitalize(&fixed)),
+                    ));
+                }
                 _ => continue,
             };
             if tags[i] != Determiner {
@@ -4955,6 +4992,9 @@ impl<'a> Validator<'a> {
             }
             if matches!(tags[j], WordType::VerbPl | WordType::VerbBase) {
                 continue; // the main verb is there
+            }
+            if words[j].eq_ignore_ascii_case("be") {
+                continue; // "do not be late": the bare copula ("do not is" still fails)
             }
             // A coordinator or another clause boundary is ellipsis too
             // ("he did not, but she did").

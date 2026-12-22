@@ -651,11 +651,15 @@ fn repeats_trigram(tokens: &[u32], next: u32) -> bool {
 
 /// The shipped model, loaded once from the checkout. None when the weight
 /// file is missing or does not parse (Lexi then runs on its rules alone).
+/// The weights are built into the binary, so Sermo is Lexi's speaker
+/// wherever `lexi` runs — a copied or installed binary does not quietly
+/// fall back to the rules alone. Retraining rewrites sermo.bin, and Cargo
+/// rebuilds whatever embeds it.
+pub static WEIGHTS: &[u8] = include_bytes!("../../../../experiments/sermo/sermo.bin");
+
 pub fn model() -> Option<&'static Model> {
     static MODEL: OnceLock<Option<Model>> = OnceLock::new();
-    MODEL
-        .get_or_init(|| Model::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../experiments/sermo/sermo.bin"))))
-        .as_ref()
+    MODEL.get_or_init(|| Model::from_bytes(WEIGHTS)).as_ref()
 }
 
 #[cfg(test)]

@@ -13,6 +13,17 @@ reason. Each entry says which.
 
 ---
 
+**170/86 → 180/76** (pool 256/259, unchanged), 2026-12-22. The noun-verb
+head session (ENGINEERING_NOTES "Corpus triage, noun-verb heads"): 10
+sentences fixed, none newly rejected. Most of the gain is LEXICON, not
+rules: 365 verb-only words gained noun readings, dual participles
+("had showed", "had worked") were accepted, and adverbs bulk-imported as
+plurals ("always") were fixed. The resolver rules (0c-det/all/comp, L1, L3,
+L4) and one licensing fix make up the rest. The same session closed an
+over-acceptance in the other direction: unlicensed imperative do-not
+frames had validated "Run quickly eat the cake." Precision is held by new
+MUST_REJECT seeds, and the ratchet stays at zero.
+
 **NEW CORPUS — baseline 170/86** (pool 256/259, 99% all-known), 2026-12-19.
 `history_files` was deleted for copyright risk; everything below this entry
 was measured on it and is NOT comparable with anything above. The new corpus

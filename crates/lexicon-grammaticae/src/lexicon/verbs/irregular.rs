@@ -514,7 +514,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("go", "gone"),
         ("grind", "ground"),
         ("grow", "grown"),
-        ("hang", "hung"),
+        ("hang", "hung/hanged"),
         ("have", "had"),
         ("hear", "heard"),
         ("hide", "hidden"),
@@ -547,7 +547,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("misspell", "misspelt"),
         ("mistake", "mistaken"),
         ("misunderstand", "misunderstood"),
-        ("mow", "mown"),
+        ("mow", "mown/mowed"),
         ("outbid", "outbid"),
         ("outdo", "outdone"),
         ("outdraw", "outdrawn"),
@@ -584,7 +584,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("pay", "paid"),
         ("plead", "pled"),
         ("prepay", "prepaid"),
-        ("prove", "proven"),
+        ("prove", "proven/proved"),
         ("put", "put"),
         ("quit", "quit"),
         ("read", "read"),
@@ -611,23 +611,23 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("ring", "rung"),
         ("rise", "risen"),
         ("run", "run"),
-        ("saw", "sawn"),
+        ("saw", "sawn/sawed"),
         ("say", "said"),
         ("see", "seen"),
         ("seek", "sought"),
         ("sell", "sold"),
         ("send", "sent"),
         ("set", "set"),
-        ("sew", "sewn"),
+        ("sew", "sewn/sewed"),
         ("shake", "shaken"),
-        ("shave", "shaven"),
-        ("shear", "shorn"),
+        ("shave", "shaven/shaved"),
+        ("shear", "shorn/sheared"),
         ("shed", "shed"),
         ("shine", "shone"),
         ("shit", "shat"),
         ("shoe", "shod"),
         ("shoot", "shot"),
-        ("show", "shown"),
+        ("show", "shown/showed"),
         ("shrink", "shrunk"),
         ("shut", "shut"),
         ("sing", "sung"),
@@ -639,7 +639,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("sling", "slung"),
         ("slink", "slunk"),
         ("smite", "smitten"),
-        ("sow", "sown"),
+        ("sow", "sown/sowed"),
         ("speak", "spoken"),
         ("speed", "sped"),
         ("spell", "spelt"),
@@ -656,7 +656,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("stick", "stuck"),
         ("sting", "stung"),
         ("stink", "stunk"),
-        ("strew", "strewn"),
+        ("strew", "strewn/strewed"),
         ("stride", "stridden"),
         ("strike", "struck"),
         ("string", "strung"),
@@ -664,9 +664,9 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("sublet", "sublet"),
         ("sunburn", "sunburnt"),
         ("swear", "sworn"),
-        ("sweat", "sweat"),
+        ("sweat", "sweat/sweated"),
         ("sweep", "swept"),
-        ("swell", "swollen"),
+        ("swell", "swollen/swelled"),
         ("swim", "swum"),
         ("swing", "swung"),
         ("take", "taken"),
@@ -675,7 +675,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("telecast", "telecast"),
         ("tell", "told"),
         ("think", "thought"),
-        ("thrive", "thriven"),
+        ("thrive", "thriven/thrived"),
         ("throw", "thrown"),
         ("thrust", "thrust"),
         ("tread", "trodden"),
@@ -700,7 +700,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("unhold", "unheld"),
         ("unknit", "unknit"),
         ("unlearn", "unlearnt"),
-        ("unsew", "unsewn"),
+        ("unsew", "unsewn/unsewed"),
         ("unsling", "unslung"),
         ("unspin", "unspun"),
         ("unstick", "unstuck"),
@@ -728,7 +728,7 @@ const PAST_PARTICIPLES: &[(&str, &str)] = &[
         ("withdraw", "withdrawn"),
         ("withhold", "withheld"),
         ("withstand", "withstood"),
-        ("work", "wrought"),
+        ("work", "worked/wrought"),
         ("wring", "wrung"),
         ("write", "written"),
 
@@ -1093,4 +1093,28 @@ pub fn past_of_participle(word: &str) -> Option<&'static str> {
         }
     }
     None
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A verb listed with a regular "-ed" past ("worked/wrought", "showed")
+    /// also takes it as a participle: "had worked", "has showed". The
+    /// participle table once listed only the strong form, so the perfect check
+    /// rejected "She had worked hard." and suggested "wrought".
+    #[test]
+    fn a_regular_past_is_also_a_participle() {
+        for &(base, _third, past) in IRREGULARS {
+            let Some(&(_, participles)) = PAST_PARTICIPLES.iter().find(|&&(b, _)| b == base) else {
+                continue;
+            };
+            for p in past.split('/').filter(|p| p.ends_with("ed")) {
+                assert!(
+                    participles.split('/').any(|q| q == p),
+                    "{base}: the past '{p}' is missing from its participles '{participles}'"
+                );
+            }
+        }
+        assert_eq!(participle_of_base("work"), Some("worked"));
+    }
 }

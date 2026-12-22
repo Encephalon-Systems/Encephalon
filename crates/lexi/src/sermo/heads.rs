@@ -122,10 +122,8 @@ pub fn evidence_features(model: &Model, question: &str, choice: &str, sentence: 
 pub fn heads() -> Option<&'static Heads> {
     static HEADS: OnceLock<Option<Heads>> = OnceLock::new();
     HEADS
-        .get_or_init(|| {
-            let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../experiments/sermo/heads.bin");
-            Heads::from_bytes(&std::fs::read(path).ok()?)
-        })
+        // Built in, like the weights (`super::WEIGHTS`).
+        .get_or_init(|| Heads::from_bytes(include_bytes!("../../../../experiments/sermo/heads.bin")))
         .as_ref()
 }
 

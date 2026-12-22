@@ -2954,3 +2954,65 @@ Procedure and numbers: `experiments/sermo/README.md`.
   - The passage reading "X likes Y." used to need Lingua's confirmation and
     otherwise hedged with "According to the passage, …". It now states the
     answer, with the passage as evidence.
+
+## Corpus triage, noun-verb heads (2026-12-22)
+
+The 86 corpus rejects were triaged (80 NOMATCH, 6 ISSUE). Most of the
+recoverable ones were one shape: a noun phrase's head that the lexicon knew
+only as a verb ("its supports", "a stream of bubbles"), or a clause's verb
+read as a plural noun. What fixed them, and what each carries (measured by
+switching it off; see "Measuring a rule" below):
+
+- **Lexicon, not rules, did most of it.** 365 verb-only base words got noun
+  readings (`homograph_nouns.rs`, fourth sweep). They were selected from
+  Sermo's `dialogues.txt`: at least 30 uses, and at least 10% of them, right
+  after an article or possessive. Then each was reviewed by hand. 93 were
+  excluded: adjectives (`dry`, `smooth`), names (`ford`, `harry`),
+  profanity, and verbs whose "noun" use is idiom (`await`, `invite`).
+  `ADVERB_NOT_PLURAL` gained `always`, `sometimes`, `upstairs`…: bulk
+  import had made "always" a plural of "alway", which blocked a rule
+  ("He always let me win") without the reason being visible in the tags at
+  rule time.
+- **Dual participles.** Verbs with an irregular participle and a regular one
+  ("showed/shown", "proved/proven", "worked/wrought") list both in
+  `PAST_PARTICIPLES`, so "had showed" and "had worked" are no longer
+  rejected. Pinned in `perfect_tense_requires_the_past_participle` and
+  `irregular::tests::a_regular_past_is_also_a_participle`.
+- **Resolver.**
+  - 0c-det: "that" + adjectives + noun after a verb or preposition is a
+    determiner.
+  - 0c-all: "all that rain".
+  - 0c-comp: "argue that young children are…" opens a clause.
+  - `resolve_phrase_heads`, which runs late:
+    - L1: an article, then a verb-tagged final head becomes a noun.
+    - L3: "do not" + a bare verb + its object noun ("Don't throw water on it").
+    - L4: a singular subject + an -s word at a clause start is subject + verb.
+  - A preposition version of L1 (L2) was written, measured and deleted. Once
+    the heads have noun readings, earlier passes already settle them.
+- **Validator.**
+  - `check_demonstrative_agreement` covers "that" + a plural that ends the
+    sentence. Only sentence-final: "I hope that prices in Europe fall" is a
+    clause.
+  - Bare "be" counts as a main verb after "do not". "Do not be careless" had
+    been rejected all along; "do not is" still is.
+- **Licensing.** `imper_donot_*` and `imper_do_*` now require a literal
+  "do (not)". Unlicensed, "Run quickly eat the cake." validated. The
+  generator writes "do not (be)" for them.
+
+Result on the corpus probe: 86 → 76 rejects, none newly rejected.
+
+**Measuring a rule.** Gate it behind a temporary env var and diff the tags,
+the tag tests and the corpus probe with it on and off. Gate the RULE's own
+loop: a script that wrapped "the first `for i in 0..` after the comment"
+silently gated a different loop. 0c-all and 0c-comp then looked redundant.
+Check that the gate bites (a test should fail) before trusting a "no
+difference".
+
+Left open (pre-existing, measured):
+- "stayed in that little cottage" tags `in` as an Adjective and `that` as a
+  Conjunction (it needs a linking verb, "that" and an adjective).
+- "than run" and "came here to run" tag `run` as a noun.
+- "Touch the stoves." validates via `q_are_det_noun_pl`.
+- "All that glitters is not gold." and "The upstairs is cold." are rejected.
+- Imperative "do not" patterns cover only Det + singular noun ("Do not eat
+  the cakes" is rejected).
