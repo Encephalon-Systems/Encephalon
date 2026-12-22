@@ -1313,6 +1313,9 @@ without requiring the entire knowledge ecosystem to become part of the core exec
 ### Prolog
 
 Scryer Prolog provides the formal representation for structured knowledge.
+[ada-prolog](https://github.com/Encephalon-Systems/ada-prolog), an ISO Prolog
+interpreter and compiler in Ada and SPARK, is being built to load the same
+packs and give the same answers as Scryer.
 
 This gives Enkyklios a natural way to express relationships such as:
 
