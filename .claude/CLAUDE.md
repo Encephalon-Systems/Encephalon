@@ -1,7 +1,9 @@
-# Lexicon Grammaticae — working notes
+# Encephalon — working notes
 
-A rule-based English grammar engine: a hand-built lexicon, slot patterns, a
-resolver (POS tagger) and a validator. No ML on the main path (the Burn nets are
+Encephalon is the workspace's name (it was called Lexicon Grammaticae until
+2026-12-22). Lexicon Grammaticae is now the name of the ENGINE crate only, and
+that crate keeps its name. The engine is a rule-based English grammar engine: a
+hand-built lexicon, slot patterns, a resolver (POS tagger) and a validator. No ML on the main path (the Burn nets are
 quarantined behind the `ml` feature).
 
 This file holds the STANDING RULES. The full history — every wave, session,
@@ -235,7 +237,7 @@ add rather than replace). The old `history_files` corpus was DELETED for
 copyright risk: never restore, re-fetch or suggest it. Its figures in the
 changelog (last: 2902/723) are history and are not comparable.
 
-Current: 256/259 sentences all-known (**99%**); of those 170 valid, 86
+Current: 256/259 sentences all-known (**99%**); of those 180 valid, 76
 rejected. When this moves, add an entry to `docs/CORPUS_CHANGELOG.md` and update
 this line. When the corpus itself grows, the pool changes too: record the new
 baseline separately from any engine change.

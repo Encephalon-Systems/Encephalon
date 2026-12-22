@@ -1,4 +1,10 @@
-# Lexicon Grammaticae
+# Encephalon
+
+**A modular, local-first language system built on deterministic software and small specialized models.**
+
+Encephalon is the workspace that holds the grammar engine **Lexicon Grammaticae**, the conversational agent **Lexi** and its libraries, and the Prolog knowledge library **Lexicon Enkyklios**. Until December 2026 the whole workspace was called Lexicon Grammaticae. That name now belongs to the grammar engine alone.
+
+## Lexicon Grammaticae
 
 **A real-time English grammar engine and foundational language layer for Lexi.**
 
@@ -76,7 +82,7 @@ A side question such as “By the way, what is 8 times 7?” preserves the curre
 
 ## Architecture
 
-Lexicon Grammaticae is one layer of a larger system:
+Lexicon Grammaticae is one layer of Encephalon:
 
 ```text
                          ┌──────────────────────┐
@@ -1851,7 +1857,7 @@ When investigating a grammar failure, prefer a diagnostic probe over guessing.
 
 # License
 
-Lexicon Grammaticae is licensed under the **GNU General Public License v3.0**.
+Encephalon is licensed under the **GNU General Public License v3.0**.
 
 See `gnu_license.md` for the complete license text.
 
@@ -1861,7 +1867,7 @@ Derivative works must comply with the terms of GPLv3.
 
 # Acknowledgements
 
-Lexicon Grammaticae is built with Rust and the broader Rust ecosystem.
+Encephalon is built with Rust and the broader Rust ecosystem.
 
 The project draws inspiration from traditional grammar checkers, computational linguistics, formal language systems, symbolic reasoning, and modern neural language modeling.
 

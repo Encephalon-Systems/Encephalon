@@ -1,4 +1,4 @@
-# Lexicon Grammaticae + Lexi — developer entry points.
+# Encephalon — developer entry points.
 #
 # The rules encoded here are not stylistic; each one is a lesson this repo
 # already paid for:
@@ -28,7 +28,7 @@ MAXVAL  ?= 4000
 ## ---------------------------------------------------------------- help ----
 
 help: ## Show this help
-	@echo "Lexicon Grammaticae workspace"
+	@echo "Encephalon workspace"
 	@echo "  crates/lexicon-grammaticae  the grammar engine (library)"
 	@echo "  crates/lexi                 the agent + REPL (depends on the engine)"
 	@echo ""
@@ -137,6 +137,8 @@ sermo-data: ## Fetch Sermo's pinned datasets, prepare and encode them
 	$(call sermo_fetch,topical_train.json,https://raw.githubusercontent.com/alexa/Topical-Chat/$(TC_REV)/conversations/train.json,39a079d8464ea5f44f0fd78dbc85fd4eed96303347cbf4f9301f823e3c0f437f)
 	$(call sermo_fetch,topical_valid_freq.json,https://raw.githubusercontent.com/alexa/Topical-Chat/$(TC_REV)/conversations/valid_freq.json,d14e8bde94fa5556d4aad8fd3fb666df674e4fef8b4193c8c3c06c72822a366b)
 	$(call sermo_fetch,topical_valid_rare.json,https://raw.githubusercontent.com/alexa/Topical-Chat/$(TC_REV)/conversations/valid_rare.json,b0f3c59584ea4ed61e368dc94feade6ba499a207a6437573b028d1f3ff918714)
+	$(call sermo_fetch,topical_test_freq.json,https://raw.githubusercontent.com/alexa/Topical-Chat/$(TC_REV)/conversations/test_freq.json,3c65693d59e40a1fb58ead35dcfe85fbcc88ea93a4d74557df620996f72c8f08)
+	$(call sermo_fetch,topical_test_rare.json,https://raw.githubusercontent.com/alexa/Topical-Chat/$(TC_REV)/conversations/test_rare.json,4f21a18be16e310840280678e7bb4646852573b239b69183ddf8898f40119567)
 	$(call sermo_fetch,oasst1_ready.trees.jsonl.gz,https://huggingface.co/datasets/OpenAssistant/oasst1/resolve/$(OA_REV)/2023-04-12_oasst_ready.trees.jsonl.gz,2a9a8fd343e9b28e04a895a669d3253f82d93e9c174d440199ae19d5fafbdff7)
 	$(SERMO_PY) -I experiments/sermo/prepare.py $(SERMO_DIR)
 	python3 experiments/sermo/synthetic.py $(SERMO_DIR)
@@ -198,10 +200,10 @@ hooks: ## Install the pre-commit hook (fast gates only)
 	@echo "hooks installed: .githooks (pre-commit runs build + test-fast)"
 
 docker: ## Build the reproducible image
-	docker build -t lexicon-grammaticae:dev .
+	docker build -t encephalon:dev .
 
 docker-test: ## Run the full suite inside the image
-	docker run --rm lexicon-grammaticae:dev make test
+	docker run --rm encephalon:dev make test
 
 tree: ## Show the workspace layout
 	@echo "crates/lexicon-grammaticae/src:" && ls crates/lexicon-grammaticae/src

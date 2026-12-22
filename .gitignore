@@ -66,7 +66,7 @@ Desktop.ini
 .env
 .env.local
 
-# Cloned content corpora — separate repositories, NOT part of Lexicon Grammaticae
+# Cloned content corpora — separate repositories, NOT part of Encephalon
 /history_files/
 # Lexi long-term memory store (written at runtime)
 *.memory

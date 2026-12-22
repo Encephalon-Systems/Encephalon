@@ -1,4 +1,4 @@
-# CI for the Lexicon Grammaticae workspace.
+# CI for the Encephalon workspace.
 #
 # Lives under .forgejo/ because the repo is hosted on Codeberg (Forgejo Actions).
 # The syntax is GitHub-Actions-compatible, so this same file works unchanged if

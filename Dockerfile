@@ -1,4 +1,4 @@
-# Reproducible build/test environment for the Lexicon Grammaticae workspace.
+# Reproducible build/test environment for the Encephalon workspace.
 #
 # The one non-obvious requirement is ALSA. Lexi's REPL uses rodio for audio
 # feedback, rodio pulls cpal, and cpal's alsa-sys needs the ALSA development
@@ -6,15 +6,15 @@
 # link with an error that points at alsa-sys rather than at the missing package,
 # which is a genuinely confusing first-run experience.
 #
-#   docker build -t lexicon-grammaticae:dev .
-#   docker run --rm lexicon-grammaticae:dev make test
-#   docker run --rm -it lexicon-grammaticae:dev make lexi
+#   docker build -t encephalon:dev .
+#   docker run --rm encephalon:dev make test
+#   docker run --rm -it encephalon:dev make lexi
 #
 # The corpus (history_files/) is a SEPARATE, gitignored repository and is not
 # baked in. Mount it to run the corpus measurement:
 #
 #   docker run --rm -v $PWD/history_files:/app/history_files \
-#     lexicon-grammaticae:dev make corpus
+#     encephalon:dev make corpus
 
 FROM rust:1.85-bookworm
 
