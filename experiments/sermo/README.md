@@ -37,18 +37,19 @@ Inference is plain Rust in `crates/lexi/src/sermo/`, with no ML dependency.
 `cargo tree -p lexi` still shows none. Training uses Burn in `lexi_test`, the
 only crate where Burn is a plain dependency. Every export checks that the Rust
 runtime gives the same loss as Burn, with a gap under 0.05. The final gap was
-0.0016.
+0.0013.
 
 ## Data
 
 The data is described in [DATA.md](DATA.md): sources, licences, pinned
 revisions and SHA-256 sums.
 
-- **Open dialogue: 84.4M tokens.**
+- **Open dialogue: about 164M tokens** (2.0M windows of 128; the first
+  checkpoint had 84.4M).
   - SODA (CC BY 4.0)
   - Topical-Chat (CDLA-Sharing 1.0)
   - OASST1 (Apache 2.0)
-- **Synthetic plan conversations** (`synthetic.py`): 9,646 dialogues, repeated
+- **Synthetic plan conversations** (`synthetic.py`): 13,010 dialogues, repeated
   12 times. Each reply is exactly a plan's wording.
   - The names Ada, Bo, Kwame, Imogen and Tobias are never used.
   - The activities birdwatching, stargazing and beekeeping are never used.
@@ -56,8 +57,10 @@ revisions and SHA-256 sums.
     (`lingua_heldout.txt`).
   - `check()` aborts on any overlap with `heldout.tsv`.
 
-Training ran 40,000 steps at batch 32: AdamW, cosine schedule, about 3.7 hours
-on an RX 7600. Validation perplexity was 4.4.
+Training ran 76,000 steps at batch 32: AdamW, cosine schedule, about 7 hours
+on an RX 7600. Validation loss was 1.4132, perplexity 4.1. (The first
+checkpoint, 2026-12-20, ran 40,000 steps on the smaller data, reaching
+perplexity 4.4.)
 
 ```sh
 make sermo-data    # fetch (pinned, checked), prepare, synthesise, tokenise
@@ -115,37 +118,52 @@ it chose a plan or wrote the words.
 ## Results
 
 Lingua's figures come from the last head-to-head run, before Lingua was
-removed. Plan cases pass only on the exact expected reply. Lingua's like/enjoy
-choice counts against Sermo even where both verbs are fine ("I like rowing." →
-"What do you like about rowing?").
+removed. The two Sermo columns were measured on 2026-12-22 with the same
+code, so only the weights differ. Plan cases pass only on the exact expected
+reply. Lingua's like/enjoy choice counts against Sermo even where both verbs
+are fine ("I like rowing." → "What do you like about rowing?").
 
-| Set | Sermo | Lingua |
-|---|---|---|
-| Lingua dialogue, held out | 14/16 | 13/16 |
-| Lingua practice, held out | 15/16 | 15/16 |
-| Lingua expand, held out | 5/6 | 3/6 |
-| Fresh, held out (`heldout.tsv`, written before training) | 16/19 | 1/19 |
-| Lingua dialogue, Lingua's own TRAINING set | 45/48 | 48/48 |
-| Turns where full Lexi spoke the model's reply | 53/117 | 40/117 |
+| Set | Sermo (76k, current) | Sermo (40k, first) | Lingua |
+|---|---|---|---|
+| Lingua dialogue, held out | 14/16 | 14/16 | 13/16 |
+| Lingua practice, held out | 15/16 | 15/16 | 15/16 |
+| Lingua expand, held out | 5/6 | 5/6 | 3/6 |
+| Fresh, held out (`heldout.tsv`, written before training) | 16/19 | 15/19 | 1/19 |
+| Lingua dialogue, Lingua's own TRAINING set | 42/48 | 45/48 | 48/48 |
+| Turns where full Lexi spoke the model's reply | 54/117 | 54/117 | 40/117 |
 
-Every plan case Sermo misses on the held-out sets is a decline, not a wrong
-reply.
+The current checkpoint holds every held-out set and gains one fresh case
+("Earlier today I gave stargazing a go." now gets "How did stargazing go?").
+On Lingua's training set it loses three introductions: "I'm Ada. I like
+rowing." now gets "Nice to meet you, Ada. How often do you practice rowing?",
+another plan that greets Ada by name, rather than the expected "What do you
+like about rowing, Ada?". It also declines "Ada likes rowing. Who likes it?".
+
+Not every miss is a decline. Some are a different reply:
+- the like/enjoy choice above;
+- the practice plan for an introduction;
+- "So, what brings you here today?" for "All good here, thanks for asking.";
+- "What?" for "Today I noticed volcanoes." The free-text guard's go-on rule
+  admits a one-word question, and tightening it is a separate decision.
 
 **Free-text turns.** There are 12 open-ended turns, judged by hand. Lingua
-declined every one. Sermo answers 5 and declines 7:
+declined every one. Sermo answers 6 and declines 6:
 - "Folks call me Tobias. Beekeeping is my favourite thing." → "Nice to meet
   you, Tobias. How often do you practice beekeeping?" (a plan)
 - "My cat keeps waking me up at night." → "What happened?"
-- "I just started a new job." → "That's great! What are you doing?"
-- "I can't decide which book to read next." → "What's the book about?"
-- "I baked bread for the first time." → "That's great! What made you decide
-  to do that?" The Alice-or-Beth clarification ("Beth.") is declined,
-as it must be. The slowest turn took under 2 seconds on CPU.
+- "I just started a new job." → "Oh, that's great! What do you do?"
+- "My brother is visiting this weekend." → "That sounds like a lot of fun.
+  What are you going to do there?" ("there" has nothing to refer to)
+- "I'm learning to play the piano." → "That's great! How long have you been
+  playing?"
+- "I baked bread for the first time." → "That's great! How did it turn out?"
+
+The slowest turn took under 1.5 seconds on CPU.
 
 **Heads**, trained by `lexi_test/examples/sermo_heads.rs` on Lingua's own
 splits:
-- routing: 8/8 held out, plus 8/8 on the extra held set;
-- evidence: 10/10 held out.
+- routing: 59/59 on training, 8/8 held out, and 8/8 on the extra held set;
+- evidence: 40/40 on training, 10/10 held out.
 
 ## Limits
 
