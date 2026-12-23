@@ -76,6 +76,7 @@ fn turns() {
         ("agenda_and_when_and_where", agenda_and_when_and_where),
         ("tenth_session_fixes", tenth_session_fixes),
         ("eleventh_session_fixes", eleventh_session_fixes),
+        ("the_apes_are_apes", the_apes_are_apes),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -964,4 +965,20 @@ fn eleventh_session_fixes(lex: &Lexicon) {
     // Control: nothing told, nothing counted.
     let r = talk_raw(lex, &["How many pets do I have?"]);
     assert_ne!(r[0], "0.");
+}
+
+/// "Is a chimpanzee an ape?" came back "I don't know either way": the
+/// taxonomy filed the apes straight under primate, though the dictionary
+/// defines an ape as "a large tailless primate such as a gorilla or
+/// chimpanzee". Controls: an ape is still a mammal (through primate), and
+/// neither a monkey nor a human is refused as an ape: no exclusion is
+/// declared that would earn that No, and for a human it would be false.
+fn the_apes_are_apes(lex: &Lexicon) {
+    let r = talk(lex, &["Is a chimpanzee an ape?", "Are gorillas apes?", "Is an orangutan a primate?", "Is a monkey an ape?", "Is a human an ape?", "Is an ape a mammal?"]);
+    assert!(r[0].starts_with("yes") && r[0].contains("ape"), "{}", r[0]);
+    assert!(r[1].starts_with("yes"), "{}", r[1]);
+    assert!(r[2].starts_with("yes"), "{}", r[2]);
+    assert!(!r[3].starts_with("no"), "{}", r[3]);
+    assert!(!r[4].starts_with("no"), "{}", r[4]);
+    assert!(r[5].starts_with("yes"), "{}", r[5]);
 }

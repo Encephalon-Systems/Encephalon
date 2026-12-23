@@ -464,6 +464,12 @@ impl ConceptGraph {
         None
     }
 
+    /// Every concept the shipped taxonomy files or names as a category,
+    /// sorted. Everything else the graph knows is reachable from these.
+    pub fn shipped_concepts(&self) -> Vec<String> {
+        self.wordnet.concepts()
+    }
+
     /// True when the concept appears anywhere in the graph.
     pub fn knows(&self, concept: &str) -> bool {
         !self.neighbors(concept).is_empty()

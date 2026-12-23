@@ -373,8 +373,18 @@ impl WordNet {
         hyp("rat", &["rodent", "mammal", "animal"]);
         hyp("squirrel", &["rodent", "mammal", "animal"]);
         hyp("monkey", &["primate", "mammal", "animal"]);
-        hyp("gorilla", &["primate", "mammal", "animal"]);
-        hyp("chimpanzee", &["primate", "mammal", "animal"]);
+        // The apes, under "ape" as the dictionary defines it ("a large
+        // tailless primate such as a gorilla or chimpanzee"). Filed under
+        // primate ONLY: listed under mammal or animal it joins those
+        // partitions, and "nothing is both a human and an ape" follows,
+        // which is false (humans are apes). It is still a mammal and an
+        // animal, through primate.
+        hyp("ape", &["primate"]);
+        hyp("gorilla", &["ape", "primate", "mammal", "animal"]);
+        hyp("chimpanzee", &["ape", "primate", "mammal", "animal"]);
+        hyp("bonobo", &["ape", "primate", "mammal", "animal"]);
+        hyp("orangutan", &["ape", "primate", "mammal", "animal"]);
+        hyp("gibbon", &["ape", "primate", "mammal", "animal"]);
         hyp("giraffe", &["ungulate", "mammal", "animal"]);
         hyp("zebra", &["equine", "mammal", "animal"]);
         hyp("kangaroo", &["marsupial", "mammal", "animal"]);

@@ -3119,3 +3119,21 @@ do-operator.
   `--features intellectus-gpu`). Every validation exports the weights and
   checks them against the reference before keeping them. Data and weights
   live under the gitignored `crates/lexi_test/data/intellectus/`.
+
+## The apes, and Aeterna's reasoner (2026-12-22)
+
+- "Is a chimpanzee an ape?" was "I don't know either way": the taxonomy had
+  no `ape`, though the dictionary defines one as "a large tailless primate
+  such as a gorilla or chimpanzee". `ape` is now filed under `primate`
+  ONLY, and gorilla, chimpanzee, bonobo, orangutan and gibbon under `ape`.
+  Filed under `mammal` and `animal` as well, `ape` joined those partitions
+  and the reasoner earned "nothing is both a human and an ape", which is
+  false; through `primate` it is still a mammal and an animal. Pinned by
+  `turns.rs::the_apes_are_apes` (fails without the change; controls: a
+  monkey and a human are not refused as apes, an ape is a mammal).
+- `ConceptGraph::shipped_concepts` lists the taxonomy's concepts.
+  `eternity_aeterna concepts` exports the graph (each concept's neighbours
+  in the graph's order, the exclusive groups, mass nouns, filed words,
+  irregular plurals) to the Eternity Edition's `prolog/aeterna_concepts.pl`;
+  `eternity_aeterna isa-cases` prints `Reasoner::is_a(..).explain()` on every
+  pair of categories plus a fixed sample, the oracle for its Prolog port.
