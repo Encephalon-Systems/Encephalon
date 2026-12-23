@@ -243,7 +243,7 @@ fn explain_checked(
 /// ability to …").
 fn subject_for(word: &str, gloss: &str, species: bool) -> String {
     if gloss.starts_with("a ") || gloss.starts_with("an ") {
-        format!("{} {word}", if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" })
+        format!("{} {word}", if lexicon_grammaticae::utils::starts_with_vowel_sound(word) { "An" } else { "A" })
     } else if gloss.starts_with("the ") && species {
         format!("The {word}")
     } else {

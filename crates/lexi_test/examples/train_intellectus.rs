@@ -157,6 +157,35 @@ fn length(r: &Row) -> usize {
     r[1..].iter().rposition(|&t| t != 0).map_or(1, |p| p + 1)
 }
 
+/// The batches of one pass over the (already shuffled) training rows, as
+/// row indices. A batch is cut to its longest row, so one long reading
+/// passage made a batch of short rows cost a full 256 positions (v3 ran at
+/// 1.26 s/step against v2's 0.59). Within each chunk of 64 batches the rows
+/// are sorted by length before they are cut into batches, and the batches
+/// are then shuffled (fixed seed): every row is still seen once a pass.
+fn buckets(train: &[Row], batch: usize) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    let chunk = batch * 64;
+    let mut start = 0;
+    while start + batch <= train.len() {
+        let end = (start + chunk).min(train.len());
+        let mut idx: Vec<usize> = (start..end).collect();
+        idx.sort_by_key(|&i| length(&train[i]));
+        for b in idx.chunks_exact(batch) {
+            out.push(b.to_vec());
+        }
+        start = end;
+    }
+    let mut x: u64 = 0x2545_F491_4F6C_DD1D;
+    for i in (1..out.len()).rev() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        out.swap(i, (x % (i as u64 + 1)) as usize);
+    }
+    out
+}
+
 /// Inputs and targets, trimmed to the longest example; targets before the
 /// reading are padding (0), so only the reading is learned.
 fn batch<B: Backend>(rows: &[Row], device: &B::Device) -> (Tensor<B, 2, Int>, Tensor<B, 1, Int>) {
@@ -281,6 +310,7 @@ fn main() {
         .with_grad_clipping(Some(burn::grad_clipping::GradientClippingConfig::Norm(1.0)))
         .init();
     let loss_fn = CrossEntropyLossConfig::new().with_pad_tokens(Some(vec![0])).init(&device);
+    let order = buckets(&train, s.batch);
     let warmup = 1_000.min(s.steps / 10).max(1);
     let started = Instant::now();
     let (mut running, mut cursor, mut best) = (0.0, 0usize, f64::INFINITY);
@@ -291,11 +321,12 @@ fn main() {
             let p = (step - warmup) as f64 / (s.steps - warmup).max(1) as f64;
             s.lr * (0.1 + 0.9 * 0.5 * (1.0 + (std::f64::consts::PI * p).cos()))
         };
-        if cursor + s.batch > train.len() {
+        if cursor == order.len() {
             cursor = 0;
         }
-        let (x, y) = batch::<Train>(&train[cursor..cursor + s.batch], &device);
-        cursor += s.batch;
+        let rows: Vec<Row> = order[cursor].iter().map(|&i| train[i]).collect();
+        let (x, y) = batch::<Train>(&rows, &device);
+        cursor += 1;
         let loss = loss_fn.forward(model.forward(x), y);
         running += values(loss.clone().inner())[0] as f64;
         let grads = GradientsParams::from_grads(loss.backward(), &model);

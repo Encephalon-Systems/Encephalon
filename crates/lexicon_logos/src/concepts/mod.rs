@@ -481,11 +481,9 @@ impl ConceptGraph {
     }
 }
 
+/// The engine's a/an rule (a university, an hour, a herbivore).
 fn starts_with_vowel(s: &str) -> bool {
-    matches!(
-        s.chars().next().map(|c| c.to_ascii_lowercase()),
-        Some('a' | 'e' | 'i' | 'o' | 'u')
-    )
+    lexicon_grammaticae::utils::starts_with_vowel_sound(s)
 }
 
 fn norm(s: &str) -> String {

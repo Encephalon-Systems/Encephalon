@@ -23,7 +23,7 @@ fn lookup(relation: &str, goal: &str) -> Option<String> {
 pub(super) fn item_phrase(item: &str) -> String {
     if matches!(item, "water" | "milk" | "bread" | "soap" | "pajamas" | "scissors" | "chalk" | "medicine") {
         item.into()
-    } else if item.starts_with(['a', 'e', 'i', 'o', 'u']) {
+    } else if lexicon_grammaticae::utils::starts_with_vowel_sound(item) {
         format!("an {item}")
     } else {
         format!("a {item}")

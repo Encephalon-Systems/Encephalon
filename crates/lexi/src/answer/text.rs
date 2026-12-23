@@ -210,9 +210,14 @@ fn extract_topic(lower: &str) -> Option<String> {
     }
 
     // Frames ordered longest-first so the article is consumed with the frame.
-    const FRAMES: [&str; 29] = [
+    // "what is the meaning of" must precede "what is the", which left
+    // "meaning of X" and answered "I don't know that one" (found exporting
+    // the dictionary to Eternity).
+    const FRAMES: [&str; 31] = [
         "what is the definition of",
         "what's the definition of",
+        "what is the meaning of",
+        "what's the meaning of",
         "definition of",
         "what is a",
         "what is an",

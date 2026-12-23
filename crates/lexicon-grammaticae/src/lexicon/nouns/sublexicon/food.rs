@@ -167,7 +167,7 @@ fn load_meat(lexicon: &mut Lexicon) {
 
 fn load_seafood(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
-        "fish", "salmon", "tuna", "cod", "halibut", "trout",
+        "fish", "salmon", "tuna", "cod", "halibut", "trout", "bass",
         "shrimp", "prawn", "crab", "lobster", "crayfish", "langoustine",
         "clam", "oyster", "mussel", "scallop", "snail", "escargot",
         "squid", "calamari", "octopus", "cuttlefish", "nautilus",

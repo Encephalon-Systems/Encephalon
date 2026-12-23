@@ -94,7 +94,7 @@ fn load_domestic(lexicon: &mut Lexicon) {
 
 fn load_farm(lexicon: &mut Lexicon) {
     add_many(lexicon, &[
-        "cow", "bull", "calf", "heifer", "steer", "ox",
+        "cow", "bull", "calf", "heifer", "steer", "ox", "bovine",
         "pig", "swine", "hog", "piglet", "sow", "boar",
         "sheep", "lamb", "ewe", "ram", "wether", "mutton",
         "goat", "billy goat", "nanny goat", "kid", "buck", "doe",

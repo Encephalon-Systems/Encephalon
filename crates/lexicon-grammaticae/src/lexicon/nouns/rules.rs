@@ -232,6 +232,15 @@ pub fn irregular_singular_of(word: &str) -> Option<&'static str> {
         .map(|(_, sg)| *sg)
 }
 
+/// The IRREGULAR plural of a singular ("mouse" -> "mice", "woman" ->
+/// "women"), from the same table; None for a noun with a regular plural.
+/// `plural_form` does not consult the table, so a caller that writes a
+/// plural for a reader asks here first.
+pub fn irregular_plural_of(word: &str) -> Option<&'static str> {
+    let w = word.to_lowercase();
+    IRREGULAR_PLURALS.iter().find(|(_, sg)| *sg == w).map(|(pl, _)| *pl)
+}
+
 /// True when `word` is an irregular plural form (see [`irregular_singular_of`]).
 pub fn is_irregular_plural(word: &str) -> bool {
     irregular_singular_of(word).is_some()
@@ -460,7 +469,18 @@ fn strip_plural_suffix(word: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::make_plural;
+    #[test]
+    fn irregular_plurals_both_ways() {
+        assert_eq!(irregular_plural_of("mouse"), Some("mice"));
+        assert_eq!(irregular_plural_of("Woman"), Some("women"));
+        assert_eq!(irregular_plural_of("goose"), Some("geese"));
+        assert_eq!(irregular_plural_of("dog"), None);
+        for (pl, sg) in IRREGULAR_PLURALS {
+            assert_eq!(irregular_singular_of(pl), Some(*sg));
+        }
+    }
+
+    use super::*;
 
     #[test]
     fn invariant_and_uncountable_nouns_are_unchanged() {

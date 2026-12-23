@@ -1,7 +1,6 @@
 // answer/math.rs - Arithmetic and algebra answers, via the calc engine.
 
-use lexicon_grammaticae::math::{calc, check_arithmetic_truth, normalize_arithmetic};
-use lexicon_grammaticae::utils::split_words;
+use lexicon_grammaticae::math::{arithmetic_expression, calc, check_arithmetic_truth, tokenize_arithmetic};
 
 use super::text::strip_prefix_any;
 
@@ -32,6 +31,10 @@ pub fn try_math(lower: &str) -> Option<String> {
             "compute",
             "evaluate",
             "solve",
+            // "Is 2 + 2 = 4?" — a claim asked about. Without these the word
+            // reached the solver as the unknown and came back "is = 1".
+            "is",
+            "does",
         ],
     )
     .trim();
@@ -43,13 +46,47 @@ pub fn try_math(lower: &str) -> Option<String> {
         return try_equation(candidate);
     }
 
-    // Natural-language or mixed arithmetic: normalise to a canonical expression
-    // ("twelve times seven" -> "12 * 7"), then evaluate it.
-    let words = split_words(candidate);
-    if let Some(expr) = normalize_arithmetic(&words) {
-        if let Ok(result) = calc::evaluate(&expr) {
-            return Some(format!("{} = {}", expr, result));
+    // Plain arithmetic in symbols, number words or both, normalised to how a
+    // person writes it ("twelve times seven" -> "12 * 7", "2+2" -> "2 + 2")
+    // and evaluated AS WRITTEN. Once recognised it is answered here or
+    // refused here: the CAS below simplifies first, and simplification made
+    // "10 / 0" equal 0.
+    if let Some(expr) = arithmetic_expression(candidate) {
+        // A claim in words ("two plus two equals four") has no '=' until it
+        // is normalised; it is judged, not evaluated.
+        if expr.contains('=') {
+            return try_equation(&expr);
         }
+        match calc::evaluate_exact(&expr) {
+            Ok(calc::Exact::Value(r)) => {
+                return Some(match calc::format_exact(r) {
+                    Some(v) => format!("{expr} = {v}"),
+                    None => format!("{expr} is too large for me to work out exactly."),
+                })
+            }
+            Ok(calc::Exact::TooLarge) => return Some(format!("{expr} is too large for me to work out exactly.")),
+            Err(e) if e == calc::DIVISION_BY_ZERO => {
+                return Some(format!("{expr} has no value: nothing can be divided by zero."))
+            }
+            // Not exact (a power that is not a whole number): the f64 route.
+            _ => {}
+        }
+        return Some(match calc::evaluate_number(&expr) {
+            Ok(v) => format!("{} = {}", expr, calc::fmt_num(v)),
+            Err(e) if e == calc::DIVISION_BY_ZERO => format!("{expr} has no value: nothing can be divided by zero."),
+            Err(e) if e == calc::TOO_LARGE => format!("{expr} is too large for me to work out exactly."),
+            Err(_) => format!("{expr} has no real value."),
+        });
+    }
+
+    // Plain arithmetic the normaliser REFUSED ("3 100 + 1", two numbers side
+    // by side) is not handed to the CAS, which would multiply them.
+    let toks = tokenize_arithmetic(candidate);
+    let plain = |t: &String| {
+        t.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-') || "+-*/^()".contains(t.as_str())
+    };
+    if !toks.is_empty() && toks.iter().all(plain) {
+        return None;
     }
 
     // A bare symbolic expression: require at least one operator and one digit so
@@ -85,17 +122,34 @@ fn try_equation(candidate: &str) -> Option<String> {
 
     // Pure-numeric equality ("2 + 2 = 4") -> truth verdict. Returns None when
     // the claim can't be reduced to constants (i.e. it has a free variable).
-    let words = split_words(candidate);
-    if let Some(truth) = check_arithmetic_truth(&words) {
+    // The tokens keep parentheses: "(2 + 3) * 4 = 20" is true.
+    // Exactly where it can be; f64 for what only that handles.
+    if let Some(expr) = lexicon_grammaticae::math::normalize_arithmetic(&tokenize_arithmetic(candidate)) {
+        match calc::judge_exact(&expr) {
+            Some(Ok((l, r, holds))) => {
+                return Some(if holds {
+                    format!("Yes, {} is correct.", candidate)
+                } else {
+                    format!("No — {l} ≠ {r}, so that's not correct.")
+                })
+            }
+            Some(Err(())) => {}
+            None => return None,
+        }
+    }
+    if let Some(truth) = check_arithmetic_truth(&tokenize_arithmetic(candidate)) {
         return Some(if truth.holds {
             format!("Yes, {} is correct.", candidate)
         } else {
-            format!("No — {} ≠ {}, so that's not correct.", num(truth.lhs), num(truth.rhs))
+            format!("No — {} ≠ {}, so that's not correct.", calc::fmt_num(truth.lhs), calc::fmt_num(truth.rhs))
         });
     }
 
     // Otherwise an equation to solve for its variable ("a + 2 = 4" -> "a = 2").
-    if candidate.chars().any(|c| c.is_ascii_alphabetic()) {
+    // The unknown is one letter: a word is never solved for.
+    let one_letter_unknowns =
+        candidate.split(|c: char| !c.is_ascii_alphabetic()).all(|w| w.len() <= 1);
+    if one_letter_unknowns && candidate.chars().any(|c| c.is_ascii_alphabetic()) {
         if let Ok(result) = calc::evaluate(&format!("solve {}", candidate)) {
             if !result.is_empty() && result != "no solution" {
                 return Some(result);
@@ -103,13 +157,4 @@ fn try_equation(candidate: &str) -> Option<String> {
         }
     }
     None
-}
-
-/// Format an `f64` without a trailing ".0" for whole values.
-fn num(x: f64) -> String {
-    if x.fract() == 0.0 && x.abs() < 1e15 {
-        format!("{}", x as i64)
-    } else {
-        format!("{}", x)
-    }
 }

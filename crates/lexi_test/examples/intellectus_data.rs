@@ -14,6 +14,10 @@
 //! The small sources are repeated (REPEAT) so the large ones do not drown
 //! them; the vocabulary is built from training text only; the shuffle is
 //! deterministic.
+//!
+//! INTELLECTUS_VOCAB=<vocab.txt> keeps an existing vocabulary instead of
+//! building one, so a trained checkpoint can go on learning from new data
+//! (INTELLECTUS_RESUME): its embedding rows keep their tokens.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -26,7 +30,9 @@ const VOCAB: usize = 16_384;
 const WORDS: usize = 12_000;
 const MIN_WORD: usize = 8;
 /// Repeats per source in training.
-const REPEAT: &[(&str, usize)] = &[("original", 3), ("snli", 1), ("paws", 1), ("winogrande", 2), ("ambient", 4), ("figqa", 2)];
+const REPEAT: &[(&str, usize)] =
+    &[("original", 3), ("snli", 1), ("paws", 1), ("winogrande", 2), ("ambient", 4), ("figqa", 2), ("knowledge", 2),
+      ("squad", 1), ("boolq", 2)];
 /// Held-out rows kept per source for the validation loss.
 const VALID_PER_SOURCE: usize = 400;
 
@@ -163,7 +169,18 @@ fn main() {
         train.extend(t.into_iter().map(|e| (*times, e)));
         held.extend(h.into_iter().map(|e| (source.to_string(), e)));
     }
-    let tokens = build_vocab(&train.iter().map(|(_, e)| e).collect::<Vec<_>>());
+    let tokens = match std::env::var("INTELLECTUS_VOCAB") {
+        Ok(path) => {
+            let kept: Vec<String> = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{path}: {e}"))
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            println!("vocabulary kept from {path}");
+            kept
+        }
+        Err(_) => build_vocab(&train.iter().map(|(_, e)| e).collect::<Vec<_>>()),
+    };
     std::fs::write(out.join("vocab.txt"), tokens.join("\n") + "\n").unwrap();
     let v = Vocab::new(tokens);
     println!("vocabulary: {} tokens", v.len());

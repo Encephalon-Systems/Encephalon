@@ -28,7 +28,7 @@ pub use multi_def_speech::{
 pub use nouns::animacy;
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
-pub use nouns::{takes_no_regular_plural, is_mass_noun, irregular_singular_of, is_irregular_plural};
+pub use nouns::{takes_no_regular_plural, is_mass_noun, irregular_singular_of, irregular_plural_of, is_irregular_plural};
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;

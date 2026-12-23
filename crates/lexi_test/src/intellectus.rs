@@ -372,6 +372,140 @@ impl Model {
     }
 }
 
+fn layer_norm(v: &[f32], g: &[f32], b: &[f32]) -> Vec<f32> {
+    let n = v.len() as f32;
+    let mean = v.iter().sum::<f32>() / n;
+    let var = v.iter().map(|a| (a - mean) * (a - mean)).sum::<f32>() / n;
+    let inv = 1.0 / (var + 1e-5).sqrt();
+    v.iter().zip(g).zip(b).map(|((a, g), b)| (a - mean) * inv * g + b).collect()
+}
+
+fn linear(v: &[f32], wt: &[f32], b: &[f32]) -> Vec<f32> {
+    let o = b.len();
+    let mut y = b.to_vec();
+    for (i, a) in v.iter().enumerate() {
+        let row = &wt[i * o..(i + 1) * o];
+        for (y, r) in y.iter_mut().zip(row) {
+            *y += a * r;
+        }
+    }
+    y
+}
+
+fn gelu(a: f32) -> f32 {
+    0.5 * a * (1.0 + ((2.0 / std::f32::consts::PI).sqrt() * (a + 0.044715 * a * a * a)).tanh())
+}
+
+/// Keys and values of every position decoded so far, per layer.
+#[derive(Default)]
+pub struct Cache {
+    keys: Vec<Vec<Vec<f32>>>,
+    values: Vec<Vec<Vec<f32>>>,
+}
+
+impl Model {
+    /// One position through the network, extending the cache: the final
+    /// hidden state (after the last layer norm). The same arithmetic as
+    /// `log_probs`, which `cached_decoding_matches_the_reference` pins.
+    pub fn step(&self, id: u32, cache: &mut Cache) -> Vec<f32> {
+        let c = &self.config;
+        let (d, h) = (c.d_model, c.heads);
+        let hd = d / h;
+        let w = &self.weights;
+        if cache.keys.is_empty() {
+            cache.keys = vec![Vec::new(); c.layers];
+            cache.values = vec![Vec::new(); c.layers];
+        }
+        let p = cache.keys[0].len();
+        let mut x: Vec<f32> = (0..d).map(|j| w[0][id as usize * d + j] + w[1][p * d + j]).collect();
+        for l in 0..c.layers {
+            let k = 2 + l * 12;
+            let qkv = linear(&layer_norm(&x, &w[k], &w[k + 1]), &w[k + 2], &w[k + 3]);
+            cache.keys[l].push(qkv[d..2 * d].to_vec());
+            cache.values[l].push(qkv[2 * d..].to_vec());
+            let mut att = vec![0.0f32; d];
+            for head in 0..h {
+                let q = &qkv[head * hd..(head + 1) * hd];
+                let scores: Vec<f32> = cache.keys[l]
+                    .iter()
+                    .map(|key| q.iter().zip(&key[head * hd..(head + 1) * hd]).map(|(a, b)| a * b).sum::<f32>() / (hd as f32).sqrt())
+                    .collect();
+                let m = scores.iter().cloned().fold(f32::MIN, f32::max);
+                let e: Vec<f32> = scores.iter().map(|s| (s - m).exp()).collect();
+                let z: f32 = e.iter().sum();
+                for (j, e) in e.iter().enumerate() {
+                    let v = &cache.values[l][j];
+                    for q in 0..hd {
+                        att[head * hd + q] += e / z * v[head * hd + q];
+                    }
+                }
+            }
+            let o = linear(&att, &w[k + 4], &w[k + 5]);
+            for (a, b) in x.iter_mut().zip(&o) {
+                *a += b;
+            }
+            let f: Vec<f32> = linear(&layer_norm(&x, &w[k + 6], &w[k + 7]), &w[k + 8], &w[k + 9]).into_iter().map(gelu).collect();
+            let f = linear(&f, &w[k + 10], &w[k + 11]);
+            for (a, b) in x.iter_mut().zip(&f) {
+                *a += b;
+            }
+        }
+        let last = w.len() - 2;
+        layer_norm(&x, &w[last], &w[last + 1])
+    }
+
+    /// The next token's logits after a hidden state (tied to the embedding).
+    pub fn logits(&self, hidden: &[f32]) -> Vec<f32> {
+        let d = self.config.d_model;
+        (0..self.config.vocab)
+            .map(|r| hidden.iter().zip(&self.weights[0][r * d..(r + 1) * d]).map(|(a, b)| a * b).sum())
+            .collect()
+    }
+
+    /// The next token's log-probabilities after a hidden state, summed in
+    /// the order the Eternity Edition's Ada port sums them (its
+    /// Sermo.Models.Log_Probs_Of), so the two choose the same token.
+    pub fn next_log_probs(&self, hidden: &[f32]) -> Vec<f32> {
+        let l = self.logits(hidden);
+        let max = l.iter().cloned().fold(f32::MIN, f32::max);
+        let mut sum = (l[0] - max).exp();
+        for v in &l[1..] {
+            sum += (v - max).exp();
+        }
+        let z = sum.ln() + max;
+        l.into_iter().map(|v| v - z).collect()
+    }
+
+    /// The most likely next token after a hidden state (ties to the lower id).
+    pub fn argmax(&self, hidden: &[f32]) -> u32 {
+        let l = self.next_log_probs(hidden);
+        (0..l.len()).fold(0, |b, i| if l[i] > l[b] { i } else { b }) as u32
+    }
+
+    /// Greedy decoding after `prompt` (which ends with `<read>`): the tokens
+    /// up to, not including, `<end>`, stopping at `max` tokens or the context.
+    pub fn greedy(&self, prompt: &[u32], max: usize) -> Vec<u32> {
+        let mut cache = Cache::default();
+        let mut hidden = Vec::new();
+        for &id in prompt {
+            hidden = self.step(id, &mut cache);
+        }
+        let mut out = Vec::new();
+        while out.len() < max && prompt.len() + out.len() < self.config.context {
+            let next = self.argmax(&hidden);
+            if next == END {
+                break;
+            }
+            out.push(next);
+            if prompt.len() + out.len() >= self.config.context {
+                break;
+            }
+            hidden = self.step(next, &mut cache);
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,6 +524,68 @@ mod tests {
         let v = Vocab::new(toks);
         for s in ["I saw it.", "Tom's \"cat\""] {
             assert_eq!(v.decode(&v.encode(s)), s);
+        }
+    }
+
+    /// A small model with fixed pseudo-random weights, written to the file
+    /// format and read back.
+    fn tiny() -> Model {
+        let config = Config { vocab: 12, d_model: 8, layers: 2, heads: 2, d_ff: 16, context: 16 };
+        let mut b = MAGIC.to_vec();
+        for v in [config.vocab, config.d_model, config.layers, config.heads, config.d_ff, config.context] {
+            b.extend((v as u32).to_le_bytes());
+        }
+        for i in 0..config.vocab {
+            let t = format!("t{i}");
+            b.extend((t.len() as u32).to_le_bytes());
+            b.extend(t.as_bytes());
+        }
+        let mut x: u32 = 12345;
+        for (_, shape) in config.tensors() {
+            for _ in 0..shape.iter().product::<usize>() {
+                x = x.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                let v = ((x >> 16) as f32 / 65536.0 - 0.5) * 1.5;
+                b.extend(f32_to_f16(v).to_le_bytes());
+            }
+        }
+        Model::from_bytes(&b).unwrap()
+    }
+
+    #[test]
+    fn cached_decoding_matches_the_reference() {
+        let m = tiny();
+        let prompt = [IN, 7, 9, 6, READ];
+        let got = m.greedy(&prompt, 8);
+        // The reference: recompute everything and take the last position's argmax.
+        let mut ids = prompt.to_vec();
+        let mut want = Vec::new();
+        while want.len() < 8 && ids.len() < m.config.context {
+            let lp = m.log_probs(&ids);
+            let last = lp.last().unwrap();
+            let next = (0..last.len()).fold(0, |b, i| if last[i] > last[b] { i } else { b }) as u32;
+            if next == END {
+                break;
+            }
+            want.push(next);
+            ids.push(next);
+        }
+        assert!(!want.is_empty());
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn cached_steps_give_the_reference_distribution() {
+        let m = tiny();
+        let ids = [IN, 7, 9, 6, READ, 8, 10, 11, 6];
+        let reference = m.log_probs(&ids);
+        let mut cache = Cache::default();
+        for (i, &id) in ids.iter().enumerate() {
+            let l = m.logits(&m.step(id, &mut cache));
+            let mx = l.iter().cloned().fold(f32::MIN, f32::max);
+            let z = l.iter().map(|v| (v - mx).exp()).sum::<f32>().ln() + mx;
+            for (a, b) in l.iter().map(|v| v - z).zip(&reference[i]) {
+                assert!((a - b).abs() < 1e-4, "position {i}: {a} vs {b}");
+            }
         }
     }
 

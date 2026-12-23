@@ -11,7 +11,7 @@ use sublexicon::load_sublexicon;
 
 pub use rules::detect_noun_form;
 pub use rules::{correct_double_plural, is_invalid_s_plural};
-pub use rules::{takes_no_regular_plural, is_mass_noun, is_invariant_noun, irregular_singular_of, is_irregular_plural, make_plural, uncountable_singular_of};
+pub use rules::{takes_no_regular_plural, is_mass_noun, is_invariant_noun, irregular_singular_of, irregular_plural_of, is_irregular_plural, make_plural, uncountable_singular_of};
 
 pub fn load_nouns(lexicon: &mut Lexicon) {
     // Step 1: load singular base forms from all domain sublexicons

@@ -1198,7 +1198,7 @@ fn field_named(word: &str) -> Option<SemanticField> {
 }
 
 fn with_article(noun: &str) -> String {
-    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    let article = if lexicon_grammaticae::utils::starts_with_vowel_sound(noun) { "an" } else { "a" };
     format!("{article} {noun}")
 }
 

@@ -671,7 +671,7 @@ fn with_subject_article(reply: &str, memory: &crate::memory::LongTermMemory) -> 
         {
             continue;
         }
-        let article = if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+        let article = if lexicon_grammaticae::utils::starts_with_vowel_sound(word) { "an" } else { "a" };
         return format!("{lead}{article} {rest}");
     }
     reply.to_string()

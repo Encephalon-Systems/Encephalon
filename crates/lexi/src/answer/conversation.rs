@@ -696,7 +696,9 @@ impl SmallTalk {
         {
             self.introduction = None;
         }
-        if matches!(lower, "what is my name" | "what's my name" | "who am i") {
+        // "whats my name" too: without it the introduction was skipped and
+        // only memory was read ("I am Joey!" then "Whats my name" did not know).
+        if matches!(lower, "what is my name" | "what's my name" | "whats my name" | "who am i") {
             if let Some(name) = &self.introduction {
                 return Some(format!("You're {name}."));
             }
@@ -748,6 +750,10 @@ impl SmallTalk {
                         });
                     }
                 }
+                // Kept before the follow-up is read: an unrecognised one
+                // ("I'm Joey and I like chess.") returns None below so another
+                // route can answer it, and the name was lost with it.
+                self.introduction = Some(name.into());
                 let extra = if follow_up.is_empty() {
                     String::new()
                 } else if matches!(
@@ -771,7 +777,6 @@ impl SmallTalk {
                     }
                     format!(" How was your {activity}?")
                 };
-                self.introduction = Some(name.into());
                 return Some(format!("Nice to meet you, {name}.{extra}"));
             }
         }
@@ -859,7 +864,12 @@ impl SmallTalk {
                 interest.item
             ));
         }
-        if let Some(item) = lower.strip_prefix("do you like ") {
+        if matches!(lower, "what do you like" | "what do you enjoy" | "is there anything you like"
+            | "is there anything you enjoy" | "what things do you like")
+        {
+            return Some("I don't have personal preferences. What do you enjoy?".into());
+        }
+        if let Some(item) = asked_taste(lower) {
             return Some(if self.index(item).is_some() {
                 format!("I don't have personal preferences. You mentioned that you like {item}.")
             } else {
@@ -1022,4 +1032,44 @@ impl SmallTalk {
         self.awaiting = Some(FollowUp::Interest(self.interests.len() - 1));
         super::social::interest(item, self.introduction.as_deref())
     }
+}
+
+/// A question about Lexi's own tastes, and what it is about: "do you like
+/// music", "is there any kind of music you like", "what kind of music do you
+/// like". Only "do you like X" was read; the others drew "I don't know
+/// either way." or no reply at all. Favourites have their own reply.
+pub(crate) fn asked_taste(lower: &str) -> Option<&str> {
+    const LIKE: &[&str] = &["like", "enjoy", "love", "prefer", "listen to", "play", "read", "watch", "eat"];
+    const KIND: &[&str] = &["kind of ", "kinds of ", "type of ", "types of ", "sort of ", "sorts of ", "genre of "];
+    if let Some(rest) = ["do you like ", "do you enjoy ", "do you love "].iter().find_map(|p| lower.strip_prefix(p)) {
+        return taste_item(rest);
+    }
+    // "what kind of music do you like", "is there any kind of music you like"
+    for (lead, mid) in [("what ", " do you "), ("is there any ", " you "), ("is there ", " you "), ("are there any ", " you ")] {
+        let Some(rest) = lower.strip_prefix(lead) else { continue };
+        let rest = KIND.iter().find_map(|k| rest.strip_prefix(k)).unwrap_or(rest);
+        let Some((thing, verb)) = rest.split_once(mid) else { continue };
+        if lead == "what " && !KIND.iter().any(|k| lower[5..].starts_with(k)) {
+            continue; // "what do you like" has no item; "what music do you like" is read below
+        }
+        if LIKE.contains(&verb.trim()) {
+            return taste_item(thing);
+        }
+    }
+    // "what music do you like"
+    let rest = lower.strip_prefix("what ")?;
+    let (thing, verb) = rest.split_once(" do you ")?;
+    (LIKE.contains(&verb.trim()) && !thing.contains(' ')).then(|| taste_item(thing)).flatten()
+}
+
+/// What a taste is about: a few plain words, not a clause ("to read", "it
+/// when I visit" are not things).
+fn taste_item(s: &str) -> Option<&str> {
+    let s = s.trim();
+    let first = s.split_whitespace().next()?;
+    let ok = s.split_whitespace().count() <= 4
+        && !matches!(first, "to" | "it" | "that" | "this" | "them" | "me" | "him" | "her" | "when" | "how" | "what"
+            | "anything" | "something" | "someone" | "anyone" | "somebody" | "anybody")
+        && s.chars().all(|c| c.is_alphabetic() || c == ' ' || c == '-' || c == '\'');
+    ok.then_some(s)
 }

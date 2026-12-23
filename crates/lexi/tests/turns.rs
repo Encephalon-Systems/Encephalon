@@ -24,6 +24,8 @@ fn turns() {
         ("arithmetic_in_words", arithmetic_in_words),
         ("some_does_not_settle_all", some_does_not_settle_all),
         ("remember_me_is_answered_from_memory", remember_me_is_answered_from_memory),
+        ("tastes_are_answered_in_every_form", tastes_are_answered_in_every_form),
+        ("the_meaning_of_a_word_is_its_definition", the_meaning_of_a_word_is_its_definition),
         ("feeling_today_is_a_statement", feeling_today_is_a_statement),
         ("a_concept_is_explained_not_dumped", a_concept_is_explained_not_dumped),
         ("have_a_dog_named_is_a_naming", have_a_dog_named_is_a_naming),
@@ -210,6 +212,23 @@ fn arithmetic_in_words(lex: &Lexicon) {
     assert!(r[0].ends_with("= 12"), "{}", r[0]);
     let r = talk(lex, &["If x + 5 = 12, what is x?"]);
     assert_eq!(r[0], "x = 7");
+    // Found porting arithmetic to Eternity: each was a wrong answer.
+    for (q, a) in [
+        ("What is (2 + 3) * 4?", "(2 + 3) * 4 = 20"),        // was 2 + 3 * 4 = 14
+        ("What is 10 / 0?", "10 / 0 has no value: nothing can be divided by zero."), // was = 0
+        ("Is 2 + 2 = 4?", "Yes, 2 + 2 = 4 is correct."),     // was "is = 1"
+        ("What is three hundred plus one?", "300 + 1 = 301"), // was "3 100 + 1"
+        ("What is twenty one times two?", "21 * 2 = 42"),    // was 20 * 1 * 2
+        ("9999999999 * 9999999999", "9999999999 * 9999999999 is too large for me to work out exactly."),
+        ("Two plus two equals four.", "Yes, 2 + 2 = 4 is correct."),
+        ("Does 2 + 2 equal 5?", "No — 4 ≠ 5, so that's not correct."),
+        // Controls.
+        ("2+2", "2 + 2 = 4"),
+        ("What is 2 + 3 * 4?", "2 + 3 * 4 = 14"),
+        ("What is 7 / 2?", "7 / 2 = 3.5"),
+    ] {
+        assert_eq!(lexi::answer::computed(q).as_deref(), Some(a), "{q}");
+    }
 }
 
 fn some_does_not_settle_all(lex: &Lexicon) {
@@ -234,6 +253,48 @@ fn remember_me_is_answered_from_memory(lex: &Lexicon) {
     assert!(r[0].starts_with("yes"), "{}", r[0]);
     let r = talk(lex, &["Can you think?"]);
     assert!(r[0].starts_with("no"), "{}", r[0]);
+    // Found porting this to Eternity. The LATEST name wins on every route:
+    // "Do you know my name?" read memory first and said Joey.
+    let r = talk(lex, &["My name is Joey.", "I am Sam.", "Do you know my name?", "Do you remember me?", "What is my name?"]);
+    assert_eq!(&r[2..], ["you're sam.", "yes — you're sam.", "you're sam."]);
+    // "Whats my name" skipped the introduction.
+    let r = talk(lex, &["I am Joey!", "Whats my name"]);
+    assert_eq!(r[1], "you're joey.");
+    // An introduction with a follow-up no route reads lost the name.
+    let r = talk(lex, &["I'm Joey and I like chess.", "What is my name?"]);
+    assert_eq!(r[1], "you're joey.");
+    // Control: a feeling is not a name.
+    let r = talk(lex, &["I am Happy.", "What is my name?"]);
+    assert!(r[1].starts_with("i don't know your name"), "{}", r[1]);
+}
+
+/// Found in an Eternity conversation: "Is there any kind of music you like?"
+/// drew "I don't know either way.", as if asked a fact; only "do you like X"
+/// was read as a question about Lexi's tastes.
+/// Found exporting the dictionary to Eternity: "what is the" matched first and
+/// left "meaning of courage", answered "I don't know that one".
+fn the_meaning_of_a_word_is_its_definition(lex: &Lexicon) {
+    let a = talk(lex, &["What is the meaning of courage?"]);
+    let b = talk(lex, &["What does courage mean?"]);
+    assert_eq!(a[0], b[0]);
+    assert!(a[0].contains("courage"), "{}", a[0]);
+    let a = talk(lex, &["What's the meaning of cautious?"]);
+    assert!(!a[0].starts_with("i don't know"), "{}", a[0]);
+}
+
+fn tastes_are_answered_in_every_form(lex: &Lexicon) {
+    for q in ["Is there any kind of music you like?", "What kind of music do you like?",
+        "What music do you listen to?", "What kinds of music do you enjoy?", "Do you like music?"] {
+        let r = talk(lex, &[q]);
+        assert_eq!(r[0], "i don't have personal preferences. what do you think of music?", "{q}");
+    }
+    let r = talk(lex, &["Is there anything you like?"]);
+    assert_eq!(r[0], "i don't have personal preferences. what do you enjoy?");
+    // Controls: not a taste, and a clause is not a thing.
+    for q in ["What kind of day was it?", "Do you like to read?", "Do you like it when I visit?"] {
+        let r = talk(lex, &[q]);
+        assert!(!r[0].contains("think of"), "{q}: {}", r[0]);
+    }
 }
 
 /// "I feel sad today." was rejected while "I feel sad." drew a follow-up.

@@ -18,6 +18,7 @@
 mod ast;
 mod diff;
 mod eval;
+mod exact;
 mod integrate;
 mod limit;
 mod parser;
@@ -28,6 +29,7 @@ mod solve;
 pub use ast::Expr;
 
 pub use ast::fmt_num;
+pub use exact::{Exact, Ratio};
 
 /// True when `src` parses as a well-formed arithmetic expression or equation
 /// (e.g. "2 + 2 = 4"). Used by the validator's arithmetic recogniser.
@@ -46,9 +48,126 @@ pub fn check_equation(src: &str) -> Option<(f64, f64, bool)> {
         return None;
     }
     let (lhs, rhs) = parser::parse_equation(src).ok()?;
+    if divides_by_zero(&lhs) || divides_by_zero(&rhs) {
+        return None;
+    }
     let l = eval::eval_const(&lhs).ok()?;
     let r = eval::eval_const(&rhs).ok()?;
+    // "10 / 0 = 5" is not false, it has no value: no verdict at all.
+    if !answerable(l) || !answerable(r) {
+        return None;
+    }
     Some((l, r, (l - r).abs() < 1e-9))
+}
+
+/// Past this magnitude an f64 no longer holds every whole number, and
+/// `fmt_num` stops printing integers: 9999999999 * 9999999999 came back as
+/// 99999999980000002048. A calculation is answered only below it.
+pub const EXACT_LIMIT: f64 = 1e15;
+
+/// `evaluate_number`'s error for an expression that divides by zero
+/// anywhere, even where the whole stays finite ("1 / (1 / 0)" is 1/inf = 0).
+pub const DIVISION_BY_ZERO: &str = "division by zero";
+
+/// A zero raised to a negative power anywhere in `e`: a division is stored
+/// as `b ^ -1`, so this is every division by zero, and "0 ^ -1" too.
+fn divides_by_zero(e: &Expr) -> bool {
+    match e {
+        Expr::Pow(b, x) => {
+            let zero_base = eval::eval_const(b).is_ok_and(|v| v == 0.0);
+            let negative = eval::eval_const(x).is_ok_and(|v| v < 0.0);
+            (zero_base && negative) || divides_by_zero(b) || divides_by_zero(x)
+        }
+        Expr::Add(ts) | Expr::Mul(ts) => ts.iter().any(divides_by_zero),
+        Expr::Func(_, a) => divides_by_zero(a),
+        Expr::Num(_) | Expr::Var(_) => false,
+    }
+}
+
+/// `evaluate_number`'s error for a value that is not a real number
+/// ("(-8) ^ 0.5", "0 / 0").
+pub const NO_REAL_VALUE: &str = "no real value";
+/// `evaluate_number`'s error for a value that is infinite or not below
+/// `EXACT_LIMIT`.
+pub const TOO_LARGE: &str = "too large to state exactly";
+
+/// A value worth stating: finite and below `EXACT_LIMIT`.
+fn answerable(x: f64) -> bool {
+    x.is_finite() && x.abs() < EXACT_LIMIT
+}
+
+/// What a plain sum ("(2 + 3) * 4", "7 / 2") is worth, EXACTLY (see
+/// exact.rs): `Ok(Exact::Value)`, `TooLarge`, or `NotExact` for what only
+/// the f64 evaluator handles (a power that is not a whole number). `Err`
+/// for a division by zero, or text that is not a plain expression.
+pub fn evaluate_exact(src: &str) -> Result<Exact, String> {
+    let e = parse_expr(src)?;
+    if !e.variables().is_empty() {
+        return Err("not a plain number".to_string());
+    }
+    if exact::divides_by_zero(&e) {
+        return Err(DIVISION_BY_ZERO.to_string());
+    }
+    Ok(exact::eval(&e))
+}
+
+/// An exact value as `fmt_num` would print it, when it is below
+/// `EXACT_LIMIT` and printable without leaving the 64-bit range.
+pub fn format_exact(r: Ratio) -> Option<String> {
+    exact::answerable(r).then(|| exact::format(r)).flatten()
+}
+
+/// The verdict on a numeric claim ("2 + 2 = 4"), exactly: `Some(Ok((lhs,
+/// rhs, holds)))`, formatted; `Some(Err(()))` when a side is not exact
+/// (the caller may use `check_equation`); None when it has no verdict (a
+/// division by zero, a side too large, or not a claim).
+#[allow(clippy::type_complexity)]
+pub fn judge_exact(src: &str) -> Option<Result<(String, String, bool), ()>> {
+    if !src.contains('=') {
+        return None;
+    }
+    let (lhs, rhs) = parser::parse_equation(src).ok()?;
+    if !lhs.variables().is_empty() || !rhs.variables().is_empty() {
+        return None;
+    }
+    if exact::divides_by_zero(&lhs) || exact::divides_by_zero(&rhs) {
+        return None;
+    }
+    let (l, r) = match (exact::eval(&lhs), exact::eval(&rhs)) {
+        (Exact::Value(l), Exact::Value(r)) => (l, r),
+        (Exact::NotExact, _) | (_, Exact::NotExact) => return Some(Err(())),
+        _ => return None,
+    };
+    if !exact::answerable(l) || !exact::answerable(r) {
+        return None;
+    }
+    let holds = exact::close(l, r)?;
+    Some(Ok((exact::format(l)?, exact::format(r)?, holds)))
+}
+
+/// The value of a plain numeric expression ("2 + 3 * 4", "(2 + 3) * 4",
+/// "7 / 2"), evaluated as written — NOT simplified first, because
+/// simplification rewrites 0^-1 to 0 and "10 / 0" answered 0. An error when
+/// the expression has a free variable or a word, or its value is not finite
+/// or not below `EXACT_LIMIT`.
+pub fn evaluate_number(src: &str) -> Result<f64, String> {
+    let e = parse_expr(src)?;
+    if e.variables().into_iter().any(|v| !matches!(v.as_str(), "pi" | "e" | "tau")) {
+        return Err("not a plain number".to_string());
+    }
+    if divides_by_zero(&e) {
+        return Err(DIVISION_BY_ZERO.to_string());
+    }
+    let x = eval::eval_const(&e)?;
+    if x.is_nan() {
+        return Err(NO_REAL_VALUE.to_string());
+    }
+    if !answerable(x) {
+        // Infinite or past EXACT_LIMIT; a division by zero is infinite too,
+        // and a caller that cares tells the two apart from the expression.
+        return Err(TOO_LARGE.to_string());
+    }
+    Ok(x)
 }
 
 /// Does `input` OPEN with something this engine is asked to do — a command word

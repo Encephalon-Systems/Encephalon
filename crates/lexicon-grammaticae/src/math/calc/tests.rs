@@ -171,3 +171,16 @@ fn prose_is_an_error_not_a_product() {
     assert_eq!(ev("x + x"), "2*x");
     assert_eq!(ev("a*b + a*b"), "2*a*b");
 }
+
+#[test]
+fn evaluate_number_refuses_what_has_no_exact_value() {
+    use super::evaluate_number;
+    assert_eq!(evaluate_number("(2 + 3) * 4"), Ok(20.0));
+    // simplify() turns 0^-1 into 0; as written it has no value.
+    assert!(evaluate_number("10 / 0").is_err());
+    assert!(evaluate_number("1 / (2 - 2)").is_err());
+    // Past 1e15 an f64 is not exact: 99999999980000002048 was printed.
+    assert!(evaluate_number("9999999999 * 9999999999").is_err());
+    assert!(evaluate_number("x + 1").is_err());
+    assert_eq!(super::fmt_num(-0.0000001), "0");
+}

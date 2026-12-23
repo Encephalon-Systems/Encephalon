@@ -971,7 +971,7 @@ fn is_person_role(role: &str) -> bool {
 }
 
 fn article(word: &str) -> &'static str {
-    if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" }
+    if lexicon_grammaticae::utils::starts_with_vowel_sound(word) { "an" } else { "a" }
 }
 
 /// Upper-case the first letter of a reply: "your dog's name is Biscuit."

@@ -3137,3 +3137,125 @@ do-operator.
   irregular plurals) to the Eternity Edition's `prolog/aeterna_concepts.pl`;
   `eternity_aeterna isa-cases` prints `Reasoner::is_a(..).explain()` on every
   pair of categories plus a fixed sample, the oracle for its Prolog port.
+
+## Intellectus: evaluation, the Ada port, knowledge answers (2026-12-23)
+
+- `evaluate_intellectus` (lexi_test): greedy readings of the held-out set,
+  per family: exact, verdict (the first clause) and the constant-verdict
+  baseline. v1 (40,000 steps): ALL 46.6% exact, 54.0% verdict, baseline
+  35.8%. Strong on templated families (technical 100%, snli 72.6%); at or
+  below baseline on relative clauses, ellipsis, coordination,
+  contradictions and paraphrase. Its misses: the right template filled
+  wrongly (both interpretations the same sentence), names swapped, words
+  broken ("consudict").
+- `Model::step` / `greedy`: a key/value cache, pinned to the reference
+  `log_probs` distribution at every position
+  (`cached_steps_give_the_reference_distribution`; comparing only the
+  chosen tokens missed a broken position embedding). The argmax is over
+  log-probabilities summed as the Ada port sums them.
+- `eternity_intellectus` is the oracle for the Ada port (eternity
+  `tests/intellectus_parity.sh`): 211 readings identical.
+- Knowledge answers, the owner's decision: Intellectus reads the question,
+  Aeterna's rules fetch the facts, Intellectus words the answer.
+  `eternity_aeterna intellectus <eternity>` writes the data
+  (intellectus/data/knowledge.*) and the exact fact text Aeterna hands over
+  (prolog/aeterna_intellectus.pl); every answer must pass the validator.
+  `intellectus_data` takes INTELLECTUS_VOCAB to keep the vocabulary, so the
+  run resumes from v1 (v1 kept as intellectus_v1*.bin).
+- `lexicon::irregular_plural_of` (singular -> irregular plural). Neither
+  `plural_form` nor `make_plural` consults the irregular table ("mouses").
+- Intellectus v2 (v1 resumed on the widened data with the knowledge
+  families, 12,000 more steps; held-out reading loss 0.1675): EVERY
+  held-out line (36,181, not 100 per family, so the baseline differs from
+  v1's): ALL 53.7% exact, 59.1% verdict, baseline 28.4%. Knowledge
+  grounded_answer 77.3%, question_reading 78.6%; still 0% on relative
+  clauses and coordination, under baseline on contradictions and
+  comparatives. Readings in data/intellectus/eval_v2.tsv.
+- The engine bugs found writing the answers, FIXED (probe:
+  `examples/probe_knowledge_answers.rs`; pinned in negative_corpus.rs):
+  - a/an before herb-: the prefix "herb" swallowed herbivore, herbicide.
+    herb- is now DIALECTAL (`utils::article_is_dialectal`): the validator
+    accepts either article before the family; the writer
+    (`starts_with_vowel_sound`) says "an herb", "an herbal", "a herbivore".
+  - "No." is an abbreviation only before a number (`NUMBERED_ABBREVIATIONS`,
+    also no/vol/pp/fig; the markdown reader keeps its own copy):
+    "No. A boy is a mammal." is two sentences.
+  - Embedded questions: `trailing_embedded_question`, accept-only. A head
+    ending in a question-taking verb (`QUESTION_COMPLEMENT_VERBS`, gated on
+    the word, optional object pronoun: "tell us where") +
+    where/when/why/how/whether/if + a complete clause; both halves must
+    stand alone. what/who/which are left out (gapped bodies; they ride
+    the free-relative object reading). "…does not say what X eats" still
+    passes only through `trailing_adjunct`.
+  - Bare compound predicate ("Its habitat is eucalyptus forest."):
+    `bare_compound_predicate`, accept-only, re-judged without the
+    modifier, which must have NO verb reading ("Booze is drink alcohol
+    heavily." stays rejected). Tried first as an optional NounSg slot in
+    prose_predicative: optional slots fill GREEDILY, so it took the head
+    and "Astonishment is great surprise." stopped matching. Do not add an
+    optional slot directly before a required slot of the same tag.
+  - bovine (farm animals) and bass (fish) got noun readings and thesaurus
+    entries; both were adjective-only.
+- Lexi wrote a/an from the first LETTER in eleven places (reasoning,
+  concepts, world, answer, knowledge, dictionary, recall, goals,
+  practical, clues, the exporter): all now call
+  `utils::starts_with_vowel_sound`. lexicon_disciplina keeps its letter
+  test (it does not depend on the engine). The definitions export gained
+  university, unicorn, hour, herb, ukulele, user, utensil (each was
+  "An university…", rejected and dropped).
+- Eternity: `ar_vowel` (prolog/aeterna_reason.pl) ports the engine rule;
+  `eternity_aeterna isa-cases` emits `ar_vowel_case` for every concept
+  plus the tricky words. data/defs/concepts and the Intellectus knowledge
+  data were regenerated; the herbivore answer is "is a herbivore, so it
+  eats plants" again (v2 was trained on "feeds on plants").
+- Why v2 fails whole families: the held-out words (Priya, Felix, goose…)
+  occur ONLY in held-out examples, and training used 7–22 names and 7
+  animals, each thousands of times (train loss 0.01 against held-out
+  0.17). It memorised the names instead of learning to COPY, so it broke
+  every unseen one ("The cat bit the goose' is a noise."). The fix is in
+  the corpus (eternity intellectus/corpus/build.pl `ic_vary`): every
+  TRAINING example takes its names from a 168-name pool and, in
+  relative_clauses, its animals from a 50-animal pool, by a hash of the
+  example. The held-out set is byte-identical, so v3 is measured on v2's
+  test (except knowledge, whose answers were regenerated).
+- v3: resumed from intellectus_v2_best.bin, vocabulary kept
+  (INTELLECTUS_VOCAB), LR 1e-4, 16,000 steps. v2's files are kept as
+  intellectus_v2*.bin, train_v2.log, heldout_v2.tsv.
+
+## Intellectus v3 data, exact arithmetic, porting turns to Aeterna (2026-12-23)
+
+- v3 drops the grounded answers (the owner's decision: Intellectus only
+  understands; deterministic engines answer; Sermo communicates) and adds
+  reading tests: SQuAD 2.0 (CC BY-SA 4.0) and BoolQ (CC BY-SA 3.0, trained
+  on LOCALLY only; not redistributed in Eternity, see its DATA.md).
+  `intellectus_data` REPEAT gives squad 1, boolq 2. `train_intellectus`
+  buckets rows by length within chunks of 64 batches, then shuffles the
+  batches: 1.26 -> 0.52 s/step (padding was most of the work). v3 actually
+  runs 20,000 steps at LR 1e-4 from v2_best.
+- Arithmetic, found in an Eternity conversation ("What is 2 + 2?" -> I don't
+  know): the CAS now evaluates EXACTLY (`math/calc/exact.rs`, fractions of
+  checked i64, i64::MIN refused) so Lexi and Aeterna's Prolog take identical
+  steps. Lexi bugs fixed and pinned (`turns.rs::arithmetic_in_words`):
+  parentheses dropped by the tokenizer; 10/0 answered 0; "Is 2+2=4?"
+  answered "is = 1"; "three hundred" read as "3 100"; worded claims called
+  "too large"; NaN called "too large"; 0^-1 and 1/(1/0) not caught as
+  division by zero. `eternity_aeterna math-cases`: 2,683 cases.
+- The user's name (`user-cases`, 570 dialogues), bugs fixed and pinned in
+  `remember_me_is_answered_from_memory`: the LATEST name wins on every route
+  (`Context::about_user` read memory first); "whats my name" skipped the
+  introduction; "I'm Joey and I like chess." lost the name (the introduction
+  was stored after the follow-up returned).
+- Tastes (`turn-cases`): only "do you like X" was read as a question about
+  Lexi's tastes; "Is there any kind of music you like?" drew "I don't know
+  either way." `conversation::asked_taste` reads every form; a clause is not
+  a thing ("do you like to read"). Pinned: `tastes_are_answered_in_every_form`.
+- "What is the meaning of X?" never worked: the frame "what is the" matched
+  first and left "meaning of X". Fixed in `text::extract_topic`; pinned:
+  `the_meaning_of_a_word_is_its_definition`. Found by `def-cases`.
+- `eternity_aeterna defs` now exports EVERY word Lexi can define: short
+  explanations (4,772) and the full entry (14,260, `try_definition`), every
+  part of speech. `quoted` escapes newlines (an entry spans lines).
+- Lesson from the Eternity work: a scripted TUI test must not share the
+  user's data directory. `sermo_chat` reads AETERNA_HOME for saves and
+  transcripts; a test once loaded, renamed and cleared a real conversation
+  (restored from its transcripts).

@@ -529,10 +529,8 @@ impl<'g> Reasoner<'g> {
 
 /// "a" or "an", agreeing with what follows.
 fn article(word: &str) -> &'static str {
-    match word.chars().next().map(|c| c.to_ascii_lowercase()) {
-        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
-        _ => "a",
-    }
+    // The engine's a/an rule (a university, an hour, a herbivore).
+    if lexicon_grammaticae::utils::starts_with_vowel_sound(word) { "an" } else { "a" }
 }
 
 /// The word with its article: "a dog", "an organism". Every explanation in this

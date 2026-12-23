@@ -304,7 +304,7 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
     let Fact { noun, predicate, label, values } = fact;
     ctx.set_topic(&noun);
     ctx.topics.remember_relation(predicate);
-    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u'])
+    let article = if lexicon_grammaticae::utils::starts_with_vowel_sound(&noun)
         && !noun.starts_with("uni")
         && noun != "ukulele"
     {
@@ -368,7 +368,7 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
             }
         }
         "noun_kind" if body.is_some() => {
-            let kind_article = if list.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+            let kind_article = if lexicon_grammaticae::utils::starts_with_vowel_sound(&list) { "an" } else { "a" };
             format!("{} is {kind_article} {list}.", body?)
         }
         "landmark_country" | "event_year" => {
@@ -414,7 +414,7 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
         }
         "grows_on" => format!("{subject} {noun} grows on a {list}."),
         "fruit_type" => {
-            let a = if list.starts_with(['a', 'e', 'i', 'o', 'u']) {
+            let a = if lexicon_grammaticae::utils::starts_with_vowel_sound(&list) {
                 "an"
             } else {
                 "a"
@@ -428,7 +428,7 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
         ),
         "habitat_type" => format!("{subject} {noun} can live in {}.", list.to_lowercase()),
         "noun_kind" => {
-            let kind_article = if list.starts_with(['a', 'e', 'i', 'o', 'u']) {
+            let kind_article = if lexicon_grammaticae::utils::starts_with_vowel_sound(&list) {
                 "an"
             } else {
                 "a"
@@ -444,7 +444,7 @@ fn render(ctx: &mut Context, fact: Fact) -> Option<String> {
             "In {noun}, there are {} players per side.",
             list.replace(" and ", " or ")
         ),
-        "playing_area" if list.starts_with(['a', 'e', 'i', 'o', 'u']) => {
+        "playing_area" if lexicon_grammaticae::utils::starts_with_vowel_sound(&list) => {
             format!("You play {noun} on an {list}.")
         }
         "playing_area" => format!("You play {noun} on a {list}."),

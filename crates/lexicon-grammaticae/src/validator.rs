@@ -169,6 +169,46 @@ impl<'a> Validator<'a> {
         "after", "until", "once",
     ];
 
+    /// Verbs that take an embedded QUESTION as their complement ("does not say
+    /// where the koala lives", "I wonder whether it matters"), every form.
+    /// Gated on the WORD: a slot names a tag, and most verbs cannot do this
+    /// ("*He ate where she lives" is an adjunct reading at best).
+    const QUESTION_COMPLEMENT_VERBS: &'static [&'static str] = &[
+        "say", "says", "said", "saying", "know", "knows", "knew", "known", "knowing",
+        "tell", "tells", "told", "telling", "ask", "asks", "asked", "asking",
+        "wonder", "wonders", "wondered", "wondering", "show", "shows", "showed", "shown",
+        "explain", "explains", "explained", "explaining", "decide", "decides", "decided",
+        "remember", "remembers", "remembered", "forget", "forgets", "forgot", "forgotten",
+        "check", "checks", "checked", "see", "sees", "saw", "seen", "learn", "learns",
+        "learned", "learnt", "understand", "understands", "understood", "mention",
+        "mentions", "mentioned", "state", "states", "stated", "reveal", "reveals",
+        "revealed", "determine", "determines", "determined", "indicate", "indicates",
+        "indicated", "specify", "specifies", "specified", "record", "records", "recorded",
+        "doubt", "doubts", "doubted", "matter", "matters", "mattered",
+    ];
+
+    /// Words that open an embedded question whose body is a COMPLETE clause.
+    /// what/who/which are left out: their body has a gap ("what he eats"),
+    /// and they already read as a free-relative object.
+    const EMBEDDED_QUESTION_OPENERS: &'static [&'static str] =
+        &["where", "when", "why", "how", "whether", "if"];
+
+    /// Split "HEAD where|whether|… BODY" where HEAD ends in a question-taking
+    /// verb, optionally followed by one object pronoun ("tell us where").
+    fn split_embedded_question(words: &[String]) -> Option<(&[String], &[String])> {
+        let object = |w: &str| matches!(w, "me" | "us" | "you" | "him" | "her" | "them" | "it");
+        for split in 2..words.len().saturating_sub(1) {
+            if !Self::EMBEDDED_QUESTION_OPENERS.contains(&words[split].as_str()) {
+                continue;
+            }
+            let verb_at = |i: usize| Self::QUESTION_COMPLEMENT_VERBS.contains(&words[i].to_lowercase().as_str());
+            if verb_at(split - 1) || (object(&words[split - 1]) && verb_at(split - 2)) {
+                return Some((&words[..split], &words[split + 1..]));
+            }
+        }
+        None
+    }
+
     /// Split a clause at its FIRST trailing subordinator into (main, subordinate)
     /// bodies, or `None` when there is no usable subordinator. Mirrors the scan
     /// `validate` performs inline; factored out so the recursive validator can
@@ -2120,6 +2160,49 @@ impl<'a> Validator<'a> {
                 if self.clause_is_valid(head) && self.clause_is_valid(tail) {
                     pattern_matches.push("trailing_subordination".to_string());
                     has_match = true;
+                }
+            }
+        }
+
+        // Embedded question ("The text does not say where the koala lives.",
+        // "I wonder whether it matters."): a head ending in a question-taking
+        // verb, then where/when/why/how/whether/if and a complete clause. Both
+        // must stand alone. Accept-only.
+        if !has_match && !is_question && !has_unknowns && words.len() >= 4 {
+            if let Some((head, tail)) = Self::split_embedded_question(&words) {
+                if self.clause_is_valid(head) && self.clause_is_valid(tail) {
+                    pattern_matches.push("trailing_embedded_question".to_string());
+                    has_match = true;
+                }
+            }
+        }
+
+        // Bare compound predicate ("Its habitat is eucalyptus forest."): a
+        // noun modifier right after the copula, with no determiner. Judged
+        // without the modifier ("Its habitat is forest."). Gated on the WORD:
+        // the modifier must have no verb reading, or a verb gloss rides it
+        // ("Booze is drink alcohol heavily."). Accept-only. Not a pattern
+        // slot: an optional noun before the head is filled greedily and
+        // starved the head ("Astonishment is great surprise." stopped matching).
+        if !has_match && !is_question && !has_unknowns && words.len() >= 4 {
+            let verbal = |w: &str| {
+                self.lexicon.get_types(&w.to_lowercase()).is_some_and(|ts| {
+                    ts.iter().any(|t| matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbBase
+                        | WordType::VerbPast | WordType::VerbIng))
+                })
+            };
+            if let Some(k) = tagged.iter().position(|t| *t == WordType::VerbBe) {
+                if k + 2 < words.len()
+                    && tagged[k + 1] == WordType::NounSg
+                    && matches!(tagged[k + 2], WordType::NounSg | WordType::NounPl)
+                    && !verbal(&words[k + 1])
+                {
+                    let reduced: Vec<String> =
+                        words.iter().enumerate().filter(|(i, _)| *i != k + 1).map(|(_, w)| w.clone()).collect();
+                    if self.clause_is_valid(&reduced) {
+                        pattern_matches.push("bare_compound_predicate".to_string());
+                        has_match = true;
+                    }
                 }
             }
         }
@@ -5910,6 +5993,11 @@ impl<'a> Validator<'a> {
 
         while i < words.len() {
             let word = words[i].to_lowercase();
+            // Dialect decides (an herb / a herb): neither is an error.
+            if i + 1 < words.len() && crate::utils::article_is_dialectal(&words[i + 1]) {
+                i += 1;
+                continue;
+            }
 
             // "a" before vowel sound → ERROR
             if word == "a" && i + 1 < words.len() {

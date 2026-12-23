@@ -188,6 +188,18 @@ const MUST_REJECT: &[(&str, &str)] = &[
     ("The happy the dog.", "the-the-correlative"),
     ("The red the house.", "the-the-correlative"),
     ("The humid the climate.", "the-the-correlative"),
+    // trailing_embedded_question (2026-12-23) re-judges both halves; each
+    // half's own error must still reject.
+    ("It does not say where he live.", "embedded-question-body-agreement"),
+    ("It do not say where he lives.", "embedded-question-head-agreement"),
+    ("It does not says whether he lives.", "embedded-question-do-support"),
+    ("She wonders whether they is ready.", "embedded-question-body-agreement"),
+    // ppred compound modifier (2026-12-23): agreement still holds.
+    ("Its habitat are eucalyptus forest.", "compound-predicate-agreement"),
+    ("The habitats is a eucalyptus forest.", "compound-predicate-agreement"),
+    // bare_compound_predicate: a verb gloss is not a compound.
+    ("Booze is drink alcohol heavily.", "verb-gloss-as-compound"),
+    ("Beckon is signal someone to approach.", "verb-gloss-as-compound"),
     ("The green the tree.", "the-the-correlative"),
     // stative-progressive: stative verbs resist the progressive. Fixed
     // 2026-07-27 by Validator::check_stative_progressive. Found by reading :gen
@@ -525,6 +537,19 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("Do not be careless.", "do-not-bare-copula"),
     ("Don't be silly.", "do-not-bare-copula"),
     ("I like that car.", "that-singular"),
+    // The knowledge answers Aeterna hands Intellectus (2026-12-23).
+    ("The koala is a herbivore.", "dialectal-h-article"),
+    ("The koala is an herbivore.", "dialectal-h-article"),
+    ("A bee likes an herb.", "dialectal-h-article"),
+    ("The available information does not say whether a dog is a cat.", "embedded-question"),
+    ("The available information does not say where the koala lives.", "embedded-question"),
+    ("I wonder why she left.", "embedded-question"),
+    ("Its habitat is eucalyptus forest.", "compound-predicate"),
+    ("Its habitats are eucalyptus forest and woodland.", "compound-predicate"),
+    ("A bovine is an ungulate.", "bovine-noun"),
+    ("A bass is a fish.", "bass-noun"),
+    ("Astonishment is great surprise.", "adjective-predicate-nominal"),
+    ("A brat is a badly behaved child.", "adjective-predicate-nominal"),
 ];
 
 #[test]

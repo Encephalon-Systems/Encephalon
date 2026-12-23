@@ -185,7 +185,7 @@ impl Reading<'_> {
             return None;
         }
         let y = y.join(" ").replace(" ,", ",");
-        let article = if y.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+        let article = if lexicon_grammaticae::utils::starts_with_vowel_sound(&y) { "an" } else { "a" };
         Some((format!("{article} {y}"), "the passage explains it right after the word"))
     }
 

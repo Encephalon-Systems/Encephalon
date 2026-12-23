@@ -71,9 +71,13 @@ pub fn split_words(sentence: &str) -> Vec<String> {
 const ABBREVIATIONS: &[&str] = &[
     "mr", "mrs", "ms", "dr", "prof", "rev", "hon", "st", "sr", "jr",
     "lt", "col", "gen", "sgt", "capt", "maj", "cmdr", "adm", "gov", "sen", "rep",
-    "vs", "etc", "eg", "ie", "cf", "al", "no", "vol", "pp", "fig",
+    "vs", "etc", "eg", "ie", "cf", "al",
     "ave", "blvd", "rd", "mt", "ft", "approx", "est", "inc", "ltd", "co",
 ];
+
+/// Abbreviations that stand before a NUMBER and are ordinary words
+/// otherwise: "No." is also the answer "No.".
+pub(crate) const NUMBERED_ABBREVIATIONS: &[&str] = &["no", "vol", "pp", "fig"];
 
 /// Is the full stop at `i` an abbreviation mark rather than a terminator?
 ///
@@ -104,6 +108,12 @@ pub fn is_abbreviation(chars: &[char], i: usize) -> bool {
     let raw = token.trim_end_matches('.');
     if ABBREVIATIONS.contains(&raw.to_lowercase().as_str()) {
         return true;
+    }
+    // "No. 5", "Fig. 3", "Vol. 2", "pp. 12": abbreviations only before a
+    // number. "No. A boy is a mammal." is two sentences.
+    if NUMBERED_ABBREVIATIONS.contains(&raw.to_lowercase().as_str()) {
+        let next = chars[i + 1..].iter().find(|c| !c.is_whitespace());
+        return next.is_some_and(|c| c.is_ascii_digit());
     }
     // A single-letter initial: "Franklin D. Roosevelt", "Edward G. Robinson".
     // The letter must be UPPERCASE — a lone lowercase letter before a full stop
@@ -362,8 +372,27 @@ const CONSONANT_SOUND_PREFIXES: &[&str] = &[
 
 /// Words whose first LETTER is a consonant but whose first SOUND is a vowel:
 /// silent h. `honor` covers honorable/honorary, `hour` covers hourly.
+/// The herb- words are NOT here: see [`article_is_dialectal`].
 const VOWEL_SOUND_PREFIXES: &[&str] =
-    &["hour", "honor", "honour", "honest", "heir", "herb"];
+    &["hour", "honor", "honour", "honest", "heir"];
+
+/// Words whose h is silent in one dialect and sounded in another: American
+/// "an herb", British "a herb". The family's derived words are mostly sounded
+/// everywhere (a herbivore, a herbicide), so a writer chooses "an" only for
+/// the bare word and its adjective. The validator accepts either article
+/// before any of them ("an herbivore" is in print too); see
+/// [`article_is_dialectal`]. As a prefix "herb" used to make "The koala is a
+/// herbivore." a reject.
+const DIALECTAL_H_PREFIXES: &[&str] = &["herb"];
+const DIALECTAL_H_SILENT: &[&str] = &["herb", "herbs", "herbal", "herbalist", "herbalists"];
+
+/// Is the a/an choice before `word` a matter of dialect, so that neither
+/// article is an error? The writer side still picks one
+/// ([`starts_with_vowel_sound`]); only a judge should consult this.
+pub fn article_is_dialectal(word: &str) -> bool {
+    let lower = word.to_lowercase();
+    DIALECTAL_H_PREFIXES.iter().any(|p| lower.starts_with(p))
+}
 
 /// Does `word` begin with a vowel SOUND? This is the a/an rule.
 ///
@@ -388,6 +417,9 @@ pub fn starts_with_vowel_sound(word: &str) -> bool {
         return false;
     }
     if VOWEL_SOUND_PREFIXES.iter().any(|p| lower.starts_with(p)) {
+        return true;
+    }
+    if DIALECTAL_H_SILENT.contains(&stem) {
         return true;
     }
 
@@ -510,6 +542,11 @@ mod sentence_split_tests {
             assert_eq!(split_sentences(s), vec![s], "{s:?} was split");
         }
 
+        // "No." abbreviates "number" only before a number; otherwise it is
+        // the answer, and ends its sentence.
+        assert_eq!(split_sentences("Read No. 5 and Fig. 3 first."), vec!["Read No. 5 and Fig. 3 first."]);
+        assert_eq!(split_sentences("No. A boy is a mammal."), vec!["No.", "A boy is a mammal."]);
+
         // An ellipsis is NOT an abbreviation: its periods are all trailing,
         // with no letter after one, which is exactly the test that separates
         // "waited..." from "U.S.".
@@ -613,6 +650,24 @@ mod vowel_sound_tests {
     fn un_prefixed_words_are_not_yoo_words() {
         for w in ["unimportant", "uninterested", "uninformed", "unintended"] {
             assert!(starts_with_vowel_sound(w), "{w} should take 'an'");
+        }
+    }
+
+    /// herb- is dialectal: the writer says "an herb" but "a herbivore",
+    /// and the judge accepts either article before any of the family.
+    #[test]
+    fn herb_words_are_dialectal() {
+        for w in ["herb", "herbs", "herbal"] {
+            assert!(starts_with_vowel_sound(w), "{w} should take 'an'");
+        }
+        for w in ["herbivore", "herbivores", "herbicide", "herbaceous"] {
+            assert!(!starts_with_vowel_sound(w), "{w} should take 'a'");
+        }
+        for w in ["herb", "herbal", "herbivore", "Herbicide"] {
+            assert!(super::article_is_dialectal(w), "{w}");
+        }
+        for w in ["hour", "house", "heir", "honest", "her"] {
+            assert!(!super::article_is_dialectal(w), "{w}");
         }
     }
 

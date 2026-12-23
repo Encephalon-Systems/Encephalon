@@ -426,11 +426,20 @@ fn preceding_is_abbreviation(chars: &[char], dot: usize) -> bool {
     const ABBR: &[&str] = &[
         "mr", "mrs", "ms", "dr", "prof", "rev", "hon", "st", "sr", "jr",
         "lt", "col", "gen", "sgt", "capt", "maj", "cmdr", "adm", "gov", "sen", "rep",
-        "vs", "etc", "eg", "ie", "cf", "al", "no", "vol", "pp", "fig",
+        "vs", "etc", "eg", "ie", "cf", "al",
         "ave", "blvd", "rd", "mt", "ft", "approx", "est", "inc", "ltd", "co",
     ];
+    // Only before a number (utils::NUMBERED_ABBREVIATIONS; this file is
+    // #[path]-included elsewhere, so it keeps its own copy).
+    const NUMBERED_ABBREVIATIONS: &[&str] = &["no", "vol", "pp", "fig"];
     if ABBR.contains(&raw.to_ascii_lowercase().as_str()) {
         return true;
+    }
+    // "No. 5", "Fig. 3", "Vol. 2", "pp. 12": abbreviations only before a
+    // number. "No. A boy is a mammal." is two sentences.
+    if NUMBERED_ABBREVIATIONS.contains(&raw.to_ascii_lowercase().as_str()) {
+        let next = chars[dot + 1..].iter().find(|c| !c.is_whitespace());
+        return next.is_some_and(|c| c.is_ascii_digit());
     }
 
     // A single UPPERCASE initial: "Franklin D. Roosevelt".
@@ -483,6 +492,8 @@ mod tests {
             "The answer is 3.14 exactly.",
             "She lay in honor in the U.S. Capitol. Then she rested.",
             "Meet me on Ave. Q at noon.",
+            "See No. 5 and Fig. 3 there.",
+            "No. A boy is a mammal.",
         ];
         for line in battery {
             let chars: Vec<char> = line.chars().collect();

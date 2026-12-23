@@ -146,7 +146,8 @@ pub fn fmt_num(x: f64) -> String {
         // Trim to a sensible number of significant digits.
         let s = format!("{:.6}", x);
         let s = s.trim_end_matches('0').trim_end_matches('.');
-        s.to_string()
+        // -0.0000001 rounds to "-0.000000": no minus on a zero.
+        if s == "-0" { "0".to_string() } else { s.to_string() }
     }
 }
 

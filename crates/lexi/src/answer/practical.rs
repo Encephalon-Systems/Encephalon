@@ -52,7 +52,7 @@ pub(super) fn support(noun: &str, process: &str) -> Option<String> {
                 let link = if material == noun {
                     String::new()
                 } else {
-                    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                    let article = if lexicon_grammaticae::utils::starts_with_vowel_sound(noun) {
                         "An"
                     } else {
                         "A"

@@ -785,10 +785,14 @@ impl Context {
         // conversation ("I'm Tomás.", kept with the conversation so "Clear
         // this conversation." forgets it). "What is my name?" read both;
         // these read only memory and denied an introduction.
-        let name = memory
-            .recall_one("user", &crate::memory::Relation::HasName)
-            .map(|f| f.object.clone())
-            .or_else(|| self.introduced_name());
+        // The LATEST name wins: "My name is …" clears the introduction, so
+        // an introduction that is still there came after any stored name.
+        // Reading memory first answered "Do you know my name?" with Joey
+        // after "My name is Joey." and then "I am Sam.", while "What is my
+        // name?" said Sam.
+        let name = self.introduced_name().or_else(|| {
+            memory.recall_one("user", &crate::memory::Relation::HasName).map(|f| f.object.clone())
+        });
         if REMEMBER_ME.contains(&lower) {
             return Some(match name {
                 Some(n) => format!("Yes — you're {n}."),
