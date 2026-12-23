@@ -104,6 +104,8 @@
 
 taxon_rank(macropodidae, family).
 taxon_rank(macropodinae, subfamily).
+% The koala is not a macropod: it is the one living member of its own family.
+taxon_rank(phascolarctidae, family).
 taxon_rank(macropus, genus).
 taxon_rank(phascolarctos, genus).
 
@@ -112,7 +114,7 @@ taxon_rank(phascolarctos_cinereus, species).
 
 taxon_parent(macropodinae, macropodidae).
 taxon_parent(macropus, macropodinae).
-taxon_parent(phascolarctos, macropodinae).
+taxon_parent(phascolarctos, phascolarctidae).
 
 taxon_parent(macropus_rufus, macropus).
 taxon_parent(phascolarctos_cinereus, phascolarctos).
@@ -291,13 +293,11 @@ mammal(koala).
 common_name(koala, 'Koala').
 scientific_name(koala, 'Phascolarctos cinereus').
 
-taxon(koala, macropodidae).
-taxon(koala, macropodinae).
+taxon(koala, phascolarctidae).
 taxon(koala, phascolarctos).
 taxon(koala, phascolarctos_cinereus).
 
-family_name(koala, 'Macropodidae').
-subfamily_name(koala, 'Macropodinae').
+family_name(koala, 'Phascolarctidae').
 genus_name(koala, 'Phascolarctos').
 species_name(koala, 'Phascolarctos cinereus').
 
@@ -447,10 +447,8 @@ unique_trait(
 % CROSS-SPECIES RELATIONSHIPS
 % ============================================================
 
-same_family(kangaroo, koala).
 same_family(kangaroo, wallaby).
 
-same_subfamily(kangaroo, koala).
 same_subfamily(kangaroo, wallaby).
 
 closely_related(kangaroo, wallaby).

@@ -1,0 +1,212 @@
+//! Build Intellectus's vocabulary and training rows from its corpus.
+//!
+//!     cargo run --release -p lexi_test --example intellectus_data
+//!
+//! Reads `eternity/intellectus/data/<source>.{train,heldout}.tsv` (the Eternity
+//! checkout beside this one; INTELLECTUS_CORPUS overrides). Writes into
+//! `crates/lexi_test/data/intellectus/`:
+//!
+//! - `vocab.txt`: one token per line (MARK starts a word);
+//! - `train.u16` and `valid.u16`: rows of CONTEXT little-endian u16, each one
+//!   example padded with 0, preceded by a u16 giving the `<read>` index;
+//! - `heldout.tsv`: every held-out example, for `evaluate_intellectus`.
+//!
+//! The small sources are repeated (REPEAT) so the large ones do not drown
+//! them; the vocabulary is built from training text only; the shuffle is
+//! deterministic.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
+use std::path::PathBuf;
+
+use lexi_test::intellectus::{pieces, sequence, Vocab, MARK, SPECIALS};
+
+const CONTEXT: usize = 256;
+const VOCAB: usize = 16_384;
+const WORDS: usize = 12_000;
+const MIN_WORD: usize = 8;
+/// Repeats per source in training.
+const REPEAT: &[(&str, usize)] = &[("original", 3), ("snli", 1), ("paws", 1), ("winogrande", 2), ("ambient", 4), ("figqa", 2)];
+/// Held-out rows kept per source for the validation loss.
+const VALID_PER_SOURCE: usize = 400;
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn corpus() -> PathBuf {
+    std::env::var("INTELLECTUS_CORPUS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| root().join("../../ada/eternity/intellectus/data"))
+}
+
+struct Example {
+    family: String,
+    context: String,
+    input: String,
+    reading: String,
+}
+
+fn read(path: &PathBuf) -> Vec<Example> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    text.lines()
+        .map(|l| {
+            let c: Vec<&str> = l.split('\t').collect();
+            assert_eq!(c.len(), 4, "{}: {l}", path.display());
+            Example { family: c[0].into(), context: c[1].into(), input: c[2].into(), reading: c[3].into() }
+        })
+        .collect()
+}
+
+fn build_vocab(examples: &[&Example]) -> Vec<String> {
+    let mut words: HashMap<String, usize> = HashMap::new();
+    let mut chars: HashMap<char, usize> = HashMap::new();
+    for e in examples {
+        for text in [&e.context, &e.input, &e.reading] {
+            for p in pieces(text) {
+                for c in p.chars() {
+                    *chars.entry(c).or_default() += 1;
+                }
+                *words.entry(p).or_default() += 1;
+            }
+        }
+    }
+    let mut tokens: Vec<String> = SPECIALS.iter().map(|s| s.to_string()).collect();
+    let mut have: HashSet<String> = tokens.iter().cloned().collect();
+    let mut push = |t: String, tokens: &mut Vec<String>| {
+        if have.insert(t.clone()) {
+            tokens.push(t);
+        }
+    };
+    let mut cs: Vec<(char, usize)> = chars.into_iter().filter(|(c, _)| *c != MARK).collect();
+    cs.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    push(MARK.to_string(), &mut tokens);
+    for (c, _) in &cs {
+        push(c.to_string(), &mut tokens);
+        push(format!("{MARK}{c}"), &mut tokens);
+    }
+    let mut ws: Vec<(&String, &usize)> = words.iter().filter(|(_, n)| **n >= MIN_WORD).collect();
+    ws.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    for (w, _) in ws.iter().take(WORDS) {
+        push((*w).clone(), &mut tokens);
+    }
+    let known: HashSet<String> = tokens.iter().cloned().collect();
+    let mut sub: HashMap<String, usize> = HashMap::new();
+    for (w, n) in &words {
+        if known.contains(w) {
+            continue;
+        }
+        let cs: Vec<char> = w.chars().collect();
+        for i in 0..cs.len() {
+            for j in i + 2..=(i + 8).min(cs.len()) {
+                let s: String = cs[i..j].iter().collect();
+                *sub.entry(s).or_default() += n * (j - i - 1);
+            }
+        }
+    }
+    let mut ss: Vec<(String, usize)> = sub.into_iter().collect();
+    ss.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    for (s, _) in ss {
+        if tokens.len() >= VOCAB {
+            break;
+        }
+        push(s, &mut tokens);
+    }
+    tokens.truncate(VOCAB);
+    tokens
+}
+
+/// A row: the `<read>` index, then CONTEXT tokens. None if it does not fit.
+fn row(v: &Vocab, e: &Example) -> Option<[u16; CONTEXT + 1]> {
+    let (ids, read) = sequence(v, &e.context, &e.input, Some(&e.reading));
+    if ids.len() > CONTEXT {
+        return None;
+    }
+    let mut r = [0u16; CONTEXT + 1];
+    r[0] = read as u16;
+    for (slot, id) in r[1..].iter_mut().zip(&ids) {
+        *slot = *id as u16;
+    }
+    Some(r)
+}
+
+fn write(path: PathBuf, rows: &[[u16; CONTEXT + 1]]) {
+    let mut f = std::io::BufWriter::new(std::fs::File::create(&path).expect("create"));
+    for r in rows {
+        for t in r {
+            f.write_all(&t.to_le_bytes()).unwrap();
+        }
+    }
+    println!("{}: {} rows", path.display(), rows.len());
+}
+
+fn shuffle<T>(rows: &mut [T], seed: u64) {
+    let mut s = seed;
+    for i in (1..rows.len()).rev() {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        rows.swap(i, (s % (i as u64 + 1)) as usize);
+    }
+}
+
+fn main() {
+    let dir = corpus();
+    let out = root().join("crates/lexi_test/data/intellectus");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut train: Vec<(usize, Example)> = Vec::new();
+    let mut held: Vec<(String, Example)> = Vec::new();
+    for (source, times) in REPEAT {
+        let t = read(&dir.join(format!("{source}.train.tsv")));
+        let h = read(&dir.join(format!("{source}.heldout.tsv")));
+        println!("{source:11} train {:7} (x{times})  held out {:6}", t.len(), h.len());
+        train.extend(t.into_iter().map(|e| (*times, e)));
+        held.extend(h.into_iter().map(|e| (source.to_string(), e)));
+    }
+    let tokens = build_vocab(&train.iter().map(|(_, e)| e).collect::<Vec<_>>());
+    std::fs::write(out.join("vocab.txt"), tokens.join("\n") + "\n").unwrap();
+    let v = Vocab::new(tokens);
+    println!("vocabulary: {} tokens", v.len());
+
+    let (mut rows, mut long, mut toks, mut unk) = (Vec::new(), 0usize, 0usize, 0usize);
+    for (times, e) in &train {
+        match row(&v, e) {
+            Some(r) => {
+                let n = r[1..].iter().filter(|&&t| t != 0).count();
+                toks += n * times;
+                unk += r[1..].iter().filter(|&&t| t as u32 == lexi_test::intellectus::UNK).count();
+                for _ in 0..*times {
+                    rows.push(r);
+                }
+            }
+            None => long += 1,
+        }
+    }
+    shuffle(&mut rows, 0x1e7e_11ec);
+    println!("training tokens {toks} (unknown {unk}); {long} examples longer than {CONTEXT} dropped");
+    write(out.join("train.u16"), &rows);
+
+    // Validation: a deterministic sample of each source's held-out rows.
+    let mut by_source: HashMap<&str, Vec<[u16; CONTEXT + 1]>> = HashMap::new();
+    for (s, e) in &held {
+        if let Some(r) = row(&v, e) {
+            by_source.entry(s.as_str()).or_default().push(r);
+        }
+    }
+    let mut valid = Vec::new();
+    for (source, _) in REPEAT {
+        let mut rs = by_source.remove(source).unwrap_or_default();
+        shuffle(&mut rs, 0x0a11_d0e5);
+        valid.extend(rs.into_iter().take(VALID_PER_SOURCE));
+    }
+    write(out.join("valid.u16"), &valid);
+    let mut f = std::io::BufWriter::new(std::fs::File::create(out.join("heldout.tsv")).unwrap());
+    for (s, e) in &held {
+        writeln!(f, "{s}\t{}\t{}\t{}\t{}", e.family, e.context, e.input, e.reading).unwrap();
+    }
+    for probe in ["I saw the man with the telescope.", "Move it over there."] {
+        let ids = v.encode(probe);
+        let shown: Vec<&str> = ids.iter().map(|&i| v.token(i)).collect();
+        println!("{probe:?} -> {shown:?}");
+    }
+}

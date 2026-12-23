@@ -52,6 +52,9 @@ default = []
 # backend. Burn is already a plain dependency here; this only adds the backend.
 sermo-gpu = ["burn/vulkan"]
 
+# Train Intellectus (examples/train_intellectus.rs) on the GPU through Vulkan.
+intellectus-gpu = ["burn/vulkan"]
+
 # ONNX Runtime execution providers
 onnx-cuda = ["ort/cuda"]
 onnx-directml = ["ort/directml"]

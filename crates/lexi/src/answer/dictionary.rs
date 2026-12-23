@@ -98,7 +98,32 @@ pub fn explain(
     let grammatical = |sentence: &str| {
         matches!(validator.validate(sentence).result, lexicon_grammaticae::validator::ValidationResult::Valid)
     };
-    explain_checked(lexicon, &grammatical, target, graph)
+    explain_checked(lexicon, &grammatical, target, graph, None)
+}
+
+/// Every explanation `explain` could give for `target`: one per phrasing of
+/// the second fact that the grammar engine accepted (joined with "and", or as
+/// two sentences), the same facts in each. For a speaker that chooses the
+/// wording itself (the Eternity Edition's Aeterna, which has no grammar
+/// engine of its own). Empty when `explain` would give None.
+pub fn explanations(
+    lexicon: &Lexicon,
+    validator: &Validator,
+    target: &str,
+    graph: Option<&crate::concepts::ConceptGraph>,
+) -> Vec<String> {
+    let grammatical = |sentence: &str| {
+        matches!(validator.validate(sentence).result, lexicon_grammaticae::validator::ValidationResult::Valid)
+    };
+    let mut all: Vec<String> = Vec::new();
+    for join in ["and", "."] {
+        if let Some((short, _)) = explain_checked(lexicon, &grammatical, target, graph, Some(join)) {
+            if !all.contains(&short) {
+                all.push(short);
+            }
+        }
+    }
+    all
 }
 
 /// `explain` with the grammar verdict passed in, so a test can veto chosen
@@ -108,6 +133,7 @@ fn explain_checked(
     grammatical: &dyn Fn(&str) -> bool,
     target: &str,
     graph: Option<&crate::concepts::ConceptGraph>,
+    join: Option<&'static str>,
 ) -> Option<(String, String)> {
     let full = try_definition(lexicon, target)?;
     let word = target.split_whitespace().last().unwrap_or(target);
@@ -128,12 +154,18 @@ fn explain_checked(
 
     // The description sentence: the merged gloss first, then each gloss
     // alone, and the first the engine accepts is the one said.
+    // "the largest living ape" describes a SPECIES, said of "the gorilla";
+    // "the ability to …" describes courage itself, said bare. Countability
+    // cannot tell them apart (the engine counts caviar and importance), the
+    // taxonomy can.
+    let species = !lexicon.has_type(word, &WordType::ProperNoun)
+        && graph.is_some_and(|g| g.ancestors(word).iter().any(|a| a == "animal"));
     let mut descriptions = vec![merge_glosses(glosses.first()?, glosses.get(1).copied())];
     descriptions.extend(glosses.iter().map(|g| g.to_string()));
     descriptions.dedup();
     let mut short = None;
     for gloss in &descriptions {
-        let sentence = format!("{} is {gloss}.", subject_for(word, gloss));
+        let sentence = format!("{} is {gloss}.", subject_for(word, gloss, species));
         if !doubles_a_word(&sentence) && grammatical(&sentence) {
             short = Some(sentence);
             break;
@@ -177,7 +209,10 @@ fn explain_checked(
             [] => None,
             [only] => Some((only, false)),
             several => {
-                let (join, by_lingua) = fact_join();
+                let (join, by_lingua) = match join {
+                    Some(j) => (j, false),
+                    None => fact_join(),
+                };
                 let pick = several.iter().find(|(j, _)| *j == join).unwrap_or(&several[0]);
                 Some((pick, by_lingua))
             }
@@ -202,11 +237,15 @@ fn explain_checked(
     Some((short, why))
 }
 
-/// "A wolf" / "An owl" for a gloss that opens with an article (a count noun),
-/// the bare word otherwise ("Courage is the ability to …").
-fn subject_for(word: &str, gloss: &str) -> String {
+/// "A wolf" / "An owl" for a gloss that opens with an indefinite article (a
+/// count noun); "The gorilla" for a species whose gloss opens with "the"
+/// ("the largest living ape"); the bare word otherwise ("Courage is the
+/// ability to …").
+fn subject_for(word: &str, gloss: &str, species: bool) -> String {
     if gloss.starts_with("a ") || gloss.starts_with("an ") {
         format!("{} {word}", if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" })
+    } else if gloss.starts_with("the ") && species {
+        format!("The {word}")
     } else {
         capitalize(word)
     }
@@ -344,13 +383,13 @@ mod consult_tests {
         lex.load_all();
         let graph = ConceptGraph::new();
         let all = |_: &str| true;
-        let (short, _) = explain_checked(&lex, &all, "wolf", Some(&graph)).unwrap();
+        let (short, _) = explain_checked(&lex, &all, "wolf", Some(&graph), None).unwrap();
         assert!(short.contains("kind of canine") && short.contains("mammals"), "{short}");
 
         // Veto the one-sentence join: only the two-sentence phrasing is left,
         // whatever Lingua prefers.
         let no_and = |s: &str| !s.contains(", and like");
-        let (short, why) = explain_checked(&lex, &no_and, "wolf", Some(&graph)).unwrap();
+        let (short, why) = explain_checked(&lex, &no_and, "wolf", Some(&graph), None).unwrap();
         assert!(short.contains("It is a kind of canine. Like all mammals,"), "{short}");
         assert!(why.contains("rejected") && why.contains(", and like all mammals"), "{why}");
         assert!(!why.contains("Lingua chose"), "only one phrasing survived: {why}");
@@ -358,14 +397,29 @@ mod consult_tests {
         // Veto every phrasing of the second fact: the description stands alone,
         // and "why?" names each refused sentence — only the refused ones.
         let no_kind = |s: &str| !s.contains("kind of");
-        let (short, why) = explain_checked(&lex, &no_kind, "wolf", Some(&graph)).unwrap();
+        let (short, why) = explain_checked(&lex, &no_kind, "wolf", Some(&graph), None).unwrap();
         assert!(!short.contains("kind of"), "{short}");
         assert!(!why.contains("“Like all mammals, it is"), "a sentence that passed is not blamed: {why}");
 
         // Veto the description itself: nothing is composed, so the caller
         // falls back to the full entry.
         let none = |_: &str| false;
-        assert!(explain_checked(&lex, &none, "wolf", Some(&graph)).is_none());
+        assert!(explain_checked(&lex, &none, "wolf", Some(&graph), None).is_none());
+    }
+
+    /// A species whose gloss opens with "the" keeps its article ("Gorilla is
+    /// the largest living ape" read as a name); an abstraction does not
+    /// ("Courage is the ability …").
+    #[test]
+    fn a_species_keeps_the_article() {
+        let mut lex = Lexicon::new();
+        lex.load_all();
+        let graph = ConceptGraph::new();
+        let all = |_: &str| true;
+        let (gorilla, _) = explain_checked(&lex, &all, "gorilla", Some(&graph), None).unwrap();
+        assert!(gorilla.starts_with("The gorilla is the largest living ape"), "{gorilla}");
+        let (courage, _) = explain_checked(&lex, &all, "courage", Some(&graph), None).unwrap();
+        assert!(courage.starts_with("Courage is the ability"), "{courage}");
     }
 }
 

@@ -3093,3 +3093,29 @@ fixes, verdicts for the constructions); 15 negatives in `negative_corpus.rs`.
 Aeterna's Prolog slot tagger mirrors 0-linkthat (`aeterna_linked/2`).
 Known and left alone: "Yeah, I know." validates only by reading yeah as a
 do-operator.
+
+## Aeterna's knowledge, the species article, the koala (2026-12-22)
+
+- `answer::dictionary::explanations` returns every wording `explain` could
+  give (the second fact joined with "and", or as two sentences), each
+  sentence accepted by the grammar engine. `eternity_aeterna defs` writes
+  them for every explainable noun (4,380) to the Eternity Edition's
+  `prolog/aeterna_definitions.pl`, where Sermo chooses the wording; the
+  Eternity parity test fails if that file is stale.
+- `subject_for` said "Gorilla is the largest living ape": a gloss opening
+  with "the" got the bare word, which reads as a name. A SPECIES (the
+  concept graph puts the word under animal) now gets "The gorilla"; every
+  other "the" gloss stays bare ("Courage is the ability …"). Countability
+  could not decide it: the engine counts caviar, importance and smoke.
+  Pinned by `consult_tests::a_species_keeps_the_article`, which fails with
+  the rule stubbed out.
+- The zoology pack put the koala in Macropodidae (subfamily Macropodinae)
+  and stated `same_family(kangaroo, koala)`. The koala is the one living
+  member of Phascolarctidae; fixed, and the two "same" facts removed.
+- Intellectus (lexi_test, uncommitted until now): `src/intellectus.rs`
+  (vocabulary, sequence format, f16 export, a plain-loop reference forward
+  pass), `examples/intellectus_data.rs` (tokenizer and train/valid splits
+  from the Eternity corpus) and `examples/train_intellectus.rs` (Burn,
+  `--features intellectus-gpu`). Every validation exports the weights and
+  checks them against the reference before keeping them. Data and weights
+  live under the gitignored `crates/lexi_test/data/intellectus/`.
