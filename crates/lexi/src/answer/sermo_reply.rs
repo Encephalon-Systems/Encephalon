@@ -274,7 +274,7 @@ pub(super) fn plan_fits(input: &str, plan: &Plan) -> bool {
             has(name) && doing(activity) && has_any(&ws, INTRODUCTION) && has_any(&ws, LIKING) && !negative
         }
         Plan::MeetAndAskHow { name } => has(name) && has_any(&ws, INTRODUCTION),
-        Plan::StateLikes { name, activity } => has(name) && has(activity) && input.contains('?'),
+        Plan::StateLikes { name, activity } => has(name) && has(activity) && input.contains('?') && has_any(&ws, LIKING),
         Plan::AskShared { name, activity, .. } => {
             !future && doing(activity) && with_user(name) && has_any(&ws, DID) && !negative
         }
@@ -630,6 +630,11 @@ mod tests {
         assert!(!plan_fits("Thanks!", &Plan::Farewell));
         assert!(plan_fits("I feel anxious.", &Plan::AskFeelingAbout { feeling: "anxious".into() }));
         assert!(!plan_fits("I feel sad.", &Plan::AskFeelingAbout { feeling: "happy".into() }));
+        // A question naming a name and a noun is not about liking ("What is
+        // the capital of France?" was answered "France likes capital.").
+        let likes = |n: &str, a: &str| Plan::StateLikes { name: n.into(), activity: a.into() };
+        assert!(!plan_fits("What is the capital of France?", &likes("France", "capital")));
+        assert!(plan_fits("Does Ada like jazz?", &likes("Ada", "jazz")));
     }
 
     #[test]

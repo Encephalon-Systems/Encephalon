@@ -31,9 +31,12 @@ const WORDS: usize = 12_000;
 const MIN_WORD: usize = 8;
 /// Repeats per source in training.
 const REPEAT: &[(&str, usize)] =
-    &[("original", 3), ("snli", 1), ("paws", 1), ("winogrande", 2), ("ambient", 4), ("figqa", 2), ("knowledge", 2),
+    &[("original", 3), ("snli", 1), ("paws", 1), ("winogrande", 2), ("ambient", 1), ("figqa", 2), ("knowledge", 2),
       ("squad", 1), ("boolq", 2), ("wow", 2)];
 
+/// AmbiEnt was repeated 4 times until v4.2: v4 answered comparatives in its
+/// format ("It may mean: ..."), the inputs being alike in shape.
+///
 /// Extra repeats for a row, on top of its source's (Intellectus v4). v3
 /// answered 99% of SQuAD with "The passage does not say": abstaining was
 /// the cheap way down when copying a span is hard, so an answerable row

@@ -3364,3 +3364,28 @@ her rules are silent. Rules stay first: they work out every answer.
   the brown bear, dropping Asia: every word faithful, the meaning not).
 - The habitat templates wrote "arctic sea ices" and "coastals"; adjectives
   are now areas, mass nouns stay singular, the Arctic takes "the".
+
+## Intellectus v4.2, and why the copying families fell (2026-12-24)
+
+- v4.2: from v3's best, AmbiEnt repeated once (not 4 times), 30,000
+  steps; held-out reading loss 0.127. Against v3 on the same set: all
+  families 49.9 -> 50.8%, question reading 81 -> 84%, retelling Aeterna's
+  entries 0 -> 78%, relative clauses 34 -> 68%, BoolQ 55 -> 65%, indirect
+  requests 24 -> 39%; but comparatives 93 -> 31%, contradictions 96 -> 72%,
+  passive 100 -> 82%, control 47 -> 39%. It fails the shipping rule, like
+  v4 and v4.1 (which weighted those families x3 and gained nothing). The
+  owner is trying it in Eternity; v3 stays the committed weights.
+- The cause is names, not grammar. The misses replace the input's first
+  name with a name common in the new sources ("Sara and Diego both believe
+  Priya" for Hana; "Julia", "Alima"), or with "It"/"the woman" in AmbiEnt's
+  "It may mean:" frame. By first name, v3 copied 62-100% of each; v4.2
+  0-91% (Hana 0%, Ines 0%, Ana 91%). Whether the name is one vocabulary
+  piece does not matter (50 vs 56%).
+- Weighting the families repeats the same 22 names, so it cannot teach
+  copying. v4.3 adds a name-swap drill instead: the same rows with their
+  corpus names replaced, consistently, by names the corpus never uses
+  (so no drilled input can equal a held-out one).
+- Eternity's adapter: Intellectus recalls taught FACTS closed-book once a
+  closed-book lesson is seen about 24 times (rank 8 on the top two layers);
+  a whole text (the 26-line history) did not fit and is answered by the
+  rules from the text.
