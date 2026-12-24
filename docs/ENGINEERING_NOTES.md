@@ -3350,3 +3350,17 @@ her rules are silent. Rules stay first: they work out every answer.
 - Rebalanced: answerable SQuAD rows ×3 (v3 answered 99% of SQuAD with "does
   not say"), the technical instructions ×3 (v3 lost them, 100% → 75%).
 - Resumed from v3's best, v3's vocabulary, 30,000 steps of 32, lr 1e-4.
+- Results (same held-out set): v4 learned to retell (91% of Aeterna's
+  entries, 78% of Wikipedia's within the guard) and to reply (98%), and
+  gained relative clauses 34 -> 99%, technical 75 -> 90%; but it lost
+  copying (comparatives 93 -> 29%, contradictions 96 -> 42%, passive
+  100 -> 82%: "Julia stole the bicycle" for "stolen by Arjun"). Not shipped.
+  v4.1 resumes from v4 with those families weighted (`weight()`).
+- Aeterna now asks Intellectus to retell what she fetched
+  (`aeterna_retelling_entry`, `aeterna_retelling_ok`). Her check counts only
+  the ENTRY's words (a retelling of "Are bears dangerous?" may not take
+  "dangerous" from the question), requires the subject to be named or "It",
+  and refuses a list named in part (v4 said "in North America and Europe" of
+  the brown bear, dropping Asia: every word faithful, the meaning not).
+- The habitat templates wrote "arctic sea ices" and "coastals"; adjectives
+  are now areas, mass nouns stay singular, the Arctic takes "the".

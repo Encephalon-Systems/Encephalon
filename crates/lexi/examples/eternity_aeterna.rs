@@ -1148,7 +1148,18 @@ fn intellectus(eternity: &str) {
 /// the oceans as they are.
 fn habitat_phrase(h: &str) -> String {
     let h = h.to_lowercase();
-    if h.ends_with('s') || h.contains("ocean") || h.contains("waters") {
+    let last = h.rsplit(' ').next().unwrap_or(&h);
+    // The pack's habitats include adjectives ("Coastal", "Urban"): those are
+    // areas. A mass noun stays as it is: "arctic sea ice", not "ices".
+    if matches!(last, "coastal" | "domestic" | "rural" | "suburban" | "urban") {
+        return if last == "domestic" { "homes".to_string() } else { format!("{h} areas") };
+    }
+    if h.ends_with('s')
+        || h.contains("ocean")
+        || h.contains("waters")
+        || matches!(last, "ice" | "scrub" | "brush" | "vegetation" | "sea")
+        || lexicon_grammaticae::lexicon::is_mass_noun(last)
+    {
         h
     } else if h.ends_with("sh") || h.ends_with("ch") {
         format!("{h}es")
@@ -1161,7 +1172,9 @@ fn continents_phrase(cs: &[String]) -> Option<String> {
     if cs.iter().any(|c| c.to_lowercase().starts_with("all") || c.eq_ignore_ascii_case("worldwide")) {
         return None; // said differently by each template; leave them out
     }
-    Some(list_and(cs))
+    // "the Arctic", as Aeterna's rules say it; a continent takes no article.
+    let named: Vec<String> = cs.iter().map(|c| if c == "Arctic" || c == "Antarctic" { format!("the {c}") } else { c.clone() }).collect();
+    Some(list_and(&named))
 }
 
 /// An animal's entry in other words, answering only what `kind` asks.

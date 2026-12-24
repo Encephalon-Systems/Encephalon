@@ -43,6 +43,11 @@ fn weight(source: &str, e: &Example) -> usize {
     match source {
         "squad" if e.reading != "The passage does not say." => 3,
         "original" if e.family == "technical" => 3,
+        // v4 copied names badly in these (comparatives 93% -> 29%, "Julia
+        // stole the bicycle" for "stolen by Arjun"); the follow-up round
+        // (v4.1) leans on them. Reading is already the largest family.
+        "original" if matches!(e.family.as_str(), "comparatives" | "contradictions" | "passive" | "control") => 3,
+        "original" if e.family == "reading" => 2,
         _ => 1,
     }
 }
