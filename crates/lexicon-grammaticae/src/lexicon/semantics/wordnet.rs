@@ -264,7 +264,10 @@ impl WordNet {
         hyp("wolf", &["canine", "mammal", "animal"]);
         hyp("bear", &["mammal", "animal"]);
         hyp("whale", &["cetacean", "mammal", "animal"]);
-        hyp("dolphin", &["cetacean", "mammal", "animal"]);
+        // Dolphins and porpoises are toothed whales: filed under "whale", or
+        // the mammal partition made "Is a dolphin a whale?" an earned No.
+        hyp("dolphin", &["whale", "cetacean", "mammal", "animal"]);
+        hyp("porpoise", &["whale", "cetacean", "mammal", "animal"]);
         hyp("bird", &["vertebrate", "animal"]);
         hyp("eagle", &["bird", "animal"]);
         hyp("owl", &["bird", "animal"]);

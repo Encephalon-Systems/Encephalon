@@ -213,7 +213,10 @@ fn extract_topic(lower: &str) -> Option<String> {
     // "what is the meaning of" must precede "what is the", which left
     // "meaning of X" and answered "I don't know that one" (found exporting
     // the dictionary to Eternity).
-    const FRAMES: [&str; 31] = [
+    const FRAMES: [&str; 33] = [
+        // Reached only when memory holds nothing about it (recall.rs).
+        "tell me what you know about",
+        "what do you know about",
         "what is the definition of",
         "what's the definition of",
         "what is the meaning of",

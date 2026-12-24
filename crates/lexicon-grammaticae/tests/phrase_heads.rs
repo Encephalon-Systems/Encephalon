@@ -130,3 +130,15 @@ fn common_nouns_known_only_as_verbs_have_noun_readings() {
         assert!(!lex().has_type(w, &WordType::NounSg), "{w}");
     }
 }
+
+#[test]
+fn a_material_that_ends_its_phrase_is_a_noun() {
+    // Materials were listed only as adjectives (2026-12-23: Lexi could not say
+    // "A bear is a large heavy mammal with thick fur and a short tail.").
+    assert_eq!(tag("A bear is a large heavy mammal with thick fur and a short tail.", "fur", 0), WordType::NounSg);
+    assert_eq!(tag("The coat has leather.", "leather", 0), WordType::NounSg);
+    assert_eq!(tag("She bought silk and cotton.", "silk", 0), WordType::NounSg);
+    // Controls: a modifier before a noun, and a predicate after the copula.
+    assert_eq!(tag("She wore a leather coat.", "leather", 0), WordType::Adjective);
+    assert_eq!(tag("The ring is gold.", "gold", 0), WordType::Adjective);
+}

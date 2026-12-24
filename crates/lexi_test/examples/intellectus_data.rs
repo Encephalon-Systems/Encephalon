@@ -32,7 +32,20 @@ const MIN_WORD: usize = 8;
 /// Repeats per source in training.
 const REPEAT: &[(&str, usize)] =
     &[("original", 3), ("snli", 1), ("paws", 1), ("winogrande", 2), ("ambient", 4), ("figqa", 2), ("knowledge", 2),
-      ("squad", 1), ("boolq", 2)];
+      ("squad", 1), ("boolq", 2), ("wow", 2)];
+
+/// Extra repeats for a row, on top of its source's (Intellectus v4). v3
+/// answered 99% of SQuAD with "The passage does not say": abstaining was
+/// the cheap way down when copying a span is hard, so an answerable row
+/// counts three times. The technical instructions, which v3 lost (100% to
+/// 75%) while v2 had them, count three times too.
+fn weight(source: &str, e: &Example) -> usize {
+    match source {
+        "squad" if e.reading != "The passage does not say." => 3,
+        "original" if e.family == "technical" => 3,
+        _ => 1,
+    }
+}
 /// Held-out rows kept per source for the validation loss.
 const VALID_PER_SOURCE: usize = 400;
 
@@ -166,7 +179,7 @@ fn main() {
         let t = read(&dir.join(format!("{source}.train.tsv")));
         let h = read(&dir.join(format!("{source}.heldout.tsv")));
         println!("{source:11} train {:7} (x{times})  held out {:6}", t.len(), h.len());
-        train.extend(t.into_iter().map(|e| (*times, e)));
+        train.extend(t.into_iter().map(|e| (*times * weight(source, &e), e)));
         held.extend(h.into_iter().map(|e| (source.to_string(), e)));
     }
     let tokens = match std::env::var("INTELLECTUS_VOCAB") {

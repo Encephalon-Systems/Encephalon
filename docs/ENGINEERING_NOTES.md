@@ -3294,3 +3294,59 @@ do-operator.
   "back up the database" becomes "calibrate the database"). Ideas, untried:
   balance answerable and unanswerable SQuAD rows, and give rare-word copying
   its own drill.
+
+## An Eternity transcript about animals (2026-12-23)
+
+Found by talking to Aeterna, each checked against Lexi on a scratch memory:
+- "What do you know about gorillas?" said "I don't know anything about
+  gorillas yet" with nothing taught. Recall now steps aside when the
+  dictionary defines the word (or its singular), and the definition frames
+  take "what do you know about". A taught fact still wins.
+- The noun sense of "bear" was listed twice: the same sense authored in
+  concrete.rs and nouns/animals.rs. Building the thesaurus merges a sense
+  with the same part of speech and gloss (`a_sense_authored_twice_is_listed_once`).
+- "What is a bear?" gave the full entry: the short answer's sentence was
+  refused because "fur" was ONLY an adjective ("with thick fur" read as
+  adjective + nothing). The materials listed as adjectives alone (fur,
+  leather, silk, cotton, brass, pearl, …) got noun entries; a resolver rule
+  for an NP-final adjective was tried first and did nothing, because there
+  was no noun reading to choose.
+- "What is a brown bear?" was answered as "bear". A modified noun is now
+  explained as a kind of its head, only when every modifier is an adjective
+  with no noun reading and not one that changes the kind (fake, toy, teddy…).
+- "Is the dolphin a whale?" was an earned No (the mammal partition). Dolphins
+  and porpoises are toothed whales: filed under whale; the synonym edge
+  dolphin = porpoise (wrong) is gone, and the dolphin's gloss is in words the
+  engine tags (toothed, beaklike were not).
+- Eternity: "By the way, …" openers, "Do you understand me?", "Can your
+  language model talk?", the follow-up after one kind was described, and the
+  session announced once.
+
+## Intellectus v4: retelling and conversation (2026-12-23, in training)
+
+The owner asked for one Intellectus that combines v2's and v3's strengths and
+can talk: retell an entry Aeterna fetched in its own words, and reply where
+her rules are silent. Rules stay first: they work out every answer.
+
+- Two new families. `retelling`: context `Entry: <entry>`, input the
+  question, reading the entry in other sentences. `conversation`: a reply
+  that is one question.
+- Original retellings: `eternity_aeterna.rs` (`retell_animal`,
+  `retell_definition`), from the zoology fact line and Lexi's own
+  definition, moving only what the entry says (the gloss is kept word for
+  word). 4,969 rows.
+- Licensed: Wizard of Wikipedia (CC BY 4.0), in Eternity's
+  `intellectus/sources`. ~5,000 retellings and ~10,000 questions.
+- The guard and the training filter are ONE rule in three copies
+  (`prolog/aeterna_ext.pl` `aeterna_retelling_fits`, `convert.py`
+  `passes_guard`, `crates/lexi_test/tools/score_talk.py`): no number, name or
+  content word the entry and question lack (by stem, or a short allowed
+  list), no "I"/"we". Keep them in step. Training only on what passes means
+  the model learns what will be said.
+- The filter found two errors in my own templates: "a herbivore, so it eats
+  plants" (true, but not checkable against the entry: a model that learns it
+  says it of a carnivore — the templates now keep "herbivore"), and a stemmer
+  that made "lakes" "lak" ("es" is stripped only after s, x, z, ch, sh).
+- Rebalanced: answerable SQuAD rows ×3 (v3 answered 99% of SQuAD with "does
+  not say"), the technical instructions ×3 (v3 lost them, 100% → 75%).
+- Resumed from v3's best, v3's vocabulary, 30,000 steps of 32, lr 1e-4.

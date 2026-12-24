@@ -252,7 +252,10 @@ fn lexi_learns_recalls_and_forgets_across_a_conversation() {
 
     let gone = say(&mut ctx, &mut mem, "Forget about a dog.");
     assert!(gone.contains("forgotten"), "{gone}");
-    assert!(say(&mut ctx, &mut mem, "What do you know about a dog?").contains("don't know"));
+    // The taught fact is gone; what is left is the dictionary's (2026-12-23:
+    // "what do you know about X" falls back to the definition).
+    let after = say(&mut ctx, &mut mem, "What do you know about a dog?");
+    assert!(!after.contains("remember") && after.contains("a dog is a domesticated"), "{after}");
 }
 
 #[test]

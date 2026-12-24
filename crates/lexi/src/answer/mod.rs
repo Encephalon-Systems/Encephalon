@@ -849,7 +849,9 @@ fn answer_turn(
     if !lower.starts_with("define ") {
         let target = text::query_target(&lower)
             .or_else(|| (!lower.contains(char::is_whitespace)).then(|| lower.clone()));
-        if let Some(word) = target.filter(|w| !w.is_empty() && w.chars().all(|c| c.is_alphabetic() || c == '-')) {
+        // A phrase too: "a brown bear" is explained as a kind of bear
+        // (`dictionary::explain` declines a phrase that is not one).
+        if let Some(word) = target.filter(|w| !w.is_empty() && w.chars().all(|c| c.is_alphabetic() || c == '-' || c == ' ')) {
             if science::try_science(&word).is_none() {
                 // "tell me about whales" → whale, as the fallback below does.
                 let explained = dictionary::explain(lexicon, validator, &word, graph).or_else(|| {

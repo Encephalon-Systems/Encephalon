@@ -43,6 +43,7 @@ pub fn try_definition(lexicon: &Lexicon, target: &str) -> Option<String> {
         return None;
     }
     let word = target.split_whitespace().last().unwrap_or(target);
+    let modified = modified_kind(lexicon, target)?;
     let entry = lexicon.lookup(word)?;
 
     let mut relations = String::new();
@@ -66,12 +67,59 @@ pub fn try_definition(lexicon: &Lexicon, target: &str) -> Option<String> {
         }
         return Some(format!("{}{}", word, relations));
     }
+    // "brown bear" asks about a kind of bear: its noun senses only, and
+    // said as a kind (the entry for "bear" alone answered it, verb first).
+    let is_noun = |t: &WordType| matches!(t, WordType::NounSg | WordType::NounPl);
+    let defs: Vec<_> = if modified.is_some() { defs.into_iter().filter(|(t, _)| is_noun(t)).collect() } else { defs };
+    if defs.is_empty() && modified.is_some() {
+        return None;
+    }
     let body: Vec<String> = defs
         .iter()
         .take(3)
         .map(|(pos, def)| format!("({}) {}", pos_label(pos), def))
         .collect();
+    if let Some(kind) = modified {
+        return Some(format!("{kind} — a kind of {word}\n{word} — {}", body.join("; ")));
+    }
     Some(format!("{} — {}{}", word, body.join("; "), relations))
+}
+
+/// Adjectives that do not keep the head's kind: a fake gun is not a gun.
+const NOT_A_KIND: &[&str] = &[
+    "fake", "toy", "former", "false", "mock", "imitation", "artificial", "alleged", "pretend",
+    "counterfeit", "fictional", "imaginary", "stuffed", "plastic", "model", "would-be", "so-called",
+    "ex", "dead", "extinct", "virtual", "paper", "chocolate", "gummy", "teddy",
+];
+
+/// For a target with modifiers before its head, `Some(Some("brown bear"))`
+/// when it names a kind of the head (every modifier an adjective that keeps
+/// the kind), `None` when it may not (a noun modifier: a teddy bear, a sea
+/// lion), and `Some(None)` for a bare head ("a bear"; determiners and
+/// numbers are not modifiers).
+fn modified_kind(lexicon: &Lexicon, target: &str) -> Option<Option<String>> {
+    let words: Vec<&str> = target.split_whitespace().collect();
+    let Some((_, before)) = words.split_last() else { return Some(None) };
+    let mods: Vec<&str> = before
+        .iter()
+        .copied()
+        .filter(|w| !lexicon.has_type(w, &WordType::Determiner) && !lexicon.has_type(w, &WordType::Number))
+        .collect();
+    if mods.is_empty() {
+        return Some(None);
+    }
+    let keeps_kind = |w: &str| {
+        lexicon.has_type(w, &WordType::Adjective)
+            && !lexicon.has_type(w, &WordType::NounSg)
+            && !lexicon.has_type(w, &WordType::NounPl)
+            && !NOT_A_KIND.contains(&w)
+    };
+    if mods.iter().all(|w| keeps_kind(w)) {
+        let at = words.len() - 1 - mods.len();
+        Some(Some(words[at..].join(" ")))
+    } else {
+        None
+    }
 }
 
 /// A SHORT explanation of a concept — what a person would say when asked
@@ -137,6 +185,7 @@ fn explain_checked(
 ) -> Option<(String, String)> {
     let full = try_definition(lexicon, target)?;
     let word = target.split_whitespace().last().unwrap_or(target);
+    let modified = modified_kind(lexicon, target).flatten();
     let real = |(_, g): &(WordType, String)| {
         !lexicon_grammaticae::lexicon::thesaurus::is_placeholder_gloss(word, g)
     };
@@ -173,6 +222,15 @@ fn explain_checked(
         rejected.push(sentence);
     }
     let mut short = short?;
+    // "A brown bear is a kind of bear." first, then what a bear is.
+    if let Some(kind) = &modified {
+        let article = if lexicon_grammaticae::utils::starts_with_vowel_sound(kind) { "An" } else { "A" };
+        let lead = format!("{article} {kind} is a kind of {word}.");
+        if !grammatical(&lead) {
+            return None;
+        }
+        short = format!("{lead} {short}");
+    }
 
     if let Some(graph) = graph {
         let reasoner = crate::reasoning::Reasoner::new(graph);

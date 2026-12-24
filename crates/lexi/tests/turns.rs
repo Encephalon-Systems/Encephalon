@@ -28,6 +28,7 @@ fn turns() {
         ("the_meaning_of_a_word_is_its_definition", the_meaning_of_a_word_is_its_definition),
         ("feeling_today_is_a_statement", feeling_today_is_a_statement),
         ("a_concept_is_explained_not_dumped", a_concept_is_explained_not_dumped),
+        ("an_eternity_transcript_about_animals", an_eternity_transcript_about_animals),
         ("have_a_dog_named_is_a_naming", have_a_dog_named_is_a_naming),
         ("a_taught_name_is_not_the_word", a_taught_name_is_not_the_word),
         ("a_kind_of_chains_to_the_kind", a_kind_of_chains_to_the_kind),
@@ -319,7 +320,7 @@ fn a_concept_is_explained_not_dumped(lex: &Lexicon) {
     // An uncountable noun takes no article; a plural finds its singular.
     let r = talk(lex, &["What is courage?", "tell me about whales"]);
     assert!(r[0].starts_with("courage is the ability"), "{}", r[0]);
-    assert!(r[1].starts_with("a whale is a very large marine mammal"), "{}", r[1]);
+    assert!(r[1].starts_with("a whale is a marine mammal that breathes through a blowhole"), "{}", r[1]);
     // Controls: "define" still asks which sense, science keeps its table, and
     // a knowledge-pack answer is untouched.
     let r = talk(lex, &["define wolf", "What is helium?", "What is a hammer?"]);
@@ -1042,4 +1043,28 @@ fn the_apes_are_apes(lex: &Lexicon) {
     assert!(!r[3].starts_with("no"), "{}", r[3]);
     assert!(!r[4].starts_with("no"), "{}", r[4]);
     assert!(r[5].starts_with("yes"), "{}", r[5]);
+}
+
+/// From an Eternity transcript (2026-12-23), each with a control.
+fn an_eternity_transcript_about_animals(lex: &Lexicon) {
+    let r = talk(lex, &[
+        "What do you know about gorillas?",
+        "What is a bear?",
+        "What is a brown bear?",
+        "Is the dolphin a whale?",
+        "What is a teddy bear?",
+        "What do you know about zorbleflax?",
+    ]);
+    // Nothing taught, but the dictionary knows it.
+    assert!(r[0].contains("largest living ape"), "{}", r[0]);
+    // A short answer, not the entry; the noun sense said once.
+    assert!(r[1].starts_with("a bear is a large heavy mammal"), "{}", r[1]);
+    // The modifier is kept: a brown bear is a kind of bear.
+    assert!(r[2].starts_with("a brown bear is a kind of bear."), "{}", r[2]);
+    // Dolphins are toothed whales.
+    assert!(r[3].starts_with("yes"), "{}", r[3]);
+    // Control: a teddy bear is not a kind of bear.
+    assert!(!r[4].contains("kind of bear") && !r[4].contains("mammal"), "{}", r[4]);
+    // Control: nothing taught and no definition.
+    assert!(r[5].contains("don't know anything about"), "{}", r[5]);
 }

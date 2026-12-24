@@ -160,7 +160,18 @@ static THESAURUS: Lazy<HashMap<&'static str, Vec<WordSense>>> = Lazy::new(|| {
         .chain(concrete::entries())
         .chain(bulk::entries())
     {
-        map.entry(word).or_default().push(sense);
+        // The same sense authored in two files ("bear" in concrete.rs and
+        // nouns/animals.rs) was listed twice in every entry: merge it.
+        let senses = map.entry(word).or_default();
+        if let Some(same) = senses
+            .iter_mut()
+            .find(|s| s.part_of_speech == sense.part_of_speech && s.definition == sense.definition)
+        {
+            extend_dedup(&mut same.synonyms, sense.synonyms);
+            extend_dedup(&mut same.antonyms, sense.antonyms);
+        } else {
+            senses.push(sense);
+        }
     }
     let can = map.entry("can").or_default();
     can.push(verb(CAN_PRESERVE, &["preserve"], &[]));
@@ -473,6 +484,19 @@ mod tests {
     #[test]
     fn unknown_word_returns_none() {
         assert!(lookup("zzzqqx").is_none());
+    }
+
+    /// "bear" is authored as a noun in two files with the same gloss; the
+    /// entry listed that noun sense twice.
+    #[test]
+    fn a_sense_authored_twice_is_listed_once() {
+        let entry = lookup("bear").expect("bear is defined");
+        let glosses: Vec<String> = entry.definitions().into_iter().map(|(_, d)| d).collect();
+        let mut unique = glosses.clone();
+        unique.dedup();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(glosses.len(), unique.len(), "{glosses:?}");
     }
 
     #[test]

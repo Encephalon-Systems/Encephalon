@@ -535,6 +535,25 @@ fn plural_phrase(relation: &Relation) -> String {
 }
 
 
+/// Whether the dictionary defines `asked`, as typed or as the singular of a
+/// plural ("gorillas", "foxes", "ponies").
+fn defined(asked: &str) -> bool {
+    let has_gloss = |w: &str| {
+        lexicon_grammaticae::lexicon::thesaurus::lookup(w).is_some_and(|e| !e.definitions().is_empty())
+    };
+    let mut forms = vec![asked.to_string()];
+    if let Some(stem) = asked.strip_suffix("ies") {
+        forms.push(format!("{stem}y"));
+    }
+    if let Some(stem) = asked.strip_suffix("es") {
+        forms.push(stem.to_string());
+    }
+    if let Some(stem) = asked.strip_suffix('s') {
+        forms.push(stem.to_string());
+    }
+    forms.iter().any(|f| has_gloss(f))
+}
+
 /// Handle a memory turn, or return None to let the normal pipeline run.
 ///
 /// Takes the caller's UNTOUCHED input alongside the normalised form, so a
@@ -795,6 +814,14 @@ pub fn respond_with_original(
         if !facts.is_empty() && key != USER {
             let listed: Vec<String> = facts.iter().take(6).map(|f| phrase_fact(f)).collect();
             return Some(super::with_names(&format!("Here's what I remember: {}.", listed.join("; ")), memory));
+        }
+        // Nothing taught, but "what do you know about gorillas?" asks what
+        // Lexi KNOWS: when the dictionary defines it, the definition route
+        // answers (it said "I don't know anything about gorillas yet" and
+        // then defined "What is a gorilla?" correctly).
+        let knows = s.starts_with("what do you know about ") || s.starts_with("tell me what you know about ");
+        if facts.is_empty() && key != USER && knows && defined(asked) {
+            return None;
         }
         if facts.is_empty() {
             // Say it as typed: "Tokyo", not "tokyo".

@@ -1047,6 +1047,55 @@ fn intellectus(eternity: &str) {
         }
     }
 
+    // Retelling (Intellectus v4): an entry Aeterna has fetched, said in its
+    // own words. The context is the entry as she holds it ("Entry: ..."),
+    // the input the user's question; the reading says what the entry says,
+    // in other sentences, and nothing it does not. Animals: the fact line
+    // of aeterna_intellectus.pl. Words: Lexi's own answer.
+    for a in &zoo {
+        let entry = format!("Entry: {}", animal_context(a, None));
+        for name in &a.names {
+            for kind in ["what", "diet", "where", "kind"] {
+                let ts = questions(kind);
+                for k in 0..2 {
+                    let t = ts[(fnv(&format!("{name}{kind}{k}")) % ts.len() as u64) as usize];
+                    let Some(q) = fill(t, name, None) else { continue };
+                    let options = retell_animal(a, name, kind);
+                    if options.is_empty() {
+                        continue;
+                    }
+                    let r = &options[(fnv(&format!("{q}{k}")) % options.len() as u64) as usize];
+                    add(&a.key, "retelling", entry.clone(), q, r.clone());
+                }
+            }
+        }
+    }
+    let mut defined: Vec<&String> = lex
+        .words
+        .iter()
+        .filter(|(w, ts)| ts.contains(&WordType::NounSg) && w.len() > 1 && w.chars().all(|c| c.is_ascii_lowercase()))
+        .map(|(w, _)| w)
+        .collect();
+    defined.sort();
+    for w in defined {
+        if animal_word.contains(w.as_str()) {
+            continue;
+        }
+        let said = lexi::answer::dictionary::explanations(lex, &validator, w, Some(&graph));
+        let Some(first) = said.first() else { continue };
+        let options = retell_definition(lex, first);
+        if options.is_empty() {
+            continue;
+        }
+        let ts = questions("what");
+        for k in 0..2 {
+            let t = ts[(fnv(&format!("{w}r{k}")) % ts.len() as u64) as usize];
+            let Some(q) = fill(t, w, None) else { continue };
+            let r = &options[(fnv(&format!("{w}{k}")) % options.len() as u64) as usize];
+            add(w, "retelling", format!("Entry: {first}"), q, r.clone());
+        }
+    }
+
     // Write, split by subject. Every reading must pass the grammar engine
     // (the templates' English is checked, not trusted).
     let mut verdict: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
@@ -1093,6 +1142,162 @@ fn intellectus(eternity: &str) {
         "{} animals; {nt} training and {nh} held-out readings ({unknown} pairs the reasoner cannot decide)",
         zoo.len()
     );
+}
+
+/// "Grassland", "tropical rainforest" -> "grasslands", "tropical rainforests";
+/// the oceans as they are.
+fn habitat_phrase(h: &str) -> String {
+    let h = h.to_lowercase();
+    if h.ends_with('s') || h.contains("ocean") || h.contains("waters") {
+        h
+    } else if h.ends_with("sh") || h.ends_with("ch") {
+        format!("{h}es")
+    } else {
+        format!("{h}s")
+    }
+}
+
+fn continents_phrase(cs: &[String]) -> Option<String> {
+    if cs.iter().any(|c| c.to_lowercase().starts_with("all") || c.eq_ignore_ascii_case("worldwide")) {
+        return None; // said differently by each template; leave them out
+    }
+    Some(list_and(cs))
+}
+
+/// An animal's entry in other words, answering only what `kind` asks.
+fn retell_animal(a: &Animal, name: &str, kind: &str) -> Vec<String> {
+    let class = class_word(&a.class).unwrap_or("animal");
+    let the = format!("The {name}");
+    let an = with_article(name);
+    let an_cap = format!("{}{}", an[..1].to_uppercase(), &an[1..]);
+    let diet = a.diet.as_deref();
+    let habitats: Vec<String> = a.habitats.iter().take(3).map(|h| habitat_phrase(h)).collect();
+    let place = continents_phrase(&a.continents);
+    let mut out = Vec::new();
+    match kind {
+        "what" => {
+            if let (Some(d), Some(p)) = (diet, &place) {
+                // Only the entry's own words: "herbivore", never "eats
+                // plants", which the guard cannot check against the entry.
+                out.push(format!(
+                    "{the} is {} from {p}, {} by diet. It belongs to the order {} and the family {}.",
+                    with_article(class), with_article(d), a.order, a.family
+                ));
+                out.push(format!(
+                    "{an_cap} is {} of the family {}, in the order {}. It lives in {p}, and it is {}.",
+                    with_article(class), a.family, a.order, with_article(d)
+                ));
+            }
+            if !habitats.is_empty() {
+                out.push(format!(
+                    "{the} is {} in the family {}. You find it in {}.",
+                    with_article(class), a.family, list_and(&habitats)
+                ));
+            }
+        }
+        "diet" => {
+            if let Some(d) = diet {
+                out.push(format!("{the} is {}.", with_article(d)));
+                out.push(format!("By diet, it is {}.", with_article(d)));
+            }
+        }
+        "where" => {
+            if let Some(p) = &place {
+                if habitats.is_empty() {
+                    out.push(format!("{the} lives in {p}."));
+                } else {
+                    out.push(format!("{the} lives in {p}, in {}.", list_and(&habitats)));
+                    out.push(format!("You find {} in {}, in {p}.", name_plural(name), list_and(&habitats)));
+                }
+            } else if !habitats.is_empty() {
+                out.push(format!("{the} lives in {}.", list_and(&habitats)));
+            }
+        }
+        _ => {
+            out.push(format!(
+                "{the} is {}: its order is {} and its family is {}.",
+                with_article(class), a.order, a.family
+            ));
+            out.push(format!("It is {} of the family {}.", with_article(class), a.family));
+        }
+    }
+    out
+}
+
+fn name_plural(name: &str) -> String {
+    let mut words: Vec<String> = name.split(' ').map(str::to_string).collect();
+    if let Some(last) = words.last_mut() {
+        *last = lexicon_grammaticae::lexicon::plural_form(last);
+    }
+    words.join(" ")
+}
+
+/// Lexi's answer ("A bear is G. Like all mammals, it is P." with perhaps "It
+/// is a kind of K.") in other sentences. Only these three facts move; the
+/// gloss is kept word for word, because it is the dictionary's.
+fn retell_definition(lex: &Lexicon, said: &str) -> Vec<String> {
+    let sentences = lexicon_grammaticae::utils::split_sentences(said);
+    let Some(first) = sentences.first() else { return Vec::new() };
+    let Some((subject, gloss)) = first.trim_end_matches('.').split_once(" is ") else { return Vec::new() };
+    let mut kind: Option<String> = None;
+    let mut cats: Option<(String, String)> = None; // (plural, property)
+    for s in &sentences[1..] {
+        let s = s.trim_end_matches('.');
+        for part in s.split(", and ") {
+            let part = part.trim();
+            if let Some(k) = part.strip_prefix("It is a kind of ") {
+                kind = Some(k.to_string());
+            }
+            let lower = part.to_lowercase();
+            if let Some(rest) = lower.strip_prefix("like all ") {
+                let (cs, prop) = match rest.split_once(", it is ") {
+                    Some(x) => x,
+                    None => match rest.split_once(" it is ") {
+                        Some(x) => x,
+                        None => continue,
+                    },
+                };
+                cats = Some((cs.to_string(), prop.to_string()));
+            }
+        }
+    }
+    let singular = |p: &str| -> Option<String> {
+        let c = if let Some(st) = p.strip_suffix("ies") { format!("{st}y") } else { p.strip_suffix('s')?.to_string() };
+        lex.has_type(&c, &WordType::NounSg).then_some(c)
+    };
+    let lower_subject = if subject.starts_with("A ") || subject.starts_with("An ") || subject.starts_with("The ") {
+        format!("{}{}", subject[..1].to_lowercase(), &subject[1..])
+    } else {
+        subject.to_string()
+    };
+    let mut out = Vec::new();
+    // 1. "It's G. It is a kind of K. Every C is P."
+    let mut r = format!("It's {gloss}.");
+    if let Some(k) = &kind {
+        r.push_str(&format!(" It is a kind of {k}."));
+    }
+    if let Some((cs, prop)) = &cats {
+        if let Some(c) = singular(cs) {
+            r.push_str(&format!(" Every {c} is {prop}, and so is this one."));
+        }
+    }
+    out.push(r);
+    // 2. "S is a kind of K: G." / "Put simply, s is G."; then "Cs are all P."
+    let mut r = match &kind {
+        Some(k) => format!("{subject} is a kind of {k}: {gloss}."),
+        None => format!("Put simply, {lower_subject} is {gloss}."),
+    };
+    if let Some((cs, prop)) = &cats {
+        r.push_str(&format!(" {}{} are all {prop}, and so is {lower_subject}.", cs[..1].to_uppercase(), &cs[1..]));
+    }
+    out.push(r);
+    // 3. "Being a C, it is P." after the gloss.
+    if let Some((cs, prop)) = &cats {
+        if let Some(c) = singular(cs) {
+            out.push(format!("{subject} is {gloss}. Being {}, it is {prop}.", with_article(&c)));
+        }
+    }
+    out
 }
 
 fn words(text: &str) -> Vec<String> {
