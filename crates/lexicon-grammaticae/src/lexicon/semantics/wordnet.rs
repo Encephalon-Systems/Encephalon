@@ -51,6 +51,9 @@ impl WordNet {
                     }
                 }
             }
+            // The walk above is in HashMap order, which differs per process:
+            // sort, or the reverse edges land in a different order each run.
+            additions.sort();
             for (from, to) in additions {
                 let bucket = table.entry(from).or_default();
                 if !bucket.contains(&to) {
@@ -1475,6 +1478,21 @@ impl WordNet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The reverse edges `symmetrize` adds were appended in HashMap order, so
+    /// a word's synonym list changed from run to run ("dark, sad" one run,
+    /// "sad, dark" the next), and with it every definition Lexi exports.
+    /// Two tables built in one process are seeded differently.
+    #[test]
+    fn symmetrized_lists_do_not_depend_on_hash_order() {
+        let (a, b) = (WordNet::new(), WordNet::new());
+        let mut words: Vec<&String> = a.synonyms.keys().chain(a.antonyms.keys()).collect();
+        words.sort();
+        for w in words {
+            assert_eq!(a.get_synonyms(w), b.get_synonyms(w), "synonyms of {w}");
+            assert_eq!(a.get_antonyms(w), b.get_antonyms(w), "antonyms of {w}");
+        }
+    }
 
     #[test]
     fn synonyms_and_antonyms_resolve() {

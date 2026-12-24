@@ -3259,3 +3259,38 @@ do-operator.
   user's data directory. `sermo_chat` reads AETERNA_HOME for saves and
   transcripts; a test once loaded, renamed and cleared a real conversation
   (restored from its transcripts).
+
+## Sermo out of Eternity; the synonym order (2026-12-23)
+
+- The owner removed Sermo from Eternity (only there: Lexi keeps it). Eternity's
+  `sermo/` became `chat/`; the shared Ada is `Intellectus.Network` /
+  `.Vocab` / `.Reader`; the program is `aeterna_chat`. Aeterna says the first
+  plan of the fullest tier in rule order, where Lexi lets Sermo choose by
+  likelihood. So `eternity_aeterna` gained `plan-cases` (fit and candidate
+  lines only), and `defs` puts `dictionary::explain`'s own wording first.
+  With no model to choose, Lexi joins facts with a full stop ("It is a kind
+  of ungulate. Like all mammals, …").
+- Engine bug, found by that export: `WordNet::symmetrize` added the reverse
+  synonym/antonym edges in HashMap order, so a word's list changed from
+  process to process ("dark, sad" / "sad, dark" for gloomy), and so did every
+  definition built from it. The additions are now sorted. Pinned:
+  `symmetrized_lists_do_not_depend_on_hash_order` (two tables in one process
+  are seeded differently; the test failed before the fix).
+- `evaluate_intellectus` takes `INTELLECTUS_FAMILIES` (e.g. `reading`), and
+  `crates/lexi_test/tools/score_reading.py` scores reading tests as SQuAD
+  does (normalised exact match and F1), plus whether the quoted evidence is
+  in the passage, unanswerable recall/precision and BoolQ yes/no against the
+  majority answer.
+- `lexi` has no memory-directory variable: a scripted run must pass a scratch
+  memory file as its argument, or it saves into the user's memory on exit.
+- Intellectus v3 (20,000 steps from v2, LR 1e-4; held-out reading loss 0.1470
+  at 4k to 0.1131 at 20k) ships in `experiments/intellectus/` and Eternity.
+  Exact readings, v2 → v3: all families 29.9% → 56.0%, question reading
+  76% → 81%, reading tests on the original passages 0% → 94.0%, SQuAD 0% →
+  0%, BoolQ 0% → 61.6% (majority 59.5%), technical 100% → 75%. Two failures,
+  both seen in the readings: on SQuAD it abstains ("does not say") 99% of
+  the time, the cheap minimum when half the set is unanswerable; and it does
+  not copy rare words (a name in an evidence quote becomes "understand";
+  "back up the database" becomes "calibrate the database"). Ideas, untried:
+  balance answerable and unanswerable SQuAD rows, and give rare-word copying
+  its own drill.

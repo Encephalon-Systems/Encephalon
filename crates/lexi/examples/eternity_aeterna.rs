@@ -171,7 +171,7 @@ fn data(path: &str) {
 ///   aeterna_definition(Word, Wordings): "What is a …?" answered SHORT
 ///     (answer::dictionary::explanations): the gloss as a sentence, then the
 ///     taxonomy's kind and an inherited property, each sentence accepted by
-///     the grammar engine, in every accepted wording (Sermo chooses).
+///     the grammar engine, in every accepted wording, Lexi's own first.
 ///   aeterna_entry(Word, Entry): the full dictionary entry
 ///     (dictionary::try_definition): every sense with its part of speech,
 ///     then synonyms, antonyms, broader and narrower terms. Lexi says it for
@@ -208,9 +208,17 @@ fn defs(path: &str) {
         if !w.chars().all(|c| c.is_alphabetic() || c == '-') {
             continue;
         }
-        let all = lexi::answer::dictionary::explanations(lex, &v, w, Some(&graph));
+        let mut all = lexi::answer::dictionary::explanations(lex, &v, w, Some(&graph));
         if all.is_empty() {
             continue;
+        }
+        // Lexi's own choice first: Aeterna, with no model to choose, says
+        // the first wording.
+        if let Some((said, _)) = lexi::answer::dictionary::explain(lex, &v, w, Some(&graph)) {
+            if let Some(i) = all.iter().position(|a| *a == said) {
+                let first = all.remove(i);
+                all.insert(0, first);
+            }
         }
         short_n += 1;
         let list: Vec<String> = all.iter().map(|s| quoted(s)).collect();
@@ -1094,6 +1102,42 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The plan rules alone, for Aeterna, which has no Sermo since 2026-12-23:
+/// for each turn, every template with every word and whether it fits, and
+/// the candidates built from the turn. No weights.
+fn plan_cases(turns: &str) {
+    let v = Validator::new(lexicon());
+    for line in std::fs::read_to_string(turns).expect("turns").lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+        let input = line.split_once('\t').map_or(line, |(_, i)| i);
+        println!("turn {line}");
+        plan_lines(input, &v);
+    }
+}
+
+/// The `fit` and `cand` lines of a turn.
+fn plan_lines(input: &str, v: &Validator) {
+    let ws = words(input);
+    let mut seen = std::collections::BTreeSet::new();
+    for t in TEMPLATES {
+        let ps: Vec<&str> = if t.contains("{P}") { ws.iter().map(String::as_str).collect() } else { vec![""] };
+        let hs: Vec<String> = if t.contains("{H}") { ws.iter().map(|w| w.to_lowercase()).collect() } else { vec![String::new()] };
+        for p in &ps {
+            for h in &hs {
+                let text = t.replace("{P}", p).replace("{H}", h);
+                if !seen.insert(text.clone()) {
+                    continue;
+                }
+                if let Some(fits) = hooks::plan_fits(input, &text) {
+                    println!("fit {} {text}", if fits { "yes" } else { "no" });
+                }
+            }
+        }
+    }
+    for (text, slots) in hooks::candidates(input, v) {
+        println!("cand {slots} {text}");
+    }
+}
+
 fn cases(weights: &str, turns: &str) {
     let model = Model::load(std::path::Path::new(weights)).expect("weights");
     let v = Validator::new(lexicon());
@@ -1103,28 +1147,7 @@ fn cases(weights: &str, turns: &str) {
             None => (None, line),
         };
         println!("turn {line}");
-        // Every template with every word of the turn in its slots: the
-        // plan rules alone, whatever the tagger would have offered.
-        let ws = words(input);
-        let mut seen = std::collections::BTreeSet::new();
-        for t in TEMPLATES {
-            let ps: Vec<&str> = if t.contains("{P}") { ws.iter().map(String::as_str).collect() } else { vec![""] };
-            let hs: Vec<String> = if t.contains("{H}") { ws.iter().map(|w| w.to_lowercase()).collect() } else { vec![String::new()] };
-            for p in &ps {
-                for h in &hs {
-                    let text = t.replace("{P}", p).replace("{H}", h);
-                    if !seen.insert(text.clone()) {
-                        continue;
-                    }
-                    if let Some(fits) = hooks::plan_fits(input, &text) {
-                        println!("fit {} {text}", if fits { "yes" } else { "no" });
-                    }
-                }
-            }
-        }
-        for (text, slots) in hooks::candidates(input, &v) {
-            println!("cand {slots} {text}");
-        }
+        plan_lines(input, &v);
         for (text, score) in hooks::chosen(&model, input, previous, &v) {
             println!("chosen {} {text}", bits(score));
         }
@@ -1153,6 +1176,7 @@ fn main() {
     match args.get(1).map(String::as_str) {
         Some("data") => data(&args[2]),
         Some("defs") => defs(&args[2]),
+        Some("plan-cases") => plan_cases(&args[2]),
         Some("concepts") => concepts(&args[2]),
         Some("intellectus") => intellectus(&args[2]),
         Some("isa-cases") => isa_cases(),
@@ -1161,6 +1185,6 @@ fn main() {
         Some("turn-cases") => turn_cases(),
         Some("def-cases") => def_cases(),
         Some("cases") => cases(&args[2], &args[3]),
-        _ => eprintln!("usage: eternity_aeterna data <out.pl> | defs <out.pl> | concepts <out.pl> | isa-cases | math-cases | user-cases | turn-cases | def-cases | intellectus <eternity> | cases <sermo.bin> <turns>"),
+        _ => eprintln!("usage: eternity_aeterna data <out.pl> | defs <out.pl> | concepts <out.pl> | isa-cases | math-cases | user-cases | turn-cases | def-cases | intellectus <eternity> | plan-cases <turns> | cases <sermo.bin> <turns>"),
     }
 }

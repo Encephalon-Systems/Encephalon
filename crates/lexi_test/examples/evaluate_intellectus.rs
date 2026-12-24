@@ -5,6 +5,7 @@
 //! PER_FAMILY=0 ...        every held-out line (default: 100 per family)
 //! INTELLECTUS_MODEL=...   weights (default data/intellectus/intellectus.bin)
 //! INTELLECTUS_OUT=...     every reading as TSV (default data/intellectus/eval.tsv)
+//! INTELLECTUS_FAMILIES=reading,inference   only these families (default: all)
 //! ```
 //!
 //! Three numbers per family:
@@ -39,6 +40,9 @@ fn main() {
     let model_path = std::env::var("INTELLECTUS_MODEL").map(PathBuf::from).unwrap_or(root.join("intellectus.bin"));
     let out_path = std::env::var("INTELLECTUS_OUT").map(PathBuf::from).unwrap_or(root.join("eval.tsv"));
     let per_family: usize = std::env::var("PER_FAMILY").ok().and_then(|v| v.parse().ok()).unwrap_or(100);
+    let only: Vec<String> = std::env::var("INTELLECTUS_FAMILIES")
+        .map(|v| v.split(',').map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect())
+        .unwrap_or_default();
 
     let model = Model::from_bytes(&std::fs::read(&model_path).expect("read the weights")).expect("load the weights");
     let c = model.config;
@@ -57,7 +61,7 @@ fn main() {
     let mut by_family: BTreeMap<String, Vec<Case>> = BTreeMap::new();
     for line in text.lines() {
         let f: Vec<&str> = line.split('\t').collect();
-        if f.len() != 5 {
+        if f.len() != 5 || (!only.is_empty() && !only.iter().any(|o| o == f[1])) {
             continue;
         }
         by_family.entry(format!("{}/{}", f[0], f[1])).or_default().push(Case {
