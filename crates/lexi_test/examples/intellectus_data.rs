@@ -49,11 +49,117 @@ fn weight(source: &str, e: &Example) -> usize {
         // v4 copied names badly in these (comparatives 93% -> 29%, "Julia
         // stole the bicycle" for "stolen by Arjun"); the follow-up round
         // (v4.1) leans on them. Reading is already the largest family.
-        "original" if matches!(e.family.as_str(), "comparatives" | "contradictions" | "passive" | "control") => 3,
+        // v4.2 showed weighting them cannot help: it repeats the same names.
+        // v4.3 drills them with swapped names instead (`DRILL`).
+        "original" if matches!(e.family.as_str(), "comparatives" | "contradictions" | "passive" | "control") => 1,
         "original" if e.family == "reading" => 2,
         _ => 1,
     }
 }
+/// The name-swap drill (v4.3). The corpus already replaces every trained
+/// name by one of ~180 pool names (`ic_name_pool`, Eternity's
+/// `intellectus/corpus/lexicon.pl`), and the held-out set uses names never
+/// trained. After 30,000 more steps on the same pool, v4.2 answered an unseen
+/// name with a pool name ("Sara and Diego both believe Priya" for Hana):
+/// it had learned the pool, not copying. The drill swaps the pool names of a
+/// row for names made of syllables, fresh for each row, so copying is the
+/// only way to read it. A made name is never a vocabulary word (so not a
+/// common English word), a pool name or a corpus name.
+fn pool_names(corpus: &std::path::Path) -> Vec<String> {
+    let path = corpus.join("../corpus/lexicon.pl");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let start = text.find("ic_name_pool([").expect("ic_name_pool in lexicon.pl");
+    let end = start + text[start..].find("]).").expect("the pool's end");
+    text[start..end].split('\'').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// A made name: two or three syllables, from `seed`.
+fn made_name(seed: &mut u64) -> String {
+    const ONSETS: &[&str] =
+        &["b", "d", "f", "g", "h", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "sh", "ch", "br", "tr", "kw", "y", "j"];
+    const VOWELS: &[&str] = &["a", "e", "i", "o", "u", "ai", "ei", "ou"];
+    const CODAS: &[&str] = &["", "", "", "n", "l", "r", "s", "m"];
+    let mut next = |n: usize| {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        (*seed % n as u64) as usize
+    };
+    let syllables = 2 + next(2);
+    let mut name = String::new();
+    for i in 0..syllables {
+        name.push_str(ONSETS[next(ONSETS.len())]);
+        name.push_str(VOWELS[next(VOWELS.len())]);
+        if i + 1 == syllables {
+            name.push_str(CODAS[next(CODAS.len())]);
+        }
+    }
+    let mut cs = name.chars();
+    cs.next().map(|c| c.to_uppercase().chain(cs).collect()).unwrap_or_default()
+}
+
+/// Drilled copies per row that names a pool name: the families v4 lost get
+/// more.
+fn drill(source: &str, e: &Example) -> usize {
+    match source {
+        "original" if matches!(e.family.as_str(), "comparatives" | "contradictions" | "passive" | "control") => 3,
+        "original" => 1,
+        _ => 0,
+    }
+}
+
+/// `text` with each corpus name replaced as `swap` says (whole words only).
+fn swap_names(text: &str, swap: &HashMap<&str, &str>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        out.push_str(swap.get(word.as_str()).copied().unwrap_or(word.as_str()));
+        word.clear();
+    };
+    for c in text.chars() {
+        if c.is_alphabetic() {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
+/// A drilled copy of `e`: its pool names replaced by made names, or None
+/// if it names none. `taken` is what a made name must not be.
+fn drilled(e: &Example, pool: &[String], taken: &HashSet<String>, seed: &mut u64) -> Option<Example> {
+    let all = format!("{} {} {}", e.context, e.input, e.reading);
+    let named: Vec<&str> = pool
+        .iter()
+        .map(String::as_str)
+        .filter(|n| swap_names(&all, &HashMap::from([(*n, "\u{1}")])) != all)
+        .collect();
+    if named.is_empty() {
+        return None;
+    }
+    let mut swap: HashMap<&str, String> = HashMap::new();
+    let mut used = HashSet::new();
+    for n in named {
+        let m = loop {
+            let m = made_name(seed);
+            if !taken.contains(&m.to_lowercase()) && used.insert(m.clone()) {
+                break m;
+            }
+        };
+        swap.insert(n, m);
+    }
+    let swap: HashMap<&str, &str> = swap.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    Some(Example {
+        family: e.family.clone(),
+        context: swap_names(&e.context, &swap),
+        input: swap_names(&e.input, &swap),
+        reading: swap_names(&e.reading, &swap),
+    })
+}
+
 /// Held-out rows kept per source for the validation loss.
 const VALID_PER_SOURCE: usize = 400;
 
@@ -183,11 +289,51 @@ fn main() {
     std::fs::create_dir_all(&out).unwrap();
     let mut train: Vec<(usize, Example)> = Vec::new();
     let mut held: Vec<(String, Example)> = Vec::new();
+    let pool = pool_names(&dir);
+    // What a made name must not be: a word of the corpus's vocabulary (a
+    // common English word), a pool name, or any capitalised word of the corpus
+    // (the held-out names among them).
+    let mut taken: HashSet<String> = pool.iter().map(|n| n.to_lowercase()).collect();
+    if let Ok(path) = std::env::var("INTELLECTUS_VOCAB") {
+        for t in std::fs::read_to_string(&path).unwrap_or_default().lines() {
+            taken.insert(t.trim_start_matches(MARK).to_lowercase());
+        }
+    }
+    for source in ["original"] {
+        for file in ["train", "heldout"] {
+            for e in read(&dir.join(format!("{source}.{file}.tsv"))) {
+                for w in format!("{} {} {}", e.context, e.input, e.reading).split(|c: char| !c.is_alphabetic()) {
+                    if w.chars().next().is_some_and(char::is_uppercase) {
+                        taken.insert(w.to_lowercase());
+                    }
+                }
+            }
+        }
+    }
     for (source, times) in REPEAT {
         let t = read(&dir.join(format!("{source}.train.tsv")));
         let h = read(&dir.join(format!("{source}.heldout.tsv")));
         println!("{source:11} train {:7} (x{times})  held out {:6}", t.len(), h.len());
+        let mut seed = 0x5a1e_d0c5_u64;
+        let mut drills = Vec::new();
+        for e in &t {
+            for _ in 0..drill(source, e) {
+                if let Some(d) = drilled(e, &pool, &taken, &mut seed) {
+                    drills.push((1, d));
+                }
+            }
+        }
+        if !drills.is_empty() {
+            println!("{source:11} name-swap drill {:7}", drills.len());
+            // INTELLECTUS_SHOW_DRILL=n prints every n-th drilled row.
+            if let Some(n) = std::env::var("INTELLECTUS_SHOW_DRILL").ok().and_then(|n| n.parse::<usize>().ok()) {
+                for (_, d) in drills.iter().step_by(n.max(1)) {
+                    println!("  {}\t{}\t{}", d.family, d.input, d.reading);
+                }
+            }
+        }
         train.extend(t.into_iter().map(|e| (*times * weight(source, &e), e)));
+        train.extend(drills);
         held.extend(h.into_iter().map(|e| (source.to_string(), e)));
     }
     let tokens = match std::env::var("INTELLECTUS_VOCAB") {

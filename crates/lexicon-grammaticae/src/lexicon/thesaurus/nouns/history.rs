@@ -615,6 +615,15 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["alarm", "terror", "fright", "hysteria"], &["calm", "composure"])),
         ("queen", noun("the female ruler of an independent state",
             &["monarch", "sovereign", "empress"], &["king"])),
+        // King, emperor and monarch were filed with the animals, as the king
+        // penguin, emperor penguin and monarch butterfly ("What is a king?"
+        // was answered with the penguin); those are the compounds.
+        ("king", noun("a man who rules an independent state, usually by right of birth",
+            &["monarch", "sovereign"], &["queen"])),
+        ("emperor", noun("a man who rules an empire",
+            &["sovereign"], &[])),
+        ("monarch", noun("a king, queen or emperor who rules a state",
+            &["sovereign"], &[])),
         ("champion", noun("a person who has defeated all rivals; a defender of a cause",
             &["winner", "victor", "defender", "advocate"], &["loser"])),
         // ── Second audit pass: more verb-homograph nouns ─────────────────────

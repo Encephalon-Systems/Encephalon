@@ -3389,3 +3389,23 @@ her rules are silent. Rules stay first: they work out every answer.
   closed-book lesson is seen about 24 times (rank 8 on the top two layers);
   a whole text (the 26-line history) did not fit and is answered by the
   rules from the text.
+
+## Intellectus v4.3: the name drill did not restore copying (2026-12-24)
+
+- v4.3: from v4.2's best, 20,000 steps, with the drill (81,168 rows: the
+  comparative, contradiction, passive and control rows x3 and the other
+  original rows x1, every name swapped for one built from syllables, never
+  a pool, vocabulary or corpus name) and those families' weight 3 -> 1.
+  Held-out loss 0.124. All families 50.8% (= v4.2). Against v3:
+  comparatives 93 -> 44, contradictions 96 -> 48, control 47 -> 30,
+  passive 100 -> 82, reading 84 -> 77, technical 75 -> 53; relative
+  clauses 34 -> 100, ellipsis 28 -> 36. It fails the shipping rule.
+- The misses still swap names, now for the 180-name training pool
+  ("Julia is faster than Ana" for Arjun), and technical steps copy the
+  wrong verb ("calibrate the sensor first, and then calibrate the
+  sensor"). Three runs agree: the further training moves from v3, the
+  worse exact copying gets, whatever the mix. Next: a short, low-rate run
+  from v3 itself.
+- The ruler senses (king, emperor, monarch) moved from animals.rs to
+  history.rs with ruler hypernyms; "What is a king?" no longer follows
+  the penguin sense (pinned in turns.rs).

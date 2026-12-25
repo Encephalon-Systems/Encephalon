@@ -80,6 +80,7 @@ fn turns() {
         ("tenth_session_fixes", tenth_session_fixes),
         ("eleventh_session_fixes", eleventh_session_fixes),
         ("the_apes_are_apes", the_apes_are_apes),
+        ("a_king_is_a_ruler", a_king_is_a_ruler),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -1067,4 +1068,17 @@ fn an_eternity_transcript_about_animals(lex: &Lexicon) {
     assert!(!r[4].contains("kind of bear") && !r[4].contains("mammal"), "{}", r[4]);
     // Control: nothing taught and no definition.
     assert!(r[5].contains("don't know anything about"), "{}", r[5]);
+}
+
+/// "king", "emperor" and "monarch" were filed only as animals (the king
+/// penguin, emperor penguin, monarch butterfly), so "What is a king?" was
+/// answered with a penguin (found through Eternity, whose definitions are
+/// Lexi's). Control: the penguin itself.
+fn a_king_is_a_ruler(lex: &Lexicon) {
+    for q in ["What is a king?", "What is an emperor?", "What is a monarch?"] {
+        let r = talk(lex, &[q]);
+        assert!(r[0].contains("rules") && !r[0].contains("penguin") && !r[0].contains("butterfly"), "{q} -> {}", r[0]);
+    }
+    let r = talk(lex, &["What is a penguin?"]);
+    assert!(r[0].contains("bird"), "{}", r[0]);
 }

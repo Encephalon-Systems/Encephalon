@@ -329,6 +329,8 @@ impl WordNet {
         hyp("engineer", &["person", "human"]);
         hyp("king", &["ruler", "person", "human"]);
         hyp("queen", &["ruler", "person", "human"]);
+        hyp("emperor", &["ruler", "person", "human"]);
+        hyp("monarch", &["ruler", "person", "human"]);
         // Artifacts / furniture / tools
         hyp("chair", &["furniture", "artifact"]);
         hyp("table", &["furniture", "artifact"]);
