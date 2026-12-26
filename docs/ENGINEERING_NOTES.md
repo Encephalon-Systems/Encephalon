@@ -3498,3 +3498,32 @@ The generated-corpus ratchet, the negative corpus and the invariance probe
 are clean. The corpus scan is identical with and without both rules: 255
 all-known, 182 valid, 73 rejected. That differs from the 256/181/75 recorded
 in CLAUDE.md, a move that predates these rules and was not attributed today.
+
+## Intellectus v4.5.2 and the 84M growth (2026-12-26)
+
+Exact / verdict on the held-out set, against v3 (49.9% / 56.0%):
+
+| | v3 | v4.5.2 (46M) | 84M f16 | 84M 8-bit |
+|---|---|---|---|---|
+| all families | 49.9 / 56.0 | 60.7 / 69.1 | 62.6 / 70.0 | 62.6 / 69.9 |
+| technical | 75 | 44 | 56 | 55 |
+| control | 47 | 42 | 40 | 40 |
+| SQuAD | 53 | 49 | 49 | 49 |
+| ambiguity (verdict) | 57.6 | 54.5 | 45.5 | 45.5 |
+| comparatives (exact) | 93 | 98 | 84 | 83 |
+| ellipsis | 28 / 28 | 59 / 90 | 92 / 94 | 92 / 94 |
+| pp attachment | 54 / 70 | 58 / 73 | 71 / 86 | 71 / 86 |
+
+- The 84M model is v4.5.2 grown to 24 layers (INTELLECTUS_LAYERS=24,
+  INTELLECTUS_START_FROM), 8,000 steps at 5e-5, batch 32, on the v4.5.2
+  export: the teacher's families were NOT in it. Held-out reading loss
+  0.1204; 8-bit parity 0.0466; the 8-bit file is 87 MB.
+- 8-bit costs nothing measurable: within one item of f16 in every family.
+- It fails the shipping rule: below v3 on technical, control, SQuAD,
+  ambiguity, figqa (94 vs 99 verdict), contradictions (95 vs 96) and the
+  original figurative set (98.9 vs 100), and short of the 75% goal. Its
+  weights are not committed. Talk (score_talk): retellings 89% faithful,
+  conversation fits 99%, WoW retellings 80% faithful.
+- Depth bought ellipsis, pp attachment, pronoun reference and BoolQ; it did
+  not touch control or SQuAD, the size-of-data families. The next run
+  should carry the teacher's export.
