@@ -10,6 +10,13 @@
 //! exported file; a model with k times its layers grows from it, see
 //! `imported`).
 //!
+//! Every INTELLECTUS_SAVE steps (500) the whole state of the run (weights,
+//! optimizer, step, place in the data) goes to `data/intellectus/resume/`.
+//! After a crash, the same command with INTELLECTUS_CONTINUE=1 goes on from
+//! there as if nothing had happened; it refuses other settings or data. The
+//! folder is removed when the run finishes, and a new run will not start
+//! over one that was left unfinished. INTELLECTUS_DATA is another data folder.
+//!
 //! The loss counts only the reading: every target up to and including
 //! `<read>` is padding. At each validation the model is exported to
 //! `data/intellectus/intellectus.bin` (f16) and `intellectus8.bin` (8-bit)
@@ -17,7 +24,7 @@
 //! pass in `lexi_test::intellectus` has agreed with Burn on a held-out
 //! example (a mismatch aborts).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use burn::module::{AutodiffModule, Module};
@@ -112,6 +119,7 @@ struct Settings {
     batch: usize,
     lr: f64,
     every: usize,
+    save: usize,
     config: Config,
     resume: Option<PathBuf>,
 }
@@ -125,6 +133,7 @@ impl Settings {
             batch: get("BATCH", 32),
             lr: std::env::var("INTELLECTUS_LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-4),
             every: get("EVERY", 2_000),
+            save: get("SAVE", 500).max(1),
             config: Config {
                 vocab: 0,
                 d_model,
@@ -139,7 +148,82 @@ impl Settings {
 }
 
 fn data() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/intellectus")
+    std::env::var("INTELLECTUS_DATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/intellectus"))
+}
+
+type Files = BinFileRecorder<FullPrecisionSettings>;
+
+/// Write a file whole or not at all: a crash leaves the old one.
+fn write_atomic(path: &Path, bytes: &[u8]) {
+    let part = path.with_extension("part");
+    std::fs::write(&part, bytes).unwrap_or_else(|e| panic!("{}: {e}", part.display()));
+    replace(&part, path);
+}
+
+/// Flush `part` to the disk, then give it the name `path`.
+fn replace(part: &Path, path: &Path) {
+    std::fs::File::open(part)
+        .and_then(|f| f.sync_all())
+        .and_then(|()| std::fs::rename(part, path))
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
+
+/// A weights checkpoint, `<name>.bin`, written whole or not at all.
+fn checkpoint<B: Backend>(model: Intellectus<B>, dir: &Path, name: &str) {
+    let part = dir.join(format!("{name}_part"));
+    Files::new().record(model.into_record(), part.clone()).expect("checkpoint");
+    replace(&part.with_extension("bin"), &dir.join(format!("{name}.bin")));
+}
+
+/// Where a run stands, beside its weights and optimizer.
+struct Progress {
+    step: usize,
+    cursor: usize,
+    best: f64,
+    running: f64,
+}
+
+/// The state of an unfinished run: `resume/`, or `resume_old/` when the
+/// crash fell between the two renames of `save_run`.
+fn unfinished(dir: &Path) -> Option<PathBuf> {
+    ["resume", "resume_old"].iter().map(|n| dir.join(n)).find(|p| p.join("state.txt").is_file())
+}
+
+/// Save the whole state of the run. It is written to a folder of its own,
+/// which then takes the place of the last one, so that a whole state is on
+/// the disk at every moment. `run` names the settings and the data.
+fn save_run<O: Optimizer<Intellectus<Train>, Train>>(dir: &Path, run: &str, p: &Progress, model: &Intellectus<Train>, optim: &O) {
+    let (now, part, old) = (dir.join("resume"), dir.join("resume_part"), dir.join("resume_old"));
+    let _ = std::fs::remove_dir_all(&part);
+    std::fs::create_dir_all(&part).expect("resume_part");
+    checkpoint(model.clone(), &part, "model");
+    Files::new().record(optim.to_record(), part.join("optim_part")).expect("the optimizer's state");
+    replace(&part.join("optim_part.bin"), &part.join("optim.bin"));
+    // The floats as bits: the continued run must be the same run.
+    let state = format!("{run}\n{} {} {} {}\n", p.step, p.cursor, p.best.to_bits(), p.running.to_bits());
+    write_atomic(&part.join("state.txt"), state.as_bytes());
+    if now.exists() {
+        let _ = std::fs::remove_dir_all(&old);
+        std::fs::rename(&now, &old).expect("resume_old");
+    }
+    std::fs::rename(&part, &now).expect("resume");
+    let _ = std::fs::remove_dir_all(&old);
+}
+
+/// Read `state.txt`, refusing a run with other settings or data.
+fn progress(at: &Path, run: &str) -> Progress {
+    let text = std::fs::read_to_string(at.join("state.txt")).expect("state.txt");
+    let (saved, numbers) = text.trim_end().rsplit_once('\n').expect("state.txt has two lines");
+    assert_eq!(saved, run, "the unfinished run had other settings or data");
+    let n: Vec<u64> = numbers.split(' ').map(|v| v.parse().expect("a number in state.txt")).collect();
+    Progress { step: n[0] as usize, cursor: n[1] as usize, best: f64::from_bits(n[2]), running: f64::from_bits(n[3]) }
+}
+
+/// FNV-1a over the training rows: the data a run was started on.
+fn fingerprint(rows: &[Row]) -> u64 {
+    rows.iter().flatten().fold(0xcbf2_9ce4_8422_2325, |h, &t| (h ^ t as u64).wrapping_mul(0x100_0000_01b3))
 }
 
 fn rows(path: &PathBuf) -> Vec<Row> {
@@ -346,15 +430,31 @@ fn main() {
     config.vocab = vocab.len();
     let train = rows(&dir.join("train.u16"));
     let valid = rows(&dir.join("valid.u16"));
+    let run = format!(
+        "steps {} batch {} lr {} every {} config {:?} rows {} data {:016x}",
+        s.steps, s.batch, s.lr, s.every, config, train.len(), fingerprint(&train)
+    );
+    // Decided before anything is loaded or overwritten.
+    let go_on = std::env::var("INTELLECTUS_CONTINUE").is_ok_and(|v| v == "1");
+    let left = unfinished(&dir);
+    let from = match (&left, go_on) {
+        (Some(at), true) => Some((at.clone(), progress(at, &run))),
+        (None, true) => panic!("INTELLECTUS_CONTINUE=1, but {} holds no unfinished run", dir.display()),
+        (Some(at), false) => panic!(
+            "{} holds an unfinished run: continue it with INTELLECTUS_CONTINUE=1, or delete that folder to start anew",
+            at.display()
+        ),
+        (None, false) => None,
+    };
     let device = Default::default();
     let mut model: Intellectus<Train> = Intellectus::new(&config, &device);
-    if let Some(path) = &s.resume {
+    if let Some(path) = s.resume.as_ref().filter(|_| !go_on) {
         let record = BinFileRecorder::<FullPrecisionSettings>::new().load(path.clone(), &device).expect("checkpoint");
         model = model.load_record(record);
         println!("resumed from {}", path.display());
     }
     // An exported (f16) file, such as a blend of several runs, as the start.
-    if let Ok(path) = std::env::var("INTELLECTUS_START_FROM") {
+    if let Some(path) = std::env::var("INTELLECTUS_START_FROM").ok().filter(|_| !go_on) {
         let bytes = std::fs::read(&path).expect("the start file");
         let start = Reference::from_bytes(&bytes).expect("an Intellectus file");
         assert_eq!(start.vocab.tokens(), &vocab[..], "the start file has another vocabulary");
@@ -383,9 +483,15 @@ fn main() {
     let loss_fn = CrossEntropyLossConfig::new().with_pad_tokens(Some(vec![0])).init(&device);
     let order = buckets(&train, s.batch);
     let warmup = 1_000.min(s.steps / 10).max(1);
+    let (mut running, mut cursor, mut best, mut done) = (0.0, 0usize, f64::INFINITY, 0usize);
+    if let Some((at, p)) = from {
+        model = model.load_record(Files::new().load(at.join("model"), &device).expect("the saved weights"));
+        optim = optim.load_record(Files::new().load(at.join("optim"), &device).expect("the optimizer's state"));
+        (running, cursor, best, done) = (p.running, p.cursor, p.best, p.step);
+        println!("continuing the unfinished run after step {done}");
+    }
     let started = Instant::now();
-    let (mut running, mut cursor, mut best) = (0.0, 0usize, f64::INFINITY);
-    for step in 1..=s.steps {
+    for step in done + 1..=s.steps {
         let lr = if step <= warmup {
             s.lr * step as f64 / warmup as f64
         } else {
@@ -407,8 +513,8 @@ fn main() {
             println!(
                 "step {step:>6}  loss {:.4}  lr {lr:.2e}  {:.2} s/step  eta {:.0} min",
                 running / 100.0,
-                el / step as f64,
-                el / step as f64 * (s.steps - step) as f64 / 60.0
+                el / (step - done) as f64,
+                el / (step - done) as f64 * (s.steps - step) as f64 / 60.0
             );
             running = 0.0;
         }
@@ -427,15 +533,19 @@ fn main() {
             assert!(gap < 0.05, "the reference forward pass disagrees with Burn by {gap}");
             if improved {
                 best = val;
-                std::fs::write(dir.join("intellectus.bin"), &bytes).expect("write intellectus.bin");
-                std::fs::write(dir.join("intellectus8.bin"), &eight).expect("write intellectus8.bin");
-                BinFileRecorder::<FullPrecisionSettings>::new()
-                    .record(inner.clone().into_record(), dir.join("intellectus_best"))
-                    .expect("checkpoint");
+                write_atomic(&dir.join("intellectus.bin"), &bytes);
+                write_atomic(&dir.join("intellectus8.bin"), &eight);
+                checkpoint(inner.clone(), &dir, "intellectus_best");
             }
-            BinFileRecorder::<FullPrecisionSettings>::new()
-                .record(inner.into_record(), dir.join("intellectus_last"))
-                .expect("checkpoint");
+            checkpoint(inner, &dir, "intellectus_last");
         }
+        // After the validation, so that `best` and its files are in step.
+        if step % s.save == 0 && step < s.steps {
+            save_run(&dir, &run, &Progress { step, cursor, best, running }, &model, &optim);
+        }
+    }
+    // Finished: the last and best weights are written, nothing is left to do.
+    for name in ["resume", "resume_old", "resume_part"] {
+        let _ = std::fs::remove_dir_all(dir.join(name));
     }
 }

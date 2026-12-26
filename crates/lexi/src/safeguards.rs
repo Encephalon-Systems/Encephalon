@@ -8,7 +8,9 @@
 //! query or pack that names a shell, a process, a socket or a file write
 //! (`lexicon_enkyklios::safeguard`). Here: never root, and a request to act
 //! online is declined by rule before anything else can take it up — Eternity
-//! does the same (`aeterna_online_reply`, aeterna_care.pl).
+//! does the same (`aeterna_online_reply`, aeterna_care.pl). And `wall_off`:
+//! the kernel takes the network away from the process at start, so that the
+//! wall holds even if network code ever came in with a dependency.
 
 /// The reply to a request to act online.
 pub const DECLINED: &str = "I can't do that. I have no way onto the internet, and I never make accounts or act online for anyone. I work only here, on your computer, in our conversation and your files.";
@@ -18,6 +20,37 @@ pub const DECLINED: &str = "I can't do that. I have no way onto the internet, an
 pub fn as_root() -> bool {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata("/proc/self").map(|m| m.uid() == 0).unwrap_or(false)
+}
+
+/// Leave the network, for good: move this process into a user and a network
+/// namespace of its own (Linux), where there is no interface but a loopback
+/// that is down. The uid and gid stay the same, so files are untouched.
+/// Must run before any thread starts. (Eternity's `chat.sh` does this with
+/// `unshare --user --net --map-current-user`.)
+///
+/// What it does not stop: a local service that listens on a socket FILE,
+/// such as the sound server or the session bus, can still be reached.
+#[cfg(target_os = "linux")]
+pub fn wall_off() -> Result<(), String> {
+    // SAFETY: these calls take no pointers and touch no memory of ours.
+    let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
+    if unsafe { libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNET) } != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    // The kernel wants setgroups denied before an unprivileged gid map.
+    for (file, text) in [
+        ("setgroups", "deny".to_string()),
+        ("uid_map", format!("{uid} {uid} 1")),
+        ("gid_map", format!("{gid} {gid} 1")),
+    ] {
+        std::fs::write(format!("/proc/self/{file}"), text).map_err(|e| format!("{file}: {e}"))?;
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn wall_off() -> Result<(), String> {
+    Err("only Linux can do this".into())
 }
 
 /// Is `input` a request that Lexi act online (make an account, sign in, buy,

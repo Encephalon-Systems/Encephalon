@@ -68,3 +68,47 @@ fn no_network_client_is_linked() {
         assert!(!tree.lines().any(|l| l.starts_with(client)), "{} is linked into Lexi", client.trim());
     }
 }
+
+/// The running binary has left this test's network, and its own has no
+/// interface but loopback. A system that forbids it must be told of, never
+/// passed over in silence.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_running_binary_is_walled_off_from_the_network() {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    let store = std::env::temp_dir().join(format!("lexi_wall_{}.postcard", std::process::id()));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lexi"))
+        .arg(&store)
+        .arg("--plain")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let ours = std::fs::read_link("/proc/self/ns/net").unwrap();
+    let theirs = format!("/proc/{}", child.id());
+    // It waits on stdin, so it is still there; the wall goes up in moments.
+    let mut walled = false;
+    for _ in 0..100 {
+        if std::fs::read_link(format!("{theirs}/ns/net")).is_ok_and(|n| n != ours) {
+            walled = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let interfaces = std::fs::read_to_string(format!("{theirs}/net/dev")).unwrap_or_default();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let mut said = String::new();
+    child.stderr.take().unwrap().read_to_string(&mut said).unwrap();
+    let _ = std::fs::remove_file(&store);
+    if walled {
+        let names: Vec<&str> = interfaces.lines().filter_map(|l| l.split_once(':')).map(|(n, _)| n.trim()).collect();
+        assert_eq!(names, ["lo"], "{interfaces}");
+        assert!(!said.contains("Warning"), "{said}");
+    } else {
+        assert!(said.contains("would not wall Lexi off"), "not walled off, and it did not say so: {said}");
+        eprintln!("this system forbids the wall: {said}");
+    }
+}

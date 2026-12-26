@@ -3566,3 +3566,24 @@ other held-out wordings (`construction_drilled`, `VERB_DRILL`): the
 two steps in other order wordings ("A, and then B.", "Step one: ... Step
 two: ..."), and an adverb in the passive ("was quietly stolen by"), never
 "First" or "got" themselves.
+
+## Resumable training and Lexi's network wall (2026-12-26)
+
+The desktop ran out of GPU memory during the v6.1.1 run and fell over; the
+run survived by luck. A crash would have cost everything since step 2,000,
+and `INTELLECTUS_RESUME` restores weights only (no optimizer, no step).
+- `train_intellectus` saves the whole run every `INTELLECTUS_SAVE` (500)
+  steps to `data/intellectus/resume/`; the same command with
+  `INTELLECTUS_CONTINUE=1` goes on from there. Other settings or data are
+  refused, and so is a new run over an unfinished one. Checkpoints and
+  exports are written beside the old file and renamed over it. Measured on
+  the CPU with a tiny model: a run killed with -9 after step 60 and
+  continued ends with exports identical byte for byte to an uninterrupted
+  run. Not yet run on the GPU. For the 84M model a save is about 1 GB, and
+  2 GB for a moment while the old one is still there.
+- `lexi::safeguards::wall_off`: at start Lexi moves itself into its own user
+  and network namespace (what `unshare --user --net --map-current-user`
+  does for Aeterna), so the kernel holds the wall however Lexi is started.
+  Where the system forbids it, Lexi says so and runs on. Services behind a
+  socket FILE (sound, session bus) stay reachable. `tests/safeguards.rs`
+  looks at the running binary's interfaces, and fails with the call removed.

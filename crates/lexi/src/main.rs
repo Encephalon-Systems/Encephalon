@@ -74,6 +74,10 @@ fn main() {
         eprintln!("Lexi does not run as root.");
         std::process::exit(1);
     }
+    // First of all, while there is one thread: the network goes.
+    if let Err(e) = lexi::safeguards::wall_off() {
+        eprintln!("Warning: this system would not wall Lexi off from the network ({e}). Lexi still has no network code.");
+    }
     let mut plain = false;
     let mut store = None;
     for arg in std::env::args().skip(1) {
