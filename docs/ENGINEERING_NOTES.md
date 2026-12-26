@@ -3527,3 +3527,40 @@ Exact / verdict on the held-out set, against v3 (49.9% / 56.0%):
 - Depth bought ellipsis, pp attachment, pronoun reference and BoolQ; it did
   not touch control or SQuAD, the size-of-data families. The next run
   should carry the teacher's export.
+
+## Intellectus v6.1: the 84M model with the teacher (2026-12-26)
+
+v6.1 resumed the 84M model (`intellectus_v6_84m_best`) on an export that
+adds the teacher's six families (30,906 rows, x3; 948,787 rows in all, the
+vocabulary kept). 8,000 steps at 4e-5, batch 32; held-out reading loss
+0.1190 (84M: 0.1204). 8-bit: 87 MB, within one item of f16 everywhere.
+
+| | v3 | 84M | v6.1 f16 | v6.1 8-bit |
+|---|---|---|---|---|
+| all families (exact / verdict) | 49.9 / 56.0 | 62.6 / 70.0 | 65.3 / 72.2 | 65.3 / 72.1 |
+| without the teacher's families | 49.9 / 56.0 | 62.6 / 70.0 | 60.8 / 68.6 | 60.6 / 68.5 |
+| technical | 75 | 56 | 25 | 23 |
+| passive | 100 | 100 | 91 | 91 |
+| control | 47 | 40 | 39 | 38 |
+| SQuAD | 53 | 49 | 48 | 49 |
+| idioms | 53 | 61 | 73 | 73 |
+| ambiguity (verdict) | 57.6 | 45.5 | 60.6 | 60.6 |
+
+The teacher's own held-out families: absent 95, number 93, polarity 91,
+modifiers 84, voice 82, roles 72 (exact). Retellings 92% faithful.
+
+It fails the shipping rule, and the misses are one failure, COPYING a word
+the training rows did not put in that slot:
+- technical: all 75 misses are "back up", a held-out phrasal verb ("This
+  is an instruction to calibrate the sensor first, and then calibrate the
+  sensor").
+- passive: "got stolen by Amara" -> "The bicycle stole the bicycle" (the
+  held-out "got" passive; the teacher's voice rows put a noun phrase in
+  both slots).
+- control: "encouraged", the held-out verb, as before.
+The teacher's thousands of "the NOUN ... the NOUN" rows taught the model
+to fill a slot from the nearest noun phrase, which a held-out wording
+then exposes. The next data fix is a drill of the kind that held the
+other held-out wordings (`construction_drilled`, `VERB_DRILL`): other
+phrasal verbs in technical rows, other "get" passives, never the
+held-out words themselves.
