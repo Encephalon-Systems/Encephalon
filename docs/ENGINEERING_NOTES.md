@@ -3587,3 +3587,33 @@ and `INTELLECTUS_RESUME` restores weights only (no optimizer, no step).
   Where the system forbids it, Lexi says so and runs on. Services behind a
   socket FILE (sound, session bus) stay reachable. `tests/safeguards.rs`
   looks at the running binary's interfaces, and fails with the call removed.
+
+## Intellectus v6.1.1: two steps in order, and what it cost (2026-12-26)
+
+v6.1.1 resumed v6.1 on an export with two new drills (`construction_drilled`):
+technical steps in other order wordings (x6) and an adverb in the passive
+(x1). 6,000 steps at 3e-5, batch 32; held-out reading loss 0.1187 (v6.1:
+0.1190). Scored on the same 3,336 questions, 8-bit:
+
+| | v6.1 | v6.1.1 |
+|---|---|---|
+| all families (exact / verdict) | 65.3 / 72.1 | 67.8 / 74.4 |
+| technical | 23 | 93 |
+| relative clauses | 90 | 99 |
+| contradictions | 90 | 97 |
+| passive | 91 | 88 |
+| questions | 42 | 30 |
+| pp attachment | 72 | 64 |
+| idioms | 73 | 67 |
+
+- 162 questions gained, 79 lost; without technical 92 against 79.
+- The technical drill worked: "First A, then B" is held out and is read.
+- The passive drill did not: "The car got sold by Amara" is still copied
+  ("The car got sold the car"). One copy a row against technical's six.
+- The losses sit on held-out wordings. All 12 lost questions open with "I
+  wonder", the idioms with "Everyone knew that"; some readings are nonsense
+  ("You used the bike. to fix the bike.").
+- It missed the bar set before scoring (technical and passive both fixed, no
+  family down more than about 5 points) and ships by the owner's decision,
+  for its higher overall score. Next: keep technical, raise the passive
+  drill, and add embedded-question wordings that are not "I wonder".

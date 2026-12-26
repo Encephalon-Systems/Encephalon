@@ -164,8 +164,21 @@ fn verb_drilled(e: &Example, seed: &mut u64) -> Option<Example> {
 /// wording or a held-out word (`ic_heldout_word`).
 const HELD_OUT_WORDINGS: &[&str] = &[
     "Because ", "I wonder ", "Using the ", "Everyone knew that ", "Do you think you could ", "I need you to ",
-    "Would you be able to ",
+    "Would you be able to ", "First ",
 ];
+/// Held-out wordings inside an input, by family: the "got" passive.
+const HELD_OUT_INNER: &[(&str, &str)] = &[("passive", " got ")];
+/// Two steps in order, worded neither as training ("A before you B", "B
+/// after you A") nor as the held-out "First A, then B" (v6.1.1: v6.1 copied
+/// B into both slots of the held-out wording, technical 75% -> 25%).
+const SEQUENCES: &[(&str, &str)] = &[
+    ("", ", and then "), ("", ". After that, "), ("", ", and after that, "), ("To begin, ", "; next, "),
+    ("Step one: ", ". Step two: "), ("", ". Next, "), ("", ", and once that is done, "),
+];
+/// A passive with an adverb before the participle (v6.1.1: the teacher's
+/// "The X was V by the Y" rows taught v6.1 to read the held-out "got"
+/// passive with a noun phrase in both slots, passive 100% -> 91%).
+const PASSIVE_ADVERBS: &[&str] = &["quietly", "quickly", "finally", "already", "eventually", "recently", "suddenly"];
 /// Pronoun reference: the clause first, with another word than the held-out
 /// "Because".
 const FRONTED_BECAUSE: &[&str] = &["Since", "As"];
@@ -295,6 +308,24 @@ fn construction_drilled(e: &Example, seed: &mut u64) -> Option<Example> {
             let open = if end == "?" { "This is a polite request to " } else { "This is an instruction to " };
             make(format!("{wording} {}{end}", lower_first(vp)), format!("{open}{rest}"))
         }
+        "technical" => {
+            let steps = e.reading.strip_prefix("This is an instruction to ")?.strip_suffix('.')?;
+            let (a, b) = steps.split_once(" first, and then ")?;
+            let (open, mid) = SEQUENCES[{
+                *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (*seed >> 33) as usize % SEQUENCES.len()
+            }];
+            let a = if open.is_empty() { a[..1].to_uppercase() + &a[1..] } else { a.to_string() };
+            let b = if mid.ends_with(". ") { b[..1].to_uppercase() + &b[1..] } else { b.to_string() };
+            make(format!("{open}{a}{mid}{b}."), e.reading.clone())
+        }
+        "passive" => {
+            let (head, rest) = input.split_once(" was ")?;
+            if !rest.contains(" by ") {
+                return None;
+            }
+            make(format!("{head} was {} {rest}", pick(PASSIVE_ADVERBS, seed)), e.reading.clone())
+        }
         _ => None,
     }
 }
@@ -306,6 +337,9 @@ fn construction_copies(family: &str) -> usize {
         "questions" | "indirect_requests" => 4,
         "idioms" | "instructions" | "ellipsis" => 2,
         "pronoun_reference" | "pp_attachment" => 1,
+        // v6.1.1: technical has 546 rows, passive a few thousand.
+        "technical" => 6,
+        "passive" => 1,
         _ => 0,
     }
 }
@@ -376,6 +410,9 @@ fn drilled(e: &Example, pool: &[String], taken: &HashSet<String>, seed: &mut u64
 fn check_drill(d: &Example, banned: &[String]) {
     for w in HELD_OUT_WORDINGS {
         assert!(!d.input.starts_with(w), "a drill uses the held-out wording {w:?}: {}", d.input);
+    }
+    for (family, w) in HELD_OUT_INNER {
+        assert!(d.family != *family || !d.input.contains(w), "a drill uses the held-out wording {w:?}: {}", d.input);
     }
     let all = format!("{} {}", d.input, d.reading);
     for w in all.split(|c: char| !c.is_alphabetic()) {
