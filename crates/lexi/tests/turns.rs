@@ -81,6 +81,7 @@ fn turns() {
         ("eleventh_session_fixes", eleventh_session_fixes),
         ("the_apes_are_apes", the_apes_are_apes),
         ("a_king_is_a_ruler", a_king_is_a_ruler),
+        ("a_jackass_is_a_donkey", a_jackass_is_a_donkey),
     ];
     let failed: Vec<&str> = cases
         .iter()
@@ -1081,4 +1082,13 @@ fn a_king_is_a_ruler(lex: &Lexicon) {
     }
     let r = talk(lex, &["What is a penguin?"]);
     assert!(r[0].contains("bird"), "{}", r[0]);
+}
+
+/// "What is a jackass?" had no answer (found through Eternity): the word was
+/// in the lexicon but not the thesaurus. Control: the jack, defined alike.
+fn a_jackass_is_a_donkey(lex: &Lexicon) {
+    for q in ["What is a jackass?", "What is a jack?"] {
+        let r = talk(lex, &[q]);
+        assert!(r[0].contains("male donkey"), "{q} -> {}", r[0]);
+    }
 }

@@ -417,6 +417,8 @@ pub(super) fn entries() -> Vec<(&'static str, WordSense)> {
             &["caterpillar", "larva"], &[])),
         ("jack", noun("a male donkey",
             &["donkey", "ass"], &[])),
+        ("jackass", noun("a male donkey",
+            &["donkey", "ass", "jack"], &[])),
         ("jackrabbit", noun("a large North American hare with long ears and legs",
             &["hare", "rabbit"], &[])),
         ("jenny", noun("a female donkey",
