@@ -6,13 +6,16 @@
 //! Reads `data/intellectus/{train,valid}.u16` and `vocab.txt`. Settings come
 //! from the environment (defaults in `Settings::from_env`): INTELLECTUS_STEPS,
 //! _BATCH, _LR, _D, _LAYERS, _HEADS, _FF, _EVERY (validation and export
-//! interval), _RESUME (a Burn checkpoint to continue from).
+//! interval), _RESUME (a Burn checkpoint to continue from), _START_FROM (an
+//! exported file; a model with k times its layers grows from it, see
+//! `imported`).
 //!
 //! The loss counts only the reading: every target up to and including
 //! `<read>` is padding. At each validation the model is exported to
-//! `data/intellectus/intellectus.bin` when its held-out loss is the best so
-//! far, after the reference forward pass in `lexi_test::intellectus` has
-//! agreed with Burn on a held-out example (a mismatch aborts).
+//! `data/intellectus/intellectus.bin` (f16) and `intellectus8.bin` (8-bit)
+//! when its held-out loss is the best so far, after the reference forward
+//! pass in `lexi_test::intellectus` has agreed with Burn on a held-out
+//! example (a mismatch aborts).
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -26,7 +29,7 @@ use burn::tensor::activation::{gelu_approximate, softmax};
 use burn::tensor::backend::Backend;
 use burn::tensor::{Bool, Int, Tensor, TensorData};
 
-use lexi_test::intellectus::{f32_to_f16, Config, Model as Reference, MAGIC};
+use lexi_test::intellectus::{to_bytes, Config, Model as Reference};
 
 #[cfg(feature = "intellectus-gpu")]
 type Base = burn::backend::Vulkan;
@@ -209,15 +212,8 @@ fn values<B: Backend, const D: usize>(t: Tensor<B, D>) -> Vec<f32> {
     t.into_data().convert::<f32>().to_vec::<f32>().expect("f32 tensor")
 }
 
-fn export<B: Backend>(model: &Intellectus<B>, config: &Config, vocab: &[String]) -> Vec<u8> {
-    let mut out = MAGIC.to_vec();
-    for v in [config.vocab, config.d_model, config.layers, config.heads, config.d_ff, config.context] {
-        out.extend((v as u32).to_le_bytes());
-    }
-    for t in vocab {
-        out.extend((t.len() as u32).to_le_bytes());
-        out.extend(t.as_bytes());
-    }
+/// Every tensor of the model, in the file's order (`Config::tensors`).
+fn tensors<B: Backend>(model: &Intellectus<B>) -> Vec<Vec<f32>> {
     let norm = |ln: &LayerNorm<B>| -> [Vec<f32>; 2] {
         let g = values(ln.gamma.val());
         let b = ln.beta.as_ref().map_or_else(|| vec![0.0; g.len()], |b| values(b.val()));
@@ -238,51 +234,74 @@ fn export<B: Backend>(model: &Intellectus<B>, config: &Config, vocab: &[String])
         tensors.extend(linear(&b.fc2));
     }
     tensors.extend(norm(&model.lnf));
-    for ((name, shape), t) in config.tensors().iter().zip(&tensors) {
-        assert_eq!(shape.iter().product::<usize>(), t.len(), "{name}");
-        for v in t {
-            out.extend(f32_to_f16(*v).to_le_bytes());
-        }
-    }
-    out
+    tensors
+}
+
+/// The model's weights file: f16, or 8-bit matrices (`intellectus::MAGIC8`).
+fn export<B: Backend>(model: &Intellectus<B>, config: &Config, vocab: &[String], eight_bit: bool) -> Vec<u8> {
+    to_bytes(config, vocab, &tensors(model), eight_bit)
 }
 
 /// The model with the weights of an exported file: `export` in reverse.
-fn imported<B: Backend>(mut model: Intellectus<B>, config: &Config, weights: &[Vec<f32>], device: &B::Device) -> Intellectus<B> {
-    let shapes = config.tensors();
-    let mut next = 0;
-    let mut take = |want: Vec<usize>| -> TensorData {
-        let (name, shape) = &shapes[next];
-        assert_eq!(shape, &want, "{name}");
-        let t = TensorData::new(weights[next].clone(), shape.clone());
-        next += 1;
-        t
+/// A model with more layers than the file GROWS from it (Intellectus v6):
+/// when it has k times the layers, block j is the file's block j / k for
+/// every k-th j, and each block between starts as a pass-through (its two
+/// output projections zero, so it adds nothing to the residual stream). The
+/// grown model computes exactly what the file's does; training then
+/// teaches the new blocks.
+fn imported<B: Backend>(
+    mut model: Intellectus<B>,
+    config: &Config,
+    start: &Config,
+    weights: &[Vec<f32>],
+    device: &B::Device,
+) -> Intellectus<B> {
+    assert!(
+        (start.vocab, start.d_model, start.heads, start.d_ff, start.context)
+            == (config.vocab, config.d_model, config.heads, config.d_ff, config.context),
+        "the start file has another shape: {start:?} for {config:?}"
+    );
+    assert!(config.layers % start.layers == 0, "{} layers cannot grow from {}", config.layers, start.layers);
+    let every = config.layers / start.layers;
+    let shapes = start.tensors();
+    let t = |i: usize, want: Vec<usize>| -> TensorData {
+        assert_eq!(shapes[i].1, want, "{}", shapes[i].0);
+        TensorData::new(weights[i].clone(), want)
     };
+    let zeros = |shape: Vec<usize>| TensorData::new(vec![0.0f32; shape.iter().product()], shape);
     use burn::module::Param;
     fn p<B: Backend, const D: usize>(t: TensorData, device: &B::Device) -> Param<Tensor<B, D>> {
         Param::from_tensor(Tensor::from_data(t, device))
     }
-    let d = config.d_model;
-    model.tok.weight = p(take(vec![config.vocab, d]), device);
-    model.pos.weight = p(take(vec![config.context, d]), device);
-    let norm = |ln: &mut LayerNorm<B>, take: &mut dyn FnMut(Vec<usize>) -> TensorData| {
-        ln.gamma = p(take(vec![d]), device);
-        ln.beta = Some(p(take(vec![d]), device));
-    };
-    let linear = |l: &mut Linear<B>, i: usize, o: usize, take: &mut dyn FnMut(Vec<usize>) -> TensorData| {
-        l.weight = p(take(vec![i, o]), device);
-        l.bias = Some(p(take(vec![o]), device));
-    };
-    for b in &mut model.blocks {
-        norm(&mut b.ln1, &mut take);
-        linear(&mut b.qkv, d, 3 * d, &mut take);
-        linear(&mut b.out, d, d, &mut take);
-        norm(&mut b.ln2, &mut take);
-        linear(&mut b.fc1, d, config.d_ff, &mut take);
-        linear(&mut b.fc2, config.d_ff, d, &mut take);
+    let (d, f) = (config.d_model, config.d_ff);
+    model.tok.weight = p(t(0, vec![config.vocab, d]), device);
+    model.pos.weight = p(t(1, vec![config.context, d]), device);
+    for (j, b) in model.blocks.iter_mut().enumerate() {
+        if j % every == 0 {
+            let at = 2 + 12 * (j / every);
+            b.ln1.gamma = p(t(at, vec![d]), device);
+            b.ln1.beta = Some(p(t(at + 1, vec![d]), device));
+            b.qkv.weight = p(t(at + 2, vec![d, 3 * d]), device);
+            b.qkv.bias = Some(p(t(at + 3, vec![3 * d]), device));
+            b.out.weight = p(t(at + 4, vec![d, d]), device);
+            b.out.bias = Some(p(t(at + 5, vec![d]), device));
+            b.ln2.gamma = p(t(at + 6, vec![d]), device);
+            b.ln2.beta = Some(p(t(at + 7, vec![d]), device));
+            b.fc1.weight = p(t(at + 8, vec![d, f]), device);
+            b.fc1.bias = Some(p(t(at + 9, vec![f]), device));
+            b.fc2.weight = p(t(at + 10, vec![f, d]), device);
+            b.fc2.bias = Some(p(t(at + 11, vec![d]), device));
+        } else {
+            b.out.weight = p(zeros(vec![d, d]), device);
+            b.out.bias = Some(p(zeros(vec![d]), device));
+            b.fc2.weight = p(zeros(vec![f, d]), device);
+            b.fc2.bias = Some(p(zeros(vec![d]), device));
+        }
     }
-    norm(&mut model.lnf, &mut take);
-    assert_eq!(next, shapes.len(), "every tensor of the start file is used");
+    let at = 2 + 12 * start.layers;
+    assert_eq!(at + 2, shapes.len(), "every tensor of the start file is used");
+    model.lnf.gamma = p(t(at, vec![d]), device);
+    model.lnf.beta = Some(p(t(at + 1, vec![d]), device));
     model
 }
 
@@ -339,13 +358,18 @@ fn main() {
         let bytes = std::fs::read(&path).expect("the start file");
         let start = Reference::from_bytes(&bytes).expect("an Intellectus file");
         assert_eq!(start.vocab.tokens(), &vocab[..], "the start file has another vocabulary");
-        model = imported(model, &config, start.weights(), &device);
-        println!("started from {path}");
+        model = imported(model, &config, &start.config, start.weights(), &device);
+        println!("started from {path} ({} layers, grown to {})", start.config.layers, config.layers);
+        // A grown model must read as its start did: the file's held-out
+        // loss, before any step.
+        let val = evaluate(&model.valid(), &valid, &device, s.batch);
+        println!("== step 0: held-out reading loss {val:.4}");
     }
     println!(
-        "Intellectus: {} parameters ({:.1} MB as f16); {} train / {} valid rows; {} steps of {}",
+        "Intellectus: {} parameters ({:.1} MB as f16, {:.1} MB as 8-bit); {} train / {} valid rows; {} steps of {}",
         config.parameters(),
         config.parameters() as f64 * 2.0 / 1e6,
+        config.parameters() as f64 * (1.0 + 2.0 / lexi_test::intellectus::GROUP as f64) / 1e6,
         train.len(),
         valid.len(),
         s.steps,
@@ -391,17 +415,20 @@ fn main() {
         if step % s.every == 0 || step == s.steps {
             let inner = model.valid();
             let val = evaluate(&inner, &valid, &device, s.batch);
-            let bytes = export(&inner, &config, &vocab);
+            let bytes = export(&inner, &config, &vocab, false);
             let gap = parity(&inner, &bytes, &valid[0], &device);
+            let eight = export(&inner, &config, &vocab, true);
+            let gap8 = parity(&inner, &eight, &valid[0], &device);
             let improved = val < best;
             println!(
-                "== step {step}: held-out reading loss {val:.4}; reference parity {gap:.4}{}",
+                "== step {step}: held-out reading loss {val:.4}; reference parity {gap:.4} (8-bit {gap8:.4}){}",
                 if improved { "; best so far, exported" } else { "" }
             );
             assert!(gap < 0.05, "the reference forward pass disagrees with Burn by {gap}");
             if improved {
                 best = val;
                 std::fs::write(dir.join("intellectus.bin"), &bytes).expect("write intellectus.bin");
+                std::fs::write(dir.join("intellectus8.bin"), &eight).expect("write intellectus8.bin");
                 BinFileRecorder::<FullPrecisionSettings>::new()
                     .record(inner.clone().into_record(), dir.join("intellectus_best"))
                     .expect("checkpoint");

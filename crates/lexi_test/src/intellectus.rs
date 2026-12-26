@@ -19,6 +19,52 @@
 use std::collections::HashMap;
 
 pub const MAGIC: &[u8; 12] = b"INTELLECTUS1";
+/// The 8-bit file (Intellectus v6, 2026-12-25): the same header and
+/// vocabulary; each matrix (a tensor of two dimensions) in groups of
+/// `GROUP` values, an f16 scale and then one signed byte per value (the
+/// value is byte x scale); every other tensor as f16. It keeps a model of
+/// ~90M parameters under GitHub's 100 MB.
+pub const MAGIC8: &[u8; 12] = b"INTELLECTUS2";
+pub const GROUP: usize = 64;
+
+/// `values` as 8-bit groups: per group of `GROUP`, the f16 scale
+/// (largest magnitude / 127) and the rounded bytes.
+pub fn quantized(values: &[f32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(values.len() + 2 * values.len().div_ceil(GROUP));
+    for g in values.chunks(GROUP) {
+        let top = g.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        let scale = f16_to_f32(f32_to_f16(top / 127.0));
+        out.extend(f32_to_f16(scale).to_le_bytes());
+        for v in g {
+            let q = if scale > 0.0 { (v / scale).round().clamp(-127.0, 127.0) } else { 0.0 };
+            out.push(q as i8 as u8);
+        }
+    }
+    out
+}
+
+/// The bytes of a weights file: MAGIC (f16) or MAGIC8 (8-bit matrices).
+pub fn to_bytes(config: &Config, vocab: &[String], tensors: &[Vec<f32>], eight_bit: bool) -> Vec<u8> {
+    let mut out = if eight_bit { MAGIC8.to_vec() } else { MAGIC.to_vec() };
+    for v in [config.vocab, config.d_model, config.layers, config.heads, config.d_ff, config.context] {
+        out.extend((v as u32).to_le_bytes());
+    }
+    for t in vocab {
+        out.extend((t.len() as u32).to_le_bytes());
+        out.extend(t.as_bytes());
+    }
+    for ((name, shape), t) in config.tensors().iter().zip(tensors) {
+        assert_eq!(shape.iter().product::<usize>(), t.len(), "{name}");
+        if eight_bit && shape.len() == 2 {
+            out.extend(quantized(t));
+        } else {
+            for v in t {
+                out.extend(f32_to_f16(*v).to_le_bytes());
+            }
+        }
+    }
+    out
+}
 
 pub const PAD: u32 = 0;
 pub const UNK: u32 = 1;
@@ -265,9 +311,10 @@ pub struct Model {
 
 impl Model {
     pub fn from_bytes(b: &[u8]) -> Result<Self, String> {
-        if b.len() < 36 || &b[..12] != MAGIC {
+        if b.len() < 36 || (&b[..12] != MAGIC && &b[..12] != MAGIC8) {
             return Err("not an Intellectus file".into());
         }
+        let eight_bit = &b[..12] == MAGIC8;
         let mut at = 12;
         let u32_at = |at: &mut usize| -> Result<u32, String> {
             let s = b.get(*at..*at + 4).ok_or("truncated")?;
@@ -289,9 +336,21 @@ impl Model {
         let mut weights = Vec::new();
         for (name, shape) in config.tensors() {
             let n: usize = shape.iter().product();
-            let s = b.get(at..at + 2 * n).ok_or(format!("truncated at {name}"))?;
-            weights.push(s.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect());
-            at += 2 * n;
+            if eight_bit && shape.len() == 2 {
+                let len = n + 2 * n.div_ceil(GROUP);
+                let s = b.get(at..at + len).ok_or(format!("truncated at {name}"))?;
+                let mut w = Vec::with_capacity(n);
+                for g in s.chunks(GROUP + 2) {
+                    let scale = f16_to_f32(u16::from_le_bytes([g[0], g[1]]));
+                    w.extend(g[2..].iter().map(|&q| q as i8 as f32 * scale));
+                }
+                weights.push(w);
+                at += len;
+            } else {
+                let s = b.get(at..at + 2 * n).ok_or(format!("truncated at {name}"))?;
+                weights.push(s.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect());
+                at += 2 * n;
+            }
         }
         if at != b.len() {
             return Err(format!("{} trailing bytes", b.len() - at));
@@ -592,6 +651,29 @@ mod tests {
                 assert!((a - b).abs() < 1e-4, "position {i}: {a} vs {b}");
             }
         }
+    }
+
+    /// The 8-bit file reads back within half a step of each group's scale,
+    /// and the model it gives answers as the f16 one does.
+    #[test]
+    fn eight_bit_round_trip() {
+        let m = tiny();
+        let tokens: Vec<String> = (0..m.config.vocab).map(|i| format!("t{i}")).collect();
+        let b = to_bytes(&m.config, &tokens, m.weights(), true);
+        assert_eq!(&b[..12], MAGIC8);
+        let q = Model::from_bytes(&b).unwrap();
+        for ((name, shape), (a, w)) in m.config.tensors().iter().zip(m.weights().iter().zip(q.weights())) {
+            let top = a.iter().fold(0.0f32, |x, v| x.max(v.abs()));
+            for (x, y) in a.iter().zip(w) {
+                let bound = if shape.len() == 2 { top / 127.0 * 0.51 + 1e-3 } else { 1e-3 * x.abs() + 1e-7 };
+                assert!((x - y).abs() <= bound, "{name}: {x} vs {y}");
+            }
+        }
+        let prompt = [IN, 7, 9, 6, READ];
+        assert_eq!(q.greedy(&prompt, 8), m.greedy(&prompt, 8));
+        // The f16 writer gives back the same file it read.
+        let f16 = to_bytes(&m.config, &tokens, m.weights(), false);
+        assert_eq!(Model::from_bytes(&f16).unwrap().weights(), m.weights());
     }
 
     #[test]
