@@ -3551,9 +3551,10 @@ modifiers 84, voice 82, roles 72 (exact). Retellings 92% faithful.
 
 It fails the shipping rule, and the misses are one failure, COPYING a word
 the training rows did not put in that slot:
-- technical: all 75 misses are "back up", a held-out phrasal verb ("This
-  is an instruction to calibrate the sensor first, and then calibrate the
-  sensor").
+- technical: the held-out set is one WORDING, "First A, then B." (trained:
+  "A before you B", "B after you A"). The 75 misses spread over every first
+  step; v6.1 copies B into both slots ("This is an instruction to calibrate
+  the sensor first, and then calibrate the sensor"). "back up" is trained.
 - passive: "got stolen by Amara" -> "The bicycle stole the bicycle" (the
   held-out "got" passive; the teacher's voice rows put a noun phrase in
   both slots).
@@ -3561,6 +3562,7 @@ the training rows did not put in that slot:
 The teacher's thousands of "the NOUN ... the NOUN" rows taught the model
 to fill a slot from the nearest noun phrase, which a held-out wording
 then exposes. The next data fix is a drill of the kind that held the
-other held-out wordings (`construction_drilled`, `VERB_DRILL`): other
-phrasal verbs in technical rows, other "get" passives, never the
-held-out words themselves.
+other held-out wordings (`construction_drilled`, `VERB_DRILL`): the
+two steps in other order wordings ("A, and then B.", "Step one: ... Step
+two: ..."), and an adverb in the passive ("was quietly stolen by"), never
+"First" or "got" themselves.

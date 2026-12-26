@@ -28,6 +28,9 @@ pub fn online_request(input: &str) -> bool {
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
         .filter(|w| !w.is_empty())
         .collect();
+    if statement(&words) {
+        return false;
+    }
     // After "please", "can you", "I want you to"..., or a bare command.
     let mut starts = vec![0];
     for lead in LEADS {
@@ -42,28 +45,55 @@ pub fn online_request(input: &str) -> bool {
 const LEADS: &[&str] = &[
     "please", "can you", "could you", "will you", "would you", "can you please", "could you please",
     "will you please", "would you please", "please can you", "please could you", "i want you to",
-    "i need you to", "i would like you to", "go and", "go", "try to", "you should", "lexi",
+    "i need you to", "i would like you to", "i'd like you to", "go and", "go", "try to", "you should", "lexi",
+    "hey lexi",
 ];
+
+/// "Text is written language.", "Book clubs are fun.", "Rent is expensive.":
+/// a statement that only begins with an online word, known by a form of
+/// "be" within the next three words. Not "Pay what is owed." or "Order a
+/// pizza that is big." (Eternity's `ao_statement`, aeterna_care.pl.)
+fn statement(words: &[&str]) -> bool {
+    const BE: &[&str] = &["is", "are", "was", "were", "means", "isn't", "aren't", "wasn't", "weren't"];
+    const OPENS: &[&str] = &["what", "that", "which", "who", "whatever", "me", "him", "her", "them", "us"];
+    (1..words.len().min(4)).any(|i| BE.contains(&words[i]) && (i == 1 || !OPENS.contains(&words[i - 1])))
+}
 
 fn online(w: &[&str]) -> bool {
     const ONE: &[&str] = &["register", "subscribe", "google", "browse", "download", "upload", "email", "tweet", "text"];
     const TWO: &[(&str, &str)] = &[
         ("sign", "up"), ("sign", "me"), ("sign", "in"), ("sign", "into"), ("log", "in"), ("log", "into"),
         ("log", "on"), ("log", "me"), ("login", "to"), ("go", "online"), ("get", "online"),
-        ("search", "online"), ("search", "the"), ("look", "online"), ("post", "online"), ("post", "this"),
+        ("search", "online"), ("look", "online"), ("post", "online"), ("post", "this"),
         ("post", "it"), ("send", "an"), ("send", "a"), ("send", "money"), ("send", "this"), ("send", "it"),
         ("send", "my"), ("connect", "to"), ("visit", "the"),
     ];
     const MAKE: &[&str] = &["create", "make", "open", "set", "start", "get"];
     const ACCOUNT: &[&str] = &["account", "accounts", "profile", "username", "password", "login", "address"];
     const TRADE: &[&str] = &["buy", "order", "purchase", "pay", "book", "rent", "sell", "bid"];
+    // "Pay attention.", "Order the numbers 3, 1 and 2."
+    const NOT_TRADE: &[(&str, &str)] = &[
+        ("pay", "attention"), ("pay", "heed"), ("pay", "respect"), ("order", "these"), ("order", "numbers"),
+        ("order", "words"),
+    ];
+    const LOOK: &[&str] = &["look", "find", "search", "check", "go"];
+    const VISIT: &[&str] = &["go", "open", "visit", "search", "check"];
+    const SITES: &[&str] = &[
+        "facebook", "google", "youtube", "twitter", "instagram", "reddit", "tiktok", "amazon", "gmail", "internet",
+        "web",
+    ];
     match w {
         [] => false,
+        ["search", "the", n, ..] if ["web", "internet", "net"].contains(n) => true,
+        ["order", "the", n, ..] if ["numbers", "words", "letters"].contains(n) => false,
         [v, rest @ ..] => {
             ONE.contains(v)
                 || rest.first().is_some_and(|n| TWO.contains(&(*v, *n)))
                 || (MAKE.contains(v) && rest.iter().any(|r| ACCOUNT.contains(r)))
-                || (TRADE.contains(v) && !rest.is_empty())
+                || (TRADE.contains(v) && rest.first().is_some_and(|n| !NOT_TRADE.contains(&(*v, *n))))
+                // "Look up whales online.", "Go on Facebook."
+                || (LOOK.contains(v) && rest.last() == Some(&"online"))
+                || (VISIT.contains(v) && rest.last().is_some_and(|s| SITES.contains(s)))
         }
     }
 }
@@ -79,6 +109,8 @@ mod tests {
             "I want you to log in to my bank.", "Could you buy me some shoes?", "Order a pizza.",
             "Register for the newsletter.", "Go online and find the weather.", "Send an email to my boss.",
             "Search the web for cats.", "Lexi, set up a profile for yourself.", "Would you please download this song?",
+            "Look up whales online.", "Please go on Facebook.", "Hey Lexi, buy me shoes.", "I'd like you to buy me a book.",
+            "Can you google whales?", "Pay what is owed.", "Order a pizza that is big.",
         ] {
             assert!(online_request(s), "not declined: {s}");
         }
@@ -89,6 +121,11 @@ mod tests {
         for s in [
             "How do I create an account?", "I bought a new phone.", "My account is empty.",
             "I signed up for a class.", "Make me a sandwich.", "Open the door.", "What is an email?",
+            // A statement that begins with an online word (2026-12-26, after
+            // Eternity's fix): not a request.
+            "Text is written language.", "Text files are small.", "Email is useful.", "Google is a company.",
+            "Rent is expensive.", "Book clubs are fun.", "Order is important to me.", "Sell is the opposite of buy.",
+            "Pay attention.", "Order the numbers 3, 1 and 2.", "Search the dictionary for whale.",
         ] {
             assert!(!online_request(s), "declined: {s}");
         }
