@@ -3326,7 +3326,7 @@ Found by talking to Aeterna, each checked against Lexi on a scratch memory:
 
 The owner asked for one Intellectus that combines v2's and v3's strengths and
 can talk: retell an entry Aeterna fetched in its own words, and reply where
-her rules are silent. Rules stay first: they work out every answer.
+its rules are silent. Rules stay first: they work out every answer.
 
 - Two new families. `retelling`: context `Entry: <entry>`, input the
   question, reading the entry in other sentences. `conversation`: a reply
@@ -3356,8 +3356,8 @@ her rules are silent. Rules stay first: they work out every answer.
   copying (comparatives 93 -> 29%, contradictions 96 -> 42%, passive
   100 -> 82%: "Julia stole the bicycle" for "stolen by Arjun"). Not shipped.
   v4.1 resumes from v4 with those families weighted (`weight()`).
-- Aeterna now asks Intellectus to retell what she fetched
-  (`aeterna_retelling_entry`, `aeterna_retelling_ok`). Her check counts only
+- Aeterna now asks Intellectus to retell what it fetched
+  (`aeterna_retelling_entry`, `aeterna_retelling_ok`). Its check counts only
   the ENTRY's words (a retelling of "Are bears dangerous?" may not take
   "dangerous" from the question), requires the subject to be named or "It",
   and refuses a list named in part (v4 said "in North America and Europe" of
