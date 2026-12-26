@@ -28,7 +28,7 @@ pub use multi_def_speech::{
 pub use nouns::animacy;
 pub use nouns::detect_noun_form;
 pub use nouns::load_nouns;
-pub use nouns::{takes_no_regular_plural, is_mass_noun, irregular_singular_of, irregular_plural_of, is_irregular_plural};
+pub use nouns::{takes_no_regular_plural, is_mass_noun, irregular_singular_of, irregular_plural_of, is_irregular_plural, make_plural};
 pub use verbs::get_base_verbs_for_debug;
 pub use verbs::load_verbs;
 pub use verbs::tag_verb_dynamically;
@@ -4124,7 +4124,63 @@ impl Lexicon {
             }
         }
         Self::resolve_can(words, &mut tags);
+        self.resolve_be_participle(words, &mut tags);
+        self.resolve_adjective_verb_after_plural(words, &mut tags);
         tags
+    }
+
+    /// "The bakers clean the barns." / "The bakers open the bags." (found by
+    /// Intellectus's teacher, 2026-12-25): an adjective∩verb homograph after
+    /// a plural subject and before a determiner is the clause's verb. An
+    /// adjective cannot stand between a noun and a determiner, and the clause
+    /// has no finite verb before it. Gated on the word having a plural-verb
+    /// reading.
+    fn resolve_adjective_verb_after_plural(&self, words: &[String], tags: &mut [WordType]) {
+        let finite = |t: &WordType| matches!(t, WordType::VerbSg | WordType::VerbPl | WordType::VerbPast
+            | WordType::VerbBe | WordType::Auxiliary);
+        for i in 1..words.len().saturating_sub(1) {
+            if tags[i] == WordType::Adjective
+                && matches!(tags[i - 1], WordType::NounPl)
+                && matches!(tags[i + 1], WordType::Determiner)
+                && !tags[..i].iter().any(finite)
+                && self.has_type(&words[i], &WordType::VerbPl)
+            {
+                tags[i] = WordType::VerbPl;
+            }
+        }
+    }
+
+    /// "The axe was lent by the baker." / "The book was read by the baker."
+    /// (found by Intellectus's teacher, 2026-12-25): right after a form of
+    /// "be", a word whose past/participle reading lost to a base or plural
+    /// verb is the participle — no base verb follows "was" directly. Gated
+    /// on the WORD having a participle reading, and on what follows being the
+    /// end, "by", a preposition, an adverb, a conjunction, or (except after
+    /// a sentence-initial "be", which may be an inversion) a determiner.
+    fn resolve_be_participle(&self, words: &[String], tags: &mut [WordType]) {
+        for i in 1..words.len() {
+            let be = matches!(words[i - 1].as_str(),
+                "was" | "were" | "is" | "are" | "am" | "be" | "been" | "being");
+            if !be || !matches!(tags[i - 1], WordType::VerbBe | WordType::Auxiliary | WordType::VerbBase | WordType::VerbIng) {
+                continue;
+            }
+            if !matches!(tags[i], WordType::VerbBase | WordType::VerbPl)
+                || !self.has_type(&words[i], &WordType::VerbPast)
+            {
+                continue;
+            }
+            let follows_well = match tags.get(i + 1) {
+                None => true,
+                Some(t) => words[i + 1] == "by"
+                    || matches!(t, WordType::Preposition | WordType::Adverb | WordType::Conjunction)
+                    // "is read every day", "were read a story": not after a
+                    // sentence-initial "be", which may be an inversion.
+                    || (i >= 2 && matches!(t, WordType::Determiner)),
+            };
+            if follows_well {
+                tags[i] = WordType::VerbPast;
+            }
+        }
     }
 
     /// Noun-verb homographs settled by the phrase they sit in, late, once the

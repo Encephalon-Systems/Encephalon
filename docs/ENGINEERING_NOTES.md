@@ -3447,3 +3447,54 @@ her rules are silent. Rules stay first: they work out every answer.
   tests the rule. `check_drill` panics on a held-out wording or word.
   SQuAD, BoolQ and PAWS show no such gap: their misses spread over
   thousands of passage words, a matter of size rather than data.
+
+## The safeguards, the teacher and two resolver rules (2026-12-25)
+
+**Safeguards** (the user's decision): the AIs act only in userspace and can
+never create an online account, so that neither could go rogue even if a
+model behind it grew able to try. The walls stand OUTSIDE the models.
+Sermo and Intellectus only write text; fixed rules decide every action.
+- Scryer is built with `default-features = false`. Its defaults bring
+  `http` (reqwest client and warp server), `tls` and `ffi`. `ffi` can call
+  any C function, `system()` among them.
+- Disabling features is not enough. The Scryer machine itself still carries
+  `shell`, `process_create`, sockets and `open/3`, and `library(os)` only
+  wraps `'$…'` system calls that any goal can name. So
+  `lexicon_enkyklios::safeguard` reads every text before it reaches the
+  machine: each query, `consult_module_str`, and EVERY file of a pack before
+  the pack loads (Scryer loads imports itself, past the consult check).
+  Anything naming one of those is `Error::Refused` and never runs.
+  `tests/safeguards.rs` attacks a real machine with a marker file. It fails
+  with the guard stubbed out.
+- `lexi::safeguards`: never root, and a request to act online (an account,
+  sign-in, purchase, message, search) gets one fixed reply, at the top of
+  `reply_inner`, before Sermo can take the turn. Asking HOW is not declined.
+  `crates/lexi/tests/safeguards.rs` reads every source of Lexi and what it
+  links for socket or process code, and the dependency tree for network
+  clients.
+- Eternity's walls: `chat.sh` starts Aeterna in `unshare --user --net
+  --map-current-user`: the same uid, no network, voice still works.
+  `Safeguards` (Ada) refuses root, keeps `:read`/`:learn` inside $HOME
+  (realpath, so `..` and links do not escape), and warns at start when not
+  walled off. `aeterna_online_reply` gives the same decline, with `:rules
+  off` too.
+
+**The teacher** (Eternity `intellectus/corpus/english.pl`): six families of
+plain English over every countable noun the dictionary defines. The word
+table is written by `eternity_aeterna teacher`, and every sentence shape is
+validated per noun and per verb × kind first. Run as a probe, it found two
+resolver bugs, now fixed (`tests/phrase_heads.rs`; both tests fail without
+the fixes):
+- `resolve_be_participle`: right after a form of "be", a participle reading
+  that lost to VerbBase/VerbPl ("was lent by", "was read by", "is read every
+  day") becomes VerbPast. It is gated on the word's VerbPast reading and on
+  what follows. A determiner counts only when "be" is not sentence-initial
+  (an inversion).
+- `resolve_adjective_verb_after_plural`: an adjective∩verb homograph between
+  a plural noun and a determiner, with no finite verb before it, is the verb
+  ("The bakers clean the barns").
+
+The generated-corpus ratchet, the negative corpus and the invariance probe
+are clean. The corpus scan is identical with and without both rules: 255
+all-known, 182 valid, 73 rejected. That differs from the 256/181/75 recorded
+in CLAUDE.md, a move that predates these rules and was not attributed today.

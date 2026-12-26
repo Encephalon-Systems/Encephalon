@@ -142,3 +142,24 @@ fn a_material_that_ends_its_phrase_is_a_noun() {
     assert_eq!(tag("She wore a leather coat.", "leather", 0), WordType::Adjective);
     assert_eq!(tag("The ring is gold.", "gold", 0), WordType::Adjective);
 }
+
+// Found by Intellectus's teacher (2026-12-25): the engine refused plain
+// passives and plural present-tense clauses that the teacher wanted to use.
+#[test]
+fn a_participle_after_be_is_the_participle() {
+    assert_eq!(tag("The axe was lent by the baker.", "lent", 0), WordType::VerbPast);
+    assert_eq!(tag("The book was read by the baker.", "read", 0), WordType::VerbPast);
+    assert_eq!(tag("The book is read every day.", "read", 0), WordType::VerbPast);
+    // Control: a base verb that is no participle is not touched.
+    assert_ne!(tag("Will you read the book?", "read", 0), WordType::VerbPast);
+}
+
+#[test]
+fn an_adjective_verb_between_a_plural_subject_and_a_determiner_is_the_verb() {
+    assert_eq!(tag("The bakers clean the barns.", "clean", 0), WordType::VerbPl);
+    assert_eq!(tag("The bakers empty the bags.", "empty", 0), WordType::VerbPl);
+    assert_eq!(tag("The bakers open the doors.", "open", 0), WordType::VerbPl);
+    // Controls: an adjective before its noun, and after a finite verb.
+    assert_eq!(tag("The clean barns are red.", "clean", 0), WordType::Adjective);
+    assert_eq!(tag("They kept the rooms clean.", "clean", 0), WordType::Adjective);
+}

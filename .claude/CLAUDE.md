@@ -237,7 +237,7 @@ add rather than replace). The old `history_files` corpus was DELETED for
 copyright risk: never restore, re-fetch or suggest it. Its figures in the
 changelog (last: 2902/723) are history and are not comparable.
 
-Current: 256/259 sentences all-known (**99%**); of those 181 valid, 75
+Current: 255/258 sentences all-known (**99%**); of those 182 valid, 73
 rejected. When this moves, add an entry to `docs/CORPUS_CHANGELOG.md` and update
 this line. When the corpus itself grows, the pool changes too: record the new
 baseline separately from any engine change.

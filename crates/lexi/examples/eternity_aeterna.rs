@@ -1389,11 +1389,206 @@ fn cases(weights: &str, turns: &str) {
     }
 }
 
+
+/// The teacher's verbs (Intellectus's English, 2026-12-25): what each takes
+/// as its object, as taxonomy kinds, or "any" for every noun the dictionary
+/// defines, and whether an animal may be its subject. A held-out verb ("h")
+/// occurs only in held-out examples.
+const TEACHER_VERBS: &[(&str, &[&str], bool, bool)] = &[
+    ("notice", &["any"], true, false), ("remember", &["any"], false, false), ("mention", &["any"], false, false),
+    ("describe", &["any"], false, false), ("discuss", &["any"], false, false), ("ignore", &["any"], true, false),
+    ("imagine", &["any"], false, false), ("consider", &["any"], false, false), ("forget", &["any"], false, true),
+    ("feed", &["animal", "person"], false, false), ("chase", &["animal", "person"], true, false),
+    ("follow", &["animal", "person"], true, false), ("watch", &["animal", "person"], true, false),
+    ("photograph", &["animal", "person", "building", "vehicle", "plant"], false, false),
+    ("meet", &["person"], false, false), ("thank", &["person"], false, false), ("visit", &["person", "building"], false, false),
+    ("greet", &["person"], false, false), ("teach", &["person"], false, false), ("help", &["person", "animal"], false, false),
+    ("eat", &["food"], true, false), ("cook", &["food"], false, false), ("taste", &["food", "beverage"], false, false),
+    ("share", &["food", "beverage"], false, false), ("drink", &["beverage"], true, false), ("pour", &["beverage"], false, true),
+    ("spill", &["beverage"], false, false), ("drive", &["vehicle"], false, false), ("park", &["vehicle"], false, false),
+    ("repair", &["vehicle", "device", "furniture", "instrument"], false, false), ("wash", &["vehicle", "garment", "container"], false, false),
+    ("use", &["tool", "device"], false, false), ("borrow", &["tool", "garment", "document", "instrument"], false, false),
+    ("lend", &["tool", "document", "vehicle"], false, false), ("hold", &["tool", "container", "instrument", "weapon"], false, false),
+    ("drop", &["tool", "container", "weapon", "food"], true, false), ("wear", &["garment"], false, false),
+    ("fold", &["garment"], false, true), ("move", &["furniture", "container"], false, false),
+    ("paint", &["furniture", "building", "vehicle"], false, false), ("build", &["furniture", "building"], false, false),
+    ("fill", &["container"], false, false), ("empty", &["container"], false, false), ("carry", &["container", "tool", "instrument"], true, false),
+    ("open", &["container", "document"], false, false), ("enter", &["building"], true, false), ("clean", &["building", "furniture", "tool"], false, false),
+    ("water", &["plant"], false, false), ("plant", &["plant"], false, false), ("play", &["instrument"], false, false),
+    ("tune", &["instrument"], false, true), ("read", &["document"], false, false), ("print", &["document"], false, false),
+    ("buy", &["food", "vehicle", "garment", "furniture", "device", "document", "instrument"], false, false),
+    ("sell", &["food", "vehicle", "furniture", "device", "instrument"], false, false),
+];
+/// Kinds a noun can have, most specific first (the taxonomy's `is_a`).
+const TEACHER_KINDS: &[&str] = &[
+    "person", "animal", "beverage", "food", "vehicle", "weapon", "tool", "instrument", "device", "garment", "clothing",
+    "furniture", "container", "building", "plant", "document",
+];
+/// Adjectives, with the kinds they describe, and the pairs that contrast.
+const TEACHER_ADJECTIVES: &[(&str, &[&str])] = &[
+    ("old", &["person", "animal", "building", "vehicle", "garment", "furniture", "device", "tool", "instrument", "document"]),
+    ("young", &["person", "animal"]), ("hungry", &["person", "animal"]), ("tired", &["person", "animal"]),
+    ("happy", &["person", "animal"]), ("sleepy", &["person", "animal"]), ("tall", &["person", "building", "plant"]),
+    ("short", &["person", "plant"]), ("clever", &["person"]), ("brave", &["person"]), ("quiet", &["person", "animal"]),
+    ("big", &["animal", "vehicle", "furniture", "container", "building", "plant"]),
+    ("small", &["animal", "vehicle", "furniture", "container", "building", "plant"]),
+    ("red", &["vehicle", "garment", "furniture", "container", "building", "tool", "device", "instrument"]),
+    ("blue", &["vehicle", "garment", "furniture", "container", "building", "tool", "device", "instrument"]),
+    ("green", &["vehicle", "garment", "furniture", "container", "building", "tool", "device", "instrument"]),
+    ("heavy", &["furniture", "container", "tool", "device", "instrument", "weapon"]),
+    ("fresh", &["food"]), ("ripe", &["food"]), ("hot", &["food", "beverage"]), ("cold", &["food", "beverage"]),
+    ("fast", &["vehicle", "animal"]), ("slow", &["vehicle", "animal"]), ("new", &["vehicle", "device", "tool", "furniture", "instrument", "garment", "document"]),
+    ("broken", &["vehicle", "device", "tool", "furniture", "instrument", "container"]),
+    ("wooden", &["furniture", "container", "tool", "building"]),
+];
+const TEACHER_CONTRASTS: &[(&str, &str)] = &[
+    ("old", "young"), ("old", "new"), ("tall", "short"), ("big", "small"), ("red", "blue"), ("blue", "green"),
+    ("red", "green"), ("hot", "cold"), ("fast", "slow"), ("hungry", "sleepy"), ("happy", "tired"), ("fresh", "ripe"),
+];
+
+/// intellectus/corpus/english_words.pl: the words of the teacher (Eternity's
+/// intellectus/corpus/english.pl), each form written by the engine and every
+/// one accepted by the validator in the sentences the teacher writes.
+fn teacher(out_path: &str, corpus: &str) {
+    use lexicon_grammaticae::lexicon::{inflect, is_mass_noun, make_plural, takes_no_regular_plural, VerbForm};
+    use lexicon_grammaticae::validator::ValidationResult;
+    use std::collections::BTreeSet;
+    use std::fmt::Write as _;
+    let lex = lexicon();
+    let v = Validator::new(lex);
+    let wn = lexicon_grammaticae::lexicon::semantics::WordNet::new();
+    let valid = |s: &str| matches!(v.validate(s).result, ValidationResult::Valid);
+    // Words the existing corpus uses: a teacher word held out must not be one
+    // (its rows would move), so the held-out set of every family stays put.
+    // The teacher's own rows (english_*) are not the existing corpus.
+    let mut used = BTreeSet::new();
+    for f in ["original.train.tsv", "original.heldout.tsv"] {
+        let text = std::fs::read_to_string(format!("{corpus}/{f}")).expect("the corpus's original files");
+        for line in text.lines().filter(|l| !l.starts_with("english_")) {
+            for w in line.split(|c: char| !c.is_alphabetic()) {
+                used.insert(w.to_lowercase());
+            }
+        }
+    }
+    let hash = |w: &str| w.bytes().fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
+    let mut out = String::new();
+    writeln!(out, "% GENERATED by Encephalon's crates/lexi/examples/eternity_aeterna.rs teacher. Do not edit.").unwrap();
+    writeln!(out, "% ie_noun(Singular, Plural, Article, Kind): a noun Lexi's dictionary defines; Kind from the").unwrap();
+    writeln!(out, "%   taxonomy, or any. ie_verb(Base, Sg3, Past, Participle, Kinds, AnimalSubject).").unwrap();
+    writeln!(out, "% ie_adj(Adjective, Kinds). ie_contrast(A, B). ie_heldout(Word): only in held-out examples.").unwrap();
+    writeln!(out, "% Every form is the engine's (verbs::inflect, nouns::make_plural) and every sentence shape").unwrap();
+    writeln!(out, "% the teacher writes was accepted by the validator with these words.").unwrap();
+    // Nouns.
+    let mut words: Vec<&String> = lex.words.keys().filter(|w| w.chars().all(|c| c.is_ascii_lowercase())).collect();
+    words.sort();
+    let (mut nouns, mut refused) = (Vec::new(), 0);
+    for w in words {
+        let Some(entry) = lexi::answer::dictionary::try_definition(lex, w) else { continue };
+        if !entry.starts_with(&format!("{w} — (noun)")) || w.len() < 3 || is_mass_noun(w) || takes_no_regular_plural(w) {
+            continue;
+        }
+        let pl = make_plural(w);
+        if !lex.has_type(&pl, &WordType::NounPl) || pl == *w {
+            continue;
+        }
+        let kind = TEACHER_KINDS.iter().find(|k| wn.is_a(w, k)).map_or("any", |k| if *k == "clothing" { "garment" } else { k });
+        let ok = [
+            format!("The baker noticed the {w}."),
+            format!("The baker noticed the {pl}."),
+            format!("The {w} was noticed by the baker."),
+            format!("Who noticed the {w}?"),
+            format!("The baker did not notice the {w}."),
+        ]
+        .iter()
+        .all(|s| valid(s));
+        if !ok {
+            refused += 1;
+            continue;
+        }
+        let art = lexicon_grammaticae::utils::fix_articles(&format!("a {w}"));
+        let art = art.split(' ').next().unwrap_or("a").to_string();
+        let held = hash(w) % 10 == 0 && !used.contains(w.as_str());
+        nouns.push((w.clone(), pl, art, kind, held));
+    }
+    // Each predicate's clauses together: Scryer drops discontiguous ones.
+    let mut heldout: Vec<String> = Vec::new();
+    for (w, pl, art, kind, held) in &nouns {
+        writeln!(out, "ie_noun({}, {}, {art}, {kind}).", quoted(w), quoted(pl)).unwrap();
+        if *held {
+            heldout.push(w.clone());
+        }
+    }
+    // Verbs: each checked with an object of every kind it takes.
+    let object_of = |kind: &str| nouns.iter().find(|n| n.3 == kind && !n.4).map(|n| (n.0.clone(), n.1.clone()));
+    let mut verbs = 0;
+    for (base, kinds, animal, held) in TEACHER_VERBS {
+        let (sg3, past, part) =
+            (inflect(base, VerbForm::Sg3), inflect(base, VerbForm::Past), inflect(base, VerbForm::Participle));
+        let mut ok_kinds = Vec::new();
+        for k in kinds.iter() {
+            let (o, opl) = if *k == "any" { ("idea".to_string(), "ideas".to_string()) } else {
+                match object_of(k) { Some(o) => o, None => continue }
+            };
+            let ok = [
+                format!("The baker {past} the {o}."),
+                format!("The {o} was {part} by the baker."),
+                format!("The baker did not {base} the {o}."),
+                format!("Who {past} the {o}?"),
+                format!("What did the baker {base}?"),
+                format!("The bakers {base} the {opl}."),
+                format!("The baker {sg3} the {o}."),
+                format!("Did the baker {base} the {o}?"),
+            ]
+            .iter()
+            .all(|s| valid(s));
+            if ok {
+                ok_kinds.push(*k);
+            } else {
+                eprintln!("teacher: '{base}' refused with a {k} ({o})");
+            }
+        }
+        if ok_kinds.is_empty() {
+            continue;
+        }
+        verbs += 1;
+        writeln!(out, "ie_verb({}, {}, {}, {}, [{}], {}).", quoted(base), quoted(&sg3), quoted(&past), quoted(&part),
+                 ok_kinds.join(", "), if *animal { "yes" } else { "no" }).unwrap();
+        if *held {
+            assert!(!used.contains(*base), "the held-out verb {base} is in the corpus");
+            heldout.push(base.to_string());
+        }
+    }
+    for (a, kinds) in TEACHER_ADJECTIVES {
+        let kinds: Vec<&str> = kinds
+            .iter()
+            .copied()
+            .filter(|k| object_of(k).is_some_and(|(o, _)| valid(&format!("The baker noticed the {a} {o}."))))
+            .collect();
+        if !kinds.is_empty() {
+            writeln!(out, "ie_adj({a}, [{}]).", kinds.join(", ")).unwrap();
+        }
+    }
+    for (a, b) in TEACHER_CONTRASTS {
+        writeln!(out, "ie_contrast({a}, {b}).").unwrap();
+    }
+    for w in &heldout {
+        writeln!(out, "ie_heldout({}).", quoted(w)).unwrap();
+    }
+    std::fs::write(out_path, out).expect("write the teacher's words");
+    let held = nouns.iter().filter(|n| n.4).count();
+    let kinds: BTreeSet<&str> = nouns.iter().map(|n| n.3).collect();
+    for k in kinds {
+        eprintln!("  {k:10} {}", nouns.iter().filter(|n| n.3 == k).count());
+    }
+    eprintln!("{} nouns ({held} held out; {refused} refused by the validator), {verbs} verbs written to {out_path}", nouns.len());
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("data") => data(&args[2]),
         Some("defs") => defs(&args[2]),
+        Some("teacher") => teacher(&args[2], &args[3]),
         Some("plan-cases") => plan_cases(&args[2]),
         Some("concepts") => concepts(&args[2]),
         Some("intellectus") => intellectus(&args[2]),
@@ -1403,6 +1598,6 @@ fn main() {
         Some("turn-cases") => turn_cases(),
         Some("def-cases") => def_cases(),
         Some("cases") => cases(&args[2], &args[3]),
-        _ => eprintln!("usage: eternity_aeterna data <out.pl> | defs <out.pl> | concepts <out.pl> | isa-cases | math-cases | user-cases | turn-cases | def-cases | intellectus <eternity> | plan-cases <turns> | cases <sermo.bin> <turns>"),
+        _ => eprintln!("usage: eternity_aeterna data <out.pl> | defs <out.pl> | teacher <out.pl> <corpus data dir> | concepts <out.pl> | isa-cases | math-cases | user-cases | turn-cases | def-cases | intellectus <eternity> | plan-cases <turns> | cases <sermo.bin> <turns>"),
     }
 }

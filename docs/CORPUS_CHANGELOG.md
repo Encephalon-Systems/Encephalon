@@ -13,6 +13,14 @@ reason. Each entry says which.
 
 ---
 
+**181/75 → 182/73** (pool 256/259 → 255/258), found 2026-12-25 and NOT
+attributed. The candidate count fell by one, which can only be segmentation
+or tokenization, so some change between 2026-12-22 and 2026-12-25 moved it,
+unmeasured at the time. The two resolver rules of 2026-12-25
+(ENGINEERING_NOTES "The safeguards, the teacher and two resolver rules") do
+not move it: the scan is identical with both stubbed out. Recorded as the
+baseline. To attribute it, bisect the commits since 181/75.
+
 **180/76 → 181/75** (pool 256/259, unchanged), 2026-12-22. The engine bugs
 found by the Eternity Edition's port of the plan machinery (ENGINEERING_NOTES
 "Eternity-port engine fixes"). One sentence moved, and rightly: "I'm sorry I
