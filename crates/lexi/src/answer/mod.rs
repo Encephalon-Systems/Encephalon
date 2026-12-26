@@ -183,6 +183,11 @@ fn reply_inner(
     // goodbye.
     let unaddressed = without_address(input);
     let input = unaddressed.as_deref().unwrap_or(input);
+    // The safeguards: a request to act online is declined by rule, before
+    // anything (Sermo included) could take it up (crate::safeguards).
+    if crate::safeguards::online_request(input) {
+        return crate::safeguards::DECLINED.to_string();
+    }
     // "What's the weather like?" asks for a DESCRIPTION of the weather; the
     // dictionary read its last word and defined "like".
     if let Some(thing) = described(input) {

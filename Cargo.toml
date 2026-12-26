@@ -44,7 +44,11 @@ burn = { version = "0.21", default-features = false, features = [
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 
 # Post-0.10.0 Heap::clear fix prevents freeing a null pointer on startup.
-scryer-prolog = { git = "https://github.com/mthom/scryer-prolog.git", rev = "616f071cd93b2e6061878a7a581787a861cb2429" }
+# No default features (2026-12-25, the safeguards): they bring http (an HTTP
+# client and server), tls and ffi (calling any C function, system() among
+# them) within reach of a Prolog query. Lexi stays offline and in userspace;
+# crates/lexicon_enkyklios/tests/safeguards.rs proves the libraries are gone.
+scryer-prolog = { git = "https://github.com/mthom/scryer-prolog.git", rev = "616f071cd93b2e6061878a7a581787a861cb2429", default-features = false }
 thiserror = "2.0.20"
 tempfile = "3.27.0"
 which = "7.0"

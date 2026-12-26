@@ -29,6 +29,7 @@ pub mod answer;
 pub use lexicon_logos::{concepts, planning, reasoning};
 pub mod ethics;
 pub mod memory;
+pub mod safeguards;
 pub mod science;
 
 /// A RON-backed tokenizer — the data of a HuggingFace tokenizer, without the

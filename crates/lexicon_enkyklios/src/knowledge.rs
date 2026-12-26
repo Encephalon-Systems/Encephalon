@@ -82,7 +82,7 @@ impl NounFacts {
         // pack together. Separate source names preserve earlier consultations.
         let db = self.engine.get_or_insert_with(PrologEngine::new);
         if let Some(source) = self.pending.remove(predicate) {
-            db.consult_module_str(&format!("noun_facts_{predicate}"), source);
+            db.consult_module_str(&format!("noun_facts_{predicate}"), source)?;
         }
         Ok(db
             .query_all(format!("{predicate}({noun},Value)."))?
@@ -226,6 +226,19 @@ impl KnowledgeBase {
             // against the loading file, so each pack is consulted from inside
             // its own directory. Scoped so the guard is dropped — and the CWD
             // restored — before the next pack moves it again.
+            // Every file of the pack is read before any of it runs: the
+            // entrypoint's imports are loaded by Scryer itself, past the
+            // check on consult_module_str.
+            for path in discover_prolog_files(&pack.dir)? {
+                let text = std::fs::read_to_string(&path).map_err(|e| Error::PrologLoad {
+                    path: path.clone(),
+                    source: Box::new(e),
+                })?;
+                crate::prolog::guard(&text).map_err(|e| Error::PrologLoad {
+                    path: path.clone(),
+                    source: Box::new(e),
+                })?;
+            }
             {
                 let _cwd_guard = CwdGuard::change_to(&pack.dir)?;
                 // A bare import needs no new module frame. Repeated
@@ -237,7 +250,7 @@ impl KnowledgeBase {
                         return Err(Error::Query(format!("failed to import {}", pack.module)));
                     }
                 } else {
-                    engine.consult_module_str(&pack.module, source.clone());
+                    engine.consult_module_str(&pack.module, source.clone())?;
                 }
             }
 

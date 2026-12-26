@@ -69,6 +69,11 @@ mod convo;
 const DEFAULT_STORE: &str = "crates/lexi/memories/lexi_memory.postcard";
 
 fn main() {
+    // The safeguards: Lexi acts in the user's space only, never as root.
+    if lexi::safeguards::as_root() {
+        eprintln!("Lexi does not run as root.");
+        std::process::exit(1);
+    }
     let mut plain = false;
     let mut store = None;
     for arg in std::env::args().skip(1) {

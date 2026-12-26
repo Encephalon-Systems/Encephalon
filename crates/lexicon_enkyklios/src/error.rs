@@ -30,6 +30,11 @@ pub enum Error {
     /// losing half of it is not.
     #[error("Prolog query exceeded its {limit}-inference budget: {query}")]
     Budget { query: String, limit: u64 },
+
+    /// The text names something outside the knowledge (a shell, a process,
+    /// a socket, a file write: `safeguard.rs`), so it was never run.
+    #[error("Refused: {what} reaches outside the knowledge")]
+    Refused { what: String },
 }
 
 /// Alias for `Result<T, Error>`.

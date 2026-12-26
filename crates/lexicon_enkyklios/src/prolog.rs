@@ -125,8 +125,14 @@ impl PrologEngine {
     /// so there's no filesystem round-trip and no path-escaping to get
     /// wrong. `module_name` should be stable and unique per logical
     /// knowledge unit (e.g. "zoology") so re-loading doesn't collide.
-    pub fn consult_module_str(&mut self, module_name: &str, source: impl Into<String>) {
+    ///
+    /// Refused, and nothing loaded, when the source reaches outside the
+    /// knowledge (`safeguard.rs`).
+    pub fn consult_module_str(&mut self, module_name: &str, source: impl Into<String>) -> Result<()> {
+        let source = source.into();
+        guard(&source)?;
         self.machine.consult_module_string(module_name, source);
+        Ok(())
     }
 
     /// Convenience: reads a `.pl` file from disk and consults it under
@@ -137,7 +143,7 @@ impl PrologEngine {
             path: path.to_path_buf(),
             source: Box::new(e),
         })?;
-        self.consult_module_str(module_name, source);
+        self.consult_module_str(module_name, source)?;
         Ok(())
     }
 
@@ -156,6 +162,7 @@ impl PrologEngine {
     /// except that a runaway now ends in [`Error::Budget`] instead of never.
     pub fn query_all(&mut self, query: impl Into<String>) -> Result<Vec<HashMap<String, Term>>> {
         let query = query.into();
+        guard(&query)?;
         // Drained to the end BEFORE anything is inspected. Every early return
         // in the old body dropped the iterator with solutions still in it,
         // which is the abort described on `bounded_once`. Draining is
@@ -199,6 +206,7 @@ impl PrologEngine {
     /// goal that never produces one, so it never returned at all.
     pub fn query_succeeds(&mut self, query: impl Into<String>) -> Result<bool> {
         let query = query.into();
+        guard(&query)?;
         // `once/1` inside, drained outside: between them there is never a
         // partially-consumed query to drop. See `bounded_once`.
         let answers: Vec<_> = self.machine.run_query(Self::bounded_once(&query)).collect();
@@ -241,7 +249,7 @@ mod budget_tests {
 
     fn engine_with(source: &str) -> PrologEngine {
         let mut engine = PrologEngine::new();
-        engine.consult_module_str("probe", source.to_string());
+        engine.consult_module_str("probe", source.to_string()).unwrap();
         engine
     }
 
@@ -345,5 +353,13 @@ pub fn term_to_display(term: &Term) -> String {
         // compiling instead of hard-erroring, but you'll want to check
         // the changelog and give it a real branch above.
         other => format!("{other:?}"),
+    }
+}
+
+/// Refuses text that reaches outside the knowledge (`safeguard.rs`).
+pub(crate) fn guard(text: &str) -> Result<()> {
+    match crate::safeguard::refusal(text) {
+        Some(what) => Err(crate::Error::Refused { what }),
+        None => Ok(()),
     }
 }

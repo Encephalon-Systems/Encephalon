@@ -7,6 +7,7 @@
 mod error;
 mod knowledge;
 mod prolog;
+mod safeguard;
 
 pub use error::{Error, Result};
 pub use knowledge::{
