@@ -3409,3 +3409,41 @@ her rules are silent. Rules stay first: they work out every answer.
 - The ruler senses (king, emperor, monarch) moved from animals.rs to
   history.rs with ruler hypernyms; "What is a king?" no longer follows
   the penguin sense (pinned in turns.rs).
+
+## Intellectus v4.4, v4.5 and the held-out wordings (2026-12-25)
+
+- v4.4: from v3's best, 4,000 steps at 3.3e-5. All families 53.2% (v3
+  49.9%), retellings 86% faithful; it lost control (47 -> 28) and relative
+  clauses (34 -> 20) to v3. Eternity runs it locally; the weights are not
+  committed (it fails the shipping rule).
+- Blends of the f16 exports (v4.4+v4.3, v4.4+v3, all three) reached 55.2%
+  but none held every family. `train_intellectus` can now start from an
+  exported f16 file (INTELLECTUS_START_FROM; `Model::weights`), since a
+  blend has no Burn record to resume.
+- v4.5: from the three-way blend, 4,000 steps, control drilled x8. All
+  families 58.3%; relative clauses 96, instructions 47, ellipsis 55,
+  technical 85, retellings 90% faithful; against v3 it still lost control
+  (47 -> 29) and SQuAD (53 -> 50).
+- Why control would not move: all 71 misses are one verb, "encouraged",
+  which the corpus holds out (`ic_heldout_word`); the six trained verbs
+  scored 100%. The model read the unknown verb as part of the subject
+  ("Amara encouraged Diego is the one expected to ..."). Weighting cannot
+  teach a word the data never shows; v4.5.1 drills the RULE with 24 other
+  control verbs (`VERB_DRILL`), the held-out verb excluded by assertion.
+- `examples/intellectus_gaps.rs` finds such gaps before a run: per family,
+  the held-out words and input skeletons training never shows, and (with
+  INTELLECTUS_EVAL) the score of gap rows against the rest. Against v4.5,
+  eight families scored 0-38% on their gap rows and 100% on the others,
+  each a held-out WORDING (`ic_wording(heldout, ...)`, "Held-out wording"
+  in families.pl): the because-clause first, "I wonder ...", "Using the
+  X, ...", "Everyone knew that ...", "Do you think you could ...", "I need
+  you to ...", "Would you be able to ...", and the skill "juggle". The
+  model learned the frames, not that a frame can vary.
+- The construction drills (`construction_drilled`, for v4.5.2) reword
+  training rows with wordings that are neither trained nor held out
+  ("Since/As ..., X ...", "I'd love to know ...", "With/Holding the X,
+  ...", "It was clear that ...", "Could you possibly ...", "I want you to
+  ...", new skills) and keep the reading, so the held-out wording still
+  tests the rule. `check_drill` panics on a held-out wording or word.
+  SQuAD, BoolQ and PAWS show no such gap: their misses spread over
+  thousands of passage words, a matter of size rather than data.

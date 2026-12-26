@@ -15,6 +15,8 @@
 //! them; the vocabulary is built from training text only; the shuffle is
 //! deterministic.
 //!
+//! INTELLECTUS_DATA_OUT=<dir> writes there instead.
+//!
 //! INTELLECTUS_VOCAB=<vocab.txt> keeps an existing vocabulary instead of
 //! building one, so a trained checkpoint can go on learning from new data
 //! (INTELLECTUS_RESUME): its embedding rows keep their tokens.
@@ -44,7 +46,8 @@ const REPEAT: &[(&str, usize)] =
 /// 75%) while v2 had them, count three times too.
 fn weight(source: &str, e: &Example) -> usize {
     match source {
-        "squad" if e.reading != "The passage does not say." => 3,
+        // v4.5.1: four (v4.5 lost three points of SQuAD to v3).
+        "squad" if e.reading != "The passage does not say." => 4,
         "original" if e.family == "technical" => 3,
         // v4 copied names badly in these (comparatives 93% -> 29%, "Julia
         // stole the bicycle" for "stolen by Arjun"); the follow-up round
@@ -102,10 +105,219 @@ fn made_name(seed: &mut u64) -> String {
 /// more.
 fn drill(source: &str, e: &Example) -> usize {
     match source {
-        "original" if matches!(e.family.as_str(), "comparatives" | "contradictions" | "passive" | "control") => 3,
+        // v4.5: control is the family no run has held against v3 (the
+        // answer comes back with the sentence's opening still on it). Eight
+        // did not move it: the misses are a held-out VERB, not names
+        // (`VERB_DRILL`), so v4.5.1 is back to three.
+        "original" if e.family == "control" => 3,
+        "original" if matches!(e.family.as_str(), "comparatives" | "contradictions" | "passive") => 3,
         "original" => 1,
         _ => 0,
     }
+}
+
+/// The verb drill (v4.5.1). Training's object-control rows use six verbs;
+/// the held-out set is mostly a seventh, and v4.5 read it as part of the
+/// subject ("Amara encouraged Diego is the one expected to ..."): it had
+/// learned the six verbs, not that the word after the first name is the
+/// verb. Each row "A <verb> B to ..." gets copies with another verb, the
+/// reading saying what that verb makes B. The held-out verb is not among
+/// them (`main` asserts it), nor any verb the held-out rows use.
+const VERB_DRILL: &[(&str, &str)] = &[
+    ("urged", "expected"), ("advised", "expected"), ("begged", "expected"), ("invited", "expected"),
+    ("pressed", "expected"), ("implored", "expected"), ("prompted", "expected"), ("nudged", "expected"),
+    ("coaxed", "expected"), ("challenged", "expected"), ("instructed", "expected"), ("ordered", "expected"),
+    ("directed", "expected"), ("pushed", "expected"), ("signalled", "expected"), ("warned", "expected"),
+    ("authorised", "permitted"), ("permitted", "permitted"), ("enabled", "permitted"), ("cleared", "permitted"),
+    ("compelled", "made"), ("obliged", "made"), ("pressured", "made"), ("required", "made"),
+];
+/// The verbs the corpus's object-control rows use, with their readings.
+const CONTROL_VERBS: &[&str] = &["allowed", "asked", "forced", "persuaded", "reminded", "told"];
+/// Verb-drilled copies per object-control row.
+const VERB_COPIES: usize = 3;
+
+/// A copy of the object-control row `e` with another verb, or None if `e`
+/// is not "A <verb> B to ..." read as "B is the one <word> to ...".
+fn verb_drilled(e: &Example, seed: &mut u64) -> Option<Example> {
+    let w: Vec<&str> = e.input.split(' ').collect();
+    if e.family != "control" || w.len() < 4 || !CONTROL_VERBS.contains(&w[1]) || w[3] != "to" {
+        return None;
+    }
+    let r: Vec<&str> = e.reading.split(' ').collect();
+    if r.len() < 6 || r[0] != w[2] || r[1..4] != ["is", "the", "one"] {
+        return None;
+    }
+    *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    let (verb, word) = VERB_DRILL[(*seed >> 33) as usize % VERB_DRILL.len()];
+    let input = [&[w[0], verb][..], &w[2..]].concat().join(" ");
+    let reading = [&r[..4], &[word][..], &r[5..]].concat().join(" ");
+    Some(Example { family: e.family.clone(), context: e.context.clone(), input, reading })
+}
+
+/// The construction drills (v4.5.2). `intellectus_gaps` found that the
+/// corpus holds back one WORDING per family (`HELD_OUT_WORDINGS`) and that
+/// v4.5 scored ~0% on it against 100% on the trained wordings: it had
+/// learned the frames, not that a frame can vary. Each drill rewords
+/// training rows with wordings that are neither trained nor held out, and
+/// keeps their reading, so the rule is taught and the held-out wording
+/// still tests it. `main` asserts that no drilled row uses a held-out
+/// wording or a held-out word (`ic_heldout_word`).
+const HELD_OUT_WORDINGS: &[&str] = &[
+    "Because ", "I wonder ", "Using the ", "Everyone knew that ", "Do you think you could ", "I need you to ",
+    "Would you be able to ",
+];
+/// Pronoun reference: the clause first, with another word than the held-out
+/// "Because".
+const FRONTED_BECAUSE: &[&str] = &["Since", "As"];
+/// Indirect questions worded as statements (held out: "I wonder").
+const STATEMENT_ASKS: &[&str] = &["I would like to know", "I want to know", "I'd love to know", "I'm curious"];
+/// The instrument first (held out: "Using the").
+const FRONTED_TOOL: &[&str] = &["With the", "Holding the"];
+/// An idiom in a reported clause (held out: "Everyone knew that").
+const REPORTED: &[&str] = &["It was clear that", "Someone said that", "We heard that", "Nobody doubted that"];
+/// Requests worded another way (held out: "Do you think you could").
+const ASKING: &[&str] = &["Is there any chance you could", "Could you possibly", "Would you kindly", "Any chance you could"];
+/// Instructions and requests worded another way (held out: "I need you
+/// to", "Would you be able to").
+const TELLING: &[(&str, &str)] = &[
+    ("I want you to", "."), ("I'd like you to", "."), ("Make sure you", "."),
+    ("Is it possible for you to", "?"), ("Would you be willing to", "?"), ("Are you free to", "?"),
+];
+/// Skills the corpus trains, and others for the ellipsis drill (held out:
+/// "juggle").
+const TRAINED_SKILLS: &[&str] =
+    &["cook", "drive", "fix a car", "knit", "play chess", "read music", "ride a horse", "sing", "ski", "speak French", "swim"];
+const NEW_SKILLS: &[&str] = &[
+    "paint", "whistle", "skate", "sew", "dance", "surf", "row a boat", "tie a knot", "bake bread", "play the drums",
+    "fly a kite", "climb a rope",
+];
+
+fn pick<'a>(from: &[&'a str], seed: &mut u64) -> &'a str {
+    *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    from[(*seed >> 33) as usize % from.len()]
+}
+
+/// `text` with its first letter lowercase, unless it starts with "I " or a
+/// name (a capital not at a sentence-initial article or verb).
+fn lower_first(text: &str) -> String {
+    let first = text.split(' ').next().unwrap_or("");
+    let ordinary = ["The", "A", "An", "It", "Move", "Put", "Give", "Send", "Take", "Bring", "Carry", "Place", "Push"];
+    if ordinary.contains(&first) {
+        let mut cs = text.chars();
+        cs.next().map(|c| c.to_lowercase().chain(cs).collect()).unwrap_or_default()
+    } else {
+        text.to_string()
+    }
+}
+
+/// `text` with `phrase` replaced where a comma or full stop follows it.
+fn swap_phrase(text: &str, phrase: &str, by: &str) -> String {
+    text.replace(&format!(" {phrase},"), &format!(" {by},")).replace(&format!(" {phrase}."), &format!(" {by}."))
+}
+
+/// A reworded copy of the training row `e`, or None if no drill fits it.
+fn construction_drilled(e: &Example, seed: &mut u64) -> Option<Example> {
+    let make = |input: String, reading: String| {
+        Some(Example { family: e.family.clone(), context: e.context.clone(), input, reading })
+    };
+    let input = e.input.as_str();
+    match e.family.as_str() {
+        "control" => verb_drilled(e, seed),
+        "pronoun_reference" => {
+            let body = input.strip_suffix('.')?;
+            let (head, sub, clause) = [" because ", " after ", " until ", " when "]
+                .iter()
+                .find_map(|s| body.split_once(s).map(|(h, c)| (h, s.trim(), c)))?;
+            if !["he ", "she ", "it ", "they "].iter().any(|p| clause.starts_with(p)) {
+                return None;
+            }
+            let fronted = match sub {
+                "because" => pick(FRONTED_BECAUSE, seed).to_string(),
+                s => s[..1].to_uppercase() + &s[1..],
+            };
+            make(format!("{fronted} {clause}, {}.", lower_first(head)), e.reading.clone())
+        }
+        "questions" => {
+            let rest = input.strip_prefix("Do you know ")?.strip_suffix('?')?;
+            let asked = e.reading.strip_prefix("Although it is worded as a yes-or-no question, it asks for ")?;
+            make(
+                format!("{} {rest}.", pick(STATEMENT_ASKS, seed)),
+                format!("Although it is a statement, it indirectly asks for {asked}"),
+            )
+        }
+        "pp_attachment" => {
+            let body = input.strip_suffix('.')?;
+            let (clause, tool) = body.rsplit_once(" with the ")?;
+            let reading = if e.reading.contains(" used the ") && !e.reading.contains("interpretations") {
+                e.reading.clone()
+            } else {
+                // "... R may have used the I to Base the P, or ...": the
+                // instrument first settles it.
+                let (_, after) = e.reading.split_once("interpretations. ")?;
+                let (used, _) = after.split_once(", or ")?;
+                used.replacen(" may have used ", " used ", 1) + "."
+            };
+            if e.reading.contains(" who had ") {
+                return None;
+            }
+            make(format!("{} {tool}, {}.", pick(FRONTED_TOOL, seed), lower_first(clause)), reading)
+        }
+        "idioms" => {
+            let plain = e.reading.strip_suffix("; it is not meant literally.")?;
+            let frame = pick(REPORTED, seed);
+            make(format!("{frame} {}", lower_first(input)), format!("{frame} {}.", lower_first(plain)))
+        }
+        "indirect_requests" => {
+            if !e.reading.starts_with("This is a polite request for the listener") {
+                return None;
+            }
+            let rest = ["Can you ", "Could you ", "Would you "].iter().find_map(|p| input.strip_prefix(p))?;
+            make(format!("{} {rest}", pick(ASKING, seed)), e.reading.clone())
+        }
+        "ellipsis" => {
+            let skill = TRAINED_SKILLS.iter().find(|s| e.reading.contains(&format!(" {s}.")))?;
+            let by = pick(NEW_SKILLS, seed);
+            make(swap_phrase(input, skill, by), swap_phrase(&e.reading, skill, by))
+        }
+        "instructions" => {
+            let rest = ["This is an instruction to ", "This is a polite request to "]
+                .iter()
+                .find_map(|o| e.reading.strip_prefix(o))?;
+            let vp = ["Please ", "Could you ", "Can you "]
+                .iter()
+                .find_map(|p| input.strip_prefix(p))
+                .unwrap_or(input)
+                .trim_end_matches(['.', '?']);
+            let (wording, end) = TELLING[{
+                *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (*seed >> 33) as usize % TELLING.len()
+            }];
+            let open = if end == "?" { "This is a polite request to " } else { "This is an instruction to " };
+            make(format!("{wording} {}{end}", lower_first(vp)), format!("{open}{rest}"))
+        }
+        _ => None,
+    }
+}
+
+/// Reworded copies per training row, by family.
+fn construction_copies(family: &str) -> usize {
+    match family {
+        "control" => VERB_COPIES,
+        "questions" | "indirect_requests" => 4,
+        "idioms" | "instructions" | "ellipsis" => 2,
+        "pronoun_reference" | "pp_attachment" => 1,
+        _ => 0,
+    }
+}
+
+/// The corpus's held-out words (`ic_heldout_word` in lexicon.pl).
+fn heldout_words(corpus: &std::path::Path) -> Vec<String> {
+    let path = corpus.join("../corpus/lexicon.pl");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    text.split("ic_heldout_word(")
+        .skip(1)
+        .filter_map(|t| t.split_once(')').map(|(w, _)| w.trim_matches('\'').to_string()))
+        .collect()
 }
 
 /// `text` with each corpus name replaced as `swap` says (whole words only).
@@ -158,6 +370,17 @@ fn drilled(e: &Example, pool: &[String], taken: &HashSet<String>, seed: &mut u64
         input: swap_names(&e.input, &swap),
         reading: swap_names(&e.reading, &swap),
     })
+}
+
+/// Panics if the drilled row `d` uses a held-out wording or word.
+fn check_drill(d: &Example, banned: &[String]) {
+    for w in HELD_OUT_WORDINGS {
+        assert!(!d.input.starts_with(w), "a drill uses the held-out wording {w:?}: {}", d.input);
+    }
+    let all = format!("{} {}", d.input, d.reading);
+    for w in all.split(|c: char| !c.is_alphabetic()) {
+        assert!(!banned.iter().any(|b| b == w), "a drill uses the held-out word {w:?}: {}", d.input);
+    }
 }
 
 /// Held-out rows kept per source for the validation loss.
@@ -285,7 +508,10 @@ fn shuffle<T>(rows: &mut [T], seed: u64) {
 
 fn main() {
     let dir = corpus();
-    let out = root().join("crates/lexi_test/data/intellectus");
+    // INTELLECTUS_DATA_OUT writes elsewhere (say, while a run trains).
+    let out = std::env::var("INTELLECTUS_DATA_OUT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| root().join("crates/lexi_test/data/intellectus"));
     std::fs::create_dir_all(&out).unwrap();
     let mut train: Vec<(usize, Example)> = Vec::new();
     let mut held: Vec<(String, Example)> = Vec::new();
@@ -310,18 +536,45 @@ fn main() {
             }
         }
     }
+    let banned = heldout_words(&dir);
+    assert!(banned.iter().any(|w| w == "juggle"), "the held-out words were not read");
+    // The verb drill must not teach a held-out control verb.
+    for e in read(&dir.join("original.heldout.tsv")).iter().filter(|e| e.family == "control") {
+        if let Some(v) = e.input.split(' ').nth(1) {
+            assert!(
+                CONTROL_VERBS.contains(&v) || !VERB_DRILL.iter().any(|(d, _)| *d == v),
+                "the verb drill teaches the held-out verb {v}"
+            );
+        }
+    }
     for (source, times) in REPEAT {
         let t = read(&dir.join(format!("{source}.train.tsv")));
         let h = read(&dir.join(format!("{source}.heldout.tsv")));
         println!("{source:11} train {:7} (x{times})  held out {:6}", t.len(), h.len());
         let mut seed = 0x5a1e_d0c5_u64;
         let mut drills = Vec::new();
+        let mut reworded: HashMap<String, usize> = HashMap::new();
         for e in &t {
+            if *source == "original" {
+                for _ in 0..construction_copies(&e.family) {
+                    if let Some(v) = construction_drilled(e, &mut seed) {
+                        check_drill(&v, &banned);
+                        let d = drilled(&v, &pool, &taken, &mut seed).unwrap_or(v);
+                        *reworded.entry(d.family.clone()).or_insert(0usize) += 1;
+                        drills.push((1, d));
+                    }
+                }
+            }
             for _ in 0..drill(source, e) {
                 if let Some(d) = drilled(e, &pool, &taken, &mut seed) {
                     drills.push((1, d));
                 }
             }
+        }
+        let mut rw: Vec<_> = reworded.into_iter().collect();
+        rw.sort();
+        for (family, n) in rw {
+            println!("{source:11} reworded {family:18} {n:7}");
         }
         if !drills.is_empty() {
             println!("{source:11} name-swap drill {:7}", drills.len());

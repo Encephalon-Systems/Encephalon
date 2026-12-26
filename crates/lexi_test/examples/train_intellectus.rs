@@ -247,6 +247,45 @@ fn export<B: Backend>(model: &Intellectus<B>, config: &Config, vocab: &[String])
     out
 }
 
+/// The model with the weights of an exported file: `export` in reverse.
+fn imported<B: Backend>(mut model: Intellectus<B>, config: &Config, weights: &[Vec<f32>], device: &B::Device) -> Intellectus<B> {
+    let shapes = config.tensors();
+    let mut next = 0;
+    let mut take = |want: Vec<usize>| -> TensorData {
+        let (name, shape) = &shapes[next];
+        assert_eq!(shape, &want, "{name}");
+        let t = TensorData::new(weights[next].clone(), shape.clone());
+        next += 1;
+        t
+    };
+    use burn::module::Param;
+    fn p<B: Backend, const D: usize>(t: TensorData, device: &B::Device) -> Param<Tensor<B, D>> {
+        Param::from_tensor(Tensor::from_data(t, device))
+    }
+    let d = config.d_model;
+    model.tok.weight = p(take(vec![config.vocab, d]), device);
+    model.pos.weight = p(take(vec![config.context, d]), device);
+    let norm = |ln: &mut LayerNorm<B>, take: &mut dyn FnMut(Vec<usize>) -> TensorData| {
+        ln.gamma = p(take(vec![d]), device);
+        ln.beta = Some(p(take(vec![d]), device));
+    };
+    let linear = |l: &mut Linear<B>, i: usize, o: usize, take: &mut dyn FnMut(Vec<usize>) -> TensorData| {
+        l.weight = p(take(vec![i, o]), device);
+        l.bias = Some(p(take(vec![o]), device));
+    };
+    for b in &mut model.blocks {
+        norm(&mut b.ln1, &mut take);
+        linear(&mut b.qkv, d, 3 * d, &mut take);
+        linear(&mut b.out, d, d, &mut take);
+        norm(&mut b.ln2, &mut take);
+        linear(&mut b.fc1, d, config.d_ff, &mut take);
+        linear(&mut b.fc2, config.d_ff, d, &mut take);
+    }
+    norm(&mut model.lnf, &mut take);
+    assert_eq!(next, shapes.len(), "every tensor of the start file is used");
+    model
+}
+
 /// The reference forward pass and Burn must agree on a held-out example.
 fn parity<B: Backend>(model: &Intellectus<B>, bytes: &[u8], row: &Row, device: &B::Device) -> f32 {
     let reference = Reference::from_bytes(bytes).expect("the exported file parses");
@@ -294,6 +333,14 @@ fn main() {
         let record = BinFileRecorder::<FullPrecisionSettings>::new().load(path.clone(), &device).expect("checkpoint");
         model = model.load_record(record);
         println!("resumed from {}", path.display());
+    }
+    // An exported (f16) file, such as a blend of several runs, as the start.
+    if let Ok(path) = std::env::var("INTELLECTUS_START_FROM") {
+        let bytes = std::fs::read(&path).expect("the start file");
+        let start = Reference::from_bytes(&bytes).expect("an Intellectus file");
+        assert_eq!(start.vocab.tokens(), &vocab[..], "the start file has another vocabulary");
+        model = imported(model, &config, start.weights(), &device);
+        println!("started from {path}");
     }
     println!(
         "Intellectus: {} parameters ({:.1} MB as f16); {} train / {} valid rows; {} steps of {}",

@@ -299,6 +299,11 @@ impl Model {
         Ok(Model { config, vocab: Vocab::new(tokens), weights })
     }
 
+    /// The weights, in the file's order (`Config::tensors`).
+    pub fn weights(&self) -> &[Vec<f32>] {
+        &self.weights
+    }
+
     /// Log-probabilities of the next token at every position (a reference
     /// implementation: plain loops, no cache).
     pub fn log_probs(&self, ids: &[u32]) -> Vec<Vec<f32>> {
