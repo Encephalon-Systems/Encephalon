@@ -3617,3 +3617,46 @@ technical steps in other order wordings (x6) and an adverb in the passive
   family down more than about 5 points) and ships by the owner's decision,
   for its higher overall score. Next: keep technical, raise the passive
   drill, and add embedded-question wordings that are not "I wonder".
+
+## Intellectus v7 to v6.3: what failed, and a gentle fine-tune (2026-12-28)
+
+The bar for every run: above v6.1.1 on the same 3,336 held-out questions
+(67.8% / 74.4%), the 8-bit file at most 98 MB, Ada parity, Eternity's
+tests, recall after `:learn`.
+
+- v7, from scratch at 576 x 27 (96 MB): 57.9% exact.
+- v7.5, v6.1.1 and v7 distilled into one (`INTELLECTUS_TEACHERS`): 65.5%.
+  Its held-out loss fell below v6.1.1's while its answers stayed worse, so
+  checkpoints are now scored by their answers (`INTELLECTUS_KEEP_EXPORTS`).
+- v6.2, v6.1.1 fine-tuned with five weak families at 30% of the rows
+  (`INTELLECTUS_FOCUS`, `INTELLECTUS_FOCUS_SHARE`) and LR 5e-5: 57.5% at step
+  1,000, forgetting what it knew (contradictions 97% to 43%). Stopped.
+- v6.3, the same five (idioms, questions, pronoun reference, PAWS, pp
+  attachment) at 10% and LR 1e-5, 4,000 steps planned, scored every 500:
+
+| step | exact | verdict | held-out loss |
+|---|---|---|---|
+| 0 (v6.1.1) | 67.8 | 74.4 | 0.1187 |
+| 500 | 65.7 | 72.4 | 0.1197 |
+| 1000 | 66.9 | 73.9 | 0.1205 |
+| 1500 | 68.7 | 75.5 | 0.1202 |
+| 2000 | 66.5 | 73.2 | 0.1192 |
+
+Step 1,500 ships; the run was stopped at 2,000. The loss again does not
+pick the checkpoint (2,000 has the lower loss and the worse answers).
+
+- Gained: questions 30 to 68, idioms 67 to 77, BoolQ +4, english_roles +4.
+  Lost: comparatives -7, pronoun reference -6, relative clauses -5,
+  contradictions -4, PAWS -4, control -3. 112 questions gained, 82 lost.
+  Without questions the two are level (69.2 against 69.0 on the rest).
+- Idioms lose on dropped or garbled names, and on a wording mismatch: the
+  training rows carried "; it is not meant literally." and the held-out
+  ones do not (the reworded rows now strip it).
+- Ada parity 211 of 211; Eternity's suites pass on Scryer and adaprolog;
+  the rules-on session is unchanged. Recall after `:learn`, rules off, one
+  sample: "What is Mira's job?" gave "Mira works in Leeds. She works in
+  Leeds." (v6.1.1: "Mira is a nurse. She works in Leeds.").
+- Next, the owner's decision: idioms, figurative, word senses, control
+  and pronoun reference (the original families) are deterministic, from
+  tables in Eternity's rules, and leave the model's training.
+

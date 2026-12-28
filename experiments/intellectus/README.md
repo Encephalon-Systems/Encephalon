@@ -1,15 +1,15 @@
 # Intellectus weights
 
-`intellectus.bin` is Intellectus v6.1.1: the English-comprehension model of
+`intellectus.bin` is Intellectus v6.3: the English-comprehension model of
 Eternity, Encephalon's port to Prolog and Ada (84.2M parameters, 24
 layers, d_model 512, 8 heads, a 16,384-piece vocabulary, a 256-token
 context; 8-bit, magic `INTELLECTUS2`, groups of 64 with an f16 scale:
-87 MB). It was v4.5.2 grown to 24 layers, then trained on the teacher's
-families, then on drills of two steps in order and of the passive
-(`docs/ENGINEERING_NOTES.md`). It fails the shipping rule (it loses passive,
-control and questions, among others, to earlier versions) and ships by the
-owner's decision, 2026-12-26, for its higher overall score. Lexi does not
-use it: Lexi's language model is Sermo (`experiments/sermo/`).
+87 MB). It is v6.1.1 fine-tuned gently (1,500 steps at 1e-5) with five
+weak families repeated to 10% of the rows (`docs/ENGINEERING_NOTES.md`).
+It passes the shipping rule (above v6.1.1 on the held-out set) and ships
+by the owner's decision, 2026-12-28; nearly all of its lead is one family,
+questions. Lexi does not use it: Lexi's language model is Sermo
+(`experiments/sermo/`).
 
 Intellectus reads; it never answers. Given a question it says what the
 question asks ("The question asks what a koala eats."), and Aeterna's rules
@@ -25,25 +25,35 @@ words and quotes them as evidence.
 
 ## Results
 
-Exact readings on the held-out set, the same 3,336 questions for v6.1 and
-v6.1.1 (verdict in brackets); v6.1 and v6.1.1 as 8-bit:
+Exact readings on the held-out set, the same 3,336 questions for v6.1,
+v6.1.1 and v6.3 (verdict in brackets), all as 8-bit:
 
-| | v3 | v6.1 | v6.1.1 |
+| | v6.1 | v6.1.1 | v6.3 |
 |---|---|---|---|
-| all families | 49.9% (56.0%) | 65.3% (72.1%) | 67.8% (74.4%) |
-| without the teacher's families | 49.9% (56.0%) | 60.6% (68.5%) | 63.8% (71.4%) |
-| technical instructions | 75% | 23% | 93% |
-| relative clauses | 34% | 90% | 99% |
-| ellipsis | 28% | 88% (91%) | 94% (96%) |
-| BoolQ | 55% | 66% | 68% |
-| SQuAD 2.0 | 53% | 49% | 51% |
-| passive | 100% | 91% | 88% |
-| control | 47% | 38% | 36% |
+| all families | 65.3% (72.1%) | 67.8% (74.4%) | 68.7% (75.5%) |
+| questions | 42% | 30% | 68% |
+| idioms | 73% | 67% | 77% |
+| BoolQ | 66% | 68% | 72% |
+| technical instructions | 23% | 93% | 94% |
+| comparatives | | 85% | 78% |
+| relative clauses | 90% | 99% | 94% |
+| contradictions | 90% | 97% | 93% |
+| pronoun reference | | 51% | 45% |
+| control | 38% | 36% | 33% |
+| paraphrase (PAWS) | | 57% | 53% |
+| passive | 91% | 88% | 88% |
+| SQuAD 2.0 | 49% | 51% | 51% |
 
-Worse than v6.1: questions 42% to 30% ("I wonder how Hana fixed the bike."),
-pp attachment 72% to 64%, idioms 73% to 67%, polarity 91% to 86%. A reading
-of such a sentence can be nonsense.
+Against v6.1.1, v6.3 reads 112 questions it missed and misses 82 it read.
+Without the questions family the two are level (69.2% against 69.0%
+exact on the rest). In one recall check after `:learn`, with the rules off,
+v6.3 lost what it was told of Mira ("Mira works in Leeds. She works in
+Leeds." for "What is Mira's job?"), which v6.1.1 kept; with the rules on,
+Aeterna answers from memory and the model is not asked. Idioms, figurative
+language, word senses, control and pronoun reference are to move into
+Eternity's rules (the owner's decision, 2026-12-28).
 
+Earlier:
 The v2/v3 table below is history.
 
 

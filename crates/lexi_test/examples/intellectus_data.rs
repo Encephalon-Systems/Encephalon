@@ -20,6 +20,12 @@
 //! INTELLECTUS_VOCAB=<vocab.txt> keeps an existing vocabulary instead of
 //! building one, so a trained checkpoint can go on learning from new data
 //! (INTELLECTUS_RESUME): its embedding rows keep their tokens.
+//!
+//! INTELLECTUS_FOCUS=<source/family,...> with INTELLECTUS_FOCUS_SHARE=<f>
+//! (default 0.3) is for a fine-tune (v6.2, 2026-12-27): the named families'
+//! rows are repeated until they make up that share of the training rows,
+//! split evenly between the families, and everything else stays as it was,
+//! so what the model already knows keeps being seen.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -550,7 +556,7 @@ fn main() {
         .map(PathBuf::from)
         .unwrap_or_else(|_| root().join("crates/lexi_test/data/intellectus"));
     std::fs::create_dir_all(&out).unwrap();
-    let mut train: Vec<(usize, Example)> = Vec::new();
+    let mut train: Vec<(usize, String, Example)> = Vec::new();
     let mut held: Vec<(String, Example)> = Vec::new();
     let pool = pool_names(&dir);
     // What a made name must not be: a word of the corpus's vocabulary (a
@@ -622,8 +628,8 @@ fn main() {
                 }
             }
         }
-        train.extend(t.into_iter().map(|e| (*times * weight(source, &e), e)));
-        train.extend(drills);
+        train.extend(t.into_iter().map(|e| (*times * weight(source, &e), source.to_string(), e)));
+        train.extend(drills.into_iter().map(|(n, d)| (n, source.to_string(), d)));
         held.extend(h.into_iter().map(|e| (source.to_string(), e)));
     }
     let tokens = match std::env::var("INTELLECTUS_VOCAB") {
@@ -636,25 +642,49 @@ fn main() {
             println!("vocabulary kept from {path}");
             kept
         }
-        Err(_) => build_vocab(&train.iter().map(|(_, e)| e).collect::<Vec<_>>()),
+        Err(_) => build_vocab(&train.iter().map(|(_, _, e)| e).collect::<Vec<_>>()),
     };
     std::fs::write(out.join("vocab.txt"), tokens.join("\n") + "\n").unwrap();
     let v = Vocab::new(tokens);
     println!("vocabulary: {} tokens", v.len());
 
+    let focus: Vec<String> = std::env::var("INTELLECTUS_FOCUS")
+        .map(|v| v.split(',').filter(|f| !f.is_empty()).map(str::to_owned).collect())
+        .unwrap_or_default();
+    let share: f64 = std::env::var("INTELLECTUS_FOCUS_SHARE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.3);
+    assert!((0.0..1.0).contains(&share), "INTELLECTUS_FOCUS_SHARE must be in [0, 1)");
     let (mut rows, mut long, mut toks, mut unk) = (Vec::new(), 0usize, 0usize, 0usize);
-    for (times, e) in &train {
+    let mut focused: Vec<Vec<[u16; CONTEXT + 1]>> = vec![Vec::new(); focus.len()];
+    for (times, source, e) in &train {
         match row(&v, e) {
             Some(r) => {
                 let n = r[1..].iter().filter(|&&t| t != 0).count();
                 toks += n * times;
                 unk += r[1..].iter().filter(|&&t| t as u32 == lexi_test::intellectus::UNK).count();
-                for _ in 0..*times {
-                    rows.push(r);
+                let key = format!("{source}/{}", e.family);
+                match focus.iter().position(|f| *f == key) {
+                    Some(k) => focused[k].push(r),
+                    None => {
+                        for _ in 0..*times {
+                            rows.push(r);
+                        }
+                    }
                 }
             }
             None => long += 1,
         }
+    }
+    if !focus.is_empty() {
+        // Each family's distinct rows, repeated (in order, round and round)
+        // to an even part of the share.
+        let rest = rows.len();
+        let each = (share / (1.0 - share) * rest as f64 / focus.len() as f64).round() as usize;
+        for (name, fr) in focus.iter().zip(&focused) {
+            assert!(!fr.is_empty(), "INTELLECTUS_FOCUS names {name}, which has no training rows");
+            println!("focus {name:32} {:7} distinct rows, {each} in training ({:.1} each)", fr.len(), each as f64 / fr.len() as f64);
+            rows.extend(fr.iter().cycle().take(each));
+        }
+        println!("focus share {:.1}% of {} rows", 100.0 * (rows.len() - rest) as f64 / rows.len() as f64, rows.len());
     }
     shuffle(&mut rows, 0x1e7e_11ec);
     println!("training tokens {toks} (unknown {unk}); {long} examples longer than {CONTEXT} dropped");

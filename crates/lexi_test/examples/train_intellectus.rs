@@ -17,6 +17,41 @@
 //! folder is removed when the run finishes, and a new run will not start
 //! over one that was left unfinished. INTELLECTUS_DATA is another data folder.
 //!
+//! INTELLECTUS_SPLIT=n works through each batch in n parts and adds their
+//! gradients before the step, each part's loss weighted by its share of the
+//! batch's positions: the same update as the whole batch, in about 1/n of the
+//! working memory (2026-12-26: v7 filled the GPU's 16 GB, and a full GPU
+//! crashed the desktop during v6.1.1). It is not part of the run's
+//! settings, so a run may continue with another split.
+//!
+//! INTELLECTUS_VRAM_FLOOR (MiB, default 1024): after each step, when the GPU
+//! has less free memory than this, Burn's unused memory pool is released.
+//! The pool otherwise keeps growing (v7 reached 60 MiB free); memory only,
+//! so the run's numbers are unchanged and it is not part of the settings.
+//!
+//! INTELLECTUS_TEACHERS: exported (f16) files, separated by commas, of
+//! models with the same vocabulary (Intellectus v7.5, 2026-12-27: v6.1.1
+//! and v7 distilled into one). At every reading position the loss is then
+//! (1 - a) * the cross-entropy against the data plus a * the cross-entropy
+//! against the teachers' averaged distribution, a = INTELLECTUS_DISTILL
+//! (default 0.5). The teachers are not trained. The held-out loss stays
+//! the data's alone, so "best" means what it always has.
+//!
+//! INTELLECTUS_KEEP_EXPORTS=1 also keeps each validation's 8-bit export as
+//! `intellectus8_step<N>.bin`, best or not, so that checkpoints can be
+//! scored by their answers (`evaluate_intellectus`) rather than by loss:
+//! v7.5's loss fell below v6.1.1's while its answers stayed worse.
+//!
+//! INTELLECTUS_PICK=correct (v7.5b, 2026-12-27) learns each example only
+//! from the teachers that get it right: those whose greedy choice is the
+//! data's at every position of the reading, given the data's text before
+//! it (so their own greedy reading would be the data's). Their
+//! distributions are averaged; an example no teacher gets right is learned
+//! from the data alone (its soft term becomes its data cross-entropy). The
+//! default, `average`, averages every teacher everywhere (v7.5), which mixed
+//! the teachers' wordings into readings neither would give. Every 100 steps
+//! the log says how often each teacher was right.
+//!
 //! The loss counts only the reading: every target up to and including
 //! `<read>` is padding. At each validation the model is exported to
 //! `data/intellectus/intellectus.bin` (f16) and `intellectus8.bin` (8-bit)
@@ -30,9 +65,10 @@ use std::time::Instant;
 use burn::module::{AutodiffModule, Module};
 use burn::nn::loss::CrossEntropyLossConfig;
 use burn::nn::{Embedding, EmbeddingConfig, Initializer, LayerNorm, LayerNormConfig, Linear, LinearConfig};
-use burn::optim::{AdamWConfig, GradientsParams, Optimizer};
+use burn::optim::{AdamWConfig, GradientsAccumulator, GradientsParams, Optimizer};
 use burn::record::{BinFileRecorder, FullPrecisionSettings, Recorder};
-use burn::tensor::activation::{gelu_approximate, softmax};
+use burn::tensor::activation::{gelu_approximate, log_softmax, softmax};
+use burn::tensor::backend::AutodiffBackend;
 use burn::tensor::backend::Backend;
 use burn::tensor::{Bool, Int, Tensor, TensorData};
 
@@ -43,6 +79,7 @@ type Base = burn::backend::Vulkan;
 #[cfg(not(feature = "intellectus-gpu"))]
 type Base = burn::backend::NdArray;
 type Train = burn::backend::Autodiff<Base>;
+type Inner = <Train as AutodiffBackend>::InnerBackend;
 
 const CONTEXT: usize = 256;
 type Row = [u16; CONTEXT + 1];
@@ -120,8 +157,13 @@ struct Settings {
     lr: f64,
     every: usize,
     save: usize,
+    split: usize,
+    vram_floor: u64,
     config: Config,
     resume: Option<PathBuf>,
+    teachers: Vec<PathBuf>,
+    distill: f64,
+    pick_correct: bool,
 }
 
 impl Settings {
@@ -134,6 +176,8 @@ impl Settings {
             lr: std::env::var("INTELLECTUS_LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-4),
             every: get("EVERY", 2_000),
             save: get("SAVE", 500).max(1),
+            split: get("SPLIT", 1).max(1),
+            vram_floor: get("VRAM_FLOOR", 1024) as u64,
             config: Config {
                 vocab: 0,
                 d_model,
@@ -143,6 +187,15 @@ impl Settings {
                 context: CONTEXT,
             },
             resume: std::env::var("INTELLECTUS_RESUME").ok().map(PathBuf::from),
+            teachers: std::env::var("INTELLECTUS_TEACHERS")
+                .map(|v| v.split(',').filter(|p| !p.is_empty()).map(PathBuf::from).collect())
+                .unwrap_or_default(),
+            distill: std::env::var("INTELLECTUS_DISTILL").ok().and_then(|v| v.parse().ok()).unwrap_or(0.5),
+            pick_correct: match std::env::var("INTELLECTUS_PICK").as_deref() {
+                Ok("correct") => true,
+                Ok("average") | Err(_) => false,
+                Ok(other) => panic!("INTELLECTUS_PICK={other}: say correct or average"),
+            },
         }
     }
 }
@@ -275,6 +328,41 @@ fn buckets(train: &[Row], batch: usize) -> Vec<Vec<usize>> {
 
 /// Inputs and targets, trimmed to the longest example; targets before the
 /// reading are padding (0), so only the reading is learned.
+/// The positions `batch` makes of these rows: the loss (Burn's cross
+/// entropy with padding, no weights) is the sum over the reading's targets
+/// divided by ALL of them, padding included.
+fn positions(rows: &[Row]) -> usize {
+    rows.len() * (rows.iter().map(length).max().unwrap_or(2).max(2) - 1)
+}
+
+/// Free GPU memory in MiB, read from the amdgpu driver; `None` where the
+/// driver does not say (another GPU, the CPU backend).
+fn vram_free_mib() -> Option<u64> {
+    for card in std::fs::read_dir("/sys/class/drm").ok()?.flatten() {
+        let dev = card.path().join("device");
+        let read = |n: &str| std::fs::read_to_string(dev.join(n)).ok()?.trim().parse::<u64>().ok();
+        if let (Some(total), Some(used)) = (read("mem_info_vram_total"), read("mem_info_vram_used")) {
+            return Some(total.saturating_sub(used) / (1 << 20));
+        }
+    }
+    None
+}
+
+/// Burn keeps freed GPU memory in its own pool rather than returning it,
+/// and over hours the pool grows until nothing else on the machine (the
+/// desktop) has room. Below the floor (INTELLECTUS_VRAM_FLOOR MiB, 1024 by
+/// default) the unused pages go back. Memory only: the arithmetic and so
+/// the run are unchanged.
+fn keep_vram_free<B: Backend>(floor: u64, device: &B::Device) {
+    if vram_free_mib().is_some_and(|free| free < floor) {
+        let _ = B::sync(device);
+        B::memory_cleanup(device);
+        if let Some(after) = vram_free_mib() {
+            println!("   (GPU memory below {floor} MiB free: released the unused pool, {after} MiB free now)");
+        }
+    }
+}
+
 fn batch<B: Backend>(rows: &[Row], device: &B::Device) -> (Tensor<B, 2, Int>, Tensor<B, 1, Int>) {
     let len = rows.iter().map(length).max().unwrap_or(2).max(2);
     let t = len - 1;
@@ -430,10 +518,16 @@ fn main() {
     config.vocab = vocab.len();
     let train = rows(&dir.join("train.u16"));
     let valid = rows(&dir.join("valid.u16"));
-    let run = format!(
+    let mut run = format!(
         "steps {} batch {} lr {} every {} config {:?} rows {} data {:016x}",
         s.steps, s.batch, s.lr, s.every, config, train.len(), fingerprint(&train)
     );
+    if !s.teachers.is_empty() {
+        run += &format!(" teachers {:?} distill {}", s.teachers, s.distill);
+        if s.pick_correct {
+            run += " pick correct";
+        }
+    }
     // Decided before anything is loaded or overwritten.
     let go_on = std::env::var("INTELLECTUS_CONTINUE").is_ok_and(|v| v == "1");
     let left = unfinished(&dir);
@@ -481,6 +575,82 @@ fn main() {
         .with_grad_clipping(Some(burn::grad_clipping::GradientClippingConfig::Norm(1.0)))
         .init();
     let loss_fn = CrossEntropyLossConfig::new().with_pad_tokens(Some(vec![0])).init(&device);
+    let teachers: Vec<Intellectus<Inner>> = s
+        .teachers
+        .iter()
+        .map(|path| {
+            let bytes = std::fs::read(path).expect("a teacher file");
+            let t = Reference::from_bytes(&bytes).expect("an Intellectus file");
+            assert_eq!(t.vocab.tokens(), &vocab[..], "{} has another vocabulary", path.display());
+            let model = imported(Intellectus::<Inner>::new(&t.config, &device), &t.config, &t.config, t.weights(), &device);
+            println!("teacher {} ({} layers of {})", path.display(), t.config.layers, t.config.d_model);
+            model
+        })
+        .collect();
+    let alpha = s.distill;
+    let pick_correct = s.pick_correct;
+    // Since the last log line: examples seen, examples each teacher got
+    // right, examples none did.
+    let tally = std::cell::RefCell::new((0u64, vec![0u64; teachers.len()], 0u64));
+    // One part's loss: the data's cross-entropy, and with teachers, mixed
+    // with the cross-entropy against their averaged distribution over the
+    // positions the data counts (the reading).
+    let part_loss = |model: &Intellectus<Train>, rows: &[Row]| -> Tensor<Train, 1> {
+        let (x, y) = batch::<Train>(rows, &device);
+        let logits = model.forward(x.clone());
+        let hard = loss_fn.forward(logits.clone(), y.clone());
+        if teachers.is_empty() {
+            return hard;
+        }
+        let inner = x.inner();
+        if pick_correct {
+            let n = y.dims()[0];
+            let b = rows.len();
+            let t = n / b;
+            let lp = log_softmax(logits, 1);
+            let counted = y.clone().not_equal_elem(0).float();
+            let gold = lp.clone().gather(1, y.clone().reshape([n, 1])).flatten::<1>(0, 1).neg();
+            let y_in = y.clone().inner();
+            let counted_in = counted.clone().inner();
+            let mut q_sum: Option<Tensor<Inner, 2>> = None;
+            let mut w_sum: Option<Tensor<Inner, 2>> = None;
+            let mut rights = Vec::with_capacity(teachers.len());
+            for teacher in &teachers {
+                let tl = teacher.forward(inner.clone());
+                let missed = tl.clone().argmax(1).reshape([n]).not_equal(y_in.clone()).float() * counted_in.clone();
+                let right = missed.reshape([b, t]).sum_dim(1).equal_elem(0.0).float(); // [b, 1]
+                rights.push(values(right.clone()));
+                let w = right.expand([b, t]).reshape([n, 1]);
+                let q = softmax(tl, 1) * w.clone();
+                q_sum = Some(match q_sum { Some(acc) => acc + q, None => q });
+                w_sum = Some(match w_sum { Some(acc) => acc + w, None => w });
+            }
+            let (q_sum, w_sum) = (q_sum.expect("a teacher"), w_sum.expect("a teacher"));
+            {
+                let mut tally = tally.borrow_mut();
+                tally.0 += b as u64;
+                for (k, r) in rights.iter().enumerate() {
+                    tally.1[k] += r.iter().filter(|&&v| v > 0.5).count() as u64;
+                }
+                tally.2 += (0..b).filter(|&i| rights.iter().all(|r| r[i] < 0.5)).count() as u64;
+            }
+            let any = Tensor::<Train, 1>::from_inner(w_sum.clone().clamp_max(1.0).reshape([n]));
+            let q = Tensor::<Train, 2>::from_inner(q_sum / w_sum.clamp_min(1.0));
+            let from_teachers = (q * lp).sum_dim(1).flatten::<1>(0, 1).neg();
+            let per_position = from_teachers * any.clone() + gold * any.neg().add_scalar(1.0);
+            let soft = (per_position * counted.clone()).sum() / counted.sum().clamp_min(1.0);
+            return hard.mul_scalar(1.0 - alpha) + soft.mul_scalar(alpha);
+        }
+        let mut q = softmax(teachers[0].forward(inner.clone()), 1);
+        for t in &teachers[1..] {
+            q = q + softmax(t.forward(inner.clone()), 1);
+        }
+        let q = Tensor::<Train, 2>::from_inner(q.div_scalar(teachers.len() as f32));
+        let counted = y.not_equal_elem(0).float();
+        let per_position = (q * log_softmax(logits, 1)).sum_dim(1).flatten::<1>(0, 1).neg();
+        let soft = (per_position * counted.clone()).sum() / counted.sum().clamp_min(1.0);
+        hard.mul_scalar(1.0 - alpha) + soft.mul_scalar(alpha)
+    };
     let order = buckets(&train, s.batch);
     let warmup = 1_000.min(s.steps / 10).max(1);
     let (mut running, mut cursor, mut best, mut done) = (0.0, 0usize, f64::INFINITY, 0usize);
@@ -502,12 +672,28 @@ fn main() {
             cursor = 0;
         }
         let rows: Vec<Row> = order[cursor].iter().map(|&i| train[i]).collect();
-        let (x, y) = batch::<Train>(&rows, &device);
         cursor += 1;
-        let loss = loss_fn.forward(model.forward(x), y);
-        running += values(loss.clone().inner())[0] as f64;
-        let grads = GradientsParams::from_grads(loss.backward(), &model);
+        let grads = if s.split == 1 {
+            let loss = part_loss(&model, &rows);
+            running += values(loss.clone().inner())[0] as f64;
+            GradientsParams::from_grads(loss.backward(), &model)
+        } else {
+            // Each part's loss is its sum over its own positions; scaled by
+            // its positions over the whole batch's, the parts add up to the
+            // whole batch's loss, and so do their gradients.
+            let parts: Vec<&[Row]> = rows.chunks(rows.len().div_ceil(s.split)).collect();
+            let all = positions(&rows) as f64;
+            let mut acc = GradientsAccumulator::new();
+            for part in parts {
+                let share = positions(part) as f64 / all;
+                let loss = part_loss(&model, part).mul_scalar(share);
+                running += values(loss.clone().inner())[0] as f64;
+                acc.accumulate(&model, GradientsParams::from_grads(loss.backward(), &model));
+            }
+            acc.grads()
+        };
         model = optim.step(lr, model, grads);
+        keep_vram_free::<Train>(s.vram_floor, &device);
         if step % 100 == 0 {
             let el = started.elapsed().as_secs_f64();
             println!(
@@ -517,6 +703,13 @@ fn main() {
                 el / (step - done) as f64 * (s.steps - step) as f64 / 60.0
             );
             running = 0.0;
+            let mut tally = tally.borrow_mut();
+            if tally.0 > 0 {
+                let pct = |v: u64| 100.0 * v as f64 / tally.0 as f64;
+                let each: Vec<String> = tally.1.iter().map(|&v| format!("{:.0}%", pct(v))).collect();
+                println!("    teachers right: {} of {}; none {:.0}%", each.join(", "), tally.0, pct(tally.2));
+                *tally = (0, vec![0; teachers.len()], 0);
+            }
         }
         if step % s.every == 0 || step == s.steps {
             let inner = model.valid();
@@ -526,6 +719,9 @@ fn main() {
             let eight = export(&inner, &config, &vocab, true);
             let gap8 = parity(&inner, &eight, &valid[0], &device);
             let improved = val < best;
+            if std::env::var("INTELLECTUS_KEEP_EXPORTS").is_ok_and(|v| v == "1") {
+                write_atomic(&dir.join(format!("intellectus8_step{step}.bin")), &eight);
+            }
             println!(
                 "== step {step}: held-out reading loss {val:.4}; reference parity {gap:.4} (8-bit {gap8:.4}){}",
                 if improved { "; best so far, exported" } else { "" }
@@ -538,6 +734,7 @@ fn main() {
                 checkpoint(inner.clone(), &dir, "intellectus_best");
             }
             checkpoint(inner, &dir, "intellectus_last");
+            keep_vram_free::<Train>(s.vram_floor, &device);
         }
         // After the validation, so that `best` and its files are in step.
         if step % s.save == 0 && step < s.steps {
