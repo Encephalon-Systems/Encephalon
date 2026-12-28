@@ -3740,3 +3740,33 @@ were engine bugs. Each was probed against one-slot controls:
 
 `make test` passes; the corpus number did not move (182 valid, 73
 rejected).
+
+## The engine as Intellectus's judge; a person is not "it" (2026-12-28)
+
+**The judge.** Every sentence of v6.4's held-out readings, 4,449 of them, was
+run through `check_lines`:
+
+| Readings | Count | Exactly right |
+|---|---|---|
+| Accepted | 2,482 | 78.3% |
+| Rejected | 850 | 43.5% |
+
+Where the engine rejected the reading but accepted the expected answer
+(163 rows), not one reading was right. The engine still refuses about a
+quarter of the correct answers, almost all of them in PAWS, comparatives,
+SNLI and Winogrande; those are engine work items. As a gate, it is usable
+only in the 20 families where it accepts at least 95% of the right answers.
+There it would stop 53 wrong readings and lose 11 right ones.
+
+**A person is not "it".** Aeterna said "A doctor is ... Being a human, it
+is intelligent and bipedal." The wording came from Lexi:
+`answer::dictionary` said "Like all humans, it is ..." of every person
+word. It now names the subject again ("Like all humans, a doctor is ...").
+`a_person_is_not_it` pins it. Eternity's definitions table was regenerated
+for the 46 person entries only.
+
+**A leak to trace.** The regenerated table also held 15 definitions the
+engine used to refuse, among them "Blink is shut and open the eyes
+quickly." and "Drop is let or make something fall.": verb glosses said as
+nouns. Something since the last export accepts them. They were NOT brought
+into Eternity; find the route with a negative probe.

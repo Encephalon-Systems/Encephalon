@@ -248,7 +248,31 @@ fn explain_checked(
         // Every phrasing of the remaining facts, each a candidate the engine
         // must accept before Lingua may choose it.
         let mut options: Vec<(&'static str, Vec<String>)> = Vec::new();
+        // A person is never "it": the facts name the subject again ("Like
+        // all humans, a doctor is …"), as the description sentence does.
+        let person = word == "person"
+            || word == "human"
+            || graph.ancestors(word).iter().any(|a| a == "person" || a == "human");
+        if person {
+            let subject = short.split(" is ").next().unwrap_or(word).to_string();
+            let lower = if subject.starts_with("A ") || subject.starts_with("An ") || subject.starts_with("The ") {
+                let mut c = subject.chars();
+                c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            } else {
+                subject.clone()
+            };
+            match (&kind, &trait_of) {
+                (Some(kind), Some((cats, props))) => options.push((
+                    ".",
+                    vec![format!("{subject} is a kind of {kind}."), format!("Like all {cats}, {lower} is {props}.")],
+                )),
+                (Some(kind), None) => options.push((".", vec![format!("{subject} is a kind of {kind}.")])),
+                (None, Some((cats, props))) => options.push((".", vec![format!("Like all {cats}, {lower} is {props}.")])),
+                (None, None) => {}
+            }
+        }
         match (&kind, &trait_of) {
+            _ if person => {}
             (Some(kind), Some((cats, props))) => {
                 options.push(("and", vec![format!("It is a kind of {kind}, and like all {cats} it is {props}.")]));
                 options.push((".", vec![format!("It is a kind of {kind}."), format!("Like all {cats}, it is {props}.")]));
@@ -432,6 +456,25 @@ mod consult_tests {
     use super::explain_checked;
     use crate::concepts::ConceptGraph;
     use lexicon_grammaticae::Lexicon;
+
+    /// A person is never "it" (an Aeterna conversation, 2026-12-28: "A
+    /// doctor is … Being a human, it is intelligent and bipedal.").
+    #[test]
+    fn a_person_is_not_it() {
+        let mut lex = Lexicon::new();
+        lex.load_all();
+        let graph = ConceptGraph::new();
+        let all = |_: &str| true;
+        for word in ["doctor", "actor", "adult"] {
+            let (short, _) = explain_checked(&lex, &all, word, Some(&graph), None).unwrap();
+            assert!(!short.contains(" it is ") && !short.contains("It is "), "{short}");
+            assert!(short.contains(&format!("Like all humans, an {word} is"))
+                    || short.contains(&format!("Like all humans, a {word} is")), "{short}");
+        }
+        // Not a person: still "it".
+        let (short, _) = explain_checked(&lex, &all, "wolf", Some(&graph), None).unwrap();
+        assert!(short.contains("it is"), "{short}");
+    }
 
     /// The grammar engine is consulted on EVERY sentence: one it refuses is
     /// never said, "why?" names it, and Lingua chooses only among survivors.
