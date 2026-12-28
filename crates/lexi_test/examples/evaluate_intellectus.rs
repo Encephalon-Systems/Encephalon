@@ -6,6 +6,7 @@
 //! INTELLECTUS_MODEL=...   weights (default data/intellectus/intellectus.bin)
 //! INTELLECTUS_OUT=...     every reading as TSV (default data/intellectus/eval.tsv)
 //! INTELLECTUS_FAMILIES=reading,inference   only these families (default: all)
+//! INTELLECTUS_HELDOUT=...  the cases to read (default data/intellectus/heldout.tsv)
 //! ```
 //!
 //! Three numbers per family:
@@ -57,7 +58,10 @@ fn main() {
         c.parameters() as f64 / 1e6
     );
 
-    let text = std::fs::read_to_string(root.join("heldout.tsv")).expect("read heldout.tsv");
+    let text = std::fs::read_to_string(
+        std::env::var("INTELLECTUS_HELDOUT").map(PathBuf::from).unwrap_or(root.join("heldout.tsv")),
+    )
+    .expect("read the held-out cases");
     let mut by_family: BTreeMap<String, Vec<Case>> = BTreeMap::new();
     for line in text.lines() {
         let f: Vec<&str> = line.split('\t').collect();

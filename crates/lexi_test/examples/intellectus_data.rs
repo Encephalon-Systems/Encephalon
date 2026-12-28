@@ -26,6 +26,11 @@
 //! rows are repeated until they make up that share of the training rows,
 //! split evenly between the families, and everything else stays as it was,
 //! so what the model already knows keeps being seen.
+//!
+//! INTELLECTUS_DROP=<source/family,...> (v6.4, 2026-12-28) leaves the named
+//! families out of training and validation, reworded and drilled rows
+//! included: Eternity's rules read them now, not the model (the owner's
+//! decision). They stay in `heldout.tsv`, so they are still scored.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -590,8 +595,22 @@ fn main() {
             );
         }
     }
+    let dropped: Vec<String> = std::env::var("INTELLECTUS_DROP")
+        .map(|v| v.split(',').filter(|f| !f.is_empty()).map(str::to_owned).collect())
+        .unwrap_or_default();
+    let mut drop_seen: HashMap<String, usize> = dropped.iter().map(|d| (d.clone(), 0)).collect();
+    let mut keeps = |source: &str, family: &str| match drop_seen.get_mut(&format!("{source}/{family}")) {
+        Some(n) => {
+            *n += 1;
+            false
+        }
+        None => true,
+    };
     for (source, times) in REPEAT {
-        let t = read(&dir.join(format!("{source}.train.tsv")));
+        let t: Vec<Example> = read(&dir.join(format!("{source}.train.tsv")))
+            .into_iter()
+            .filter(|e| keeps(source, &e.family))
+            .collect();
         let h = read(&dir.join(format!("{source}.heldout.tsv")));
         println!("{source:11} train {:7} (x{times})  held out {:6}", t.len(), h.len());
         let mut seed = 0x5a1e_d0c5_u64;
@@ -614,6 +633,8 @@ fn main() {
                 }
             }
         }
+        // A drill or rewording may name its own family: dropped too.
+        drills.retain(|(_, d)| keeps(source, &d.family));
         let mut rw: Vec<_> = reworded.into_iter().collect();
         rw.sort();
         for (family, n) in rw {
@@ -631,6 +652,10 @@ fn main() {
         train.extend(t.into_iter().map(|e| (*times * weight(source, &e), source.to_string(), e)));
         train.extend(drills.into_iter().map(|(n, d)| (n, source.to_string(), d)));
         held.extend(h.into_iter().map(|e| (source.to_string(), e)));
+    }
+    for d in &dropped {
+        assert!(drop_seen[d] > 0, "INTELLECTUS_DROP names {d}, which has no training rows");
+        println!("dropped {d:32} {:7} training rows", drop_seen[d]);
     }
     let tokens = match std::env::var("INTELLECTUS_VOCAB") {
         Ok(path) => {
@@ -693,6 +718,9 @@ fn main() {
     // Validation: a deterministic sample of each source's held-out rows.
     let mut by_source: HashMap<&str, Vec<[u16; CONTEXT + 1]>> = HashMap::new();
     for (s, e) in &held {
+        if dropped.contains(&format!("{s}/{}", e.family)) {
+            continue;
+        }
         if let Some(r) = row(&v, e) {
             by_source.entry(s.as_str()).or_default().push(r);
         }

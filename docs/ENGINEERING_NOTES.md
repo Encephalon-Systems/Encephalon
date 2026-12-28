@@ -3660,3 +3660,51 @@ pick the checkpoint (2,000 has the lower loss and the worse answers).
   and pronoun reference (the original families) are deterministic, from
   tables in Eternity's rules, and leave the model's training.
 
+## Intellectus v6.4: five families to rules (2026-12-28)
+
+The owner moved five families out of the model and into Eternity's rules:
+the original idioms, figurative, word_senses, control and
+pronoun_reference (not winogrande). The rules
+(`prolog/aeterna_readings.pl`, tables in `aeterna_reading_tables.pl`)
+read a statement, in order: sarcasm from context, pronoun reference,
+control, idioms, figures, word senses; a question is never theirs.
+
+- `intellectus_data` gains `INTELLECTUS_DROP=source/family,...`: the
+  families leave training and validation; heldout.tsv keeps them so the
+  same 3,336 questions are scored. `evaluate_intellectus` gains
+  `INTELLECTUS_HELDOUT=<tsv>` to score any set of 5-column rows.
+- **The held-out rows flatter the rules.** They come from the templates
+  the tables were taken from, so the rules read 100% of them (461 firings,
+  99.8% right, one outside the five: a figqa metaphor). The honest number
+  is a fresh set: 85 sentences across the five plus 15 controls the rules
+  must leave alone, split alternately into dev and test; tuned on dev
+  only. Rules then model: dev 95%, test 85% (33 of 33 firings right, no
+  control fired); v6.3 alone 30% / 32%. Two of the test-set misses were
+  bugs (fixed and reported as test-found); the rest are coverage ("under
+  the weather", "Time is money", "first date", a pronoun the tables do
+  not settle).
+- v6.4 is v6.3 fine-tuned without the five (831,161 rows; focus on
+  questions, PAWS and pp attachment at 6%), LR 1e-5, 3,000 steps:
+
+| step | exact | verdict | rest (n=2,872) | the five, model | held-out loss |
+|---|---|---|---|---|---|
+| 0 (v6.3) | 68.7 | 75.5 | 68.9 | 67.6 | 0.1200 |
+| 500 | 68.8 | 75.5 | 69.1 | 67.8 | 0.1195 |
+| 1000 | 68.6 | 75.0 | 69.3 | 65.2 | 0.1197 |
+| 1500 | 68.4 | 74.6 | 69.0 | 65.2 | 0.1196 |
+| 2000 | 69.3 | 75.3 | 69.7 | 67.6 | 0.1192 |
+| 2500 | 69.1 | 75.1 | 69.6 | 66.1 | 0.1188 |
+| 3000 | 68.6 | 74.8 | 69.3 | 65.0 | 0.1186 |
+
+Step 2,000 ships (rules first: 73.9% on the held-out set). The loss
+again does not pick the checkpoint. Dropping the five helped the rest a
+little (+0.8), not much: gains in questions (+8) and comparatives (+11),
+losses in technical instructions (-8), BoolQ (-8), SQuAD (-4), PAWS (-3).
+- Ada parity 211 of 211; Eternity's suites pass on Scryer and adaprolog;
+  the rules-on session is unchanged; recall after `:learn` with the rules
+  off kept Mira's job, which v6.3 lost.
+- Aeterna reads the five by rule with the rules off too (the owner's
+  decision): `Model_Alone` asks `aeterna_reading/3` before the model and
+  says so in "why?". With the rules on the five are not yet read: a
+  statement such as "Jonas hit the sack." still draws no reply.
+
