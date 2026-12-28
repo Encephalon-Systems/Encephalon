@@ -209,6 +209,23 @@ impl<'a> Validator<'a> {
         None
     }
 
+    /// Split "HEAD what|who BODY" as `split_embedded_question` does: HEAD ends
+    /// in a question-taking verb, optionally with one object pronoun ("told me
+    /// what happened"). BODY is a clause with a gap where the wh-word was.
+    fn split_embedded_wh_gap(words: &[String]) -> Option<(&[String], &[String])> {
+        let object = |w: &str| matches!(w, "me" | "us" | "you" | "him" | "her" | "them" | "it");
+        for split in 1..words.len().saturating_sub(1) {
+            if !matches!(words[split].as_str(), "what" | "who") {
+                continue;
+            }
+            let verb_at = |i: usize| Self::QUESTION_COMPLEMENT_VERBS.contains(&words[i].to_lowercase().as_str());
+            if verb_at(split - 1) || (split >= 2 && object(&words[split - 1]) && verb_at(split - 2)) {
+                return Some((&words[..split], &words[split + 1..]));
+            }
+        }
+        None
+    }
+
     /// Split a clause at its FIRST trailing subordinator into (main, subordinate)
     /// bodies, or `None` when there is no usable subordinator. Mirrors the scan
     /// `validate` performs inline; factored out so the recursive validator can
@@ -2177,6 +2194,31 @@ impl<'a> Validator<'a> {
             }
         }
 
+        // An embedded wh-clause with a gap ("You told me what happened.",
+        // "You haven't told me what your sister is called."): the head stands
+        // alone, and the body is a clause once "something" fills the gap, as
+        // its subject ("something happened") or at its end ("your sister is
+        // called something"). Found in a conversation with Aeterna,
+        // 2026-12-28. Accept-only.
+        if !has_match && !is_question && !has_unknowns && words.len() >= 4 {
+            if let Some((head, tail)) = Self::split_embedded_wh_gap(&words) {
+                if self.clause_is_valid(head) {
+                    let filler = "something".to_string();
+                    let as_subject: Vec<String> = std::iter::once(filler.clone()).chain(tail.iter().cloned()).collect();
+                    let at_end: Vec<String> = tail.iter().cloned().chain(std::iter::once(filler)).collect();
+                    // The wh-word is the subject only when a verb follows it:
+                    // "what happened", not "what the cats eats" (which
+                    // "something the cats eats" would let through).
+                    let verb_next = matches!(tagged.get(head.len() + 1),
+                        Some(WordType::VerbPast | WordType::VerbSg | WordType::VerbBe | WordType::Auxiliary));
+                    if (verb_next && self.clause_is_valid(&as_subject)) || self.clause_is_valid(&at_end) {
+                        pattern_matches.push("embedded_wh_gap".to_string());
+                        has_match = true;
+                    }
+                }
+            }
+        }
+
         // Bare compound predicate ("Its habitat is eucalyptus forest."): a
         // noun modifier right after the copula, with no determiner. Judged
         // without the modifier ("Its habitat is forest."). Gated on the WORD:
@@ -2486,10 +2528,16 @@ impl<'a> Validator<'a> {
         // in full, questions included (the comma route below skips them). Found
         // by Eternity's port of the plan machinery: "Oh, how was it?" failed
         // while "How was it?" passed. Accept-only: the rest must validate alone.
+        // A dash does what the comma does ("No — a whale is a mammal.", found
+        // in a conversation with Aeterna, 2026-12-28).
         if !has_match {
-            if let Some(cut) = sentence.find(',') {
+            let opener_cut = [",", "—", "–", "--"]
+                .iter()
+                .filter_map(|sep| sentence.find(sep).map(|at| (at, at + sep.len())))
+                .min();
+            if let Some((cut, after)) = opener_cut {
                 let head = expand_contractions(split_words(&downcase_atom(&sentence[..cut])));
-                let rest = sentence[cut + 1..].trim();
+                let rest = sentence[after..].trim();
                 let opener = head.len() == 1
                     && (self.lexicon.resolve_sentence(&head).first() == Some(&WordType::Interjection)
                         || matches!(head[0].as_str(),

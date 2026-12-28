@@ -40,6 +40,11 @@ fn build() -> Lexicon {
 /// Ungrammatical sentences the validator correctly rejects today.
 /// (sentence, error-category). Ratcheted at zero — see `must_reject_all`.
 const MUST_REJECT: &[(&str, &str)] = &[
+    // The embedded wh-gap fallback (2026-12-28) must not take these.
+    ("She told me what happen.", "embedded-wh-gap"),
+    ("She knows what the cats eats.", "embedded-wh-gap"),
+    ("You told me what your sister are called.", "embedded-wh-gap"),
+    ("She told me what the dog.", "embedded-wh-gap"),
     ("The dog eat the bone.", "subj-verb-agreement"),
     ("The cats is hungry.", "subj-verb-agreement"),
     ("He walk to school every day.", "3sg-agreement"),
@@ -550,6 +555,15 @@ const MUST_ACCEPT: &[(&str, &str)] = &[
     ("A bass is a fish.", "bass-noun"),
     ("Astonishment is great surprise.", "adjective-predicate-nominal"),
     ("A brat is a badly behaved child.", "adjective-predicate-nominal"),
+    // A conversation with Aeterna, 2026-12-28: three of its replies.
+    ("I don't know that one.", "pronoun-one"),
+    ("That one is broken.", "pronoun-one"),
+    ("I know that one person.", "pronoun-one-control"),
+    ("She knows that one plus one is two.", "pronoun-one-control"),
+    ("No — a whale is a mammal.", "interjection-dash"),
+    ("No—a whale is a mammal.", "interjection-dash"),
+    ("You haven't told me what your sister is called.", "embedded-wh-gap"),
+    ("She told me what happened.", "embedded-wh-gap"),
 ];
 
 #[test]

@@ -21,7 +21,7 @@ pub use log::ValidationLogger;
 /// present.
 const DASHES: [char; 4] = ['—', '–', '-', '‒'];
 
-fn is_bare_dash(word: &str) -> bool {
+pub(crate) fn is_bare_dash(word: &str) -> bool {
     !word.is_empty() && word.chars().all(|c| DASHES.contains(&c))
 }
 

@@ -152,29 +152,53 @@ pub fn comma_mask_present() -> bool {
 /// map 1:1 onto tokens once empty results are dropped. A contraction
 /// contributes one entry per expanded part, and only the LAST part can carry
 /// the comma ("isn't," -> is, not[,]).
+///
+/// A dash is a clause break, as a comma is ("No — a whale is a mammal." reads
+/// as "No, a whale is a mammal."): `split_words` drops a bare dash and splits
+/// a glued em/en dash, so here the token before one is marked, and the dash
+/// itself takes no entry. Before 2026-12-28 a bare dash took an entry, the
+/// mask came out one too long and was never installed for such a sentence.
 pub fn comma_mask(sentence: &str) -> Vec<bool> {
     const TRIM: &[char] = &[',', '.', '!', '?', ';', ':', '"', '\'', '(', ')'];
-    let mut mask = Vec::new();
+    let mut mask: Vec<bool> = Vec::new();
     for raw in sentence.split_whitespace() {
-        let tok = if raw == "'s" {
-            raw.to_string()
-        } else {
-            raw.trim_matches(TRIM).to_string()
-        };
-        if tok.is_empty() {
+        if crate::utils::is_bare_dash(raw) {
+            if let Some(last) = mask.last_mut() {
+                *last = true;
+            }
             continue;
         }
-        // A comma still counts when a closing quote or bracket follows it
-        // ("...angel," she said) — the tokenizer strips both.
-        let comma = raw
-            .trim_end_matches(&['"', '\'', ')', ']', '}'][..])
-            .ends_with(',');
-        match crate::utils::expand_one(&crate::utils::downcase_atom(&tok)) {
-            Some(parts) => {
-                let n = parts.len();
-                mask.extend((0..n).map(|k| k + 1 == n && comma));
+        // The pieces `split_words` makes of a token with an em/en dash in it.
+        let pieces: Vec<&str> = if raw.contains(['—', '–', '‒']) {
+            raw.split(['—', '–', '‒']).filter(|p| !p.is_empty()).collect()
+        } else {
+            vec![raw]
+        };
+        let n_pieces = pieces.len();
+        let dash_at_end = raw.trim_end_matches(TRIM).ends_with(['—', '–', '‒']);
+        for (k, piece) in pieces.into_iter().enumerate() {
+            let tok = if piece == "'s" {
+                piece.to_string()
+            } else {
+                piece.trim_matches(TRIM).to_string()
+            };
+            if tok.is_empty() || crate::utils::is_bare_dash(&tok) {
+                continue;
             }
-            None => mask.push(comma),
+            // A comma still counts when a closing quote or bracket follows it
+            // ("...angel," she said) — the tokenizer strips both.
+            let comma = piece
+                .trim_end_matches(&['"', '\'', ')', ']', '}'][..])
+                .ends_with(',')
+                || k + 1 < n_pieces
+                || dash_at_end;
+            match crate::utils::expand_one(&crate::utils::downcase_atom(&tok)) {
+                Some(parts) => {
+                    let n = parts.len();
+                    mask.extend((0..n).map(|k| k + 1 == n && comma));
+                }
+                None => mask.push(comma),
+            }
         }
     }
     mask
@@ -1300,6 +1324,30 @@ impl Lexicon {
                 && matches!(tags[i + 1], WordType::Adjective | WordType::NounSg)
             {
                 tags[i] = WordType::Determiner;
+            }
+        }
+
+        // 0-one-pro. The pronoun "one" after a demonstrative or quantifier
+        //    ("I don't know that ONE.", "I like this ONE.", "That ONE is
+        //    broken."): the phrase's head, as "the one" already is. Found in a
+        //    conversation with Aeterna (2026-12-28), where "I don't know that
+        //    one." was rejected and "I don't know that answer." was not. Only
+        //    when nothing that could continue the phrase follows: "that one
+        //    person" keeps its determiner, "one plus one" its number.
+        for i in 1..words.len() {
+            let next_continues = i + 1 < words.len()
+                && (matches!(tags[i + 1], WordType::NounSg | WordType::NounPl | WordType::Adjective
+                    | WordType::Number | WordType::ProperNoun)
+                    || matches!(words[i + 1].as_str(),
+                        "plus" | "minus" | "times" | "of" | "hundred" | "thousand" | "million"));
+            if words[i] == "one"
+                && matches!(tags[i], WordType::Number)
+                && matches!(tags[i - 1], WordType::Determiner)
+                && matches!(words[i - 1].as_str(),
+                    "this" | "that" | "which" | "each" | "every" | "any" | "another")
+                && !next_continues
+            {
+                tags[i] = WordType::NounSg;
             }
         }
 

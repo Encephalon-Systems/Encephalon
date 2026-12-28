@@ -3708,3 +3708,35 @@ losses in technical instructions (-8), BoolQ (-8), SQuAD (-4), PAWS (-3).
   says so in "why?". With the rules on the five are not yet read: a
   statement such as "Jonas hit the sack." still draws no reply.
 
+
+## A conversation with Aeterna, the engine as its guide (2026-12-28)
+
+Twenty-five turns with Aeterna (Eternity, rules on, Intellectus v6.4);
+each of its replies was validated by the engine (`check_lines`). The
+engine rejected 3 of 29 sentences, all ordinary English, so all three
+were engine bugs. Each was probed against one-slot controls:
+
+- **"I don't know that one."** ("...that answer." passed): "one" after
+  this/that/which/each/every/any/another stayed a Number. 0-one-pro in
+  `lexicon/mod.rs` makes it the head noun when nothing that could
+  continue the phrase follows ("that one person", "one plus one" keep
+  their tags). "Which one do you want?" and "I have one." are still
+  rejected; they were before.
+- **"No — a whale is a mammal."** ("No, a whale..." passed): the
+  interjection-lead fallback cut only at a comma; a dash now does the
+  same. `comma_mask` also counted a bare dash as a token, so for any
+  sentence with one the mask was one too long and never installed; it
+  now follows `split_words` and marks the token before a dash.
+- **"You haven't told me what your sister is called."** ("I know what
+  ..." passed, on `trailing_adjunct`): the embedded-question fallback
+  takes where/when/why/how/whether/if with a complete clause, not a
+  wh-word that leaves a gap. `embedded_wh_gap` (accept-only) fills the
+  gap with "something", at the end or, only when a verb follows the
+  wh-word, as the subject. The first version accepted "She knows what
+  the cats eats." because `trailing_adjunct` accepts "Something the
+  cats eats."; the verb condition closed it. Four rejects pin it in
+  `negative_corpus.rs`. "Tell me what ..." is still rejected: "Tell me"
+  is not a clause alone.
+
+`make test` passes; the corpus number did not move (182 valid, 73
+rejected).
