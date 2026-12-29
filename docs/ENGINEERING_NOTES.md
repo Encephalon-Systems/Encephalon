@@ -3770,3 +3770,38 @@ engine used to refuse, among them "Blink is shut and open the eyes
 quickly." and "Drop is let or make something fall.": verb glosses said as
 nouns. Something since the last export accepts them. They were NOT brought
 into Eternity; find the route with a negative probe.
+
+## Intellectus v6.6: combining facts, shipped below the rule (2026-12-29)
+
+- A new family, `knowledge/combining`: an entry of several facts (a
+  dictionary word's definition split into "A X is G." / "It is a kind of
+  K." / "Every c is p.", a zoo animal's class, order, family, continents,
+  habitats and diet), shuffled, and one reading that says all of them and
+  nothing else. `says_all_and_only` refuses a row whose reading drops a
+  fact or adds a word (110 of 982 refused; 724 train, 88 held out,
+  `crates/lexi_test/data/intellectus/v6_6/heldout_combining.tsv`).
+- v6.5 (from the 8-bit file) was stopped at step 1,900: questions fell
+  76% to 49%. The 8-bit start was not the cause: v6.4 itself scores
+  68.6/74.7 at 16 bits and 69.3/75.3 at 8, so rounding costs nothing and
+  the same weights swing single families 4 to 9 points.
+- v6.6 trained in 16 bits from v6.4's f16 weights (3,000 steps, LR 1e-5,
+  the five rule families dropped, six families focused at share 0.115);
+  `train_intellectus` writes `intellectus16_step*.bin` beside the 8-bit
+  exports. Best: step 2,500, 68.9/74.9 at both precisions; outside the
+  five, 71.9% (v6.4 72.4% by the same filter); combining 18.2% exact
+  (v6.4 0%); questions 52% (v6.4 76%). Ada parity 211 of 211.
+- It fails the shipping rule and ships by the owner's decision, for
+  combining. With the rules off v6.6 repeated itself on "Who wrote the
+  letter?", which v6.4 read. Eternity's retellings (`Own_Words`) already
+  give Intellectus entries of several facts ("A penguin is a flightless
+  seabird ... It is a kind of bird. Like all birds, it is warm-blooded
+  and feathered." retold as one sentence, checked); a 19-turn
+  conversation said the same on both models, and on the koala the check
+  refused both wordings ("..., and so is this one."). An early claim that
+  Eternity never gives several facts at once was wrong: `:why` shows the
+  entry. (The explanation is `:why`; a bare "why?" is not a command.)
+- Found in the same conversations, the rules' and not the model's:
+  "What is my sister's cat called?" is not answered after "My sister has
+  a cat named Pepper."; "What do ducks eat?" and "How many legs does a
+  duck have?" are beyond it; "It was cold, but the ducks were out.", "I'm
+  thinking about getting a dog." and "Goodnight, Aeterna." get no reply.

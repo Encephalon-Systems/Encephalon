@@ -1096,6 +1096,72 @@ fn intellectus(eternity: &str) {
         }
     }
 
+    // Combining (Intellectus v6.6, 2026-12-29): several separate facts, in
+    // any order, said as one answer. Built backwards from answers already
+    // composed and checked: Lexi's dictionary answer and the animal
+    // retellings are split into their facts, which become the entry; the
+    // answer is the reading. A row is kept only if the reading says every
+    // fact and has no content word the facts lack (says_all_and_only).
+    let mut combining = 0usize;
+    let mut refused = 0usize;
+    let mut add_combined = |rows: &mut Vec<(String, &'static str, String, String, String)>,
+                            subject: &str, named: &str, facts: &[String], seed: &str, q: String, reading: &str| {
+        if facts.len() < 2 || !says_all_and_only(facts, reading, named) {
+            if facts.len() >= 2 && std::env::var("COMBINING_TRACE").is_ok() {
+                eprintln!("refused: {} => {reading}", facts.join(" "));
+            }
+            refused += 1;
+            return;
+        }
+        let mut order: Vec<&String> = facts.iter().collect();
+        let n = order.len();
+        for i in (1..n).rev() {
+            order.swap(i, (fnv(&format!("{seed}#{i}")) % (i as u64 + 1)) as usize);
+        }
+        let entry = format!("Entry: {}", order.iter().map(|f| f.as_str()).collect::<Vec<_>>().join(" "));
+        rows.push((subject.to_string(), "combining", entry, q, reading.to_string()));
+        combining += 1;
+    };
+    let mut defined: Vec<&String> = lex
+        .words
+        .iter()
+        .filter(|(w, ts)| ts.contains(&WordType::NounSg) && w.len() > 1 && w.chars().all(|c| c.is_ascii_lowercase()))
+        .map(|(w, _)| w)
+        .collect();
+    defined.sort();
+    for w in defined {
+        if animal_word.contains(w.as_str()) {
+            continue;
+        }
+        let said = lexi::answer::dictionary::explanations(lex, &validator, w, Some(&graph));
+        let Some(first) = said.first() else { continue };
+        let Some(facts) = definition_facts(lex, first) else { continue };
+        let mut readings = vec![first.clone()];
+        readings.extend(retell_definition(lex, first));
+        let ts = questions("what");
+        for k in 0..2 {
+            let t = ts[(fnv(&format!("{w}c{k}")) % ts.len() as u64) as usize];
+            let Some(q) = fill(t, w, None) else { continue };
+            let r = &readings[(fnv(&format!("{w}c{k}r")) % readings.len() as u64) as usize];
+            add_combined(&mut rows, w, w, &facts, &format!("{w}{k}"), q, r);
+        }
+    }
+    for a in &zoo {
+        for name in a.names.iter().take(1) {
+            for kind in ["what", "where", "kind"] {
+                let options = retell_animal(a, name, kind);
+                let ts = questions(kind);
+                for (k, r) in options.iter().enumerate() {
+                    let t = ts[(fnv(&format!("{name}{kind}c{k}")) % ts.len() as u64) as usize];
+                    let Some(q) = fill(t, name, None) else { continue };
+                    let facts = animal_facts(a, name, r);
+                    add_combined(&mut rows, &a.key, name, &facts, &format!("{name}{kind}{k}"), q, r);
+                }
+            }
+        }
+    }
+    eprintln!("combining: {combining} rows; {refused} refused by the all-and-only check");
+
     // Write, split by subject. Every reading must pass the grammar engine
     // (the templates' English is checked, not trusted).
     let mut verdict: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
@@ -1311,6 +1377,108 @@ fn retell_definition(lex: &Lexicon, said: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Lexi's dictionary answer ("A whale is G. It is a kind of K. Like all
+/// mammals, it is P and Q.") as its separate facts: "A whale is G.", "A
+/// whale is a kind of K.", "Every mammal is P.", "Every mammal is Q.".
+/// None when there is only the gloss: nothing to combine.
+fn definition_facts(lex: &Lexicon, said: &str) -> Option<Vec<String>> {
+    let sentences = lexicon_grammaticae::utils::split_sentences(said);
+    let first = sentences.first()?;
+    let (subject, gloss) = first.trim_end_matches('.').split_once(" is ")?;
+    let mut facts = vec![format!("{subject} is {gloss}.")];
+    for s in &sentences[1..] {
+        let s = s.trim_end_matches('.');
+        for part in s.split(", and ") {
+            let part = part.trim();
+            if let Some(k) = part.strip_prefix("It is a kind of ") {
+                facts.push(format!("{subject} is a kind of {k}."));
+            }
+            let lower = part.to_lowercase();
+            if let Some(rest) = lower.strip_prefix("like all ") {
+                let Some((cs, prop)) = rest.split_once(", it is ").or_else(|| rest.split_once(" it is "))
+                    .or_else(|| rest.split_once(&format!(", {} is ", subject.to_lowercase())))
+                else {
+                    continue;
+                };
+                let c = if let Some(st) = cs.strip_suffix("ies") { format!("{st}y") } else { cs.strip_suffix('s')?.to_string() };
+                if !lex.has_type(&c, &WordType::NounSg) {
+                    return None;
+                }
+                for p in prop.split(" and ").flat_map(|p| p.split(", ")) {
+                    facts.push(format!("Every {c} is {}.", p.trim()));
+                }
+            }
+        }
+    }
+    (facts.len() >= 2).then_some(facts)
+}
+
+/// An animal's facts, one sentence each, keeping only those the reading
+/// says (its class always; order, family, continents, habitats and diet
+/// when the reading names them).
+fn animal_facts(a: &Animal, name: &str, reading: &str) -> Vec<String> {
+    let the = format!("The {name}");
+    let class = class_word(&a.class).unwrap_or("animal");
+    let mut facts = Vec::new();
+    if reading.contains(&format!(" {class}")) {
+        facts.push(format!("{the} is {}.", with_article(class)));
+    }
+    if reading.contains(&a.order) {
+        facts.push(format!("{the} belongs to the order {}.", a.order));
+    }
+    if reading.contains(&a.family) {
+        facts.push(format!("{the} belongs to the family {}.", a.family));
+    }
+    if let Some(p) = continents_phrase(&a.continents) {
+        if reading.contains(&p) {
+            facts.push(format!("{the} lives in {p}."));
+        }
+    }
+    let habitats: Vec<String> = a.habitats.iter().take(3).map(|h| habitat_phrase(h)).collect();
+    if !habitats.is_empty() && reading.contains(&list_and(&habitats)) {
+        facts.push(format!("{the} is found in {}.", list_and(&habitats)));
+    }
+    if let Some(d) = &a.diet {
+        if reading.contains(&format!(" {d}")) {
+            facts.push(format!("{the} is {}.", with_article(d)));
+        }
+    }
+    facts
+}
+
+/// Words that join facts without stating one.
+const GLUE: &[&str] = &[
+    "a", "an", "the", "it", "it's", "its", "is", "are", "and", "of", "in", "by", "from", "to", "this", "one",
+    "so", "all", "every", "like", "being", "kind", "put", "simply", "you", "find", "found", "lives", "live",
+    "belongs", "order", "family", "diet",
+];
+
+/// Whether two words are the same but for a plural ending.
+fn same_word(a: &str, b: &str) -> bool {
+    let stem = |w: &str| -> String {
+        if let Some(s) = w.strip_suffix("ies") { format!("{s}y") }
+        else if let Some(s) = w.strip_suffix("es").filter(|s| s.ends_with("sh") || s.ends_with("ch") || s.ends_with('x')) { s.to_string() }
+        else if let Some(s) = w.strip_suffix('s').filter(|s| s.len() > 2 && !s.ends_with('s')) { s.to_string() }
+        else { w.to_string() }
+    };
+    a == b || stem(a) == stem(b)
+}
+
+/// The reading says every fact (each fact's content words appear in it)
+/// and nothing else (each of its content words is in a fact). The subject's
+/// own words may be left out: the question names it, and "It's ..." says it.
+fn says_all_and_only(facts: &[String], reading: &str, subject: &str) -> bool {
+    let low = |t: &str| words(&t.to_lowercase());
+    let content = |t: &str| low(t).into_iter().filter(|w| !GLUE.contains(&w.as_str())).collect::<Vec<_>>();
+    let read = low(reading);
+    let all_facts: Vec<String> = facts.iter().flat_map(|f| low(f)).collect();
+    let named = low(subject);
+    facts.iter().all(|f| {
+        content(f).iter().all(|w| named.iter().any(|n| same_word(n, w)) || read.iter().any(|r| same_word(r, w)))
+    })
+        && content(reading).iter().all(|w| all_facts.iter().any(|f| same_word(f, w)))
 }
 
 fn words(text: &str) -> Vec<String> {

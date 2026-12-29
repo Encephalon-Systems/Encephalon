@@ -721,6 +721,8 @@ fn main() {
             let improved = val < best;
             if std::env::var("INTELLECTUS_KEEP_EXPORTS").is_ok_and(|v| v == "1") {
                 write_atomic(&dir.join(format!("intellectus8_step{step}.bin")), &eight);
+                // The 16-bit file too (v6.6, 2026-12-29): the owner ships 16 bits now.
+                write_atomic(&dir.join(format!("intellectus16_step{step}.bin")), &bytes);
             }
             println!(
                 "== step {step}: held-out reading loss {val:.4}; reference parity {gap:.4} (8-bit {gap8:.4}){}",
